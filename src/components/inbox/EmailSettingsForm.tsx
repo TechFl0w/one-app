@@ -25,7 +25,7 @@ export function EmailSettingsForm({
       <section className="card space-y-2 p-6 text-sm">
         <p><span className="text-muted">Emails are sent from</span> <span className="font-medium">“{settings.fromName}” &lt;{fromAddress}&gt;</span></p>
         <p><span className="text-muted">Your inbound address is</span> <span className="font-medium">{inboundAddress}</span></p>
-        <p className="text-xs text-muted">We never send from your own address. Customers see your business name; their replies go where you choose below.</p>
+        <p className="text-xs text-muted">Customers see your business name; their replies go where you choose below. To send from your own domain, add it above.</p>
       </section>
       <form action={saveAction} className="card space-y-5 p-6">
         <div>
