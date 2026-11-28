@@ -77,3 +77,12 @@ describe("link placeholders", () => {
     expect(c.text).toBe("Your quote: https://x/d/abc — Mila");
   });
 });
+
+describe("own domain", () => {
+  it("sends from the business's domain once it's verified", () => {
+    const base = { businessId: "b", slug: "mila", fromName: "Studio Mila", replyMode: "inbound" as const, ownerEmail: null, forwardToOwner: false };
+    const d = emailDomains({});
+    expect(composeEmail({ ...base, customDomain: "studiomila.ca", fromLocal: "bookings", domainVerified: false }, d, { to: "a@b.co", subject: "Hi", text: "x" }).from).toBe('"Studio Mila" <hello@mail.buildingwaves.tech>');
+    expect(composeEmail({ ...base, customDomain: "studiomila.ca", fromLocal: "bookings", domainVerified: true }, d, { to: "a@b.co", subject: "Hi", text: "x" }).from).toBe('"Studio Mila" <bookings@studiomila.ca>');
+  });
+});

@@ -10,7 +10,7 @@ import { forwardedCopy, type InboundDeps, type InboxRow } from "@/email/inbound"
 
 export const resendClient = () => (process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null);
 
-type SettingsRow = { business_id: string; slug: string; from_name: string; reply_mode: "owner" | "inbound"; owner_email: string | null; forward_to_owner: boolean };
+type SettingsRow = { business_id: string; slug: string; from_name: string; reply_mode: "owner" | "inbound"; owner_email: string | null; forward_to_owner: boolean; custom_domain?: string | null; from_local?: string; domain_status?: string | null };
 const toSettings = (r: SettingsRow): EmailSettings => ({
   businessId: r.business_id,
   slug: r.slug,
@@ -18,6 +18,9 @@ const toSettings = (r: SettingsRow): EmailSettings => ({
   replyMode: r.reply_mode,
   ownerEmail: r.owner_email,
   forwardToOwner: r.forward_to_owner,
+  customDomain: r.custom_domain ?? null,
+  fromLocal: r.from_local ?? "bookings",
+  domainVerified: r.domain_status === "verified",
 });
 
 /** Email settings for a business, created with defaults (inbound slug from the name) on first use. */
