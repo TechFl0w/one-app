@@ -20,7 +20,13 @@ async function requireManager(businessId: string) {
   return supabase;
 }
 
-const msg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
+/** Twilio's errors in words an owner can act on (the platform's own setup isn't their problem). */
+const msg = (e: unknown) => {
+  const m = e instanceof Error ? e.message : "";
+  if (/compliance profile|Trust Hub|KYC/i.test(m)) return "Texting isn’t switched on for One App yet — we’re waiting for our phone provider to approve it. Please try again later.";
+  if (/not available|no longer available|21422/i.test(m)) return "Someone just took that number — pick another one.";
+  return m || "Something went wrong.";
+};
 const settingsPath = (b: string) => `/b/${b}/settings/whatsapp`;
 
 export async function findNumbers(businessId: string, country: "CA" | "US", areaCode?: number) {
