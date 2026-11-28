@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { inSessionWindow, toE164 } from "@/whatsapp/core";
+import { inSessionWindow, toE164, verificationCode } from "@/whatsapp/core";
 import { buyNumber, refreshLine, registerSender, searchNumbers, sendWhatsApp, submitStarterTemplates } from "@/server/whatsapp";
 import { ensureEmailSettings } from "@/server/email";
 import { getCurrentBlueprint } from "@/server/blueprints";
@@ -113,4 +113,24 @@ export async function conversationMessages(businessId: string, conversationId: s
     .order("created_at", { ascending: true })
     .limit(200);
   return (data ?? []) as { id: number; direction: "in" | "out"; author: string; body: string; created_at: string }[];
+}
+
+/** The latest verification code texted to the business number (last 15 minutes), for connecting WhatsApp. */
+export async function latestCodeAction(businessId: string): Promise<string | null> {
+  await requireManager(businessId);
+  const admin = createAdminClient();
+  const since = new Date(Date.now() - 15 * 60_000).toISOString();
+  const { data } = await admin
+    .from("conversation_messages")
+    .select("body, created_at")
+    .eq("business_id", businessId)
+    .eq("direction", "in")
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(20);
+  for (const m of data ?? []) {
+    const code = verificationCode(String(m.body ?? ""));
+    if (code) return code;
+  }
+  return null;
 }

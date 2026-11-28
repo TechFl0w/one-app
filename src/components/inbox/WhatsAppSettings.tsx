@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Select } from "@/components/ui/Select";
 import type { LineStatus } from "@/whatsapp/core";
 
@@ -16,7 +16,7 @@ declare global {
 
 const STATUS: Record<LineStatus, string> = {
   none: "Not set up",
-  number_ready: "Number ready — connect it to WhatsApp",
+  number_ready: "Texts are on — connect the number to WhatsApp too",
   registering: "Waiting for WhatsApp to approve your number",
   online: "WhatsApp is on",
   offline: "WhatsApp is offline",
@@ -69,6 +69,7 @@ export function WhatsAppSettings({
   buy,
   connect,
   refresh,
+  latestCode,
 }: {
   configured: boolean;
   meta: { appId: string; configId: string; solutionId?: string } | null;
@@ -78,6 +79,8 @@ export function WhatsAppSettings({
   find: (country: "CA" | "US", areaCode?: number) => Promise<FoundNumber[]>;
   buy: (phone: string) => Promise<State>;
   connect: (wabaId: string, displayName: string) => Promise<State>;
+  /** The latest verification code texted to the business number, while connecting. */
+  latestCode?: () => Promise<string | null>;
   refresh: () => Promise<State>;
 }) {
   const [busy, start] = useTransition();
@@ -113,15 +116,16 @@ export function WhatsAppSettings({
           )}
         </div>
         <p className="text-sm text-muted">
-          Customers message your own WhatsApp number. The assistant answers questions, books and cancels appointments, and hands anything else to you in the Inbox.
-          Reminders and other automation messages go out on WhatsApp once your message templates are approved.
+          Your business gets its own phone number. Texts work as soon as you have it: reminders and confirmations go out, and replies land in your Inbox.
+          Connect it to WhatsApp too and customers can message you there — the assistant answers questions, books and cancels, and hands anything else to you.
         </p>
         {line?.lastError && <p className="text-sm text-red-700">{line.lastError}</p>}
       </section>
 
       {status === "none" && (
         <section className="card space-y-4 p-6">
-          <h2 className="font-semibold">1. Get a number</h2>
+          <h2 className="font-semibold">1. Get your business number</h2>
+          <p className="text-sm text-muted">A local number in your area, about $1.50 a month. It’s yours: texts and WhatsApp both use it.</p>
           <div className="flex flex-wrap gap-2">
             <Select className="w-44" value={country} onChange={(v) => setCountry(v as "CA" | "US")} ariaLabel="Country" options={[{ value: "CA", label: "Canada" }, { value: "US", label: "United States" }]} />
             <input className="input w-32" inputMode="numeric" placeholder="Area code" value={area} onChange={(e) => setArea(e.target.value.replace(/\D/g, "").slice(0, 3))} aria-label="Area code" />
@@ -144,7 +148,8 @@ export function WhatsAppSettings({
       {(status === "number_ready" || status === "failed") && (
         <section className="card space-y-4 p-6">
           <h2 className="font-semibold">2. Connect it to WhatsApp</h2>
-          <p className="text-sm text-muted">Sign in with Facebook to create your WhatsApp Business profile. WhatsApp sends a code to {line?.phone} — we receive it for you.</p>
+          <p className="text-sm text-muted">Sign in with Facebook to create your WhatsApp Business profile. WhatsApp texts a 6-digit code to {line?.phone} — it shows up right here for you to type into the Facebook window.</p>
+          {latestCode && <VerificationCode load={latestCode} />}
           <label className="block">
             <span className="label">Name customers see</span>
             <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
@@ -182,5 +187,30 @@ export function WhatsAppSettings({
       )}
       {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
     </div>
+  );
+}
+
+/** Watches for WhatsApp's verification code texted to the business number (every few seconds). */
+function VerificationCode({ load }: { load: () => Promise<string | null> }) {
+  const [code, setCode] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    const tick = async () => {
+      const c = await load().catch(() => null);
+      if (live && c) setCode(c);
+    };
+    void tick();
+    const t = setInterval(tick, 4000);
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [load]);
+  return code ? (
+    <p className="rounded-2xl bg-accent-tint px-4 py-3 text-sm text-accent">
+      Your WhatsApp code: <span className="ml-1 text-lg font-extrabold tracking-widest">{code}</span>
+    </p>
+  ) : (
+    <p className="text-xs text-muted">Waiting for WhatsApp’s code… it appears here a few seconds after Facebook sends it.</p>
   );
 }

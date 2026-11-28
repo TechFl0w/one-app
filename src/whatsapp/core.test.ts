@@ -14,11 +14,13 @@ describe("phone numbers", () => {
 });
 
 describe("inbound", () => {
-  it("parses Twilio's WhatsApp webhook fields", () => {
+  it("parses Twilio's WhatsApp and text message webhook fields", () => {
     expect(parseInbound({ MessageSid: "SM1", From: "whatsapp:+16045550101", To: "whatsapp:+16045550199", Body: "Hi!", ProfileName: "Ava", NumMedia: "0" })).toEqual({
-      messageSid: "SM1", from: "+16045550101", to: "+16045550199", body: "Hi!", profileName: "Ava", numMedia: 0,
+      channel: "whatsapp", messageSid: "SM1", from: "+16045550101", to: "+16045550199", body: "Hi!", profileName: "Ava", numMedia: 0,
     });
-    expect(parseInbound({ MessageSid: "SM1", From: "+16045550101", To: "+16045550199", Body: "SMS, not WhatsApp" })).toBeNull();
+    expect(parseInbound({ MessageSid: "SM2", From: "+16045550101", To: "+16045550199", Body: "Can I move to 3pm?" })).toMatchObject({ channel: "sms", body: "Can I move to 3pm?" });
+    // Delivery status callbacks (no body) are not messages.
+    expect(parseInbound({ MessageSid: "SM3", From: "+16045550199", To: "+16045550101", MessageStatus: "delivered" })).toBeNull();
     expect(parseInbound({ From: "whatsapp:+16045550101", To: "whatsapp:+16045550199" })).toBeNull();
   });
 
@@ -67,5 +69,14 @@ describe("resolvePhone", () => {
     expect(await resolvePhone(demoBlueprint, "tbl_bookings", avaBooking.data, "fld_client", get)).toEqual({ phone: "+16045550101", name: "Ava Thompson" });
     const chloe = rows.find((r) => r.id.endsWith("000000000032"))!; // Chloé has no phone
     expect(await resolvePhone(demoBlueprint, "tbl_bookings", chloe.data, "fld_client", get)).toBeNull();
+  });
+});
+
+describe("verification codes", () => {
+  it("finds the code in WhatsApp's text, not in a client's message", async () => {
+    const { verificationCode } = await import("./core");
+    expect(verificationCode("Your WhatsApp code: 123-456. Don't share this code with others")).toBe("123-456");
+    expect(verificationCode("Your WhatsApp Business code 654321")).toBe("654-321");
+    expect(verificationCode("Can I come at 3pm with 2 dogs?")).toBeNull();
   });
 });
