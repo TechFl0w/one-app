@@ -27,6 +27,10 @@ export interface EmailSettings {
   replyMode: "owner" | "inbound";
   ownerEmail: string | null;
   forwardToOwner: boolean;
+  /** Their own domain, once verified: mail goes out as fromLocal@customDomain. */
+  customDomain?: string | null;
+  fromLocal?: string;
+  domainVerified?: boolean;
 }
 
 const EMAIL_RE = /^[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+$/;
@@ -64,11 +68,14 @@ export interface OutboundEmail {
   headers: Record<string, string>;
 }
 
+/** The address mail goes out from: their own (verified) domain, else the shared one. */
+export const fromAddress = (s: EmailSettings, d: EmailDomains) => (s.customDomain && s.domainVerified ? `${s.fromLocal || "bookings"}@${s.customDomain}` : `hello@${d.send}`);
+
 export function composeEmail(s: EmailSettings, d: EmailDomains, msg: { to: string; subject: string; text: string; replyTo?: string }): OutboundEmail {
   if (!isEmail(msg.to)) throw new Error(`Not an email address: ${msg.to}`);
   const replyTo = msg.replyTo ?? (s.replyMode === "owner" && s.ownerEmail ? s.ownerEmail : inboundAddress(s.slug, d));
   return {
-    from: `"${safeDisplayName(s.fromName)}" <hello@${d.send}>`,
+    from: `"${safeDisplayName(s.fromName)}" <${fromAddress(s, d)}>`,
     to: msg.to.trim(),
     replyTo,
     subject: safeSubject(msg.subject),
