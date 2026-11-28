@@ -1,4 +1,4 @@
-import type { InboundWhatsApp } from "./core";
+import { verificationCode, type InboundWhatsApp } from "./core";
 
 /**
  * What happens when a customer messages a business on WhatsApp. Routing is decided here, in
@@ -38,6 +38,9 @@ export async function handleInboundWhatsApp(msg: InboundWhatsApp, deps: InboundD
   if (!businessId) return "ignored";
   const conv = await deps.conversation(businessId, msg.from, msg.profileName, msg.channel);
   if (!(await deps.saveInbound(conv, msg))) return "duplicate";
+  // WhatsApp's own "your code is 123-456" text while the number is being connected: kept (the
+  // settings page shows it), not answered.
+  if (msg.channel === "sms" && verificationCode(msg.body)) return "ignored";
 
   const who = msg.profileName ? `${msg.profileName} (${msg.from})` : msg.from;
   if (conv.mode === "owner") {

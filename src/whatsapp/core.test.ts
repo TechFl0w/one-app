@@ -71,3 +71,12 @@ describe("resolvePhone", () => {
     expect(await resolvePhone(demoBlueprint, "tbl_bookings", chloe.data, "fld_client", get)).toBeNull();
   });
 });
+
+describe("verification codes", () => {
+  it("finds the code in WhatsApp's text, not in a client's message", async () => {
+    const { verificationCode } = await import("./core");
+    expect(verificationCode("Your WhatsApp code: 123-456. Don't share this code with others")).toBe("123-456");
+    expect(verificationCode("Your WhatsApp Business code 654321")).toBe("654-321");
+    expect(verificationCode("Can I come at 3pm with 2 dogs?")).toBeNull();
+  });
+});

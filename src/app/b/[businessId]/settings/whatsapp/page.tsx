@@ -3,7 +3,7 @@ import { getBusinessContext } from "@/server/context";
 import { getLine, whatsappConfigured } from "@/server/whatsapp";
 import { STARTER_TEMPLATES } from "@/whatsapp/core";
 import { WhatsAppSettings } from "@/components/inbox/WhatsAppSettings";
-import { buyNumberAction, connectSenderAction, findNumbers, refreshLineAction } from "../../whatsapp-actions";
+import { buyNumberAction, connectSenderAction, findNumbers, refreshLineAction, latestCodeAction } from "../../whatsapp-actions";
 
 const pretty = (s: string) => s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
@@ -30,6 +30,7 @@ export default async function WhatsAppSettingsPage({ params }: PageProps<"/b/[bu
         buy={buyNumberAction.bind(null, businessId)}
         connect={connectSenderAction.bind(null, businessId)}
         refresh={refreshLineAction.bind(null, businessId)}
+        latestCode={latestCodeAction.bind(null, businessId)}
       />
     </div>
   );

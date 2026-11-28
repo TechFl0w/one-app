@@ -114,3 +114,13 @@ export function lineStatusFromSender(s: string | null | undefined): LineStatus {
   if (s === "OFFLINE") return "offline";
   return "registering";
 }
+
+/**
+ * A verification code text (WhatsApp, Meta, Google…) sent to the business number while it's
+ * being connected: kept for the owner to copy, never answered by the assistant.
+ */
+export function verificationCode(body: string): string | null {
+  if (!/code|verif|whatsapp|facebook|meta/i.test(body)) return null;
+  const m = /(?<!\d)(\d{3})[- ]?(\d{3})(?!\d)/.exec(body);
+  return m ? `${m[1]}-${m[2]}` : null;
+}
