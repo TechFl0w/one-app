@@ -72,7 +72,15 @@ export async function addDomain(db: SupabaseClient, businessId: string, input: s
   }
   if (old?.resend_domain_id) await resend().domains.remove(old.resend_domain_id).catch(() => undefined);
   const { data, error } = await resend().domains.create({ name: domain });
-  if (error || !data) throw new Error(/already/i.test(error?.message ?? "") ? "That domain is already connected to another account." : `Couldn’t add the domain: ${error?.message ?? "unknown error"}`);
+  if (error || !data) {
+    const m = error?.message ?? "";
+    // The platform's plan is full: the owner can't fix that, so don't tell them to upgrade.
+    if (/limit|upgrade|plan/i.test(m)) {
+      console.error("resend domain limit reached", m);
+      throw new Error("Sending from your own domain isn’t available right now — your emails keep going out with your business name. Please try again later or contact us.");
+    }
+    throw new Error(/already/i.test(m) ? "That domain is already connected to another account." : `Couldn’t add the domain: ${m || "unknown error"}`);
+  }
   const { error: e2 } = await db.from("business_email").update({ custom_domain: domain, from_local: local, resend_domain_id: data.id, domain_status: statusOf(data.status) }).eq("business_id", businessId);
   if (e2) throw new Error(`Couldn’t save the domain: ${e2.message}`);
 }
