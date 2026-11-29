@@ -1,4 +1,3 @@
-import { FileSpreadsheet } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { ImportWizard } from "@/components/import/ImportWizard";
 import { importSpreadsheet } from "../import-actions";
@@ -8,10 +7,7 @@ export default async function ImportPage({ params }: PageProps<"/b/[businessId]/
   const { blueprint } = await getBusinessContext(businessId);
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="mb-6 flex items-center gap-3">
-        <FileSpreadsheet className="h-6 w-6 text-accent" />
-        <h1 className="text-2xl font-bold tracking-tight">Import a spreadsheet</h1>
-      </div>
+      <h1 className="mb-5 text-[22px] font-semibold tracking-[-0.02em]">Import a spreadsheet</h1>
       <ImportWizard tables={blueprint.tables} basePath={`/b/${businessId}`} run={importSpreadsheet.bind(null, businessId)} />
     </div>
   );

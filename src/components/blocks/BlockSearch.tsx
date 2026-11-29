@@ -49,27 +49,27 @@ export function BlockSearch({ blockId, fields, q, active }: { blockId: string; f
     return { id, label: `${f?.label ?? id}: ${f?.options.find((o) => o.value === v)?.label ?? v}` };
   });
   return (
-    <div className="flex flex-wrap items-center gap-2 px-5 pb-2">
-      <label className={`flex min-w-0 flex-1 items-center gap-2 rounded-md border border-line bg-ground px-3 py-1.5 text-sm focus-within:border-accent ${pending ? "opacity-70" : ""}`}>
-        <Search className="h-4 w-4 shrink-0 text-muted" />
-        <input value={text} onChange={(e) => typed(e.target.value)} placeholder="Search" className="min-w-0 flex-1 bg-transparent outline-none" aria-label="Search" />
-        {text && <button type="button" onClick={() => typed("")} aria-label="Clear search" className="text-muted hover:text-ink"><X className="h-4 w-4" /></button>}
+    <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-4 py-2">
+      <label className={`flex h-7 min-w-0 max-w-xs flex-1 items-center gap-1.5 rounded-md border border-line bg-ground px-2 text-[13px] focus-within:border-accent ${pending ? "opacity-70" : ""}`}>
+        <Search className="h-3.5 w-3.5 shrink-0 text-faint" />
+        <input value={text} onChange={(e) => typed(e.target.value)} placeholder="Search" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-faint" aria-label="Search" />
+        {text && <button type="button" onClick={() => typed("")} aria-label="Clear search" className="text-faint hover:text-ink"><X className="h-3.5 w-3.5" /></button>}
       </label>
       {fields.length > 0 && (
         <div ref={box} className="relative">
-          <button type="button" onClick={() => setOpen((o) => !o)} className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm ${chips.length ? "border-accent text-accent" : "border-line text-muted hover:text-ink"}`} aria-expanded={open}>
-            <Filter className="h-4 w-4" /> Filter{chips.length ? ` · ${chips.length}` : ""}
+          <button type="button" onClick={() => setOpen((o) => !o)} className={`flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs ${chips.length ? "border-transparent bg-accent-tint font-medium text-accent" : "border-dashed border-line text-muted hover:text-ink"}`} aria-expanded={open}>
+            <Filter className="h-3.5 w-3.5" /> Filter{chips.length ? ` · ${chips.length}` : ""}
           </button>
           {open && (
-            <div className="absolute right-0 z-30 mt-1 max-h-80 w-64 overflow-y-auto rounded-2xl border border-line bg-card p-2 shadow-soft">
+            <div className="absolute right-0 z-30 mt-1 max-h-80 w-64 overflow-y-auto rounded-lg border border-line bg-card p-2 shadow-pop">
               {fields.map((f) => (
                 <div key={f.id} className="mb-2">
-                  <p className="px-2 py-1 text-xs font-semibold uppercase tracking-wider text-muted">{f.label}</p>
+                  <p className="px-2 py-1 text-xs font-medium text-muted">{f.label}</p>
                   <div className="flex flex-wrap gap-1 px-1">
                     {f.options.map((o) => {
                       const on = active[f.id] === o.value;
                       return (
-                        <button key={o.value} type="button" onClick={() => go({ [f.id]: on ? null : o.value })} className={`rounded-md px-2.5 py-1 text-xs ${on ? "bg-accent text-on-accent" : "bg-ground hover:bg-accent-tint"}`}>
+                        <button key={o.value} type="button" onClick={() => go({ [f.id]: on ? null : o.value })} className={`rounded-md border px-2 py-1 text-xs ${on ? "border-transparent bg-accent-tint font-medium text-accent" : "border-line bg-card hover:bg-ground"}`}>
                           {o.label}
                         </button>
                       );
@@ -82,7 +82,7 @@ export function BlockSearch({ blockId, fields, q, active }: { blockId: string; f
         </div>
       )}
       {chips.map((c) => (
-        <button key={c.id} type="button" onClick={() => go({ [c.id]: null })} className="flex items-center gap-1 rounded-md bg-accent-tint px-2.5 py-1 text-xs font-medium text-accent hover:brightness-95">
+        <button key={c.id} type="button" onClick={() => go({ [c.id]: null })} className="flex h-7 items-center gap-1 rounded-md bg-accent-tint px-2.5 text-xs font-medium text-accent hover:brightness-95">
           {c.label} <X className="h-3 w-3" />
         </button>
       ))}

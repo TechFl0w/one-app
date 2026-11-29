@@ -80,7 +80,7 @@ export function EditablePage({
     return (
       <>
         <EditChrome />
-        <div className="card p-12 text-center text-muted">This page doesn’t exist (anymore).</div>
+        <div className="rounded-lg border border-dashed border-line p-10 text-center text-sm text-muted">This page doesn’t exist (anymore).</div>
       </>
     );
   }
@@ -151,11 +151,11 @@ export function EditablePage({
         extra={
           <>
             {historyHref && (
-              <Link href={historyHref} className="btn-ghost px-4 py-2">
+              <Link href={historyHref} className="btn-ghost">
                 <History className="h-4 w-4" /> History
               </Link>
             )}
-            <button type="button" className="btn-ghost px-4 py-2" onClick={() => setAdding(true)}>
+            <button type="button" className="btn-ghost" onClick={() => setAdding(true)}>
               <Plus className="h-4 w-4" /> Block
             </button>
           </>
@@ -166,13 +166,13 @@ export function EditablePage({
       {!editing && (isFullPageComponent(blocks) || page.recordOf) ? (
         <div className="mb-2 flex justify-end"><EditButton /></div>
       ) : (
-      <div className="mb-6 flex items-center gap-3">
-        <PageIcon name={page.icon} className="h-6 w-6 shrink-0 text-accent" />
+      <div className="mb-5 flex items-center gap-2.5">
+        <PageIcon name={page.icon} className="h-5 w-5 shrink-0 text-accent" />
         {editing ? (
           <input
             key={`${page.id}:${page.label}`}
             aria-label="Page name"
-            className="min-w-0 flex-1 rounded-xl border border-dashed border-line bg-transparent px-2 py-0.5 text-2xl font-bold tracking-tight outline-none focus:border-accent"
+            className="min-w-0 flex-1 rounded-md border border-dashed border-line bg-transparent px-2 py-0.5 text-[22px] font-semibold tracking-[-0.02em] outline-none focus:border-accent"
             defaultValue={page.label}
             maxLength={80}
             onBlur={(e) => {
@@ -190,9 +190,9 @@ export function EditablePage({
       </div>
       )}
       {editing && (
-        <div className="mb-5 flex flex-wrap items-center gap-2">
-          <span className="text-sm text-muted">Layout for</span>
-          <div role="radiogroup" aria-label="Layout to edit" className="flex flex-wrap gap-1 rounded-md bg-card p-1 shadow-soft">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="text-[13px] text-muted">Layout for</span>
+          <div role="radiogroup" aria-label="Layout to edit" className="inline-flex flex-wrap gap-0.5 rounded-md border border-line bg-rail p-0.5">
             {targets.map((t) => (
               <button
                 key={t.key}
@@ -200,23 +200,23 @@ export function EditablePage({
                 role="radio"
                 aria-checked={t.key === active}
                 onClick={() => setTarget(t.key)}
-                className={`rounded-md px-3 py-1 text-sm ${t.key === active ? "bg-accent text-on-accent" : "text-muted hover:bg-ground"} ${!t.exists && t.key !== active ? "italic" : ""}`}
+                className={`rounded-[4px] px-2.5 py-1 text-xs font-medium ${t.key === active ? "bg-card text-ink shadow-[0_0_0_1px_var(--line)]" : "text-muted hover:text-ink"} ${!t.exists && t.key !== active ? "italic" : ""}`}
               >
                 {t.label}
               </button>
             ))}
           </div>
           {activeBlocks && active !== "default" && (
-            <button type="button" className="text-sm text-muted underline hover:text-ink" onClick={() => push({ op: "removeLayoutOverride", pageId: page.id, layout: active })}>
+            <button type="button" className="text-[13px] text-muted underline hover:text-ink" onClick={() => push({ op: "removeLayoutOverride", pageId: page.id, layout: active })}>
               Use the Everyone layout instead
             </button>
           )}
         </div>
       )}
       {editing && !activeBlocks && active !== "default" && (
-        <div className="card mb-6 flex flex-col items-start gap-3 p-6 sm:flex-row sm:items-center">
+        <div className="card mb-5 flex flex-col items-start gap-3 p-4 sm:flex-row sm:items-center">
           <p className="flex-1 text-sm">
-            <strong>{activeLabel}</strong> {active.startsWith("user:") ? "uses" : "use"} the Everyone layout. Give {active.startsWith("user:") ? "yourself" : "them"} a separate one to arrange blocks differently.
+            <strong className="font-semibold">{activeLabel}</strong> {active.startsWith("user:") ? "uses" : "use"} the Everyone layout. Give {active.startsWith("user:") ? "yourself" : "them"} a separate one to arrange blocks differently.
           </p>
           <button type="button" className="btn-primary" onClick={() =>
               push(
@@ -233,8 +233,8 @@ export function EditablePage({
       {!editing && isFullPageComponent(blocks) ? (
         <div data-block={blocks[0].id}>{view(blocks[0], true)}</div>
       ) : editing && !activeBlocks ? null : blocks.length === 0 && !editing ? (
-        <div className="card flex flex-col items-center justify-center gap-1 p-12 text-center">
-          <p className="font-semibold">This page is empty</p>
+        <div className="flex flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line p-10 text-center">
+          <p className="text-sm font-medium">This page is empty</p>
           <p className="text-sm text-muted">Click Edit to add blocks, or ask the assistant to build it.</p>
         </div>
       ) : (
@@ -254,7 +254,7 @@ export function EditablePage({
               style={{ gridColumn: `${b.x + 1} / span ${b.w}`, gridRow: `${b.y + 1} / span ${b.h}`, "--h": b.h, "--fixed": `${fixedHeight(b.h)}px` } as React.CSSProperties}
               data-block={b.id}
             >
-              <div className={`h-full ${editing ? "pointer-events-none select-none overflow-hidden rounded-card pt-11" : ""}`} aria-hidden={editing || undefined}>
+              <div className={`h-full ${editing ? "pointer-events-none select-none overflow-hidden rounded-card pt-10" : ""}`} aria-hidden={editing || undefined}>
                 {view(b) ?? (
                   <div className="card flex h-full items-center justify-center p-4 text-center text-sm text-muted">
                     New {b.type} block — save to load its data
@@ -263,23 +263,23 @@ export function EditablePage({
               </div>
               {editing && (
                 <div className={`absolute inset-0 rounded-card ring-2 ${drag?.id === b.id ? "ring-accent" : "ring-accent/30 hover:ring-accent/70"}`}>
-                  <div className="absolute inset-x-0 top-0 flex items-center gap-1 rounded-t-card bg-card px-3 pb-2 pt-3">
+                  <div className="absolute inset-x-0 top-0 flex items-center gap-1 rounded-t-card border-b border-line bg-card px-2 py-1.5">
                     <button
                       type="button"
-                      className="flex min-w-0 flex-1 cursor-grab touch-none items-center gap-1 rounded-md bg-ground px-2 py-1 text-xs font-semibold active:cursor-grabbing max-md:pointer-events-none"
+                      className="flex min-w-0 flex-1 cursor-grab touch-none items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium hover:bg-ground active:cursor-grabbing max-md:pointer-events-none"
                       onPointerDown={(e) => begin(e, b, "move")}
                       onKeyDown={(e) => nudge(e, b)}
                       aria-label={`Move ${b.type} block (arrow keys; shift+arrows to resize)`}
                     >
-                      <GripVertical className="h-3.5 w-3.5 shrink-0 text-muted" />
+                      <GripVertical className="h-3.5 w-3.5 shrink-0 text-faint" />
                       <span className="truncate">{typeof b.options?.title === "string" ? b.options.title : b.type}</span>
                     </button>
-                    <button type="button" className="rounded-md p-1.5 hover:bg-ground hover:text-accent" onClick={() => setSettingsFor(b.id)} aria-label="Block settings">
+                    <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" onClick={() => setSettingsFor(b.id)} aria-label="Block settings">
                       <Settings2 className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
-                      className="rounded-md p-1.5 hover:bg-red-50 hover:text-red-700"
+                      className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-700"
                       onClick={() => push({ op: "removeBlock", pageId: page.id, blockId: b.id, layout: layoutKey })}
                       aria-label="Remove block"
                     >
@@ -287,7 +287,7 @@ export function EditablePage({
                     </button>
                   </div>
                   <div
-                    className="absolute bottom-1 right-1 h-5 w-5 cursor-se-resize touch-none rounded-br-[18px] border-b-[3px] border-r-[3px] border-accent/60 max-md:hidden"
+                    className="absolute bottom-1 right-1 h-4 w-4 cursor-se-resize touch-none rounded-br-[6px] border-b-2 border-r-2 border-accent/60 max-md:hidden"
                     onPointerDown={(e) => begin(e, b, "resize")}
                     role="presentation"
                   />

@@ -23,13 +23,13 @@ export default async function ApprovalsPage({ params }: PageProps<"/b/[businessI
   const live = rows.filter((r) => !stale.includes(r));
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-2 flex items-center gap-3">
-        <ShieldCheck className="h-6 w-6 text-accent" />
-        <h1 className="text-2xl font-bold tracking-tight">Approvals</h1>
+      <div className="mb-1.5 flex items-center gap-2.5">
+        <ShieldCheck className="h-5 w-5 text-accent" />
+        <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Approvals</h1>
       </div>
-      <p className="mb-6 text-sm text-muted">Changes that delete things, move money, message people or change automatic steps wait here until you say yes.</p>
+      <p className="mb-5 text-sm text-muted">Changes that delete things, move money, message people or change automatic steps wait here until you say yes.</p>
       {stale.length > 0 && (
-        <p className="mb-4 rounded-xl bg-ground px-4 py-3 text-sm text-muted">
+        <p className="mb-4 rounded-md border border-line bg-ground px-3 py-2.5 text-sm text-muted">
           Cleared {stale.length} earlier {stale.length === 1 ? "request" : "requests"} that no longer apply — the {stale.length === 1 ? "thing it was" : "things they were"} for {stale.length === 1 ? "has" : "have"} changed or been removed.
         </p>
       )}

@@ -200,21 +200,22 @@ type Kids = { children?: React.ReactNode; className?: string };
 
 function Card({ title, actions, className, children, padded = true }: Kids & { title?: React.ReactNode; actions?: React.ReactNode; padded?: boolean }) {
   return (
-    <section className={cx("rounded-[var(--card-radius)] border border-line bg-card shadow-soft", className)}>
+    <section className={cx("rounded-[var(--card-radius)] border border-line bg-card", className)}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-2 px-5 pb-2 pt-4">
+        <header className="flex min-h-[46px] items-center justify-between gap-2 border-b border-line px-4 py-2.5">
           {title && <h2 className="truncate text-sm font-semibold">{title}</h2>}
           {actions}
         </header>
       )}
-      <div className={padded ? cx("px-5 pb-5", !(title || actions) && "pt-5") : ""}>{children}</div>
+      <div className={padded ? "p-4" : ""}>{children}</div>
     </section>
   );
 }
 
 function Button({ variant = "primary", size = "md", type = "button", disabled, onClick, className, children }: Kids & { variant?: "primary" | "ghost" | "danger" | "link"; size?: "sm" | "md"; type?: "button" | "submit"; disabled?: boolean; onClick?: () => void }) {
-  const base = variant === "link" ? "text-accent hover:underline" : cx("inline-flex items-center justify-center gap-2 rounded-[var(--button-radius)] font-semibold transition-colors disabled:opacity-50", size === "sm" ? "px-3.5 py-1.5 text-xs" : "px-5 py-2.5 text-sm");
-  const look = variant === "primary" ? "bg-accent text-on-accent hover:bg-accent-hover" : variant === "danger" ? "bg-red-700 text-white hover:bg-red-800" : variant === "ghost" ? "border border-line bg-card text-ink hover:bg-ground" : "";
+  const base = variant === "link" ? "font-medium text-accent hover:underline disabled:opacity-50" : cx("inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--button-radius)] border font-medium leading-5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50", size === "sm" ? "px-2.5 py-1 text-xs" : "px-3.5 py-1.5 text-sm");
+  const ghost = "border-line bg-card shadow-[0_1px_1px_rgb(0_0_0/0.03)] hover:border-[color-mix(in_srgb,var(--color-ink)_22%,var(--color-line))] hover:bg-ground";
+  const look = variant === "primary" ? "border-accent bg-accent text-on-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_1px_2px_rgb(0_0_0/0.12)] hover:border-accent-hover hover:bg-accent-hover" : variant === "danger" ? cx(ghost, "text-red-600") : variant === "ghost" ? cx(ghost, "text-ink") : "";
   return (
     <button type={type} disabled={disabled} onClick={onClick} className={cx(base, look, className)}>
       {children}
@@ -224,8 +225,11 @@ function Button({ variant = "primary", size = "md", type = "button", disabled, o
 
 function Badge({ color, children, className }: Kids & { color?: string }) {
   return (
-    <span className={cx("inline-flex items-center gap-1.5 rounded-md bg-ground px-2.5 py-0.5 text-xs font-medium", className)}>
-      {color && <span className="h-2 w-2 rounded-full" style={{ background: color }} />}
+    <span
+      className={cx("inline-flex items-center gap-1.5 whitespace-nowrap rounded px-1.5 text-xs font-medium leading-[18px]", !color && "bg-ink/[0.06] text-muted", className)}
+      style={color ? { background: `color-mix(in srgb, ${color} 12%, var(--color-card))`, color: `color-mix(in srgb, ${color} 82%, var(--color-ink))` } : undefined}
+    >
+      {color && <span className="h-1.5 w-1.5 shrink-0 rounded-[2px]" style={{ background: color }} />}
       {children}
     </span>
   );
@@ -240,15 +244,15 @@ const Chevron = ({ open, className }: { open?: boolean; className?: string }) =>
 function Collapsible({ title, defaultOpen = true, actions, className, children }: Kids & { title: React.ReactNode; defaultOpen?: boolean; actions?: React.ReactNode }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <section className={cx("rounded-[var(--card-radius)] border border-line bg-card shadow-soft", className)}>
-      <header className="flex items-center gap-3 px-5 py-3.5">
+    <section className={cx("rounded-[var(--card-radius)] border border-line bg-card", className)}>
+      <header className="flex min-h-[46px] items-center gap-3 px-4 py-2.5">
         <button type="button" className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
           <span className="truncate text-sm font-semibold">{title}</span>
-          <span className="ml-auto rounded-md p-1.5 text-muted hover:bg-ground"><Chevron open={open} /></span>
+          <span className="ml-auto rounded-md p-1 text-muted hover:bg-ink/[0.04] hover:text-ink"><Chevron open={open} /></span>
         </button>
         {actions}
       </header>
-      {open && <div className="px-5 pb-5">{children}</div>}
+      {open && <div className="border-t border-line p-4">{children}</div>}
     </section>
   );
 }
@@ -257,9 +261,9 @@ function Tabs({ tabs, defaultTab, className }: { tabs: { id: string; label: Reac
   const [active, setActive] = useState(defaultTab ?? tabs[0]?.id);
   return (
     <div className={className}>
-      <div className="mb-4 flex flex-wrap gap-2" role="tablist">
+      <div className="mb-4 flex flex-wrap gap-x-5 border-b border-line" role="tablist">
         {tabs.map((t) => (
-          <button key={t.id} role="tab" aria-selected={t.id === active} onClick={() => setActive(t.id)} className={cx("rounded-[var(--button-radius)] px-4 py-1.5 text-sm", t.id === active ? "bg-accent text-on-accent" : "text-muted hover:bg-ground")}>
+          <button key={t.id} role="tab" aria-selected={t.id === active} onClick={() => setActive(t.id)} className={cx("-mb-px border-b-2 py-2.5 text-sm font-medium transition-colors", t.id === active ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink")}>
             {t.label}
           </button>
         ))}
@@ -269,18 +273,18 @@ function Tabs({ tabs, defaultTab, className }: { tabs: { id: string; label: Reac
   );
 }
 
-const inputCls = "w-full rounded-[min(var(--card-radius),12px)] border border-line bg-card px-4 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent-tint";
+const inputCls = "w-full rounded-[var(--button-radius)] border border-line bg-card px-3 py-2 text-sm leading-5 text-ink outline-none placeholder:text-faint focus:border-accent focus:ring-3 focus:ring-[color-mix(in_srgb,var(--color-accent)_18%,transparent)]";
 // `popover`: no <label> element, because a click inside a label is forwarded to its first
 // button — clicking an option would reopen the dropdown.
 const Labelled = ({ label, children, className, popover }: Kids & { label?: React.ReactNode; popover?: boolean }) =>
   label && popover ? (
     <div className={cx("block", className)}>
-      <span className="mb-1.5 block text-sm font-medium">{label}</span>
+      <span className="mb-1.5 block text-[13px] font-medium">{label}</span>
       {children}
     </div>
   ) : label ? (
     <label className={cx("block", className)}>
-      <span className="mb-1.5 block text-sm font-medium">{label}</span>
+      <span className="mb-1.5 block text-[13px] font-medium">{label}</span>
       {children}
     </label>
   ) : (
@@ -343,12 +347,12 @@ function Select({ value, onChange, options, placeholder = "Choose…", label, cl
   return (
     <Labelled label={label} className={className} popover>
       <div ref={ref} className="relative">
-        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={cx(inputCls, "relative truncate pr-11 text-left")}>
-          <span className={current ? "" : "text-muted"}>{current?.label ?? placeholder}</span>
-          <Chevron open={open} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-muted" />
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className={cx(inputCls, "relative truncate pr-9 text-left")}>
+          <span className={current ? "" : "text-faint"}>{current?.label ?? placeholder}</span>
+          <Chevron open={open} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
         </button>
         {open && (
-          <ul role="listbox" className="absolute left-0 right-0 top-full z-50 mt-1.5 max-h-64 overflow-y-auto rounded-[min(var(--card-radius),16px)] border border-line bg-card p-1.5 shadow-lg">
+          <ul role="listbox" className="absolute left-0 right-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-[var(--card-radius)] border border-line bg-card p-1 shadow-[0_1px_2px_rgb(20_20_18/0.06),0_12px_40px_-8px_rgb(20_20_18/0.22)]">
             {options.map((o) => (
               <li
                 key={o.value}
@@ -359,7 +363,7 @@ function Select({ value, onChange, options, placeholder = "Choose…", label, cl
                   setOpen(false);
                   onChange(o.value);
                 }}
-                className={cx("cursor-pointer truncate rounded-xl px-3 py-2 text-sm hover:bg-ground", o.value === value && "font-semibold text-accent")}
+                className={cx("cursor-pointer truncate rounded-[4px] px-2.5 py-1.5 text-sm hover:bg-ink/[0.04]", o.value === value && "bg-accent-tint font-medium text-accent")}
               >
                 {o.label}
               </li>
@@ -390,22 +394,22 @@ function DateTimeInput({ value, onChange, withTime = false, label, className }: 
     <Labelled label={label} className={className} popover>
       <div className="flex gap-2">
         <div ref={ref} className="relative flex-1">
-          <button type="button" onClick={() => setOpen(!open)} className={cx(inputCls, "relative pr-11 text-left")}>
-            <span className={date ? "" : "text-muted"}>{date ? formatDate(date) : "Pick a date"}</span>
-            <Chevron open={open} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-muted" />
+          <button type="button" onClick={() => setOpen(!open)} className={cx(inputCls, "relative pr-9 text-left tabular-nums")}>
+            <span className={date ? "" : "text-faint"}>{date ? formatDate(date) : "Pick a date"}</span>
+            <Chevron open={open} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
           </button>
           {open && (
-            <div className="absolute left-0 top-full z-50 mt-1.5 w-72 rounded-2xl border border-line bg-card p-3 shadow-lg">
+            <div className="absolute left-0 top-full z-50 mt-1 w-72 rounded-[var(--card-radius)] border border-line bg-card p-3 shadow-[0_1px_2px_rgb(20_20_18/0.06),0_12px_40px_-8px_rgb(20_20_18/0.22)]">
               <div className="mb-2 flex items-center">
-                <button type="button" className="rounded-md px-2 py-1 hover:bg-ground" onClick={() => setView((v) => ({ y: v.m ? v.y : v.y - 1, m: (v.m + 11) % 12 }))} aria-label="Previous month">‹</button>
+                <button type="button" className="rounded-md px-2 py-1 text-muted hover:bg-ink/[0.04] hover:text-ink" onClick={() => setView((v) => ({ y: v.m ? v.y : v.y - 1, m: (v.m + 11) % 12 }))} aria-label="Previous month">‹</button>
                 <span className="flex-1 text-center text-sm font-semibold">{new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(first)}</span>
-                <button type="button" className="rounded-md px-2 py-1 hover:bg-ground" onClick={() => setView((v) => ({ y: v.m === 11 ? v.y + 1 : v.y, m: (v.m + 1) % 12 }))} aria-label="Next month">›</button>
+                <button type="button" className="rounded-md px-2 py-1 text-muted hover:bg-ink/[0.04] hover:text-ink" onClick={() => setView((v) => ({ y: v.m === 11 ? v.y + 1 : v.y, m: (v.m + 1) % 12 }))} aria-label="Next month">›</button>
               </div>
-              <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted">{["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => <span key={d}>{d}</span>)}</div>
+              <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-faint">{["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => <span key={d}>{d}</span>)}</div>
               <div className="mt-1 grid grid-cols-7 gap-1">
                 {Array.from({ length: offset }, (_, i) => <span key={`x${i}`} />)}
                 {Array.from({ length: days }, (_, i) => (
-                  <button key={i} type="button" onClick={(e) => { e.preventDefault(); setOpen(false); set(iso(i + 1), time); }} className={cx("h-9 rounded-full text-sm", iso(i + 1) === date ? "bg-accent font-semibold text-on-accent" : "hover:bg-ground")}>
+                  <button key={i} type="button" onClick={(e) => { e.preventDefault(); setOpen(false); set(iso(i + 1), time); }} className={cx("h-8 rounded-md text-sm tabular-nums", iso(i + 1) === date ? "bg-accent font-medium text-on-accent" : "hover:bg-ink/[0.05]")}>
                     {i + 1}
                   </button>
                 ))}
@@ -425,7 +429,7 @@ function Spinner({ className }: { className?: string }) {
   return <span className={cx("inline-block h-4 w-4 animate-spin rounded-full border-2 border-line border-t-accent", className)} aria-label="Loading" />;
 }
 function Empty({ children, className }: Kids) {
-  return <p className={cx("py-6 text-center text-sm text-muted", className)}>{children ?? "Nothing here yet."}</p>;
+  return <p className={cx("rounded-[var(--card-radius)] border border-dashed border-line px-4 py-6 text-center text-sm text-muted", className)}>{children ?? "Nothing here yet."}</p>;
 }
 function Icon({ name, className }: { name: string; className?: string }) {
   return <span className={cx("inline-block", className)} aria-hidden data-icon={name} />;
@@ -472,7 +476,7 @@ function RecordForm({ table, fields, recordId, submitLabel = "Save", onSaved, cl
       {shown.map((f) => (
         <FieldInput key={f.id} field={f} value={values[f.id]} onChange={(v) => set(f.id, v)} table={table} />
       ))}
-      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && <p className="rounded-md border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-600">{error}</p>}
       <div><Button type="submit" disabled={busy}>{busy ? "Saving…" : submitLabel}</Button></div>
     </form>
   );
@@ -594,11 +598,11 @@ function viewFiles(value: unknown, index = 0) {
 function FileImage({ file, alt = "", className, fit = "cover", onClick }: { file: unknown; alt?: string; className?: string; fit?: "cover" | "contain"; onClick?: () => void }) {
   const f = asFileValue(file);
   const url = useFileUrl(f && (isImage(f) || isVideo(f)) ? f : null);
-  const box = className ?? "h-24 w-24 rounded-xl";
+  const box = className ?? "h-24 w-24 rounded-lg";
   if (!f) return <div className={cx("flex items-center justify-center bg-ground text-muted", box)}><Glyph d={IMAGE_D} className="h-6 w-6" /></div>;
   if (!isImage(f) && !isVideo(f))
     return (
-      <button type="button" onClick={() => openFile(f)} className={cx("inline-flex max-w-full items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm hover:bg-ground", className)}>
+      <button type="button" onClick={() => openFile(f)} className={cx("inline-flex max-w-full items-center gap-2 rounded-md border border-line bg-card px-2.5 py-1.5 text-sm hover:bg-ground", className)}>
         <Glyph d={FILE_D} className="h-4 w-4 shrink-0 text-muted" />
         <span className="truncate">{f.name}</span>
       </button>
@@ -623,7 +627,7 @@ function FileImage({ file, alt = "", className, fit = "cover", onClick }: { file
 }
 
 /** A grid of photos and videos (a gallery field, or several files); tap one to view them all full screen. */
-function Gallery({ files, className, itemClassName = "aspect-square w-full rounded-xl", empty }: { files: unknown; className?: string; itemClassName?: string; empty?: React.ReactNode }) {
+function Gallery({ files, className, itemClassName = "aspect-square w-full rounded-lg", empty }: { files: unknown; className?: string; itemClassName?: string; empty?: React.ReactNode }) {
   const list = asFileList(files);
   if (!list.length) return <>{empty ?? null}</>;
   return (
@@ -674,7 +678,7 @@ function FileInput({ table, field, value, onChange, label, accept = "image/*,vid
   return (
     <Labelled label={label} className={className} popover>
       <div
-        className={cx("rounded-2xl", over && "bg-accent-tint ring-2 ring-accent")}
+        className={cx("rounded-[var(--card-radius)]", over && "bg-accent-tint ring-2 ring-accent")}
         onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setOver(true); } }}
         onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); void add([...e.dataTransfer.files]); }}
@@ -682,24 +686,24 @@ function FileInput({ table, field, value, onChange, label, accept = "image/*,vid
       >
         <input ref={input} type="file" className="hidden" accept={accept} multiple={multiple} onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ""; }} />
         {!files.length && !busy ? (
-          <button type="button" onClick={() => input.current?.click()} className="flex w-full flex-col items-center gap-1.5 rounded-2xl border-2 border-dashed border-line px-4 py-6 text-sm text-muted hover:border-accent hover:text-accent">
+          <button type="button" onClick={() => input.current?.click()} className="flex w-full flex-col items-center gap-1.5 rounded-[var(--card-radius)] border border-dashed border-line bg-ground px-4 py-6 text-sm text-muted hover:border-accent hover:text-accent">
             <Glyph d={IMAGE_D} className="h-6 w-6" />
-            <span className="font-semibold text-ink">{media ? (multiple ? "Add photos or videos" : "Add a photo") : "Add a file"}</span>
+            <span className="font-medium text-ink">{media ? (multiple ? "Add photos or videos" : "Add a photo") : "Add a file"}</span>
             <span className="text-xs">Drop here, paste, or tap{media ? " — on a phone you can take one" : ""}</span>
           </button>
         ) : (
           <div className="flex flex-wrap gap-2">
             {files.map((f, i) => (
               <div key={f.path} className="relative">
-                <FileImage file={f} className="h-20 w-20 rounded-xl" onClick={() => viewFiles(files, i)} />
-                <button type="button" onClick={() => remove(f.path)} className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-xs text-ground shadow" aria-label={`Remove ${f.name}`}>✕</button>
+                <FileImage file={f} className="h-20 w-20 rounded-lg border border-line" onClick={() => viewFiles(files, i)} />
+                <button type="button" onClick={() => remove(f.path)} className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-xs text-ground ring-2 ring-card" aria-label={`Remove ${f.name}`}>✕</button>
               </div>
             ))}
             {Array.from({ length: busy }, (_, i) => (
-              <div key={`up${i}`} className="flex h-20 w-20 items-center justify-center rounded-xl border border-line bg-ground" aria-label="Uploading"><Spinner /></div>
+              <div key={`up${i}`} className="flex h-20 w-20 items-center justify-center rounded-lg border border-line bg-ground" aria-label="Uploading"><Spinner /></div>
             ))}
             {(multiple || !files.length) && !(!multiple && busy) && (
-              <button type="button" onClick={() => input.current?.click()} className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-line text-xs text-muted hover:border-accent hover:text-accent">
+              <button type="button" onClick={() => input.current?.click()} className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line text-xs text-muted hover:border-accent hover:text-accent">
                 <Glyph d={PLUS_D} className="h-5 w-5" /> Add
               </button>
             )}
@@ -708,7 +712,7 @@ function FileInput({ table, field, value, onChange, label, accept = "image/*,vid
             )}
           </div>
         )}
-        {error && <p className="mt-1 text-sm text-red-700">{error}</p>}
+        {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
       </div>
     </Labelled>
   );
@@ -786,11 +790,11 @@ function Board({ table, field, records: rows, renderCard, columns, onCardClick, 
         {cols.map((c) => {
           const items = rows.filter((r) => groupOf(r) === c.id);
           return (
-            <div key={c.id} data-col={c.id} className={cx("flex w-64 shrink-0 flex-col rounded-2xl p-2 transition-colors", drag?.live && drag.over === c.id ? "bg-accent-tint ring-2 ring-accent/40" : "bg-ground")}>
+            <div key={c.id} data-col={c.id} className={cx("flex w-64 shrink-0 flex-col rounded-[var(--card-radius)] border p-1.5 transition-colors", drag?.live && drag.over === c.id ? "border-accent bg-accent-tint" : "border-line bg-ground")}>
               <div className="flex items-center gap-2 px-2 py-1.5">
-                <span className="h-2 w-2 rounded-full" style={{ background: c.color ?? "var(--color-muted)" }} />
-                <span className="truncate text-sm font-semibold">{c.label}</span>
-                <span className="ml-auto text-xs text-muted">{items.length}</span>
+                <span className="h-1.5 w-1.5 shrink-0 rounded-[2px]" style={{ background: c.color ?? "var(--color-muted)" }} />
+                <span className="truncate text-[13px] font-semibold">{c.label}</span>
+                <span className="ml-auto text-xs tabular-nums text-faint">{items.length}</span>
               </div>
               <div className="min-h-12 space-y-2 p-0.5">
                 {items.map((r) => (
@@ -829,11 +833,11 @@ function Board({ table, field, records: rows, renderCard, columns, onCardClick, 
         })}
       </div>
       {dragged && drag && (
-        <div className="pointer-events-none fixed z-50 rotate-2 opacity-90 shadow-lg" style={{ left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w }}>
+        <div className="pointer-events-none fixed z-50 rotate-1 opacity-95 shadow-[0_1px_2px_rgb(20_20_18/0.06),0_12px_40px_-8px_rgb(20_20_18/0.22)]" style={{ left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w }}>
           {renderCard(dragged)}
         </div>
       )}
-      {error && <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && <p className="mt-2 rounded-md border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-600">{error}</p>}
     </div>
   );
 }
@@ -857,10 +861,10 @@ class Boundary extends React.Component<{ children: React.ReactNode }, { error: s
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <div role="alert" className="m-1 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+      <div role="alert" className="m-1 rounded-[var(--card-radius)] border border-red-500/25 bg-red-500/10 p-4 text-sm text-red-600">
         <p className="font-semibold">This part couldn’t load.</p>
         <p className="mt-1 break-words">{this.state.error}</p>
-        <button type="button" className="mt-3 rounded-md bg-white px-4 py-1.5 font-medium text-red-800 ring-1 ring-red-200 hover:bg-red-100" onClick={() => this.setState({ error: null })}>
+        <button type="button" className="mt-3 rounded-[var(--button-radius)] border border-line bg-card px-3 py-1.5 font-medium text-ink hover:bg-ground" onClick={() => this.setState({ error: null })}>
           Try again
         </button>
       </div>

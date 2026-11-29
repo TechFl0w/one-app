@@ -131,7 +131,7 @@ export function WhatsAppInbox({
               <li key={m.id} className={`flex ${m.direction === "out" ? "justify-end" : ""}`}>
                 <div className={`max-w-[80%] rounded-lg border px-3 py-2 text-sm ${m.direction === "out" ? "border-transparent bg-accent-tint" : "border-line bg-card"}`}>
                   <p className="whitespace-pre-wrap">{m.body}</p>
-                  <p className="num mt-1 text-[11px] text-faint">{m.direction === "out" ? `${AUTHOR[m.author] ?? m.author} · ` : ""}{when(m.created_at)}</p>
+                  <p className="mt-1 text-[11px] text-faint">{m.direction === "out" ? `${AUTHOR[m.author] ?? m.author} · ` : ""}<span className="num">{when(m.created_at)}</span></p>
                 </div>
               </li>
             ))}

@@ -38,7 +38,7 @@ export function useFileUrl(bridge: SandboxBridge | undefined, path: string | und
 
 // ---------- thumbnails ----------
 
-export function MediaThumb({ file, bridge, className = "h-24 w-24 rounded-xl", onClick, label }: { file: SandboxFile; bridge?: SandboxBridge; className?: string; onClick?: () => void; label?: string }) {
+export function MediaThumb({ file, bridge, className = "h-24 w-24 rounded-md", onClick, label }: { file: SandboxFile; bridge?: SandboxBridge; className?: string; onClick?: () => void; label?: string }) {
   const video = isVideoFile(file);
   const picture = isImageFile(file) ? file.path : video ? file.poster : undefined;
   const url = useFileUrl(bridge, picture);
@@ -124,7 +124,7 @@ function ViewerDialog({ bridge, files, index, onIndex, onClose }: { bridge?: San
       <div className="flex h-full flex-col">
         <div className="flex items-center gap-3 px-4 py-3 text-sm">
           <span className="min-w-0 flex-1 truncate">{file.name}</span>
-          {files.length > 1 && <span className="text-white/60">{index + 1} / {files.length}</span>}
+          {files.length > 1 && <span className="num text-white/60">{index + 1} / {files.length}</span>}
           {url && (
             <a href={url} target="_blank" rel="noreferrer" className="rounded-md p-2 text-white hover:bg-white/10" aria-label="Open the original">
               <Download className="h-5 w-5" />
@@ -170,7 +170,7 @@ export function MediaGallery({ value, bridge, size = "h-24 w-24", label }: { val
   return (
     <div className="flex flex-wrap gap-2">
       {files.map((f, i) => (
-        <MediaThumb key={f.path} file={f} bridge={bridge} className={`${size} rounded-xl`} label={label} onClick={() => viewer?.open(files, i, bridge)} />
+        <MediaThumb key={f.path} file={f} bridge={bridge} className={`${size} rounded-md`} label={label} onClick={() => viewer?.open(files, i, bridge)} />
       ))}
     </div>
   );
@@ -271,7 +271,7 @@ export function MediaUploader({
 
   return (
     <div
-      className={`relative rounded-2xl transition-colors ${over ? "bg-accent-tint ring-2 ring-accent" : ""}`}
+      className={`relative rounded-lg transition-colors ${over ? "bg-accent-tint ring-2 ring-accent" : ""}`}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
@@ -288,28 +288,28 @@ export function MediaUploader({
       {required && empty && <input tabIndex={-1} aria-hidden className="pointer-events-none absolute inset-0 opacity-0" required value="" onChange={() => {}} onFocus={() => input.current?.focus()} />}
       <input ref={input} id={id} type="file" className="sr-only" accept={accept} multiple={multiple} onChange={(e) => { void add([...(e.target.files ?? [])]); e.target.value = ""; }} />
       {empty ? (
-        <button type="button" onClick={() => input.current?.click()} className="flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-line px-4 py-7 text-sm text-muted hover:border-accent hover:text-accent">
-          <ImagePlus className="h-7 w-7" />
-          <span className="font-semibold text-ink">{media ? (multiple ? "Add photos or videos" : "Add a photo") : "Add a file"}</span>
+        <button type="button" onClick={() => input.current?.click()} className="flex w-full flex-col items-center gap-1.5 rounded-lg border border-dashed border-line px-4 py-6 text-sm text-muted hover:border-accent hover:text-accent">
+          <ImagePlus className="h-6 w-6" />
+          <span className="font-medium text-ink">{media ? (multiple ? "Add photos or videos" : "Add a photo") : "Add a file"}</span>
           <span className="text-xs">Drop here, paste, or tap{media ? " — on a phone you can take one" : ""}</span>
         </button>
       ) : (
         <div className="flex flex-wrap gap-2">
           {files.map((f, i) => (
             <div key={f.path} className="group relative">
-              <MediaThumb file={f} bridge={bridge} className="h-24 w-24 rounded-xl" onClick={() => viewer?.open(files, i, bridge)} />
-              <button type="button" onClick={() => remove(f.path)} className="absolute -right-1.5 -top-1.5 rounded-md bg-ink p-1 text-ground shadow opacity-90 hover:opacity-100" aria-label={`Remove ${f.name}`}>
+              <MediaThumb file={f} bridge={bridge} className="h-24 w-24 rounded-md" onClick={() => viewer?.open(files, i, bridge)} />
+              <button type="button" onClick={() => remove(f.path)} className="absolute -right-1.5 -top-1.5 rounded-md bg-ink p-1 text-ground shadow-pop opacity-90 hover:opacity-100" aria-label={`Remove ${f.name}`}>
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
           ))}
           {pending.map((p) => (
-            <div key={p.id} className="relative h-24 w-24 overflow-hidden rounded-xl border border-line bg-ground" title={p.error ?? p.name}>
+            <div key={p.id} className="relative h-24 w-24 overflow-hidden rounded-md border border-line bg-ground" title={p.error ?? p.name}>
               {/* eslint-disable-next-line @next/next/no-img-element -- local preview of the file being uploaded */}
               {p.preview && <img src={p.preview} alt="" className="h-full w-full object-cover opacity-60" />}
               {!p.preview && <span className="flex h-full items-center justify-center text-xs text-muted">{p.video ? "Video" : "File"}</span>}
               {p.error ? (
-                <span className="absolute inset-x-1 bottom-1 rounded-md bg-bad px-1 py-0.5 text-center text-[10px] font-semibold text-on-accent">Failed</span>
+                <span className="absolute inset-x-1 bottom-1 rounded bg-bad px-1 py-0.5 text-center text-[10px] font-medium text-on-accent">Failed</span>
               ) : (
                 <span className="absolute inset-x-2 bottom-2 h-1.5 overflow-hidden rounded-full bg-white/70">
                   <span className="block h-full bg-accent transition-[width]" style={{ width: `${Math.round(p.progress * 100)}%` }} />
@@ -318,7 +318,7 @@ export function MediaUploader({
             </div>
           ))}
           {(multiple || !files.length) && (
-            <button type="button" onClick={() => input.current?.click()} disabled={!multiple && busy} className="flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-line text-xs text-muted hover:border-accent hover:text-accent">
+            <button type="button" onClick={() => input.current?.click()} disabled={!multiple && busy} className="flex h-24 w-24 flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line text-xs text-muted hover:border-accent hover:text-accent">
               <ImagePlus className="h-5 w-5" /> Add
             </button>
           )}
@@ -355,7 +355,7 @@ export function FileCell({ value, size = "h-10 w-10" }: { value: unknown; size?:
           onClick={() => viewer?.open(files, i, bridge)}
         />
       ))}
-      {files.length > 3 && <span className="text-xs font-semibold text-muted">+{files.length - 3}</span>}
+      {files.length > 3 && <span className="num text-xs font-medium text-muted">+{files.length - 3}</span>}
     </span>
   );
 }
@@ -371,7 +371,7 @@ export function CoverImage({ value, className = "h-28 w-full", label }: { value:
   const url = useFileUrl(bridge, file ? (video ? file.poster : file.path) : undefined);
   const starter = !url && label ? matchIcon(label) : undefined;
   return (
-    <div className={`relative overflow-hidden bg-gradient-to-br from-[#ECE7DD] to-[#DDD5C7] text-[#9A9283] ${className}`} role="img" aria-label={label ? `Photo of ${label}` : "Photo"}>
+    <div className={`relative overflow-hidden bg-[color-mix(in_srgb,var(--ink)_5%,var(--card))] text-faint ${className}`} role="img" aria-label={label ? `Photo of ${label}` : "Photo"}>
       {url ? (
         // eslint-disable-next-line @next/next/no-img-element -- short-lived signed link
         <img src={url} alt="" className="h-full w-full object-cover" />

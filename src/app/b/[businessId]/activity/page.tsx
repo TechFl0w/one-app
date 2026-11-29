@@ -16,20 +16,20 @@ export default async function ActivityPage({ params }: PageProps<"/b/[businessId
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="mb-6 flex items-center gap-3">
-        <History className="h-6 w-6 text-accent" />
-        <h1 className="text-2xl font-bold tracking-tight">Activity</h1>
+      <div className="mb-5 flex items-center gap-2.5">
+        <History className="h-5 w-5 text-accent" />
+        <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Activity</h1>
       </div>
       {lines.length === 0 ? (
-        <div className="card p-10 text-center text-sm text-muted">Nothing yet — or only owners and admins can see activity.</div>
+        <div className="rounded-lg border border-dashed border-line p-10 text-center text-sm text-muted">Nothing yet — or only owners and admins can see activity.</div>
       ) : (
-        <ol className="card divide-y divide-line/70">
+        <ol className="card divide-y divide-line-soft">
           {lines.map((l) => (
-            <li key={l.id} className="px-5 py-3">
+            <li key={l.id} className="px-4 py-3">
               <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                <span className={`font-semibold ${l.who === "Assistant" ? "text-accent" : ""}`}>{l.who}</span>
+                <span className={`font-medium ${l.who === "Assistant" ? "text-accent" : ""}`}>{l.who}</span>
                 <span className="min-w-0 flex-1">{l.what}</span>
-                <time className="text-xs text-muted" dateTime={l.at}>{formatDateTime(l.at, ctx)}</time>
+                <time className="num text-xs text-muted" dateTime={l.at}>{formatDateTime(l.at, ctx)}</time>
               </div>
               {l.historyId && (
                 <div className="mt-1.5">

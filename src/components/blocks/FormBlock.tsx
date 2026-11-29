@@ -55,7 +55,7 @@ export function FormBlock({
   };
 
   return (
-    <form key={state.ok ? state.nonce : "form"} action={formAction} className="flex h-full flex-col gap-3 overflow-auto px-5 pb-5">
+    <form key={state.ok ? state.nonce : "form"} action={formAction} className="flex h-full flex-col gap-3.5 overflow-auto p-4">
       {fields.map((f) => (
         <div key={f.id}>
           {f.type === "checkbox" ? (
@@ -80,7 +80,7 @@ export function FormBlock({
         </div>
       ))}
       {state.message && (
-        <p className={`rounded-xl px-3 py-2 text-sm ${state.ok ? "bg-accent-tint text-accent" : "bg-red-50 text-red-700"}`}>{state.message}</p>
+        <p className={`rounded-md px-3 py-2 text-sm ${state.ok ? "bg-accent-tint text-accent" : "bg-red-50 text-red-700"}`}>{state.message}</p>
       )}
       <button className="btn-primary mt-auto self-start" disabled={pending}>
         {pending ? "Saving…" : submitLabel}

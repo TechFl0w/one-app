@@ -23,16 +23,16 @@ export default async function PageHistory({ params }: PageProps<"/b/[businessId]
       <Link href={`/b/${businessId}/p/${pageId}`} className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
         <ArrowLeft className="h-4 w-4" /> Back to {page.label}
       </Link>
-      <div className="mb-6 flex items-center gap-3">
-        <History className="h-6 w-6 text-accent" />
-        <h1 className="text-2xl font-bold tracking-tight">History of “{page.label}”</h1>
+      <div className="mb-5 flex items-center gap-2.5">
+        <History className="h-5 w-5 text-accent" />
+        <h1 className="text-[22px] font-semibold tracking-[-0.02em]">History of “{page.label}”</h1>
       </div>
       {versions.length === 0 ? (
-        <div className="card p-10 text-center text-sm text-muted">No changes to this page yet.</div>
+        <div className="rounded-lg border border-dashed border-line p-10 text-center text-sm text-muted">No changes to this page yet.</div>
       ) : (
-        <ol className="card divide-y divide-line/70">
+        <ol className="card divide-y divide-line-soft">
           {versions.map((v, i) => (
-            <li key={v.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
+            <li key={v.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{v.summary || "Changed"}</p>
                 <p className="text-xs text-muted">

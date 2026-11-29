@@ -233,7 +233,7 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`btn-primary fixed bottom-5 right-5 z-30 shadow-soft ${editing ? "hidden" : ""}`}
+        className={`btn-primary fixed bottom-5 right-5 z-30 shadow-pop! ${editing ? "hidden" : ""}`}
       >
         <Sparkles className="h-4 w-4" /> Ask the assistant
       </button>
@@ -242,7 +242,7 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
 
   return (
     <aside
-      className="fixed inset-0 z-40 flex flex-col bg-card shadow-soft md:inset-y-0 md:left-auto md:right-0 md:w-[400px] md:border-l md:border-line"
+      className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-card md:inset-auto md:bottom-4 md:right-4 md:top-4 md:w-[400px] md:rounded-xl md:border md:border-line md:shadow-pop"
       aria-label="Assistant"
       // Drop images anywhere on the panel.
       onDragOver={(e) => e.preventDefault()}
@@ -251,20 +251,20 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
         void addFiles(e.dataTransfer.files);
       }}
     >
-      <header className="flex items-center gap-2 border-b border-line px-5 py-4">
-        <Sparkles className="h-4 w-4 text-accent" />
-        <h2 className="flex-1 font-semibold">Assistant</h2>
-        <button type="button" className="rounded-md p-1.5 hover:bg-ground" onClick={() => setOpen(false)} aria-label="Close assistant">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4">
+        <Sparkles className="h-3.5 w-3.5 text-accent" />
+        <h2 className="flex-1 text-sm font-semibold">Assistant</h2>
+        <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ink/[0.05] hover:text-ink" onClick={() => setOpen(false)} aria-label="Close assistant">
           <X className="h-4 w-4" />
         </button>
       </header>
 
-      <div ref={listRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4" aria-live="polite">
+      <div ref={listRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4" aria-live="polite">
         {transcript.length === 0 && (
-          <div className="space-y-3">
-            <p className="text-sm text-muted">Ask about your business, or tell me what to change. I can see the page you’re on.</p>
+          <div className="space-y-2">
+            <p className="mb-3 text-sm text-muted">Ask about your business, or tell me what to change. I can see the page you’re on.</p>
             {SUGGESTIONS.map((s) => (
-              <button key={s} type="button" className="block w-full rounded-2xl border border-line px-4 py-2.5 text-left text-sm hover:bg-ground" onClick={() => send(s)}>
+              <button key={s} type="button" className="block w-full rounded-md border border-line px-3 py-2 text-left text-[13px] text-muted hover:border-[color-mix(in_srgb,var(--ink)_22%,var(--line))] hover:text-ink" onClick={() => send(s)}>
                 {s}
               </button>
             ))}
@@ -273,8 +273,8 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
         {transcript.map((m) => (
           <ChatBubble key={m.id} item={m} busy={busy} onAction={(a) => act(m, a)} />
         ))}
-        {busy && <p className="text-sm text-muted" role="status">Thinking…</p>}
-        {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">{error}</p>}
+        {busy && <p className="text-[13px] text-faint" role="status">Thinking…</p>}
+        {error && <p className="rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-800" role="alert">{error}</p>}
       </div>
 
       {images.length > 0 && (
@@ -282,8 +282,8 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
           {images.map((im, i) => (
             <li key={im.url} className="relative">
               {/* eslint-disable-next-line @next/next/no-img-element -- local preview of an attached image */}
-              <img src={im.url} alt="" className="h-14 w-14 rounded-xl border border-line object-cover" />
-              <button type="button" className="absolute -right-1.5 -top-1.5 rounded-md bg-ink p-0.5 text-ground" onClick={() => setImages((x) => x.filter((_, j) => j !== i))} aria-label="Remove image">
+              <img src={im.url} alt="" className="h-12 w-12 rounded-md border border-line object-cover" />
+              <button type="button" className="absolute -right-1.5 -top-1.5 rounded-full bg-ink p-0.5 text-ground" onClick={() => setImages((x) => x.filter((_, j) => j !== i))} aria-label="Remove image">
                 <X className="h-3 w-3" />
               </button>
             </li>
@@ -305,11 +305,11 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
         }}
       >
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.target.value = ""; }} />
-        <button type="button" className="h-11 w-11 shrink-0 rounded-full p-0 text-muted hover:bg-ground hover:text-ink disabled:opacity-40" onClick={() => fileRef.current?.click()} disabled={busy || images.length >= 8} aria-label="Attach an image" title="Attach a design or screenshot">
-          <ImagePlus className="mx-auto h-5 w-5" />
+        <button type="button" className="h-[38px] w-[38px] shrink-0 rounded-md p-0 text-muted hover:bg-ink/[0.05] hover:text-ink disabled:opacity-40" onClick={() => fileRef.current?.click()} disabled={busy || images.length >= 8} aria-label="Attach an image" title="Attach a design or screenshot">
+          <ImagePlus className="mx-auto h-4 w-4" />
         </button>
         <textarea
-          className="input max-h-40 min-h-11 resize-none"
+          className="input max-h-40 min-h-[38px] resize-none"
           rows={1}
           placeholder="Ask or tell me what to change…"
           value={draft}
@@ -323,7 +323,7 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
           aria-label="Message"
           maxLength={4000}
         />
-        <button className="btn-primary h-11 w-11 shrink-0 p-0" disabled={busy || (!draft.trim() && !images.length)} aria-label="Send">
+        <button className="btn-primary h-[38px] w-[38px] shrink-0 p-0" disabled={busy || (!draft.trim() && !images.length)} aria-label="Send">
           <ArrowUp className="h-4 w-4" />
         </button>
       </form>
@@ -341,37 +341,37 @@ const RESOLVED_LABEL: Record<NonNullable<ChatItem["resolved"]>, string> = {
 
 function ChatBubble({ item: m, busy, onAction }: { item: ChatItem; busy: boolean; onAction: (a: "keep" | "undo" | "confirm" | "cancel") => void }) {
   if (m.role === "owner") {
-    return <p className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-4 py-2.5 text-sm text-on-accent">{m.text}</p>;
+    return <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-lg bg-accent-tint px-3 py-2 text-sm text-ink">{m.text}</p>;
   }
   const r = m.response;
   return (
-    <div className="max-w-[92%] space-y-2">
-      <Markdown text={m.text} data-role="assistant-text" className="rounded-2xl rounded-bl-md bg-ground px-4 py-2.5 text-sm" />
+    <div className="space-y-2">
+      <Markdown text={m.text} data-role="assistant-text" className="text-sm leading-relaxed" />
       {r?.preview && (
-        <div className="rounded-2xl border border-line p-3 text-sm">
-          <p className="mb-1 font-semibold">{r.preview.summary}</p>
-          <ul className="mb-2 list-disc space-y-0.5 pl-5 text-muted">
+        <div className="rounded-lg border border-line bg-card p-3 text-sm">
+          <p className="mb-1 text-[13px] font-semibold">{r.preview.summary}</p>
+          <ul className="mb-3 list-disc space-y-0.5 pl-5 text-[13px] text-muted">
             {r.preview.ops.slice(0, 8).map((o, i) => <li key={i}>{o.description}</li>)}
-            {r.preview.ops.length > 8 && <li>…and {r.preview.ops.length - 8} more</li>}
+            {r.preview.ops.length > 8 && <li>…and <span className="num">{r.preview.ops.length - 8}</span> more</li>}
           </ul>
           {m.resolved ? <Resolved value={m.resolved} /> : (
             <div className="flex gap-2">
-              <button type="button" className="btn-primary px-4 py-1.5" disabled={busy} onClick={() => onAction("keep")}>Keep</button>
-              <button type="button" className="btn-ghost px-4 py-1.5" disabled={busy} onClick={() => onAction("undo")}>Undo</button>
+              <button type="button" className="btn-primary px-3 py-1 text-[13px]" disabled={busy} onClick={() => onAction("keep")}>Keep</button>
+              <button type="button" className="btn-ghost px-3 py-1 text-[13px]" disabled={busy} onClick={() => onAction("undo")}>Undo</button>
             </div>
           )}
         </div>
       )}
       {r?.confirm && (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3 text-sm">
-          <p className="mb-1 font-semibold">Needs your OK</p>
-          <ul className="mb-2 list-disc space-y-0.5 pl-5">
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
+          <p className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold text-amber-900"><span aria-hidden className="h-1.5 w-1.5 rounded-[2px] bg-warn" />Needs your OK</p>
+          <ul className="mb-3 list-disc space-y-0.5 pl-5 text-[13px]">
             {r.confirm.items.map((i, k) => <li key={k}>{i}</li>)}
           </ul>
           {m.resolved ? <Resolved value={m.resolved} /> : (
             <div className="flex gap-2">
-              <button type="button" className="btn-primary px-4 py-1.5" disabled={busy} onClick={() => onAction("confirm")}>Confirm</button>
-              <button type="button" className="btn-ghost px-4 py-1.5" disabled={busy} onClick={() => onAction("cancel")}>Cancel</button>
+              <button type="button" className="btn-primary px-3 py-1 text-[13px]" disabled={busy} onClick={() => onAction("confirm")}>Confirm</button>
+              <button type="button" className="btn-ghost px-3 py-1 text-[13px]" disabled={busy} onClick={() => onAction("cancel")}>Cancel</button>
             </div>
           )}
         </div>
@@ -382,7 +382,7 @@ function ChatBubble({ item: m, busy, onAction }: { item: ChatItem; busy: boolean
 
 function Resolved({ value }: { value: NonNullable<ChatItem["resolved"]> }) {
   return (
-    <p className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+    <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
       <Check className="h-3.5 w-3.5" /> {RESOLVED_LABEL[value]}
     </p>
   );

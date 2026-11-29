@@ -105,10 +105,10 @@ export function CalendarBlock({
   return (
     <div className="h-full overflow-auto px-4 pb-4">
       <div className="flex min-w-max">
-        <div className="sticky left-0 z-10 w-12 shrink-0 bg-card pt-8" style={hasAllDay ? { paddingTop: 32 + allDayRows * 26 + 8 } : undefined}>
+        <div className="sticky left-0 z-10 w-14 shrink-0 bg-card pt-8" style={hasAllDay ? { paddingTop: 32 + allDayRows * 26 + 8 } : undefined}>
           {hours.map((h) => (
             <div key={h} className="num relative text-[10.5px] text-faint" style={{ height: HOUR_PX }}>
-              <span className="absolute -top-2 right-2">{new Intl.DateTimeFormat(ctx.locale ?? "en-CA", { hour: "numeric", timeZone: "UTC" }).format(Date.UTC(2000, 0, 1, h))}</span>
+              <span className="absolute -top-2 right-2 whitespace-nowrap">{new Intl.DateTimeFormat(ctx.locale ?? "en-CA", { hour: "numeric", timeZone: "UTC" }).format(Date.UTC(2000, 0, 1, h))}</span>
             </div>
           ))}
         </div>

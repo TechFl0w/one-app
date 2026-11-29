@@ -72,20 +72,20 @@ export function DatePicker({ name, id, withTime = false, required, defaultValue 
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
-          className={`relative w-full rounded-xl border bg-card py-2.5 pl-11 pr-11 text-left text-sm outline-none ${open ? "border-accent ring-2 ring-accent-tint" : "border-line hover:border-ink/25"}`}
+          className={`relative w-full rounded-[var(--button-radius)] border bg-card py-2 pl-9 pr-9 text-left text-sm leading-5 outline-none ${open ? "border-accent ring-3 ring-[color-mix(in_srgb,var(--accent)_18%,transparent)]" : "border-line hover:border-[color-mix(in_srgb,var(--ink)_22%,var(--line))] focus-visible:border-accent"}`}
         >
-          <CalendarDays className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <span className={date ? "" : "text-muted"}>{shown || "Pick a date"}</span>
-          <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />
+          <span className={date ? "" : "text-faint"}>{shown || "Pick a date"}</span>
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />
         </button>
         {open && pos && createPortal(
-          <div ref={pop} role="dialog" aria-label="Choose a date" style={{ position: "fixed", left: pos.left, top: pos.top, bottom: pos.bottom }} className="z-[100] w-72 rounded-2xl border border-line bg-card p-3 shadow-lg">
+          <div ref={pop} role="dialog" aria-label="Choose a date" style={{ position: "fixed", left: pos.left, top: pos.top, bottom: pos.bottom }} className="z-[100] w-72 rounded-lg border border-line bg-card p-3 shadow-pop">
             <div className="mb-2 flex items-center">
-              <button type="button" className="rounded-md p-1.5 hover:bg-ground" onClick={() => move(-1)} aria-label="Previous month"><ChevronLeft className="h-4 w-4" /></button>
+              <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" onClick={() => move(-1)} aria-label="Previous month"><ChevronLeft className="h-4 w-4" /></button>
               <span className="flex-1 text-center text-sm font-semibold">{month}</span>
-              <button type="button" className="rounded-md p-1.5 hover:bg-ground" onClick={() => move(1)} aria-label="Next month"><ChevronRight className="h-4 w-4" /></button>
+              <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" onClick={() => move(1)} aria-label="Next month"><ChevronRight className="h-4 w-4" /></button>
             </div>
-            <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted">
+            <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-faint">
               {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => <span key={d}>{d}</span>)}
             </div>
             <div className="mt-1 grid grid-cols-7 gap-1">
@@ -101,7 +101,7 @@ export function DatePicker({ name, id, withTime = false, required, defaultValue 
                       set(d);
                       setOpen(false);
                     }}
-                    className={`h-9 rounded-full text-sm ${on ? "bg-accent font-semibold text-on-accent" : d === todayIso ? "font-semibold text-accent hover:bg-ground" : "hover:bg-ground"}`}
+                    className={`num h-8 rounded-md text-[13px] ${on ? "bg-accent font-medium text-on-accent" : d === todayIso ? "font-medium text-accent ring-1 ring-inset ring-line hover:bg-ground" : "hover:bg-ground"}`}
                     aria-pressed={on}
                   >
                     {i + 1}
@@ -109,9 +109,9 @@ export function DatePicker({ name, id, withTime = false, required, defaultValue 
                 );
               })}
             </div>
-            <div className="mt-2 flex justify-between border-t border-line pt-2 text-sm">
-              <button type="button" className="rounded-md px-3 py-1 text-accent hover:bg-ground" onClick={() => { set(todayIso); setView({ y: today.getFullYear(), m: today.getMonth() }); setOpen(false); }}>Today</button>
-              {date && !required && <button type="button" className="rounded-md px-3 py-1 text-muted hover:bg-ground" onClick={() => { setValue(""); setOpen(false); }}>Clear</button>}
+            <div className="mt-2 flex justify-between border-t border-line pt-2 text-[13px]">
+              <button type="button" className="rounded-md px-2.5 py-1 font-medium text-accent hover:bg-accent-tint" onClick={() => { set(todayIso); setView({ y: today.getFullYear(), m: today.getMonth() }); setOpen(false); }}>Today</button>
+              {date && !required && <button type="button" className="rounded-md px-2.5 py-1 text-muted hover:bg-ground hover:text-ink" onClick={() => { setValue(""); setOpen(false); }}>Clear</button>}
             </div>
           </div>,
           pos.host,

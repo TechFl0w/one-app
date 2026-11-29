@@ -144,7 +144,7 @@ export function Select({
   const labelText = selected.length
     ? options.filter((o) => selected.includes(o.value)).map((o) => o.label).join(", ") || placeholder
     : placeholder;
-  const pad = size === "sm" ? "py-1.5 pl-3 pr-10" : "py-2.5 pl-4 pr-11";
+  const pad = size === "sm" ? "py-1.5 pl-2.5 pr-8" : "py-2 pl-3 pr-9";
 
   return (
     <div ref={root} className={`relative ${className}`} onKeyDown={onKey}>
@@ -161,19 +161,19 @@ export function Select({
         aria-haspopup="listbox"
         aria-label={ariaLabel}
         onClick={() => (open ? setOpen(false) : show())}
-        className={`relative w-full truncate rounded-xl border bg-card text-left text-sm outline-none transition-colors ${pad} ${open ? "border-accent ring-2 ring-accent-tint" : "border-line hover:border-ink/25 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent-tint"}`}
+        className={`relative w-full truncate rounded-[var(--button-radius)] border bg-card text-left text-sm leading-5 outline-none transition-colors ${pad} ${open ? "border-accent ring-3 ring-[color-mix(in_srgb,var(--accent)_18%,transparent)]" : "border-line hover:border-[color-mix(in_srgb,var(--ink)_22%,var(--line))] focus-visible:border-accent focus-visible:ring-3 focus-visible:ring-[color-mix(in_srgb,var(--accent)_18%,transparent)]"}`}
       >
-        <span className={selected.length ? "" : "text-muted"}>{labelText}</span>
-        <ChevronDown className={`pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted transition-transform ${open ? "rotate-180" : ""}`} />
+        <span className={selected.length ? "" : "text-faint"}>{labelText}</span>
+        <ChevronDown className={`pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
       {open && pos && createPortal(
-        <div ref={pop} style={{ position: "fixed", left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom }} className="z-[100] overflow-hidden rounded-2xl border border-line bg-card shadow-lg">
+        <div ref={pop} style={{ position: "fixed", left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom }} className="z-[100] overflow-hidden rounded-lg border border-line bg-card shadow-pop">
           {canSearch && (
             <div className="flex items-center gap-2 border-b border-line px-3 py-2">
-              <Search className="h-4 w-4 text-muted" />
+              <Search className="h-4 w-4 text-faint" />
               <input
                 autoFocus
-                className="w-full bg-transparent text-sm outline-none"
+                className="w-full bg-transparent text-sm outline-none placeholder:text-faint"
                 placeholder="Search…"
                 value={query}
                 onChange={(e) => {
@@ -184,8 +184,8 @@ export function Select({
               />
             </div>
           )}
-          <ul id={listId} role="listbox" aria-multiselectable={multiple} className="max-h-64 overflow-y-auto p-1.5">
-            {shown.length === 0 && !(onAdd && query.trim()) && <li className="px-3 py-2 text-sm text-muted">No matches</li>}
+          <ul id={listId} role="listbox" aria-multiselectable={multiple} className="max-h-64 overflow-y-auto p-1">
+            {shown.length === 0 && !(onAdd && query.trim()) && <li className="px-2.5 py-1.5 text-sm text-muted">No matches</li>}
             {shown.map((o, i) => {
               const on = selected.includes(o.value);
               return (
@@ -199,7 +199,7 @@ export function Select({
                   ref={(el) => {
                     if (el && i === active) el.scrollIntoView({ block: "nearest" });
                   }}
-                  className={`flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-sm ${i === active ? "bg-ground" : ""} ${on ? "font-semibold text-accent" : ""}`}
+                  className={`flex cursor-pointer items-center gap-3 rounded-md px-2.5 py-1.5 text-sm ${i === active ? "bg-ground" : ""} ${on ? "font-medium text-accent" : ""}`}
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{o.label}</span>
@@ -211,9 +211,9 @@ export function Select({
             })}
           </ul>
           {(onAdd || onEditChoices) && (
-            <div className="border-t border-line p-1.5">
+            <div className="border-t border-line p-1">
               {onEditChoices && adding === null && (
-                <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { setOpen(false); onEditChoices(); }} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm text-muted hover:bg-ground hover:text-ink">
+                <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { setOpen(false); onEditChoices(); }} className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm text-muted hover:bg-ground hover:text-ink">
                   Edit choices…
                 </button>
               )}
@@ -222,7 +222,7 @@ export function Select({
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => (query.trim() && !shown.length ? void add(query) : setAdding(query.trim()))}
-                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-accent hover:bg-accent-tint"
+                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm font-medium text-accent hover:bg-accent-tint"
                 >
                   + {query.trim() && !shown.length ? `Add “${query.trim()}”` : `Add ${addLabel}`}
                 </button>
@@ -251,7 +251,7 @@ export function Select({
                     }}
                     aria-label={`New ${addLabel}`}
                   />
-                  <button type="button" disabled={addBusy || !adding.trim()} onClick={() => void add(adding)} className="btn-primary px-3 py-1.5 text-sm">
+                  <button type="button" disabled={addBusy || !adding.trim()} onClick={() => void add(adding)} className="btn-primary px-3 py-1.5">
                     {addBusy ? "…" : "Add"}
                   </button>
                 </form>

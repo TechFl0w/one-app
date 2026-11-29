@@ -31,20 +31,20 @@ export async function RecordPageView({ tableId, recordId, device, userId, env }:
   // A client whose work is invoiced by period gets "Invoice work".
   const billing = bp.documents?.find((d) => d.kind === "invoice" && d.bill && bp.tables.find((t) => t.id === d.bill!.table)?.fields.some((f) => f.id === d.bill!.customer && f.type === "link" && f.to === tableId));
   const header = (
-    <div className="mb-4 flex items-center gap-2 text-sm text-muted">
+    <div className="mb-4 flex items-center gap-1 text-[13px] text-muted">
       {listPage ? (
-        <Link href={`${basePath}/p/${listPage.id}`} className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-card hover:text-ink">
+        <Link href={`${basePath}/p/${listPage.id}`} className="-ml-2 inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-ink/[0.04] hover:text-ink">
           <ChevronLeft className="h-4 w-4" /> {listPage.label}
         </Link>
       ) : (
         <span>{table?.label}</span>
       )}
       {parent && parentTable && (
-        <Link href={`${basePath}/r/${parentTable.id}/${parent.id}`} className="truncate rounded-md px-2 py-1 hover:bg-card hover:text-ink">
+        <Link href={`${basePath}/r/${parentTable.id}/${parent.id}`} className="truncate rounded-md px-2 py-1 hover:bg-ink/[0.04] hover:text-ink">
           › {recordLabel(parentTable, parent)}
         </Link>
       )}
-      {record && table && <span className="truncate">› {recordLabel(table, record)}</span>}
+      {record && table && <span className="truncate font-medium text-ink">› {recordLabel(table, record)}</span>}
       {billing && record && table && <InvoiceWork table={billing.table} client={record.id} label={recordLabel(table, record)} />}
     </div>
   );
@@ -52,7 +52,7 @@ export async function RecordPageView({ tableId, recordId, device, userId, env }:
     return (
       <div className="mx-auto max-w-[1400px]">
         {header}
-        <div className="card p-12 text-center text-muted">{table ? "This record was deleted or doesn’t exist." : "This table doesn’t exist (anymore)."}</div>
+        <div className="rounded-lg border border-dashed border-line p-10 text-center text-sm text-muted">{table ? "This record was deleted or doesn’t exist." : "This table doesn’t exist (anymore)."}</div>
       </div>
     );
   }

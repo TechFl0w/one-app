@@ -13,7 +13,7 @@ export function RestoreButton({ label, action, question = "Put this page back th
       {result && <span className={`text-xs ${result.ok ? "text-accent" : "text-red-700"}`}>{result.message}</span>}
       <button
         type="button"
-        className="btn-ghost px-4 py-1.5 text-sm"
+        className="btn-ghost px-3 py-1.5"
         disabled={pending}
         onClick={() => {
           if (!window.confirm(question)) return;

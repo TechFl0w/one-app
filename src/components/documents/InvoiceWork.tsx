@@ -32,17 +32,17 @@ export function InvoiceWork({ table, client, label }: { table: string; client: s
     });
   return (
     <>
-      <button type="button" className="btn-ghost ml-auto px-4 py-1.5 text-sm" onClick={() => setOpen(true)}>
+      <button type="button" className="btn-ghost ml-auto py-1.5" onClick={() => setOpen(true)}>
         <ReceiptText className="h-4 w-4" /> Invoice work
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title={`Invoice ${label}’s work`}>
         <div className="grid gap-4">
           <p className="text-sm text-muted">Every finished visit in these dates that isn’t on an invoice yet goes on one draft invoice.</p>
           <div className="grid grid-cols-2 gap-3">
-            <label className="text-sm">From<input type="date" className="input mt-1" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-            <label className="text-sm">To<input type="date" className="input mt-1" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+            <label className="text-[13px] font-medium">From<input type="date" className="input mt-1" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+            <label className="text-[13px] font-medium">To<input type="date" className="input mt-1" value={to} onChange={(e) => setTo(e.target.value)} /></label>
           </div>
-          {msg && <p className="rounded-xl bg-ground px-3 py-2 text-sm">{msg}</p>}
+          {msg && <p className="rounded-md border border-line bg-ground px-3 py-2 text-sm text-muted">{msg}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
             <button type="button" className="btn-primary" disabled={pending} onClick={go}>{pending ? "Making it…" : "Make invoice"}</button>
