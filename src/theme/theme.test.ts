@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { themeCss, themeFontsHref, themeVars } from "./theme";
+import { accentSet, mixHex, themeCss, themeFontsHref, themeVars } from "./theme";
 
 describe("theme", () => {
   it("maps a theme to CSS variables and fonts", () => {
@@ -18,5 +18,10 @@ describe("theme", () => {
     expect(css).toContain(":root:not(.dark){--ground:#F0F0F0;--accent:#AA3366}");
     expect(css).toContain(":root.dark{--accent:color-mix(in srgb, #AA3366 62%, #ffffff)");
     expect(css).not.toMatch(/:root\.dark\{[^}]*--ground/);
+  });
+
+  it("derives hover and tint from one accent", () => {
+    expect(mixHex("#000000", "#FFFFFF", 0.5)).toBe("#808080");
+    expect(accentSet("#17694f")).toEqual({ accent: "#17694F", accentHover: "#135641", accentTint: "#E8F0ED" });
   });
 });

@@ -62,3 +62,25 @@ export function themeFontsHref(theme: Theme | undefined): string | null {
 }
 
 export const cssDeclarations = (vars: Record<string, string>) => Object.entries(vars).map(([k, v]) => `${k}:${v}`).join(";");
+
+const hex2 = (n: number) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, "0");
+/** Mix two #RRGGBB colours (`t` = share of `b`). */
+export function mixHex(a: string, b: string, t: number): string {
+  const p = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  return `#${[0, 1, 2].map((i) => hex2(p(a, i) * (1 - t) + p(b, i) * t)).join("")}`.toUpperCase();
+}
+
+/** An accent with its hover and tint, so owners only pick one colour. */
+export const accentSet = (accent: string) => ({ accent: accent.toUpperCase(), accentHover: mixHex(accent, "#000000", 0.18), accentTint: mixHex(accent, "#FFFFFF", 0.9) });
+
+/** Accent choices offered in Settings › Appearance (any hex also works). */
+export const ACCENT_PRESETS = [
+  { label: "Forest", hex: "#17694F" },
+  { label: "Harbour", hex: "#1D5B79" },
+  { label: "Ink", hex: "#1F2328" },
+  { label: "Teal", hex: "#0E7490" },
+  { label: "Clay", hex: "#A4512F" },
+  { label: "Ochre", hex: "#94650F" },
+  { label: "Rose", hex: "#B0436A" },
+  { label: "Cobalt", hex: "#2C5AA8" },
+] as const;

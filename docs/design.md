@@ -32,8 +32,12 @@ Tokens live in `src/app/globals.css`; use them (`bg-card`, `text-muted`, `border
 - **Figures strip:** KPI numbers in mono, label above in muted, no coloured bars on cards.
 - **Light and dark:** both are first-class. Each person picks Light / Dark / Match device (sidebar footer;
   stored per device). Customer-facing pages (website, booking, shared documents) stay light.
-- **Business theme:** owners can change accent, font, radius and density. In dark mode only the accent
-  carries over (lifted so it reads on dark); a business colour also shows on its logo tile.
+- **Ledger is the default, not a cage.** Owners change the look in Settings › Appearance (accent colour,
+  text and heading font, corners, button shape, menu position, reset to standard) or by asking the
+  assistant (`setTheme`, e.g. "match our shop's colours"). Both write the same blueprint theme through a
+  change set, so it's logged and undoable. Light mode uses all theme colours; dark mode keeps its own
+  palette and carries only the accent over, lifted so it reads on dark. Every screen must therefore use
+  tokens, never fixed colours, fonts or radii.
 - No purple, no gradients, no accent bars on cards.
 
 ## Shell
