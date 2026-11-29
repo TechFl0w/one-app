@@ -9,7 +9,8 @@ export const TONE: Record<Tone, { color: string; tint: string }> = {
   red: { color: "color-mix(in srgb, var(--bad) 85%, var(--ink))", tint: "color-mix(in srgb, var(--bad) 12%, var(--card))" },
   amber: { color: "color-mix(in srgb, var(--warn) 80%, var(--ink))", tint: "color-mix(in srgb, var(--warn) 14%, var(--card))" },
   blue: { color: "color-mix(in srgb, var(--info) 85%, var(--ink))", tint: "color-mix(in srgb, var(--info) 12%, var(--card))" },
-  purple: { color: "color-mix(in srgb, #6B46C1 75%, var(--ink))", tint: "color-mix(in srgb, #6B46C1 14%, var(--card))" },
+  // "purple" is kept as a tone name for saved setups, but drawn as slate (the design has no purple).
+  purple: { color: "color-mix(in srgb, #56607A 80%, var(--ink))", tint: "color-mix(in srgb, #56607A 14%, var(--card))" },
   neutral: { color: "var(--ink)", tint: "var(--ground)" },
 };
 

@@ -121,6 +121,9 @@ export function FieldValue({ field, value, labels, ctx }: { field: Field; value:
     case "money":
     case "number":
       return <span className="num">{valueText(field, value, labels, ctx)}</span>;
+    case "formula":
+    case "rollup":
+      return typeof value === "number" ? <span className="num">{valueText(field, value, labels, ctx)}</span> : <>{valueText(field, value, labels, ctx)}</>;
     default:
       return <>{valueText(field, value, labels, ctx)}</>;
   }

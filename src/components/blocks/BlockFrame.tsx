@@ -18,7 +18,7 @@ export function BlockFrame({
           {action}
         </header>
       )}
-      <div className={`min-h-0 flex-1 ${bodyClassName}`}>{children}</div>
+      <div className={`flex min-h-0 flex-1 flex-col ${bodyClassName}`}>{children}</div>
     </section>
   );
 }

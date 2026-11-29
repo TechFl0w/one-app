@@ -38,8 +38,8 @@ const alignsRight = (f: Field) => f.type === "money" || f.type === "number" || (
 
 export function Empty({ children }: { children: React.ReactNode }) {
   return (
-    <div className="h-full p-4">
-      <div className="flex h-full min-h-16 items-center justify-center rounded-lg border border-dashed border-line px-4 py-5 text-center text-sm text-muted">{children}</div>
+    <div className="flex min-h-0 flex-1 p-4">
+      <div className="flex min-h-14 flex-1 items-center justify-center rounded-lg border border-dashed border-line px-4 py-4 text-center text-sm text-muted">{children}</div>
     </div>
   );
 }

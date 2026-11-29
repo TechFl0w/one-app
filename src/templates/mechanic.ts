@@ -51,14 +51,14 @@ const sample: Question & { kind: "choice" } = {
   default: "yes",
 };
 
-const PURPLE = "#6B46C1";
+const SLATE = "#56607A";
 // Each stage its own colour, so the board reads at a glance (cool → warm → green when done).
 const STAGES: [string, string][] = [
   ["Booked", "#2B6CB0"],
   ["Checked in", "#3B7DC4"],
   ["Diagnosing", "#B7791F"],
-  ["Waiting approval", PURPLE],
-  ["Waiting for parts", "#8B5CF6"],
+  ["Waiting approval", SLATE],
+  ["Waiting for parts", "#0E7490"],
   ["In progress", "#C2410C"],
   ["Quality check", "#0E7490"],
   ["Ready for pickup", "#17694F"],

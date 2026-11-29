@@ -11,7 +11,7 @@ const S = optId;
 const rollup = (f: Omit<Extract<Field, { type: "rollup" }>, "type">): Field => ({ type: "rollup", ...f }) as Field;
 const formula = (id: string, label: string, expression: string, format: "money" | "number" = "money"): Field => ({ id, label, type: "formula", expression, format });
 
-export const LINE_KINDS: [string, string][] = [["Labour", COLORS.BLUE], ["Materials", COLORS.AMBER], ["Equipment", "#6B46C1"], ["Other", COLORS.GREY]];
+export const LINE_KINDS: [string, string][] = [["Labour", COLORS.BLUE], ["Materials", COLORS.AMBER], ["Equipment", "#0E7490"], ["Other", COLORS.GREY]];
 export const UNITS: [string][] = [["hr"], ["each"], ["m²"], ["m"], ["day"], ["job"]];
 
 export interface InvoicingOptions {
