@@ -34,7 +34,7 @@ export function OwnDomain({ state, sharedFrom, add, check, remove }: { state: Do
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${state.status === "verified" ? "bg-accent-tint text-accent" : state.status === "failed" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
+            <span className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${state.status === "verified" ? "bg-accent-tint text-accent" : state.status === "failed" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900"}`}>
               {state.status === "verified" ? "Verified" : state.status === "failed" ? "Records not found" : "Waiting for DNS"}
             </span>
             <span className="font-medium">{state.fromLocal}@{state.domain}</span>

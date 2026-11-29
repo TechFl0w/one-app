@@ -41,7 +41,7 @@ export function DocumentView({ doc, className = "" }: { doc: DocView; className?
         <div className="text-right">
           <p className="text-3xl font-extrabold tracking-tight">{doc.label}</p>
           {doc.number && <p className="mt-1 font-semibold text-[#6E685D]">{doc.number}</p>}
-          <span className="mt-2 inline-block rounded-full px-3 py-1 text-xs font-bold" style={{ background: s.tint, color: s.color }}>
+          <span className="mt-2 inline-block rounded-md px-3 py-1 text-xs font-bold" style={{ background: s.tint, color: s.color }}>
             {s.label}
           </span>
         </div>

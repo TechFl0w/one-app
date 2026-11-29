@@ -81,10 +81,11 @@ export function valueText(field: Field, value: unknown, labels: LinkLabels, ctx:
 export function Pill({ label, color }: { label: string; color?: string }) {
   return (
     <span
-      className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full px-2.5 py-0.5 text-xs font-medium"
-      style={{ background: color ? `${color}1A` : "var(--accent-tint)", color: color ?? "var(--accent)" }}
+      className="inline-flex max-w-full items-center gap-1.5 truncate rounded px-1.5 py-px text-xs font-medium leading-[18px]"
+      // The choice's own colour, mixed towards the theme so it reads on light and dark cards.
+      style={{ background: color ? `color-mix(in srgb, ${color} 12%, var(--card))` : "var(--accent-tint)", color: color ? `color-mix(in srgb, ${color} var(--badge-mix), var(--ink))` : "var(--accent)" }}
     >
-      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: color ?? "var(--accent)" }} />
+      <span className="h-1.5 w-1.5 shrink-0 rounded-[2px]" style={{ background: color ?? "var(--accent)" }} />
       {label}
     </span>
   );

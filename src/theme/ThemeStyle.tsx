@@ -1,18 +1,18 @@
 "use client";
 
 import { useEdit } from "@/components/edit/EditProvider";
-import { cssDeclarations, themeFontsHref, themeVars } from "./theme";
+import { themeCss, themeFontsHref } from "./theme";
 
-/** Applies the business's theme (from the live, possibly draft, blueprint) to the whole app. */
+/** Applies the business's theme (from the live, possibly draft, blueprint) to the whole app, in light and dark. */
 export function ThemeStyle() {
   const { blueprint } = useEdit();
-  const vars = themeVars(blueprint.theme);
+  const css = themeCss(blueprint.theme);
   const href = themeFontsHref(blueprint.theme);
-  if (!Object.keys(vars).length && !href) return null;
+  if (!css && !href) return null;
   return (
     <>
       {href && <link rel="stylesheet" href={href} />}
-      <style>{`:root{${cssDeclarations(vars)}}`}</style>
+      {css && <style>{css}</style>}
     </>
   );
 }

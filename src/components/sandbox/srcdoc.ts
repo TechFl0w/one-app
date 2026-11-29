@@ -4,17 +4,25 @@
  * /sandbox/ files, connect-src 'none'. Images only from our origin or data/blob URLs.
  */
 import type { Theme } from "@/schema/blueprint";
-import { themeFontsHref } from "@/theme/theme";
+import { BUILT_IN_FONT, darkThemeVars, themeFontsHref } from "@/theme/theme";
+
+const LIGHT = { ground: "#fafaf8", card: "#ffffff", line: "#e7e5df", ink: "#18191a", muted: "#6a6862", faint: "#9b9890", accent: "#17694f", accentHover: "#0f5640", accentTint: "#e8f1ec", onAccent: "#ffffff" };
+const DARK = { ground: "#111312", card: "#171a18", line: "#282c29", ink: "#e9eae6", muted: "#9a9e98", faint: "#6d716b", accent: "#4fb98e", accentHover: "#6cc9a2", accentTint: "#163027", onAccent: "#07130e" };
 
 /** Changes with every build of the sandbox scripts (see next.config.ts), so they can be cached forever. */
 const V = process.env.NEXT_PUBLIC_SANDBOX_VERSION ?? "dev";
 
 /** `css`: the screen's precompiled styles; without it the frame compiles Tailwind in the browser (older screens). */
-export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string): string {
-  const c = theme?.colors ?? {};
-  const font = theme?.font ?? "Plus Jakarta Sans";
+export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string, dark = false): string {
+  // Dark mode keeps the dark palette and only carries the business's accent over (lifted to read on dark).
+  const d = dark ? darkThemeVars(theme) : {};
+  const base = dark ? DARK : LIGHT;
+  const c = dark
+    ? { ...base, ...(d["--accent"] ? { accent: d["--accent"], accentHover: d["--accent-hover"], accentTint: d["--accent-tint"], onAccent: d["--on-accent"] } : {}) }
+    : { ...base, ...theme?.colors };
+  const font = theme?.font ?? BUILT_IN_FONT;
   const heading = theme?.headingFont ?? font;
-  const fonts = themeFontsHref({ font: theme?.font, headingFont: theme?.headingFont }) ?? "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap";
+  const fonts = themeFontsHref({ font: theme?.font, headingFont: theme?.headingFont }) ?? "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap";
   const csp = [
     "default-src 'none'",
     // 'unsafe-eval' runs the compiled component (new Function); no inline scripts.
@@ -31,8 +39,10 @@ export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string): s
 @theme {
   --color-ground: var(--one-ground); --color-card: var(--one-card); --color-line: var(--one-line); --color-ink: var(--one-ink); --color-muted: var(--one-muted);
   --color-accent: var(--one-accent); --color-accent-hover: var(--one-accent-hover); --color-accent-tint: var(--one-accent-tint);
+  --color-on-accent: var(--one-on-accent); --color-faint: var(--one-faint);
+  --radius-lg: 6px; --radius-xl: 8px; --radius-2xl: 8px; --radius-3xl: 12px;
   --font-sans: var(--one-font); --font-serif: var(--one-heading);
-  --shadow-soft: 0 1px 2px rgb(28 27 25 / 0.04), 0 4px 16px rgb(28 27 25 / 0.05);
+  --shadow-soft: 0 1px 2px rgb(20 20 18 / 0.04);
 }
 </style>
 <script src="${appOrigin}/sandbox/tailwind.js?v=${V}"></script>`;
@@ -43,12 +53,13 @@ export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string): s
 ${css === undefined ? legacyStyles : `<link rel="stylesheet" href="${appOrigin}/sandbox/kit.css?v=${V}">\n<style>${css}</style>`}
 <style>
 :root {
-  --one-ground: ${c.ground ?? "#f7f5f0"}; --one-card: ${c.card ?? "#ffffff"}; --one-line: ${c.line ?? "#e7e2d8"}; --one-ink: ${c.ink ?? "#1f1b14"}; --one-muted: ${c.muted ?? "#6e685d"};
-  --one-accent: ${c.accent ?? "#17694f"}; --one-accent-hover: ${c.accentHover ?? "#0f4f3b"}; --one-accent-tint: ${c.accentTint ?? "#e3f1eb"};
+  --one-ground: ${c.ground}; --one-card: ${c.card}; --one-line: ${c.line}; --one-ink: ${c.ink}; --one-muted: ${c.muted}; --one-faint: ${base.faint};
+  --one-accent: ${c.accent}; --one-accent-hover: ${c.accentHover}; --one-accent-tint: ${c.accentTint}; --one-on-accent: ${c.onAccent};
   --one-font: "${font}", ui-sans-serif, system-ui, sans-serif; --one-heading: "${heading}", ui-serif, Georgia, serif;
-  --card-radius: ${theme?.radius ?? 20}px; --button-radius: ${theme?.squareButtons ? Math.min(theme.radius ?? 12, 12) : 9999}px;
+  --card-radius: ${theme?.radius ?? 8}px; --button-radius: ${theme?.squareButtons ? Math.min(theme.radius ?? 6, 12) : 6}px;
 }
 h1, h2, h3 { font-family: "${heading}", ui-sans-serif, system-ui, sans-serif; }
+html { color-scheme: ${dark ? "dark" : "light"}; }
 html, body { margin: 0; background: transparent; color: var(--one-ink); font-family: var(--one-font); -webkit-font-smoothing: antialiased; }
 </style>
 </head><body><div id="root"></div><script src="${appOrigin}/sandbox/runtime.js?v=${V}"></script></body></html>`;

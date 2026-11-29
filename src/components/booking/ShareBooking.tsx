@@ -20,10 +20,10 @@ export function ShareBooking({ url, qrSvg, business }: { url: string; qrSvg: str
   return (
     <>
       <div className="flex items-center gap-1">
-        <a href={url} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-2 rounded-full px-4 py-2 text-sm text-muted hover:bg-ground hover:text-ink">
+        <a href={url} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
           <CalendarCheck className="h-4 w-4" /> Booking page
         </a>
-        <button type="button" onClick={() => setOpen(true)} className="rounded-full p-2 text-muted hover:bg-ground hover:text-accent" aria-label="Share your booking page">
+        <button type="button" onClick={() => setOpen(true)} className="rounded-md p-2 text-muted hover:bg-ground hover:text-accent" aria-label="Share your booking page">
           <Share2 className="h-4 w-4" />
         </button>
       </div>

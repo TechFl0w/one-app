@@ -74,30 +74,30 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
       transcript={transcript}
       footer={
         <div className="space-y-2">
-          <Link href={`/b/${businessId}/inbox`} className="flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted hover:bg-ground hover:text-ink">
+          <Link href={`/b/${businessId}/inbox`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
             <Inbox className="h-4 w-4" /> Inbox
-            {unread > 0 && <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-white">{unread}</span>}
+            {unread > 0 && <span className="ml-auto num rounded bg-accent px-1.5 text-[11px] font-medium leading-[18px] text-on-accent">{unread}</span>}
           </Link>
           {(approvals ?? 0) > 0 && (
-            <Link href={`/b/${businessId}/approvals`} className="flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted hover:bg-ground hover:text-ink">
+            <Link href={`/b/${businessId}/approvals`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
               <ShieldCheck className="h-4 w-4" /> Approvals
-              <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-white">{approvals}</span>
+              <span className="ml-auto num rounded bg-accent px-1.5 text-[11px] font-medium leading-[18px] text-on-accent">{approvals}</span>
             </Link>
           )}
           {todo > 0 && (
-            <Link href={`/b/${businessId}/welcome`} className="flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted hover:bg-ground hover:text-ink">
+            <Link href={`/b/${businessId}/welcome`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
               <Plug className="h-4 w-4" /> Finish setting up
-              <span className="ml-auto rounded-full bg-amber-100 px-2 text-xs font-semibold text-amber-900">{todo}</span>
+              <span className="ml-auto rounded-md bg-amber-100 px-2 text-xs font-semibold text-amber-900">{todo}</span>
             </Link>
           )}
           {bookingUrl && <ShareBooking url={bookingUrl} qrSvg={qrSvg} business={blueprint.business.name} />}
-          <Link href={`/b/${businessId}/automations`} className="flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted hover:bg-ground hover:text-ink">
+          <Link href={`/b/${businessId}/automations`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
             <Zap className="h-4 w-4" /> Automations
           </Link>
-          <Link href={`/b/${businessId}/activity`} className="flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted hover:bg-ground hover:text-ink">
+          <Link href={`/b/${businessId}/activity`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
             <History className="h-4 w-4" /> Activity
           </Link>
-          <Link href={`/b/${businessId}/settings`} className="flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted hover:bg-ground hover:text-ink">
+          <Link href={`/b/${businessId}/settings`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
             <Settings className="h-4 w-4" /> Settings
           </Link>
         </div>

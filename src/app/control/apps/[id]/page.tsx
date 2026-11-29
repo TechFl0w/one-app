@@ -18,7 +18,7 @@ export default async function ControlApp({ params }: PageProps<"/control/apps/[i
       <div className="flex flex-wrap items-end gap-4">
         <div className="mr-auto">
           <Link href="/control" className="text-sm text-muted hover:text-ink">‹ Apps</Link>
-          <h1 className="text-3xl font-extrabold tracking-tight">{business.name}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">{business.name}</h1>
           <p className="text-sm text-muted">
             {business.type} · created {when(business.created_at)} · version {bp.version} · {bp.tables.length} tables · {bp.components?.length ?? 0} custom screens · {bp.documents?.length ?? 0} documents
           </p>
@@ -35,7 +35,7 @@ export default async function ControlApp({ params }: PageProps<"/control/apps/[i
             <Link key={p.id} href={`/control/apps/${id}/preview/p/${p.id}`} className="card block p-4 transition hover:-translate-y-0.5">
               <p className="mb-3 flex items-center gap-2 font-semibold">
                 <PageIcon name={p.icon} className="h-4 w-4 text-muted" /> {p.label}
-                {p.badge && <span className="rounded-full bg-ground px-2 text-xs text-muted">count</span>}
+                {p.badge && <span className="rounded-md bg-ground px-2 text-xs text-muted">count</span>}
               </p>
               <LayoutSketch blueprint={bp} blocks={p.layout.blocks} />
             </Link>
@@ -71,7 +71,7 @@ export default async function ControlApp({ params }: PageProps<"/control/apps/[i
           <ol className="space-y-2.5 text-sm">
             {history.map((h) => (
               <li key={h.id} className="flex gap-3">
-                <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${h.source === "ai" ? "bg-[#F2EDFA] text-[#6B46C1]" : h.source === "ui" ? "bg-accent-tint text-accent" : "bg-ground text-muted"}`}>
+                <span className={`mt-0.5 shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold ${h.source === "ai" ? "bg-[#F2EDFA] text-[#6B46C1]" : h.source === "ui" ? "bg-accent-tint text-accent" : "bg-ground text-muted"}`}>
                   {SOURCE[h.source] ?? h.source}
                 </span>
                 <span className="min-w-0">

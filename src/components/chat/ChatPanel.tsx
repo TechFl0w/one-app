@@ -254,7 +254,7 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
       <header className="flex items-center gap-2 border-b border-line px-5 py-4">
         <Sparkles className="h-4 w-4 text-accent" />
         <h2 className="flex-1 font-semibold">Assistant</h2>
-        <button type="button" className="rounded-full p-1.5 hover:bg-ground" onClick={() => setOpen(false)} aria-label="Close assistant">
+        <button type="button" className="rounded-md p-1.5 hover:bg-ground" onClick={() => setOpen(false)} aria-label="Close assistant">
           <X className="h-4 w-4" />
         </button>
       </header>
@@ -283,7 +283,7 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
             <li key={im.url} className="relative">
               {/* eslint-disable-next-line @next/next/no-img-element -- local preview of an attached image */}
               <img src={im.url} alt="" className="h-14 w-14 rounded-xl border border-line object-cover" />
-              <button type="button" className="absolute -right-1.5 -top-1.5 rounded-full bg-ink p-0.5 text-white" onClick={() => setImages((x) => x.filter((_, j) => j !== i))} aria-label="Remove image">
+              <button type="button" className="absolute -right-1.5 -top-1.5 rounded-md bg-ink p-0.5 text-ground" onClick={() => setImages((x) => x.filter((_, j) => j !== i))} aria-label="Remove image">
                 <X className="h-3 w-3" />
               </button>
             </li>
@@ -341,7 +341,7 @@ const RESOLVED_LABEL: Record<NonNullable<ChatItem["resolved"]>, string> = {
 
 function ChatBubble({ item: m, busy, onAction }: { item: ChatItem; busy: boolean; onAction: (a: "keep" | "undo" | "confirm" | "cancel") => void }) {
   if (m.role === "owner") {
-    return <p className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-4 py-2.5 text-sm text-white">{m.text}</p>;
+    return <p className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-4 py-2.5 text-sm text-on-accent">{m.text}</p>;
   }
   const r = m.response;
   return (

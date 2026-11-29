@@ -195,7 +195,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-semibold">{c.title}</p>
-                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${PILL[c.health][1]}`}>{PILL[c.health][0]}</span>
+                <span className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${PILL[c.health][1]}`}>{PILL[c.health][0]}</span>
               </div>
               <p className="mt-0.5 text-sm text-muted">{c.text}</p>
               {c.uses && c.uses.length > 0 && <p className="mt-1 text-xs text-muted">Used by: {c.uses.join(" · ")}</p>}
@@ -210,7 +210,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-semibold">Your calendar (Google, Apple, Outlook)</p>
-                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${PILL[sc ? "on" : "off"][1]}`}>{sc ? "Ready" : "No bookings yet"}</span>
+                <span className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${PILL[sc ? "on" : "off"][1]}`}>{sc ? "Ready" : "No bookings yet"}</span>
               </div>
               <p className="mt-0.5 text-sm text-muted">Subscribe once and bookings show up in your own calendar, kept up to date. Each person can have their own.</p>
             </div>
@@ -266,7 +266,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="font-semibold">Accounting (QuickBooks, Xero, your accountant)</p>
-                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${PILL.soon[1]}`}>Direct sync coming</span>
+                <span className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${PILL.soon[1]}`}>Direct sync coming</span>
               </div>
               <p className="mt-0.5 text-sm text-muted">Download last month’s sent invoices as a spreadsheet QuickBooks and Xero can import.</p>
             </div>

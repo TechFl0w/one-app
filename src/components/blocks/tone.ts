@@ -6,9 +6,9 @@ export const TONE: Record<Tone, { color: string; tint: string }> = {
   accent: { color: "var(--accent)", tint: "var(--accent-tint)" },
   // Tints mix the tone into the theme's card colour, so alerts read on light and dark themes.
   // The text colour mixes towards the theme's ink so it keeps contrast on a dark card.
-  red: { color: "color-mix(in srgb, #B42318 75%, var(--ink))", tint: "color-mix(in srgb, #B42318 14%, var(--card))" },
-  amber: { color: "color-mix(in srgb, #8A5A0C 75%, var(--ink))", tint: "color-mix(in srgb, #D99A1E 18%, var(--card))" },
-  blue: { color: "color-mix(in srgb, #2B6CB0 75%, var(--ink))", tint: "color-mix(in srgb, #2B6CB0 14%, var(--card))" },
+  red: { color: "color-mix(in srgb, var(--bad) 85%, var(--ink))", tint: "color-mix(in srgb, var(--bad) 12%, var(--card))" },
+  amber: { color: "color-mix(in srgb, var(--warn) 80%, var(--ink))", tint: "color-mix(in srgb, var(--warn) 14%, var(--card))" },
+  blue: { color: "color-mix(in srgb, var(--info) 85%, var(--ink))", tint: "color-mix(in srgb, var(--info) 12%, var(--card))" },
   purple: { color: "color-mix(in srgb, #6B46C1 75%, var(--ink))", tint: "color-mix(in srgb, #6B46C1 14%, var(--card))" },
   neutral: { color: "var(--ink)", tint: "var(--ground)" },
 };

@@ -9,7 +9,7 @@ import { markInboxRead } from "../email-actions";
 import { conversationMessages, markConversationRead, replyAction, setConversationMode } from "../whatsapp-actions";
 
 function Tabs({ businessId, active, waUnread }: { businessId: string; active: "email" | "whatsapp"; waUnread: number }) {
-  const cls = (on: boolean) => `rounded-full px-4 py-1.5 text-sm ${on ? "bg-accent text-white" : "text-muted hover:bg-white"}`;
+  const cls = (on: boolean) => `rounded-md px-4 py-1.5 text-sm ${on ? "bg-accent text-on-accent" : "text-muted hover:bg-card"}`;
   return (
     <nav className="mb-4 flex gap-2" aria-label="Inbox channels">
       <Link href={`/b/${businessId}/inbox`} className={cls(active === "email")} aria-current={active === "email" ? "page" : undefined}>Email</Link>

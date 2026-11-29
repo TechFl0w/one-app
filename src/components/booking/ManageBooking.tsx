@@ -40,7 +40,7 @@ export function ManageBooking({ booking: b, bookAgain, cancel }: { booking: Mana
             <div className="rounded-2xl bg-red-50 p-4 text-sm text-red-800">
               <p>Cancel your {b.service.toLowerCase()} on {f.day(f.dayOf(b.start), "short")}?</p>
               <div className="mt-3 flex gap-2">
-                <button type="button" className="btn bg-red-700 px-4 py-2 text-white" disabled={pending} onClick={() => start(async () => { const r = await cancel(); if (!r.ok) setError(r.message ?? "Couldn’t cancel"); })}>
+                <button type="button" className="btn bg-bad px-4 py-2 text-on-accent" disabled={pending} onClick={() => start(async () => { const r = await cancel(); if (!r.ok) setError(r.message ?? "Couldn’t cancel"); })}>
                   {pending ? "Cancelling…" : "Yes, cancel"}
                 </button>
                 <button type="button" className="btn-ghost px-4 py-2" onClick={() => setAsking(false)}>Keep it</button>

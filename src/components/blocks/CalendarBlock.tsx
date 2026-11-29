@@ -119,7 +119,7 @@ export function CalendarBlock({
               {hasAllDay && (
                 <div className="space-y-0.5 px-1 pb-2" style={{ minHeight: allDayRows * 26 + 8 }}>
                   {c.allDay.map(({ r, label }) => (
-                    <OpenRecord key={r.id} table={table.id} recordId={r.id} className="block truncate rounded-md bg-accent px-2 py-0.5 text-xs font-semibold text-white hover:brightness-110" title={`${label} · ${recordLabel(table, r, labels)}`}>
+                    <OpenRecord key={r.id} table={table.id} recordId={r.id} className="block truncate rounded-md bg-accent px-2 py-0.5 text-xs font-semibold text-on-accent hover:brightness-110" title={`${label} · ${recordLabel(table, r, labels)}`}>
                       {recordLabel(table, r, labels)} <span className="font-normal opacity-80">· {label}</span>
                     </OpenRecord>
                   ))}

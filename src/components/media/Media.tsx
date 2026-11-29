@@ -60,7 +60,7 @@ export function MediaThumb({ file, bridge, className = "h-24 w-24 rounded-xl", o
       {inner}
       {video && (
         <span className="absolute inset-0 flex items-center justify-center">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-ink/70 text-white shadow-lg">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white shadow-lg">
             <Play className="ml-0.5 h-5 w-5" fill="currentColor" />
           </span>
         </span>
@@ -126,11 +126,11 @@ function ViewerDialog({ bridge, files, index, onIndex, onClose }: { bridge?: San
           <span className="min-w-0 flex-1 truncate">{file.name}</span>
           {files.length > 1 && <span className="text-white/60">{index + 1} / {files.length}</span>}
           {url && (
-            <a href={url} target="_blank" rel="noreferrer" className="rounded-full p-2 text-white hover:bg-white/10" aria-label="Open the original">
+            <a href={url} target="_blank" rel="noreferrer" className="rounded-md p-2 text-white hover:bg-white/10" aria-label="Open the original">
               <Download className="h-5 w-5" />
             </a>
           )}
-          <button type="button" onClick={() => ref.current?.close()} className="rounded-full p-2 hover:bg-white/10" aria-label="Close">
+          <button type="button" onClick={() => ref.current?.close()} className="rounded-md p-2 hover:bg-white/10" aria-label="Close">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -147,10 +147,10 @@ function ViewerDialog({ bridge, files, index, onIndex, onClose }: { bridge?: San
           )}
           {files.length > 1 && (
             <>
-              <button type="button" onClick={() => go(-1)} className="absolute left-2 top-1/2 hidden -translate-y-1/2 rounded-full bg-white/10 p-3 hover:bg-white/20 sm:block" aria-label="Previous">
+              <button type="button" onClick={() => go(-1)} className="absolute left-2 top-1/2 hidden -translate-y-1/2 rounded-md bg-white/10 p-3 hover:bg-white/20 sm:block" aria-label="Previous">
                 <ChevronLeft className="h-6 w-6" />
               </button>
-              <button type="button" onClick={() => go(1)} className="absolute right-2 top-1/2 hidden -translate-y-1/2 rounded-full bg-white/10 p-3 hover:bg-white/20 sm:block" aria-label="Next">
+              <button type="button" onClick={() => go(1)} className="absolute right-2 top-1/2 hidden -translate-y-1/2 rounded-md bg-white/10 p-3 hover:bg-white/20 sm:block" aria-label="Next">
                 <ChevronRight className="h-6 w-6" />
               </button>
             </>
@@ -298,7 +298,7 @@ export function MediaUploader({
           {files.map((f, i) => (
             <div key={f.path} className="group relative">
               <MediaThumb file={f} bridge={bridge} className="h-24 w-24 rounded-xl" onClick={() => viewer?.open(files, i, bridge)} />
-              <button type="button" onClick={() => remove(f.path)} className="absolute -right-1.5 -top-1.5 rounded-full bg-ink p-1 text-white shadow opacity-90 hover:opacity-100" aria-label={`Remove ${f.name}`}>
+              <button type="button" onClick={() => remove(f.path)} className="absolute -right-1.5 -top-1.5 rounded-md bg-ink p-1 text-ground shadow opacity-90 hover:opacity-100" aria-label={`Remove ${f.name}`}>
                 <X className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -309,7 +309,7 @@ export function MediaUploader({
               {p.preview && <img src={p.preview} alt="" className="h-full w-full object-cover opacity-60" />}
               {!p.preview && <span className="flex h-full items-center justify-center text-xs text-muted">{p.video ? "Video" : "File"}</span>}
               {p.error ? (
-                <span className="absolute inset-x-1 bottom-1 rounded-md bg-red-700 px-1 py-0.5 text-center text-[10px] font-semibold text-white">Failed</span>
+                <span className="absolute inset-x-1 bottom-1 rounded-md bg-bad px-1 py-0.5 text-center text-[10px] font-semibold text-on-accent">Failed</span>
               ) : (
                 <span className="absolute inset-x-2 bottom-2 h-1.5 overflow-hidden rounded-full bg-white/70">
                   <span className="block h-full bg-accent transition-[width]" style={{ width: `${Math.round(p.progress * 100)}%` }} />
@@ -386,7 +386,7 @@ export function CoverImage({ value, className = "h-28 w-full", label }: { value:
         </span>
       )}
       {video && (
-        <span className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-ink/70 text-white">
+        <span className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white">
           <Play className="ml-0.5 h-3.5 w-3.5" fill="currentColor" />
         </span>
       )}

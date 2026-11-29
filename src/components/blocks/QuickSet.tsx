@@ -32,7 +32,7 @@ export function QuickSet({ table, recordId, field, buttons, current }: { table: 
             if (!r.ok) return setError(r.error);
             router.refresh();
           }}
-          className="rounded-full border px-3 py-1 text-xs font-semibold transition-colors disabled:opacity-60"
+          className="rounded-md border px-3 py-1 text-xs font-semibold transition-colors disabled:opacity-60"
           style={i === 0 ? { background: b.color ?? "var(--accent)", borderColor: b.color ?? "var(--accent)", color: "#fff" } : { borderColor: "var(--line)", background: "var(--card)" }}
         >
           {saving === b.value ? "…" : b.label}

@@ -33,14 +33,14 @@ export async function RecordPageView({ tableId, recordId, device, userId, env }:
   const header = (
     <div className="mb-4 flex items-center gap-2 text-sm text-muted">
       {listPage ? (
-        <Link href={`${basePath}/p/${listPage.id}`} className="inline-flex items-center gap-1 rounded-full px-2 py-1 hover:bg-card hover:text-ink">
+        <Link href={`${basePath}/p/${listPage.id}`} className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-card hover:text-ink">
           <ChevronLeft className="h-4 w-4" /> {listPage.label}
         </Link>
       ) : (
         <span>{table?.label}</span>
       )}
       {parent && parentTable && (
-        <Link href={`${basePath}/r/${parentTable.id}/${parent.id}`} className="truncate rounded-full px-2 py-1 hover:bg-card hover:text-ink">
+        <Link href={`${basePath}/r/${parentTable.id}/${parent.id}`} className="truncate rounded-md px-2 py-1 hover:bg-card hover:text-ink">
           › {recordLabel(parentTable, parent)}
         </Link>
       )}

@@ -49,7 +49,7 @@ export function RecordOpenerProvider({ children }: { children: React.ReactNode }
           }
         }}
       />
-      {toast && <p role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm text-white shadow-soft">{toast}</p>}
+      {toast && <p role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-md bg-ink px-4 py-2 text-sm text-ground shadow-soft">{toast}</p>}
     </Ctx.Provider>
   );
 }
@@ -81,7 +81,7 @@ export function AddRecordButton({ table, label, defaults, big }: { table: string
       </button>
     );
   return (
-    <button type="button" className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-accent hover:bg-accent-tint" onClick={() => open.form({ table, ...(defaults && Object.keys(defaults).length ? { defaults } : {}) })} aria-label={`Add ${label}`}>
+    <button type="button" className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold text-accent hover:bg-accent-tint" onClick={() => open.form({ table, ...(defaults && Object.keys(defaults).length ? { defaults } : {}) })} aria-label={`Add ${label}`}>
       <Plus className="h-3.5 w-3.5" /> Add
     </button>
   );

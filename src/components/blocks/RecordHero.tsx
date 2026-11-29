@@ -17,7 +17,7 @@ export function HeroPhoto({ value, label }: { value: unknown; label: string }) {
   return (
     <button type="button" className="relative shrink-0 text-left" onClick={() => viewer?.open(files, 0, bridge)} aria-label={`Photos of ${label}`}>
       {img}
-      {files.length > 1 && <span className="absolute bottom-2 left-2 rounded-full bg-ink/70 px-2 py-0.5 text-xs font-semibold text-white">{files.length} photos</span>}
+      {files.length > 1 && <span className="absolute bottom-2 left-2 rounded-md bg-black/60 px-2 py-0.5 text-xs font-semibold text-white">{files.length} photos</span>}
     </button>
   );
 }

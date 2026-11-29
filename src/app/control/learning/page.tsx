@@ -17,16 +17,16 @@ export default async function Learning({ searchParams }: PageProps<"/control/lea
   return (
     <main className="mx-auto w-full max-w-[1200px] flex-1 space-y-6 px-4 py-8 md:px-8">
       <div>
-        <h1 className="text-3xl font-extrabold tracking-tight">Learning</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Learning</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted">
           What owners (and the assistant on their behalf) changed after their app was set up, by kind of business. The more businesses made the same change, the more likely the
           template should have had it. <b>Teach the builder</b> makes the assistant suggest it to owners of that kind; <b>Add to template</b> gives new businesses the field from the start.
         </p>
       </div>
       <nav className="flex flex-wrap gap-2" aria-label="Kinds of business">
-        <a href="/control/learning" className={`rounded-full px-3 py-1 text-sm ${!type ? "bg-ink text-white" : "bg-card shadow-soft"}`}>All</a>
+        <a href="/control/learning" className={`rounded-md px-3 py-1 text-sm ${!type ? "bg-ink text-ground" : "bg-card shadow-soft"}`}>All</a>
         {types.map((t) => (
-          <a key={t.type} href={`/control/learning?type=${encodeURIComponent(t.type)}`} className={`rounded-full px-3 py-1 text-sm ${type === t.type ? "bg-ink text-white" : "bg-card shadow-soft"}`}>
+          <a key={t.type} href={`/control/learning?type=${encodeURIComponent(t.type)}`} className={`rounded-md px-3 py-1 text-sm ${type === t.type ? "bg-ink text-ground" : "bg-card shadow-soft"}`}>
             {t.type} <b>{t.count}</b>
           </a>
         ))}

@@ -23,14 +23,14 @@ export function IntegrationCatalog({ items, request }: { items: CatalogItem[]; r
     <div>
       <div className="mb-4 flex flex-wrap gap-1.5">
         {cats.map((c) => (
-          <button key={c} type="button" onClick={() => setFilter(c)} className={`rounded-full px-3 py-1 text-sm ${filter === c ? "bg-accent text-white" : "bg-card text-muted hover:text-ink"}`}>{c}</button>
+          <button key={c} type="button" onClick={() => setFilter(c)} className={`rounded-md px-3 py-1 text-sm ${filter === c ? "bg-accent text-on-accent" : "bg-card text-muted hover:text-ink"}`}>{c}</button>
         ))}
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {items.filter((i) => filter === "All" || i.category === filter).map((i) => (
           <div key={i.id} className="card flex flex-col gap-2 p-4">
             <div className="flex items-center gap-2">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-tint text-sm font-extrabold text-accent">{i.name.slice(0, 1)}</span>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-tint text-sm font-semibold text-accent">{i.name.slice(0, 1)}</span>
               <div className="min-w-0">
                 <p className="truncate font-semibold">{i.name}</p>
                 <p className="text-xs text-muted">{i.category}</p>

@@ -138,7 +138,7 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
       <div className="w-full">
         {header}
         <section className="mx-auto w-full max-w-md px-4 pb-16 text-center">
-          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-accent text-white">
+          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-accent text-on-accent">
             <Check className="h-8 w-8" />
           </div>
           <h1 className="text-3xl font-bold tracking-tight">{done.confirmed ? "You’re booked in" : "Request sent"}</h1>
@@ -174,7 +174,7 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
           {returned === "cancelled" && <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">The deposit wasn’t paid, so the time is only held for a little while. You can book again below.</p>}
           <div className="mb-5 flex items-center gap-3">
             {back && (
-              <button type="button" onClick={() => go(back)} className="rounded-full p-2 hover:bg-card" aria-label="Back">
+              <button type="button" onClick={() => go(back)} className="rounded-md p-2 hover:bg-card" aria-label="Back">
                 <ArrowLeft className="h-5 w-5" />
               </button>
             )}
@@ -242,7 +242,7 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
                   {(day ? byDay.get(day) ?? [] : []).map((s) => {
                     const on = slot?.start === s.start && slot.practitionerId === s.practitionerId;
                     return (
-                      <button key={s.start + s.practitionerId} type="button" aria-pressed={on} onClick={() => setSlot(s)} className={`h-12 rounded-[var(--button-radius)] border text-base font-semibold tabular-nums transition ${on ? "border-accent bg-accent text-white" : "border-line bg-card hover:border-accent hover:text-accent"}`}>
+                      <button key={s.start + s.practitionerId} type="button" aria-pressed={on} onClick={() => setSlot(s)} className={`h-12 rounded-[var(--button-radius)] border text-base font-semibold tabular-nums transition ${on ? "border-accent bg-accent text-on-accent" : "border-line bg-card hover:border-accent hover:text-accent"}`}>
                         {f.time(s.start)}
                       </button>
                     );
@@ -351,7 +351,7 @@ function ShopHeader({ shop, tz }: { shop: Shop; tz: string }) {
         )}
       </div>
       <div className="relative z-10 mx-auto -mt-10 flex max-w-5xl items-end gap-4 px-4 sm:-mt-12 sm:px-6">
-        <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-3xl border-4 border-[var(--ground)] bg-card text-2xl font-extrabold text-accent shadow-soft sm:h-24 sm:w-24">
+        <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-3xl border-4 border-[var(--ground)] bg-card text-2xl font-semibold text-accent shadow-soft sm:h-24 sm:w-24">
           {shop.logo ? (
             // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
             <img src={shop.logo} alt="" className="h-full w-full object-cover" />
@@ -360,7 +360,7 @@ function ShopHeader({ shop, tz }: { shop: Shop; tz: string }) {
           )}
         </div>
         <div className="min-w-0 pb-1">
-          <h1 className="truncate pt-12 text-2xl font-extrabold tracking-tight sm:text-3xl">{shop.name}</h1>
+          <h1 className="truncate pt-12 text-2xl font-semibold tracking-tight sm:text-3xl">{shop.name}</h1>
           <p className="text-sm text-muted">{ranges?.length ? `Open today ${ranges.map(([a, b]) => `${hm(a)}–${hm(b)}`).join(", ")}` : "Closed today"}</p>
         </div>
       </div>
@@ -509,8 +509,8 @@ function WeekStrip({ available, selected, onPick }: { available: Map<string, unk
     <div>
       <div className="mb-2 flex items-center">
         <span className="flex-1 font-semibold">{label}</span>
-        <button type="button" className="rounded-full p-2 hover:bg-card disabled:opacity-30" disabled={!canBack} onClick={() => shift(-1)} aria-label="Previous week"><ChevronLeft className="h-5 w-5" /></button>
-        <button type="button" className="rounded-full p-2 hover:bg-card disabled:opacity-30" disabled={!canNext} onClick={() => shift(1)} aria-label="Next week"><ChevronRight className="h-5 w-5" /></button>
+        <button type="button" className="rounded-md p-2 hover:bg-card disabled:opacity-30" disabled={!canBack} onClick={() => shift(-1)} aria-label="Previous week"><ChevronLeft className="h-5 w-5" /></button>
+        <button type="button" className="rounded-md p-2 hover:bg-card disabled:opacity-30" disabled={!canNext} onClick={() => shift(1)} aria-label="Next week"><ChevronRight className="h-5 w-5" /></button>
       </div>
       <div className="grid grid-cols-7 gap-1.5">
         {list.map((d) => {
@@ -518,7 +518,7 @@ function WeekStrip({ available, selected, onPick }: { available: Map<string, unk
           const on = d === selected;
           const date = new Date(`${d}T12:00:00Z`);
           return (
-            <button key={d} type="button" disabled={!open} onClick={() => onPick(d)} aria-pressed={on} aria-label={open ? `${d}, free times` : `${d}, no free times`} className={`flex flex-col items-center rounded-2xl border py-2.5 transition ${on ? "border-accent bg-accent text-white" : open ? "border-line bg-card hover:border-accent" : "border-transparent text-muted/50"}`}>
+            <button key={d} type="button" disabled={!open} onClick={() => onPick(d)} aria-pressed={on} aria-label={open ? `${d}, free times` : `${d}, no free times`} className={`flex flex-col items-center rounded-2xl border py-2.5 transition ${on ? "border-accent bg-accent text-on-accent" : open ? "border-line bg-card hover:border-accent" : "border-transparent text-muted/50"}`}>
               <span className="text-[11px] font-semibold uppercase">{new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" }).format(date)}</span>
               <span className="text-lg font-bold tabular-nums">{date.getUTCDate()}</span>
               {open && !on && <span className="mt-0.5 h-1 w-1 rounded-full bg-accent" />}

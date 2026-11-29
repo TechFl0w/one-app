@@ -47,12 +47,12 @@ export function EditChrome({ extra }: { extra?: React.ReactNode }) {
       )}
 
       {lastSaved && !editing && !error && (
-        <div role="status" className="fixed bottom-4 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-center gap-3 rounded-full border border-line bg-card py-2 pl-5 pr-2 text-sm shadow-soft">
+        <div role="status" className="fixed bottom-4 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-center gap-3 rounded-md border border-line bg-card py-2 pl-5 pr-2 text-sm shadow-soft">
           <span className="min-w-0 flex-1 truncate">Saved · <span className="text-muted">{lastSaved.summary}</span></span>
           <button type="button" className="btn-ghost px-3 py-1.5" onClick={() => undo(false)} disabled={busy}>
             <Undo2 className="h-4 w-4" /> Undo
           </button>
-          <button type="button" onClick={dismissSaved} className="rounded-full p-1.5 hover:bg-ground" aria-label="Dismiss"><X className="h-4 w-4 text-muted" /></button>
+          <button type="button" onClick={dismissSaved} className="rounded-md p-1.5 hover:bg-ground" aria-label="Dismiss"><X className="h-4 w-4 text-muted" /></button>
         </div>
       )}
 

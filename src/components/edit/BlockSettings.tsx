@@ -102,7 +102,7 @@ function FieldsEditor({ table }: { table: Table }) {
             <span className="w-24 shrink-0 truncate text-xs text-muted">{TYPE_LABEL[f.type] ?? f.type}</span>
             <button
               type="button"
-              className="rounded-full p-2 text-muted hover:bg-red-50 hover:text-red-700"
+              className="rounded-md p-2 text-muted hover:bg-red-50 hover:text-red-700"
               aria-label={`Remove ${f.label}`}
               onClick={() => push({ op: "removeField", tableId: table.id, fieldId: f.id })}
             >

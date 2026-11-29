@@ -31,7 +31,7 @@ export function CodeSettings({ available, keys, functions, runs, save, remove }:
               <li key={k.name} className="flex items-center gap-3 px-4 py-2.5 text-sm">
                 <span className="font-mono font-semibold">{k.name}</span>
                 <span className="flex-1 truncate text-muted">{k.host} · {k.header}</span>
-                <button type="button" className="rounded-full p-1.5 text-muted hover:bg-ground hover:text-ink" disabled={busy} onClick={() => start(() => remove(k.name))} aria-label={`Remove ${k.name}`}><Trash2 className="h-4 w-4" /></button>
+                <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" disabled={busy} onClick={() => start(() => remove(k.name))} aria-label={`Remove ${k.name}`}><Trash2 className="h-4 w-4" /></button>
               </li>
             ))}
           </ul>
@@ -66,7 +66,7 @@ export function CodeSettings({ available, keys, functions, runs, save, remove }:
                 {f.webhookUrl && (
                   <p className="mt-1 flex items-center gap-2 text-xs text-muted">
                     Webhook: <code className="truncate">{f.webhookUrl}</code>
-                    <button type="button" className="rounded-full p-1 hover:bg-ground" onClick={() => void navigator.clipboard?.writeText(f.webhookUrl!)} aria-label="Copy webhook URL"><Copy className="h-3.5 w-3.5" /></button>
+                    <button type="button" className="rounded-md p-1 hover:bg-ground" onClick={() => void navigator.clipboard?.writeText(f.webhookUrl!)} aria-label="Copy webhook URL"><Copy className="h-3.5 w-3.5" /></button>
                   </p>
                 )}
               </li>

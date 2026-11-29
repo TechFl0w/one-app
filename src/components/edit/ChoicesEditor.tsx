@@ -46,8 +46,8 @@ export function ChoicesEditor({ open, onClose, table, fieldId }: { open: boolean
           {options.map((o, i) => (
             <li key={o.id} className="flex items-center gap-2">
               <div className="flex gap-1">
-                <button type="button" disabled={i === 0} onClick={() => setOptions((x) => { const c = [...x]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; return c; })} className="rounded-full px-1.5 text-muted hover:text-ink disabled:opacity-30" aria-label={`Move ${o.label} up`}>↑</button>
-                <button type="button" disabled={i === options.length - 1} onClick={() => setOptions((x) => { const c = [...x]; [c[i + 1], c[i]] = [c[i], c[i + 1]]; return c; })} className="rounded-full px-1.5 text-muted hover:text-ink disabled:opacity-30" aria-label={`Move ${o.label} down`}>↓</button>
+                <button type="button" disabled={i === 0} onClick={() => setOptions((x) => { const c = [...x]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; return c; })} className="rounded-md px-1.5 text-muted hover:text-ink disabled:opacity-30" aria-label={`Move ${o.label} up`}>↑</button>
+                <button type="button" disabled={i === options.length - 1} onClick={() => setOptions((x) => { const c = [...x]; [c[i + 1], c[i]] = [c[i], c[i + 1]]; return c; })} className="rounded-md px-1.5 text-muted hover:text-ink disabled:opacity-30" aria-label={`Move ${o.label} down`}>↓</button>
               </div>
               <input className="input min-w-0 flex-1 py-1.5" value={o.label} onChange={(e) => set(i, { label: e.target.value })} aria-label="Choice name" />
               <div className="flex gap-1" role="radiogroup" aria-label={`Colour of ${o.label}`}>
@@ -55,7 +55,7 @@ export function ChoicesEditor({ open, onClose, table, fieldId }: { open: boolean
                   <button key={c} type="button" role="radio" aria-checked={o.color === c} onClick={() => set(i, { color: c })} className={`h-5 w-5 rounded-full ${o.color === c ? "ring-2 ring-ink ring-offset-1" : ""}`} style={{ background: c }} aria-label={c} />
                 ))}
               </div>
-              <button type="button" onClick={() => setOptions((x) => x.filter((_, n) => n !== i))} className="rounded-full p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label={`Remove ${o.label}`}>
+              <button type="button" onClick={() => setOptions((x) => x.filter((_, n) => n !== i))} className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label={`Remove ${o.label}`}>
                 <Trash2 className="h-4 w-4" />
               </button>
             </li>

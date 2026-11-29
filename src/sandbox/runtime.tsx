@@ -214,7 +214,7 @@ function Card({ title, actions, className, children, padded = true }: Kids & { t
 
 function Button({ variant = "primary", size = "md", type = "button", disabled, onClick, className, children }: Kids & { variant?: "primary" | "ghost" | "danger" | "link"; size?: "sm" | "md"; type?: "button" | "submit"; disabled?: boolean; onClick?: () => void }) {
   const base = variant === "link" ? "text-accent hover:underline" : cx("inline-flex items-center justify-center gap-2 rounded-[var(--button-radius)] font-semibold transition-colors disabled:opacity-50", size === "sm" ? "px-3.5 py-1.5 text-xs" : "px-5 py-2.5 text-sm");
-  const look = variant === "primary" ? "bg-accent text-white hover:bg-accent-hover" : variant === "danger" ? "bg-red-700 text-white hover:bg-red-800" : variant === "ghost" ? "border border-line bg-card text-ink hover:bg-ground" : "";
+  const look = variant === "primary" ? "bg-accent text-on-accent hover:bg-accent-hover" : variant === "danger" ? "bg-red-700 text-white hover:bg-red-800" : variant === "ghost" ? "border border-line bg-card text-ink hover:bg-ground" : "";
   return (
     <button type={type} disabled={disabled} onClick={onClick} className={cx(base, look, className)}>
       {children}
@@ -224,7 +224,7 @@ function Button({ variant = "primary", size = "md", type = "button", disabled, o
 
 function Badge({ color, children, className }: Kids & { color?: string }) {
   return (
-    <span className={cx("inline-flex items-center gap-1.5 rounded-full bg-ground px-2.5 py-0.5 text-xs font-medium", className)}>
+    <span className={cx("inline-flex items-center gap-1.5 rounded-md bg-ground px-2.5 py-0.5 text-xs font-medium", className)}>
       {color && <span className="h-2 w-2 rounded-full" style={{ background: color }} />}
       {children}
     </span>
@@ -244,7 +244,7 @@ function Collapsible({ title, defaultOpen = true, actions, className, children }
       <header className="flex items-center gap-3 px-5 py-3.5">
         <button type="button" className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
           <span className="truncate text-sm font-semibold">{title}</span>
-          <span className="ml-auto rounded-full p-1.5 text-muted hover:bg-ground"><Chevron open={open} /></span>
+          <span className="ml-auto rounded-md p-1.5 text-muted hover:bg-ground"><Chevron open={open} /></span>
         </button>
         {actions}
       </header>
@@ -259,7 +259,7 @@ function Tabs({ tabs, defaultTab, className }: { tabs: { id: string; label: Reac
     <div className={className}>
       <div className="mb-4 flex flex-wrap gap-2" role="tablist">
         {tabs.map((t) => (
-          <button key={t.id} role="tab" aria-selected={t.id === active} onClick={() => setActive(t.id)} className={cx("rounded-[var(--button-radius)] px-4 py-1.5 text-sm", t.id === active ? "bg-accent text-white" : "text-muted hover:bg-ground")}>
+          <button key={t.id} role="tab" aria-selected={t.id === active} onClick={() => setActive(t.id)} className={cx("rounded-[var(--button-radius)] px-4 py-1.5 text-sm", t.id === active ? "bg-accent text-on-accent" : "text-muted hover:bg-ground")}>
             {t.label}
           </button>
         ))}
@@ -397,15 +397,15 @@ function DateTimeInput({ value, onChange, withTime = false, label, className }: 
           {open && (
             <div className="absolute left-0 top-full z-50 mt-1.5 w-72 rounded-2xl border border-line bg-card p-3 shadow-lg">
               <div className="mb-2 flex items-center">
-                <button type="button" className="rounded-full px-2 py-1 hover:bg-ground" onClick={() => setView((v) => ({ y: v.m ? v.y : v.y - 1, m: (v.m + 11) % 12 }))} aria-label="Previous month">‹</button>
+                <button type="button" className="rounded-md px-2 py-1 hover:bg-ground" onClick={() => setView((v) => ({ y: v.m ? v.y : v.y - 1, m: (v.m + 11) % 12 }))} aria-label="Previous month">‹</button>
                 <span className="flex-1 text-center text-sm font-semibold">{new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(first)}</span>
-                <button type="button" className="rounded-full px-2 py-1 hover:bg-ground" onClick={() => setView((v) => ({ y: v.m === 11 ? v.y + 1 : v.y, m: (v.m + 1) % 12 }))} aria-label="Next month">›</button>
+                <button type="button" className="rounded-md px-2 py-1 hover:bg-ground" onClick={() => setView((v) => ({ y: v.m === 11 ? v.y + 1 : v.y, m: (v.m + 1) % 12 }))} aria-label="Next month">›</button>
               </div>
               <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted">{["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => <span key={d}>{d}</span>)}</div>
               <div className="mt-1 grid grid-cols-7 gap-1">
                 {Array.from({ length: offset }, (_, i) => <span key={`x${i}`} />)}
                 {Array.from({ length: days }, (_, i) => (
-                  <button key={i} type="button" onClick={(e) => { e.preventDefault(); setOpen(false); set(iso(i + 1), time); }} className={cx("h-9 rounded-full text-sm", iso(i + 1) === date ? "bg-accent font-semibold text-white" : "hover:bg-ground")}>
+                  <button key={i} type="button" onClick={(e) => { e.preventDefault(); setOpen(false); set(iso(i + 1), time); }} className={cx("h-9 rounded-full text-sm", iso(i + 1) === date ? "bg-accent font-semibold text-on-accent" : "hover:bg-ground")}>
                     {i + 1}
                   </button>
                 ))}
@@ -598,7 +598,7 @@ function FileImage({ file, alt = "", className, fit = "cover", onClick }: { file
   if (!f) return <div className={cx("flex items-center justify-center bg-ground text-muted", box)}><Glyph d={IMAGE_D} className="h-6 w-6" /></div>;
   if (!isImage(f) && !isVideo(f))
     return (
-      <button type="button" onClick={() => openFile(f)} className={cx("inline-flex max-w-full items-center gap-2 rounded-full border border-line px-3 py-1.5 text-sm hover:bg-ground", className)}>
+      <button type="button" onClick={() => openFile(f)} className={cx("inline-flex max-w-full items-center gap-2 rounded-md border border-line px-3 py-1.5 text-sm hover:bg-ground", className)}>
         <Glyph d={FILE_D} className="h-4 w-4 shrink-0 text-muted" />
         <span className="truncate">{f.name}</span>
       </button>
@@ -609,11 +609,11 @@ function FileImage({ file, alt = "", className, fit = "cover", onClick }: { file
         // eslint-disable-next-line @next/next/no-img-element -- runs in the sandbox frame, not Next
         <img src={url} alt={alt} className={cx("h-full w-full", fit === "cover" ? "object-cover" : "object-contain")} />
       ) : (
-        <span className={cx("block h-full w-full", isVideo(f) && !f.poster ? "bg-ink/80" : "animate-pulse bg-ground")} />
+        <span className={cx("block h-full w-full", isVideo(f) && !f.poster ? "bg-black/70" : "animate-pulse bg-ground")} />
       )}
       {isVideo(f) && (
         <span className="absolute inset-0 flex items-center justify-center">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-ink/70 text-white shadow-lg">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white shadow-lg">
             <svg viewBox="0 0 24 24" className="ml-0.5 h-5 w-5" fill="currentColor" aria-hidden><path d="M8 5v14l11-7z" /></svg>
           </span>
         </span>
@@ -692,7 +692,7 @@ function FileInput({ table, field, value, onChange, label, accept = "image/*,vid
             {files.map((f, i) => (
               <div key={f.path} className="relative">
                 <FileImage file={f} className="h-20 w-20 rounded-xl" onClick={() => viewFiles(files, i)} />
-                <button type="button" onClick={() => remove(f.path)} className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-xs text-white shadow" aria-label={`Remove ${f.name}`}>✕</button>
+                <button type="button" onClick={() => remove(f.path)} className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-xs text-ground shadow" aria-label={`Remove ${f.name}`}>✕</button>
               </div>
             ))}
             {Array.from({ length: busy }, (_, i) => (
@@ -860,7 +860,7 @@ class Boundary extends React.Component<{ children: React.ReactNode }, { error: s
       <div role="alert" className="m-1 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
         <p className="font-semibold">This part couldn’t load.</p>
         <p className="mt-1 break-words">{this.state.error}</p>
-        <button type="button" className="mt-3 rounded-full bg-white px-4 py-1.5 font-medium text-red-800 ring-1 ring-red-200 hover:bg-red-100" onClick={() => this.setState({ error: null })}>
+        <button type="button" className="mt-3 rounded-md bg-white px-4 py-1.5 font-medium text-red-800 ring-1 ring-red-200 hover:bg-red-100" onClick={() => this.setState({ error: null })}>
           Try again
         </button>
       </div>

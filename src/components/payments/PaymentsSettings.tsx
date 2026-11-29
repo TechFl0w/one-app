@@ -45,7 +45,7 @@ export function PaymentsSettings({
             throw e;
           }
         },
-        appearance: { variables: { colorPrimary: "#17694F", fontFamily: "Plus Jakarta Sans, sans-serif", borderRadius: "12px" } },
+        appearance: { variables: { colorPrimary: "#17694F", fontFamily: "Inter, sans-serif", borderRadius: "6px" } },
       }),
     );
   };

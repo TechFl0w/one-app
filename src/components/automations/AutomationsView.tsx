@@ -80,7 +80,7 @@ export function AutomationsView({ mode, runs, samples }: { mode: EditMode; runs:
         <summary className="mb-3 flex cursor-pointer list-none items-center gap-2 rounded-xl px-1 py-1 text-sm font-bold uppercase tracking-wider text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
           <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" />
           {area}
-          <span className="rounded-full bg-card px-2 text-xs font-semibold normal-case tracking-normal">{list.length}</span>
+          <span className="rounded-md bg-card px-2 text-xs font-semibold normal-case tracking-normal">{list.length}</span>
         </summary>
       <ul className="space-y-4">
         {list.map((a) => {
@@ -124,7 +124,7 @@ export function AutomationsView({ mode, runs, samples }: { mode: EditMode; runs:
                   <span className="text-xs text-muted">Hasn’t run yet.</span>
                 ) : (
                   mine.map((r) => (
-                    <span key={r.id} title={r.error ?? r.steps.map((s) => `${s.description}: ${s.outcome}${s.note ? ` (${s.note})` : ""}`).join("\n")} className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS_STYLE[r.status]}`}>
+                    <span key={r.id} title={r.error ?? r.steps.map((s) => `${s.description}: ${s.outcome}${s.note ? ` (${s.note})` : ""}`).join("\n")} className={`rounded-md px-2.5 py-0.5 text-xs font-medium ${STATUS_STYLE[r.status]}`}>
                       {r.status} · {new Date(r.at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                     </span>
                   ))

@@ -15,7 +15,7 @@ export default async function ControlApps() {
   return (
     <main className="mx-auto w-full max-w-[1400px] flex-1 space-y-6 px-4 py-8 md:px-8">
       <div>
-        <h1 className="text-3xl font-extrabold tracking-tight">Apps</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Apps</h1>
         <p className="mt-1 text-sm text-muted">Every app users have built. Open one to see it with made-up data (their real records are never shown) and how it changed since setup.</p>
       </div>
       <section className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -27,13 +27,13 @@ export default async function ControlApps() {
         ].map(([label, n]) => (
           <div key={label} className="card px-5 py-4">
             <p className="text-xs font-bold uppercase tracking-wider text-muted">{label}</p>
-            <p className="mt-2 text-3xl font-extrabold tabular-nums">{n}</p>
+            <p className="mt-2 text-3xl font-semibold tabular-nums">{n}</p>
           </div>
         ))}
       </section>
       <div className="flex flex-wrap gap-2">
         {byType.map(([t, n]) => (
-          <span key={t} className="rounded-full bg-card px-3 py-1 text-sm shadow-soft">
+          <span key={t} className="rounded-md bg-card px-3 py-1 text-sm shadow-soft">
             {t} <b>{n}</b>
           </span>
         ))}
@@ -43,7 +43,7 @@ export default async function ControlApps() {
           <p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted">Integrations owners asked for</p>
           <div className="flex flex-wrap gap-2">
             {wanted.map(([id, n]) => (
-              <span key={id} className="rounded-full bg-ground px-3 py-1 text-sm">{id.replace(/_/g, " ")} <b>{n}</b></span>
+              <span key={id} className="rounded-md bg-ground px-3 py-1 text-sm">{id.replace(/_/g, " ")} <b>{n}</b></span>
             ))}
           </div>
         </div>

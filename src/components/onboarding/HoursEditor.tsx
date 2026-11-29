@@ -59,7 +59,7 @@ export function HoursEditor({ value, onChange }: { value: string; onChange: (v: 
                 <Select size="sm" className="w-32" value={range(d)[0]} onChange={(v) => time(d, 0, v as string)} options={TIMES} searchable={false} ariaLabel={`${label} opens`} />
                 <span className="text-muted">to</span>
                 <Select size="sm" className="w-32" value={range(d)[1]} onChange={(v) => time(d, 1, v as string)} options={TIMES} searchable={false} ariaLabel={`${label} closes`} />
-                <button type="button" className="ml-auto rounded-full p-1.5 text-muted hover:bg-ground hover:text-ink" title="Use these times for every open day" aria-label={`Use ${label}’s times for every open day`} onClick={() => copyToAll(d)}>
+                <button type="button" className="ml-auto rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" title="Use these times for every open day" aria-label={`Use ${label}’s times for every open day`} onClick={() => copyToAll(d)}>
                   <Copy className="h-4 w-4" />
                 </button>
                 {bad(d) && <span className="w-full text-xs text-red-700">Closing time must be after opening time.</span>}

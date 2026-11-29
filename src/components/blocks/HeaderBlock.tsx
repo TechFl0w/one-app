@@ -30,10 +30,10 @@ export function HeaderBlock({ block, blueprint, stats, ctx, now = new Date(), bo
   const num = (s: Stat) => (s.value === null ? "—" : s.field?.type === "money" ? formatMoney(s.value, s.field.currency ?? ctx.currency, ctx.locale) : s.field ? valueText(s.field, s.value, {}, ctx) : String(s.value));
   return (
     <section className="card flex h-full flex-wrap items-center gap-4 px-5 py-5 sm:gap-5 md:px-7 md:py-6" style={{ background: "linear-gradient(120deg, var(--card) 55%, var(--accent-tint))" }}>
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-ink text-base font-extrabold tracking-tight text-ground sm:h-16 sm:w-16 sm:rounded-[18px] sm:text-xl">{initials || "•"}</div>
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-ink text-base font-semibold tracking-tight text-ground sm:h-16 sm:w-16 sm:rounded-[18px] sm:text-xl">{initials || "•"}</div>
       <div className="min-w-0 flex-[1_1_10rem]">
         <p className="text-sm text-muted">{typeof o.title === "string" && o.title ? o.title : `${greeting(now, ctx.timezone)}, ${name}`}</p>
-        <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight md:text-[28px]">{date}</h1>
+        <h1 className="mt-0.5 text-2xl font-semibold tracking-tight md:text-[28px]">{date}</h1>
         {(stats.length > 0 || typeof o.text === "string") && (
           <p className="mt-1.5 text-sm text-ink/80">
             {typeof o.text === "string" && o.text}

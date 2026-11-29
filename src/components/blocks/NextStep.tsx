@@ -21,7 +21,7 @@ export function NextStepButton({ recordId }: { recordId: string }) {
         e.preventDefault();
         void board.move(recordId, next.id);
       }}
-      className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-ground"
+      className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border bg-card px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-ground"
       style={{ borderColor: next.color, color: next.color }}
       aria-label={`Move to ${next.label}`}
     >

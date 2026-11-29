@@ -183,7 +183,7 @@ export function EditablePage({
             onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
           />
         ) : (
-          <h1 className="min-w-0 flex-1 truncate text-2xl font-bold tracking-tight">{page.label}</h1>
+          <h1 className="min-w-0 flex-1 truncate text-[22px] font-semibold tracking-[-0.02em]">{page.label}</h1>
         )}
         {addTable && <AddRecordButton big table={addTable.id} label={singular(addTable.label).toLowerCase()} />}
         <EditButton />
@@ -192,7 +192,7 @@ export function EditablePage({
       {editing && (
         <div className="mb-5 flex flex-wrap items-center gap-2">
           <span className="text-sm text-muted">Layout for</span>
-          <div role="radiogroup" aria-label="Layout to edit" className="flex flex-wrap gap-1 rounded-full bg-card p-1 shadow-soft">
+          <div role="radiogroup" aria-label="Layout to edit" className="flex flex-wrap gap-1 rounded-md bg-card p-1 shadow-soft">
             {targets.map((t) => (
               <button
                 key={t.key}
@@ -200,7 +200,7 @@ export function EditablePage({
                 role="radio"
                 aria-checked={t.key === active}
                 onClick={() => setTarget(t.key)}
-                className={`rounded-full px-3 py-1 text-sm ${t.key === active ? "bg-accent text-white" : "text-muted hover:bg-ground"} ${!t.exists && t.key !== active ? "italic" : ""}`}
+                className={`rounded-md px-3 py-1 text-sm ${t.key === active ? "bg-accent text-on-accent" : "text-muted hover:bg-ground"} ${!t.exists && t.key !== active ? "italic" : ""}`}
               >
                 {t.label}
               </button>
@@ -266,7 +266,7 @@ export function EditablePage({
                   <div className="absolute inset-x-0 top-0 flex items-center gap-1 rounded-t-card bg-card px-3 pb-2 pt-3">
                     <button
                       type="button"
-                      className="flex min-w-0 flex-1 cursor-grab touch-none items-center gap-1 rounded-full bg-ground px-2 py-1 text-xs font-semibold active:cursor-grabbing max-md:pointer-events-none"
+                      className="flex min-w-0 flex-1 cursor-grab touch-none items-center gap-1 rounded-md bg-ground px-2 py-1 text-xs font-semibold active:cursor-grabbing max-md:pointer-events-none"
                       onPointerDown={(e) => begin(e, b, "move")}
                       onKeyDown={(e) => nudge(e, b)}
                       aria-label={`Move ${b.type} block (arrow keys; shift+arrows to resize)`}
@@ -274,12 +274,12 @@ export function EditablePage({
                       <GripVertical className="h-3.5 w-3.5 shrink-0 text-muted" />
                       <span className="truncate">{typeof b.options?.title === "string" ? b.options.title : b.type}</span>
                     </button>
-                    <button type="button" className="rounded-full p-1.5 hover:bg-ground hover:text-accent" onClick={() => setSettingsFor(b.id)} aria-label="Block settings">
+                    <button type="button" className="rounded-md p-1.5 hover:bg-ground hover:text-accent" onClick={() => setSettingsFor(b.id)} aria-label="Block settings">
                       <Settings2 className="h-3.5 w-3.5" />
                     </button>
                     <button
                       type="button"
-                      className="rounded-full p-1.5 hover:bg-red-50 hover:text-red-700"
+                      className="rounded-md p-1.5 hover:bg-red-50 hover:text-red-700"
                       onClick={() => push({ op: "removeBlock", pageId: page.id, blockId: b.id, layout: layoutKey })}
                       aria-label="Remove block"
                     >

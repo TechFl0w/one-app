@@ -60,9 +60,9 @@ export function SiteEditor({ site, upload, photos }: { site: Site; upload: (name
           <div className="flex items-center gap-2">
             <p className="text-xs font-bold uppercase tracking-wider text-muted">{NAMES[s.type]}</p>
             <span className="ml-auto flex gap-1">
-              <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="rounded-full p-1.5 hover:bg-ground disabled:opacity-30" aria-label="Move up"><ArrowUp className="h-4 w-4" /></button>
-              <button type="button" disabled={i === sections.length - 1} onClick={() => move(i, 1)} className="rounded-full p-1.5 hover:bg-ground disabled:opacity-30" aria-label="Move down"><ArrowDown className="h-4 w-4" /></button>
-              {s.type !== "hero" && <button type="button" onClick={() => setSections((x) => x.filter((_, n) => n !== i))} className="rounded-full p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label="Remove section"><Trash2 className="h-4 w-4" /></button>}
+              <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="rounded-md p-1.5 hover:bg-ground disabled:opacity-30" aria-label="Move up"><ArrowUp className="h-4 w-4" /></button>
+              <button type="button" disabled={i === sections.length - 1} onClick={() => move(i, 1)} className="rounded-md p-1.5 hover:bg-ground disabled:opacity-30" aria-label="Move down"><ArrowDown className="h-4 w-4" /></button>
+              {s.type !== "hero" && <button type="button" onClick={() => setSections((x) => x.filter((_, n) => n !== i))} className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label="Remove section"><Trash2 className="h-4 w-4" /></button>}
             </span>
           </div>
           {s.type !== "banner" && <input className={field} value={s.title ?? ""} onChange={(e) => set(i, { title: e.target.value })} placeholder="Heading" aria-label="Heading" />}

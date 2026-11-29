@@ -50,14 +50,14 @@ export function BlockSearch({ blockId, fields, q, active }: { blockId: string; f
   });
   return (
     <div className="flex flex-wrap items-center gap-2 px-5 pb-2">
-      <label className={`flex min-w-0 flex-1 items-center gap-2 rounded-full border border-line bg-ground px-3 py-1.5 text-sm focus-within:border-accent ${pending ? "opacity-70" : ""}`}>
+      <label className={`flex min-w-0 flex-1 items-center gap-2 rounded-md border border-line bg-ground px-3 py-1.5 text-sm focus-within:border-accent ${pending ? "opacity-70" : ""}`}>
         <Search className="h-4 w-4 shrink-0 text-muted" />
         <input value={text} onChange={(e) => typed(e.target.value)} placeholder="Search" className="min-w-0 flex-1 bg-transparent outline-none" aria-label="Search" />
         {text && <button type="button" onClick={() => typed("")} aria-label="Clear search" className="text-muted hover:text-ink"><X className="h-4 w-4" /></button>}
       </label>
       {fields.length > 0 && (
         <div ref={box} className="relative">
-          <button type="button" onClick={() => setOpen((o) => !o)} className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm ${chips.length ? "border-accent text-accent" : "border-line text-muted hover:text-ink"}`} aria-expanded={open}>
+          <button type="button" onClick={() => setOpen((o) => !o)} className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm ${chips.length ? "border-accent text-accent" : "border-line text-muted hover:text-ink"}`} aria-expanded={open}>
             <Filter className="h-4 w-4" /> Filter{chips.length ? ` · ${chips.length}` : ""}
           </button>
           {open && (
@@ -69,7 +69,7 @@ export function BlockSearch({ blockId, fields, q, active }: { blockId: string; f
                     {f.options.map((o) => {
                       const on = active[f.id] === o.value;
                       return (
-                        <button key={o.value} type="button" onClick={() => go({ [f.id]: on ? null : o.value })} className={`rounded-full px-2.5 py-1 text-xs ${on ? "bg-accent text-white" : "bg-ground hover:bg-accent-tint"}`}>
+                        <button key={o.value} type="button" onClick={() => go({ [f.id]: on ? null : o.value })} className={`rounded-md px-2.5 py-1 text-xs ${on ? "bg-accent text-on-accent" : "bg-ground hover:bg-accent-tint"}`}>
                           {o.label}
                         </button>
                       );
@@ -82,7 +82,7 @@ export function BlockSearch({ blockId, fields, q, active }: { blockId: string; f
         </div>
       )}
       {chips.map((c) => (
-        <button key={c.id} type="button" onClick={() => go({ [c.id]: null })} className="flex items-center gap-1 rounded-full bg-accent-tint px-2.5 py-1 text-xs font-medium text-accent hover:brightness-95">
+        <button key={c.id} type="button" onClick={() => go({ [c.id]: null })} className="flex items-center gap-1 rounded-md bg-accent-tint px-2.5 py-1 text-xs font-medium text-accent hover:brightness-95">
           {c.label} <X className="h-3 w-3" />
         </button>
       ))}

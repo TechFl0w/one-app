@@ -38,7 +38,7 @@ export default async function WelcomePage({ params }: { params: Promise<{ busine
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="mb-2">
         <p className="flex items-center gap-2 text-sm font-semibold text-accent"><PartyPopper className="h-4 w-4" /> Your app is ready</p>
-        <h1 className="mt-1 text-3xl font-extrabold tracking-tight">Three things and you’re open for business</h1>
+        <h1 className="mt-1 text-3xl font-semibold tracking-tight">Three things and you’re open for business</h1>
         <p className="mt-2 text-muted">Each takes a minute. You can do them later too — they wait under “Finish setting up” in the menu.</p>
       </div>
 
@@ -97,7 +97,7 @@ function Step({ n, done, icon: Icon, title, children }: { n: number; done: boole
   return (
     <section className="card p-6">
       <div className="mb-3 flex items-center gap-3">
-        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${done ? "bg-accent text-white" : "bg-accent-tint text-accent"}`}>{done ? <Check className="h-5 w-5" /> : n}</span>
+        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${done ? "bg-accent text-on-accent" : "bg-accent-tint text-accent"}`}>{done ? <Check className="h-5 w-5" /> : n}</span>
         <h2 className="flex items-center gap-2 text-lg font-bold"><Icon className="h-5 w-5 text-accent" /> {title}</h2>
       </div>
       <div className="pl-12">{children}</div>

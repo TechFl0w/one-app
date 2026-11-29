@@ -32,7 +32,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
     <div className="min-h-screen bg-[var(--ground)] text-ink">
       <nav className="sticky top-0 z-30 border-b border-line/70 bg-[var(--ground)]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-accent text-sm font-extrabold text-white">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-accent text-sm font-semibold text-on-accent">
             {b.logo && photos[b.logo.path] ? (
               // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
               <img src={photos[b.logo.path]} alt="" className="h-full w-full object-cover" />
@@ -40,9 +40,9 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
               initials(b.name)
             )}
           </span>
-          <span className="truncate font-extrabold tracking-tight">{b.name}</span>
+          <span className="truncate font-semibold tracking-tight">{b.name}</span>
           <span className="ml-auto flex items-center gap-2">
-            {phoneHref && <a href={phoneHref} className="hidden rounded-full px-3 py-2 text-sm font-semibold hover:bg-card sm:inline-flex">{b.phone}</a>}
+            {phoneHref && <a href={phoneHref} className="hidden rounded-md px-3 py-2 text-sm font-semibold hover:bg-card sm:inline-flex">{b.phone}</a>}
             {bookHref ? <a href={bookHref} className="btn-primary px-4 py-2">Book</a> : contact ? <a href="#contact" className="btn-primary px-4 py-2">Contact</a> : null}
           </span>
         </div>
@@ -62,7 +62,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/20 to-black/5" />
                 <div className="relative mx-auto flex min-h-[62vh] max-w-6xl flex-col justify-end px-4 pb-14 pt-24 text-white sm:px-6 sm:pb-20">
-                  <h1 className="max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">{s.title ?? b.name}</h1>
+                  <h1 className="max-w-3xl text-4xl font-semibold leading-[1.05] tracking-tight sm:text-6xl">{s.title ?? b.name}</h1>
                   {s.subtitle && <p className="mt-4 max-w-xl text-lg text-white/85 sm:text-xl">{s.subtitle}</p>}
                   <div className="mt-8 flex flex-wrap gap-3">
                     {cta(s.cta, true)}
@@ -78,7 +78,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           }
           case "banner":
             return (
-              <div key={s.id} className={`px-4 py-3 text-center text-sm font-semibold sm:text-base ${s.tone === "amber" ? "bg-amber-100 text-amber-900" : s.tone === "neutral" ? "bg-card text-ink" : "bg-accent text-white"}`}>
+              <div key={s.id} className={`px-4 py-3 text-center text-sm font-semibold sm:text-base ${s.tone === "amber" ? "bg-amber-100 text-amber-900" : s.tone === "neutral" ? "bg-card text-ink" : "bg-accent text-on-accent"}`}>
                 {s.text}
               </div>
             );
@@ -135,7 +135,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                         // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
                         <img src={photos[p.photo]} alt="" className="aspect-square w-full object-cover" />
                       ) : (
-                        <div className="flex aspect-square w-full items-center justify-center bg-accent-tint text-4xl font-extrabold text-accent">{initials(p.name)}</div>
+                        <div className="flex aspect-square w-full items-center justify-center bg-accent-tint text-4xl font-semibold text-accent">{initials(p.name)}</div>
                       )}
                       <p className="p-4 font-bold">{p.name}</p>
                     </div>
@@ -245,7 +245,7 @@ function Section({ id, title, intro, children }: { id?: string; title: string; i
   return (
     <section id={id} className="scroll-mt-20">
       <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
-        <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h2>
+        <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h2>
         {intro && <p className="mt-3 max-w-2xl text-lg text-muted">{intro}</p>}
         <div className="mt-8">{children}</div>
       </div>

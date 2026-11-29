@@ -208,7 +208,7 @@ function VerificationCode({ load }: { load: () => Promise<string | null> }) {
   }, [load]);
   return code ? (
     <p className="rounded-2xl bg-accent-tint px-4 py-3 text-sm text-accent">
-      Your WhatsApp code: <span className="ml-1 text-lg font-extrabold tracking-widest">{code}</span>
+      Your WhatsApp code: <span className="ml-1 text-lg font-semibold tracking-widest">{code}</span>
     </p>
   ) : (
     <p className="text-xs text-muted">Waiting for WhatsApp’s code… it appears here a few seconds after Facebook sends it.</p>

@@ -77,7 +77,7 @@ export function Wizard({ build }: { build?: BuildAction }) {
     <div className="card w-full max-w-xl p-6 sm:p-8">
       <div className="mb-6 flex items-center gap-3">
         {step > 0 && (
-          <button type="button" className="rounded-full p-1.5 hover:bg-ground" onClick={() => setStep((s) => s - 1)} aria-label="Back">
+          <button type="button" className="rounded-md p-1.5 hover:bg-ground" onClick={() => setStep((s) => s - 1)} aria-label="Back">
             <ArrowLeft className="h-4 w-4" />
           </button>
         )}
@@ -108,7 +108,7 @@ export function Wizard({ build }: { build?: BuildAction }) {
           />
           <div className="flex flex-wrap gap-2">
             {EXAMPLES.map((ex) => (
-              <button key={ex} type="button" className="rounded-full bg-ground px-3 py-1.5 text-left text-xs text-muted hover:bg-accent-tint hover:text-accent" onClick={() => describe(ex)}>
+              <button key={ex} type="button" className="rounded-md bg-ground px-3 py-1.5 text-left text-xs text-muted hover:bg-accent-tint hover:text-accent" onClick={() => describe(ex)}>
                 {ex}
               </button>
             ))}
@@ -256,9 +256,9 @@ function QuestionStep({ question: q, answers, value, onChange }: { question: Que
         <div className="space-y-3">
           <ul className="flex flex-wrap gap-2">
             {value.map((v) => (
-              <li key={v} className="flex items-center gap-1 rounded-full bg-accent-tint py-1 pl-3 pr-1 text-sm text-accent">
+              <li key={v} className="flex items-center gap-1 rounded-md bg-accent-tint py-1 pl-3 pr-1 text-sm text-accent">
                 {v}
-                <button type="button" className="rounded-full p-0.5 hover:bg-card" onClick={() => onChange(value.filter((x) => x !== v))} aria-label={`Remove ${v}`}>
+                <button type="button" className="rounded-md p-0.5 hover:bg-card" onClick={() => onChange(value.filter((x) => x !== v))} aria-label={`Remove ${v}`}>
                   <X className="h-3.5 w-3.5" />
                 </button>
               </li>

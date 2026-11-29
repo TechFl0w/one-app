@@ -81,9 +81,9 @@ export function DatePicker({ name, id, withTime = false, required, defaultValue 
         {open && pos && createPortal(
           <div ref={pop} role="dialog" aria-label="Choose a date" style={{ position: "fixed", left: pos.left, top: pos.top, bottom: pos.bottom }} className="z-[100] w-72 rounded-2xl border border-line bg-card p-3 shadow-lg">
             <div className="mb-2 flex items-center">
-              <button type="button" className="rounded-full p-1.5 hover:bg-ground" onClick={() => move(-1)} aria-label="Previous month"><ChevronLeft className="h-4 w-4" /></button>
+              <button type="button" className="rounded-md p-1.5 hover:bg-ground" onClick={() => move(-1)} aria-label="Previous month"><ChevronLeft className="h-4 w-4" /></button>
               <span className="flex-1 text-center text-sm font-semibold">{month}</span>
-              <button type="button" className="rounded-full p-1.5 hover:bg-ground" onClick={() => move(1)} aria-label="Next month"><ChevronRight className="h-4 w-4" /></button>
+              <button type="button" className="rounded-md p-1.5 hover:bg-ground" onClick={() => move(1)} aria-label="Next month"><ChevronRight className="h-4 w-4" /></button>
             </div>
             <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted">
               {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => <span key={d}>{d}</span>)}
@@ -101,7 +101,7 @@ export function DatePicker({ name, id, withTime = false, required, defaultValue 
                       set(d);
                       setOpen(false);
                     }}
-                    className={`h-9 rounded-full text-sm ${on ? "bg-accent font-semibold text-white" : d === todayIso ? "font-semibold text-accent hover:bg-ground" : "hover:bg-ground"}`}
+                    className={`h-9 rounded-full text-sm ${on ? "bg-accent font-semibold text-on-accent" : d === todayIso ? "font-semibold text-accent hover:bg-ground" : "hover:bg-ground"}`}
                     aria-pressed={on}
                   >
                     {i + 1}
@@ -110,8 +110,8 @@ export function DatePicker({ name, id, withTime = false, required, defaultValue 
               })}
             </div>
             <div className="mt-2 flex justify-between border-t border-line pt-2 text-sm">
-              <button type="button" className="rounded-full px-3 py-1 text-accent hover:bg-ground" onClick={() => { set(todayIso); setView({ y: today.getFullYear(), m: today.getMonth() }); setOpen(false); }}>Today</button>
-              {date && !required && <button type="button" className="rounded-full px-3 py-1 text-muted hover:bg-ground" onClick={() => { setValue(""); setOpen(false); }}>Clear</button>}
+              <button type="button" className="rounded-md px-3 py-1 text-accent hover:bg-ground" onClick={() => { set(todayIso); setView({ y: today.getFullYear(), m: today.getMonth() }); setOpen(false); }}>Today</button>
+              {date && !required && <button type="button" className="rounded-md px-3 py-1 text-muted hover:bg-ground" onClick={() => { setValue(""); setOpen(false); }}>Clear</button>}
             </div>
           </div>,
           pos.host,

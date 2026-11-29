@@ -31,7 +31,7 @@ export function Dialog({
       ref={ref}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
-      className={`bg-card p-0 text-ink shadow-soft backdrop:bg-ink/25 ${
+      className={`bg-card p-0 text-ink shadow-pop backdrop:bg-black/40 ${
         side
           ? "m-0 ml-auto h-full max-h-none w-full max-w-md border-l border-line"
           : "m-auto w-[calc(100%-2rem)] max-w-md rounded-card border border-line"
@@ -41,7 +41,7 @@ export function Dialog({
         <div className="flex h-full flex-col">
           <header className="flex items-center justify-between border-b border-line px-6 py-4">
             <h2 className="font-semibold">{title}</h2>
-            <button type="button" onClick={onClose} className="rounded-full p-1.5 hover:bg-ground" aria-label="Close">
+            <button type="button" onClick={onClose} className="rounded-md p-1.5 hover:bg-ground" aria-label="Close">
               <X className="h-4 w-4" />
             </button>
           </header>

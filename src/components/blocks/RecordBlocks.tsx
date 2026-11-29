@@ -222,7 +222,7 @@ export function GalleryBlock({ block, table, records, total, labels, ctx }: Reco
               return (
                 <OpenRecord as="li" key={r.id} table={table.id} recordId={r.id} className="flex min-h-56 flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-[#CFC6B6] bg-card p-5 text-center">
                   <span className="text-xs font-bold uppercase tracking-widest text-muted">{title}</span>
-                  <span className="text-2xl font-extrabold">{typeof block.options?.emptyLabel === "string" ? block.options.emptyLabel : "Free"}</span>
+                  <span className="text-2xl font-semibold">{typeof block.options?.emptyLabel === "string" ? block.options.emptyLabel : "Free"}</span>
                 </OpenRecord>
               );
             const color = o.color ?? "#1F1B14";
@@ -230,13 +230,13 @@ export function GalleryBlock({ block, table, records, total, labels, ctx }: Reco
               <OpenRecord as="li" key={r.id} table={table.id} recordId={r.id} className="flex min-h-56 flex-col overflow-hidden rounded-3xl text-white shadow-[0_10px_30px_rgba(31,27,20,.18)]" style={{ background: `linear-gradient(160deg, ${color}, color-mix(in srgb, ${color} 55%, #1F1B14))` }}>
                 <div className="flex items-center justify-between px-5 pt-4">
                   <span className="text-xs font-bold uppercase tracking-widest opacity-80">{title}</span>
-                  <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold">{o.label}</span>
+                  <span className="rounded-md bg-white/20 px-2.5 py-0.5 text-xs font-bold">{o.label}</span>
                 </div>
                 {cover && <CoverImage value={r.data[cover.id]} label={title} className="mx-5 mt-3 h-28 rounded-2xl !bg-none bg-white/10 text-white/50" />}
                 <div className="space-y-1 px-5 pb-5 pt-3 text-sm [&_a]:text-white [&_span]:!bg-white/15 [&_span]:!text-white">
                   {details.map((f) =>
                     r.data[f.id] == null || r.data[f.id] === "" ? null : (
-                      <p key={f.id} className={`truncate ${f === details[0] ? "text-lg font-extrabold" : "opacity-90"}`}>
+                      <p key={f.id} className={`truncate ${f === details[0] ? "text-lg font-semibold" : "opacity-90"}`}>
                         <FieldValue field={f} value={r.data[f.id]} labels={labels} ctx={ctx} />
                       </p>
                     ),
@@ -283,7 +283,7 @@ export function BoardBlock({ block, table, records, labels, ctx, groups = [] }: 
       id: r.id,
       group: valid(v) ? (v as string) : null,
       node: (
-        <OpenRecord as="article" table={table.id} recordId={r.id} className="overflow-hidden rounded-2xl border border-line bg-card shadow-soft hover:border-ink/20" style={{ borderTop: "3px solid var(--column, var(--line))" }}>
+        <OpenRecord as="article" table={table.id} recordId={r.id} className="overflow-hidden rounded-md border border-line bg-card shadow-soft hover:border-ink/20">
           {shownCover && <CoverImage value={r.data[shownCover.id]} label={title} className="h-24 w-full" />}
           <div className="p-3">
             <p className="text-[15px] font-bold leading-snug">{title}</p>
@@ -333,22 +333,23 @@ export function NumberBlock({
     <>
       <div className="flex items-center gap-2.5">
         {icon && (
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: raised ? "var(--card)" : tone.tint, color: tone.color }}>
-            <PageIcon name={icon} className="h-[18px] w-[18px]" />
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md" style={{ background: raised ? "var(--card)" : tone.tint, color: tone.color }}>
+            <PageIcon name={icon} className="h-3.5 w-3.5" />
           </span>
         )}
-        {title && <span className="truncate text-xs font-bold uppercase tracking-wider text-muted">{title}</span>}
+        {title && <span className="truncate text-[13px] font-medium text-muted">{title}</span>}
       </div>
-      <p className="mt-3 text-4xl font-extrabold leading-none tracking-tight tabular-nums" style={{ color: raised || options.alert !== true ? tone.color : undefined }}>
+      {/* Figures in ink; a non-accent tone (or a raised alert) colours them. */}
+      <p className="num mt-3 text-[28px] font-medium leading-none tracking-[-0.03em]" style={{ color: raised || (options.tone && options.tone !== "accent" && options.alert !== true) ? tone.color : undefined }}>
         {text}
       </p>
-      {sub && <p className="mt-2 truncate text-[13px] text-muted">{sub}</p>}
+      {sub && <p className="mt-2 truncate text-xs text-muted">{sub}</p>}
     </>
   );
-  const cls = "card flex h-full min-h-0 flex-col overflow-hidden px-5 pb-4 pt-4";
-  const style = { borderTop: `4px solid ${tone.color}`, ...(raised ? { background: tone.tint, borderColor: tone.color } : {}) };
+  const cls = "card flex h-full min-h-0 flex-col overflow-hidden px-4 pb-4 pt-3.5";
+  const style = raised ? { background: tone.tint, borderColor: `color-mix(in srgb, ${tone.color} 35%, var(--card))` } : {};
   return href ? (
-    <Link href={href} className={`${cls} transition hover:-translate-y-0.5 hover:shadow-soft`} style={style}>
+    <Link href={href} className={`${cls} transition-colors hover:border-[color-mix(in_srgb,var(--ink)_22%,var(--line))]`} style={style}>
       {body}
     </Link>
   ) : (
@@ -425,7 +426,7 @@ export function DetailsBlock({ table, record, labels, ctx, basePath, options = {
                 </span>
               ))}
             </p>
-            <h1 className="mt-1 text-2xl font-extrabold tracking-tight md:text-[28px]">{titleText}</h1>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight md:text-[28px]">{titleText}</h1>
           </div>
           <EditRecordButton table={table.id} recordId={record.id} label={`Edit ${singular(table.label).toLowerCase()}`} />
         </div>

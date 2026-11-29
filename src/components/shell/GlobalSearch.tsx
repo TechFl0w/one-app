@@ -15,7 +15,7 @@ type Hit = { table: string; tableLabel: string; id: string; title: string };
 export function SearchButton({ onClick }: { onClick?: () => void }) {
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
   return (
-    <button type="button" onClick={() => { onClick?.(); window.dispatchEvent(new Event("one:search")); }} className="mb-3 flex w-full items-center gap-2 rounded-full border border-line bg-ground px-4 py-2 text-sm text-muted hover:text-ink">
+    <button type="button" onClick={() => { onClick?.(); window.dispatchEvent(new Event("one:search")); }} className="mb-3 flex w-full items-center gap-2 rounded-md border border-line bg-ground px-4 py-2 text-sm text-muted hover:text-ink">
       <Search className="h-4 w-4" /> Search
       <kbd className="ml-auto rounded-md border border-line px-1.5 text-[11px]" suppressHydrationWarning>{mac ? "⌘K" : "Ctrl K"}</kbd>
     </button>
@@ -80,7 +80,7 @@ export function GlobalSearch() {
   return (
     <>
       {open && (
-        <div className="fixed inset-0 z-[90] flex items-start justify-center bg-ink/30 px-4 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
+        <div className="fixed inset-0 z-[90] flex items-start justify-center bg-black/40 px-4 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
           <div className="w-full max-w-xl overflow-hidden rounded-card border border-line bg-card shadow-soft" role="dialog" aria-label="Search">
             <label className="flex items-center gap-3 border-b border-line px-4 py-3">
               <Search className="h-5 w-5 text-muted" />
