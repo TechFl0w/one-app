@@ -27,6 +27,8 @@ export interface EmailSettings {
   replyMode: "owner" | "inbound";
   ownerEmail: string | null;
   forwardToOwner: boolean;
+  /** How their emails look (brand colour, logo, sign-off, footer). */
+  style?: EmailStyle;
   /** Their own domain, once verified: mail goes out as fromLocal@customDomain. */
   customDomain?: string | null;
   fromLocal?: string;
@@ -58,6 +60,8 @@ export function safeDisplayName(name: string): string {
 export const safeSubject = (s: string) => s.replace(/[\r\n]+/g, " ").trim().slice(0, 200);
 
 export const inboundAddress = (slug: string, d: EmailDomains) => `${slug}@${d.inbound}`;
+
+import type { EmailStyle } from "./html";
 
 export interface OutboundEmail {
   from: string;

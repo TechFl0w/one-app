@@ -4,13 +4,15 @@ import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Resend } from "resend";
 import { composeEmail, emailDomains, slugify, type EmailSettings } from "@/email/compose";
+import { renderEmailHtml, type EmailBrand, type EmailStyle } from "@/email/html";
+import { getCurrentBlueprint } from "./blueprints";
 import { forwardedCopy, type InboundDeps, type InboxRow } from "@/email/inbound";
 
 /** Resend wiring. Without RESEND_API_KEY, sends are logged as skipped (the app still works). */
 
 export const resendClient = () => (process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null);
 
-type SettingsRow = { business_id: string; slug: string; from_name: string; reply_mode: "owner" | "inbound"; owner_email: string | null; forward_to_owner: boolean; custom_domain?: string | null; from_local?: string; domain_status?: string | null };
+type SettingsRow = { business_id: string; slug: string; from_name: string; reply_mode: "owner" | "inbound"; owner_email: string | null; forward_to_owner: boolean; custom_domain?: string | null; from_local?: string; domain_status?: string | null; style?: EmailStyle | null };
 const toSettings = (r: SettingsRow): EmailSettings => ({
   businessId: r.business_id,
   slug: r.slug,
@@ -21,6 +23,7 @@ const toSettings = (r: SettingsRow): EmailSettings => ({
   customDomain: r.custom_domain ?? null,
   fromLocal: r.from_local ?? "bookings",
   domainVerified: r.domain_status === "verified",
+  style: r.style ?? {},
 });
 
 /** Email settings for a business, created with defaults (inbound slug from the name) on first use. */
@@ -50,6 +53,22 @@ export async function saveEmailSettings(db: SupabaseClient, s: Pick<EmailSetting
     .update({ from_name: s.fromName, reply_mode: s.replyMode, owner_email: s.ownerEmail, forward_to_owner: s.forwardToOwner, updated_at: new Date().toISOString() })
     .eq("business_id", s.businessId);
   if (error) throw new Error(`Could not save email settings: ${error.message}`);
+}
+
+/** The business's look and details for the HTML version of an email. */
+export async function emailBrand(admin: SupabaseClient, businessId: string, fromName: string): Promise<{ brand: EmailBrand; accent: string }> {
+  const bp = await getCurrentBlueprint(admin, businessId).catch(() => null);
+  const b = bp?.business;
+  const app = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+  return {
+    brand: { name: fromName || b?.name || "", logoUrl: b?.logo && app ? `${app}/api/brand/${businessId}/logo` : null, address: b?.address ?? null, phone: b?.phone ?? null, website: null },
+    accent: bp?.theme?.colors?.accent ?? "#17694F",
+  };
+}
+
+async function brandedHtml(admin: SupabaseClient, s: EmailSettings, text: string): Promise<string> {
+  const { brand, accent } = await emailBrand(admin, s.businessId, s.fromName);
+  return renderEmailHtml(text, brand, { accent, ...(s.style ?? {}) });
 }
 
 /** Resend idempotency keys are capped in length; hash ours. */
@@ -86,8 +105,10 @@ export async function sendEmail(
     await mark({ status: "skipped", error: "RESEND_API_KEY not set" });
     return { sent: false, reason: "Email isn’t set up on this server yet" };
   }
+  // Branded HTML (their logo, colour, sign-off, footer) with the plain text alongside.
+  const html = await brandedHtml(admin, settings, email.text).catch(() => undefined);
   const r = await resend.emails.send(
-    { from: email.from, to: email.to, replyTo: email.replyTo, subject: email.subject, text: email.text, headers: email.headers },
+    { from: email.from, to: email.to, replyTo: email.replyTo, subject: email.subject, text: email.text, ...(html ? { html } : {}), headers: email.headers },
     { idempotencyKey: idempotencyKey(settings.businessId, msg.key) },
   );
   if (r.error) {

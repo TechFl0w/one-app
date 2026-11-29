@@ -4,8 +4,9 @@ import { ensureEmailSettings } from "@/server/email";
 import { emailDomains, fromAddress, inboundAddress } from "@/email/compose";
 import { domainState } from "@/server/emailDomain";
 import { OwnDomain } from "@/components/inbox/OwnDomain";
+import { EmailLook } from "@/components/inbox/EmailLook";
 import { EmailSettingsForm } from "@/components/inbox/EmailSettingsForm";
-import { addDomainAction, checkDomainAction, removeDomainAction, saveEmailSettingsAction, sendTestEmailAction } from "../../email-actions";
+import { addDomainAction, checkDomainAction, removeDomainAction, saveEmailSettingsAction, saveEmailStyleAction, sendTestEmailAction, setLogoAction, uploadLogoAction } from "../../email-actions";
 
 export default async function EmailSettingsPage({ params }: PageProps<"/b/[businessId]/settings/email">) {
   const { businessId } = await params;
@@ -14,7 +15,7 @@ export default async function EmailSettingsPage({ params }: PageProps<"/b/[busin
   const d = emailDomains();
   const domain = settings ? await domainState(supabase, businessId).catch(() => null) : null;
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-4xl">
       <div className="mb-6 flex items-center gap-3">
         <Mail className="h-6 w-6 text-accent" />
         <h1 className="text-2xl font-bold tracking-tight">Email</h1>
@@ -27,6 +28,18 @@ export default async function EmailSettingsPage({ params }: PageProps<"/b/[busin
             add={addDomainAction.bind(null, businessId)}
             check={checkDomainAction.bind(null, businessId)}
             remove={removeDomainAction.bind(null, businessId)}
+          />
+        </div>
+      )}
+      {settings && (
+        <div className="mb-6">
+          <EmailLook
+            initial={settings.style ?? {}}
+            themeAccent={blueprint.theme?.colors?.accent ?? "#17694F"}
+            brand={{ name: settings.fromName, logoUrl: blueprint.business.logo ? `/api/brand/${businessId}/logo` : null, address: blueprint.business.address ?? null, phone: blueprint.business.phone ?? null }}
+            save={saveEmailStyleAction.bind(null, businessId)}
+            uploadLogo={uploadLogoAction.bind(null, businessId)}
+            setLogo={setLogoAction.bind(null, businessId)}
           />
         </div>
       )}
