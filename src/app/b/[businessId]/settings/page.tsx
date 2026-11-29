@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, FileSpreadsheet, LogOut, Settings } from "lucide-react";
+import { ChevronRight, FileSpreadsheet, LogOut } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { usageThisMonth } from "@/server/ownerChat";
 import { AI_MODELS, aiModelInfo, resolveAiModel } from "@/agent/models";
@@ -22,50 +22,47 @@ export default async function SettingsPage({ params }: PageProps<"/b/[businessId
 
 
   return (
-    <div className="mx-auto max-w-3xl space-y-10">
-      <div className="flex items-center gap-3">
-        <Settings className="h-6 w-6 text-accent" />
-        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-5">
+      <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Settings</h1>
 
-      <section>
-        <h2 className="mb-4 text-lg font-semibold">Your account</h2>
-        <div className="card p-6">
+      <section className="card">
+        <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Your account</h2>
+        <div className="p-5">
           <AccountForms name={(user?.user_metadata?.full_name as string | undefined) ?? ""} email={user?.email ?? ""} saveProfile={saveProfile} changeEmail={changeEmail} changePassword={changePassword} />
         </div>
       </section>
 
       {manager && (
-        <section>
-          <h2 className="mb-4 text-lg font-semibold">Business</h2>
-          <div className="card p-6">
+        <section className="card">
+          <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Business</h2>
+          <div className="p-5">
             <BusinessForm business={blueprint.business} save={saveBusiness.bind(null, businessId)} />
           </div>
         </section>
       )}
 
       {usage && (
-        <section>
-          <h2 className="mb-4 text-lg font-semibold">Assistant</h2>
-          <div className="card space-y-6 p-6">
+        <section className="card">
+          <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Assistant</h2>
+          <div className="space-y-5 p-5">
             <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
-              <p><span className="text-2xl font-bold tabular-nums">${usage.cost.toFixed(2)}</span> <span className="text-sm text-muted">used this month (estimate)</span></p>
-              <p className="text-sm text-muted">{usage.turns} assistant {usage.turns === 1 ? "reply" : "replies"} · {aiModelInfo(model).label}</p>
+              <p><span className="num text-[26px] font-medium tracking-[-0.03em]">${usage.cost.toFixed(2)}</span> <span className="text-[13px] text-muted">used this month (estimate)</span></p>
+              <p className="text-[13px] text-muted"><span className="num">{usage.turns}</span> assistant {usage.turns === 1 ? "reply" : "replies"} · {aiModelInfo(model).label}</p>
             </div>
             <div>
-              <p className="mb-3 text-sm font-medium">Model — a smarter model costs more per message</p>
+              <p className="mb-3 text-[13px] font-medium">Model — a smarter model costs more per message</p>
               <AiModelForm current={model} models={AI_MODELS.map((m, i) => ({ id: m.id, label: m.label, hint: m.hint, cost: "$".repeat(i + 1) }))} save={saveAiModel.bind(null, businessId)} />
             </div>
           </div>
         </section>
       )}
 
-      <section>
-        <h2 className="mb-4 text-lg font-semibold">Data</h2>
-        <Link href={`${base}/import`} className="card flex items-center gap-4 px-6 py-4 hover:bg-ground">
-          <FileSpreadsheet className="h-5 w-5 text-accent" />
-          <span className="flex-1"><span className="block font-medium">Import a spreadsheet</span><span className="block text-sm text-muted">Bring in clients, products, anything</span></span>
-          <ChevronRight className="h-4 w-4 text-muted" />
+      <section className="card">
+        <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Data</h2>
+        <Link href={`${base}/import`} className="flex items-center gap-3 px-4 py-3 hover:bg-ink/[0.025]">
+          <FileSpreadsheet className="h-4 w-4 text-muted" />
+          <span className="flex-1"><span className="block text-sm font-medium">Import a spreadsheet</span><span className="block text-[13px] text-muted">Bring in clients, products, anything</span></span>
+          <ChevronRight className="h-4 w-4 text-faint" />
         </Link>
       </section>
 

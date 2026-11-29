@@ -1,4 +1,3 @@
-import { Mail } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { ensureEmailSettings } from "@/server/email";
 import { emailDomains, fromAddress, inboundAddress } from "@/email/compose";
@@ -15,12 +14,9 @@ export default async function EmailSettingsPage({ params }: PageProps<"/b/[busin
   const domain = settings ? await domainState(supabase, businessId).catch(() => null) : null;
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-6 flex items-center gap-3">
-        <Mail className="h-6 w-6 text-accent" />
-        <h1 className="text-2xl font-bold tracking-tight">Email</h1>
-      </div>
+      <h1 className="mb-5 text-[22px] font-semibold tracking-[-0.02em]">Email</h1>
       {settings && (
-        <div className="mb-6">
+        <div className="mb-5">
           <OwnDomain
             state={domain}
             sharedFrom={`hello@${d.send}`}
@@ -39,7 +35,7 @@ export default async function EmailSettingsPage({ params }: PageProps<"/b/[busin
           sendTest={sendTestEmailAction.bind(null, businessId)}
         />
       ) : (
-        <div className="card p-10 text-center text-sm text-muted">Only owners and admins can change email settings.</div>
+        <div className="rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">Only owners and admins can change email settings.</div>
       )}
     </div>
   );

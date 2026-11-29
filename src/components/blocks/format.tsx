@@ -94,7 +94,7 @@ export function Pill({ label, color }: { label: string; color?: string }) {
 /** Rich rendering of a value inside tables, cards and lists. */
 export function FieldValue({ field, value, labels, ctx }: { field: Field; value: unknown; labels: LinkLabels; ctx: FormatCtx }) {
   if (value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)) {
-    return <span className="text-muted/50">—</span>;
+    return <span className="text-faint">—</span>;
   }
   if (field.sensitive) return <Secret text={valueText(field, value, labels, ctx)} />;
   switch (field.type) {
@@ -111,16 +111,16 @@ export function FieldValue({ field, value, labels, ctx }: { field: Field; value:
       );
     }
     case "checkbox":
-      return value ? <Check className="h-4 w-4 text-accent" aria-label="Yes" /> : <span className="text-muted/50">—</span>;
+      return value ? <Check className="h-4 w-4 text-accent" aria-label="Yes" /> : <span className="text-faint">—</span>;
     case "email":
       return <a className="hover:underline" href={`mailto:${value}`}>{String(value)}</a>;
     case "phone":
-      return <a className="whitespace-nowrap hover:underline" href={`tel:${String(value).replace(/[^+\d]/g, "")}`}>{String(value)}</a>;
+      return <a className="num whitespace-nowrap hover:underline" href={`tel:${String(value).replace(/[^+\d]/g, "")}`}>{String(value)}</a>;
     case "file":
       return <FileCell value={value} />;
     case "money":
     case "number":
-      return <span className="tabular-nums">{valueText(field, value, labels, ctx)}</span>;
+      return <span className="num">{valueText(field, value, labels, ctx)}</span>;
     default:
       return <>{valueText(field, value, labels, ctx)}</>;
   }

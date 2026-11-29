@@ -7,7 +7,7 @@ import type { FormResult } from "@/app/b/[businessId]/settings-actions";
 type Action = (prev: FormResult, form: FormData) => Promise<FormResult>;
 
 function Status({ r }: { r: FormResult }) {
-  return r.message ? <p className={`text-sm ${r.ok ? "text-accent" : "text-red-700"}`} role="status">{r.message}</p> : null;
+  return r.message ? <p className={`text-[13px] ${r.ok ? "text-accent" : "text-red-700"}`} role="status">{r.message}</p> : null;
 }
 
 /** Profile, email and password for the signed-in person. */
@@ -16,25 +16,25 @@ export function AccountForms({ name, email, saveProfile, changeEmail, changePass
   const [e, emailAction, p2] = useActionState(changeEmail, {});
   const [w, passwordAction, p3] = useActionState(changePassword, {});
   return (
-    <div className="divide-y divide-line">
-      <form action={profileAction} className="grid gap-3 py-6 first:pt-0 sm:grid-cols-[200px_1fr]">
-        <div><p className="font-medium">Your name</p><p className="text-sm text-muted">Shown to your team.</p></div>
+    <div className="divide-y divide-line-soft">
+      <form action={profileAction} className="grid gap-3 py-5 first:pt-0 sm:grid-cols-[200px_1fr]">
+        <div><p className="text-sm font-medium">Your name</p><p className="text-[13px] text-muted">Shown to your team.</p></div>
         <div className="flex flex-wrap items-center gap-3">
           <input name="name" defaultValue={name} className="input max-w-sm" maxLength={100} aria-label="Your name" />
           <button className="btn-ghost" disabled={p1}>Save</button>
           <Status r={p} />
         </div>
       </form>
-      <form action={emailAction} className="grid gap-3 py-6 sm:grid-cols-[200px_1fr]">
-        <div><p className="font-medium">Email</p><p className="text-sm text-muted">You sign in with this.</p></div>
+      <form action={emailAction} className="grid gap-3 py-5 sm:grid-cols-[200px_1fr]">
+        <div><p className="text-sm font-medium">Email</p><p className="text-[13px] text-muted">You sign in with this.</p></div>
         <div className="flex flex-wrap items-center gap-3">
           <input name="email" type="email" defaultValue={email} className="input max-w-sm" aria-label="Email" />
           <button className="btn-ghost" disabled={p2}>Change</button>
           <Status r={e} />
         </div>
       </form>
-      <form action={passwordAction} className="grid gap-3 py-6 last:pb-0 sm:grid-cols-[200px_1fr]">
-        <div><p className="font-medium">Password</p><p className="text-sm text-muted">At least 8 characters.</p></div>
+      <form action={passwordAction} className="grid gap-3 py-5 last:pb-0 sm:grid-cols-[200px_1fr]">
+        <div><p className="text-sm font-medium">Password</p><p className="text-[13px] text-muted">At least 8 characters.</p></div>
         <div className="flex flex-wrap items-center gap-3">
           <input name="password" type="password" autoComplete="new-password" placeholder="New password" className="input max-w-[14rem]" aria-label="New password" />
           <input name="confirm" type="password" autoComplete="new-password" placeholder="Repeat it" className="input max-w-[14rem]" aria-label="Repeat new password" />
@@ -62,7 +62,7 @@ export function BusinessForm({ business, save }: { business: { name: string; tim
     }
   };
   return (
-    <form action={action} className="grid gap-5 sm:grid-cols-2">
+    <form action={action} className="grid gap-4 sm:grid-cols-2">
       <label className="block sm:col-span-2"><span className="label">Business name</span><input name="name" defaultValue={business.name} className="input" maxLength={80} required /></label>
       <div>
         <span className="label">Timezone</span>
@@ -77,11 +77,11 @@ export function BusinessForm({ business, save }: { business: { name: string; tim
       <label className="block sm:col-span-2">
         <span className="label">Review link</span>
         <input name="reviewUrl" type="url" defaultValue={business.reviewUrl ?? ""} placeholder="https://g.page/r/…/review" className="input" />
-        <span className="mt-1 block text-xs text-muted">Where review requests send happy customers.</span>
+        <span className="mt-1.5 block text-xs text-muted">Where review requests send happy customers.</span>
       </label>
-      <div className="flex items-center gap-3 sm:col-span-2">
-        <button className="btn-primary" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
+      <div className="flex items-center justify-end gap-3 border-t border-line-soft pt-4 sm:col-span-2">
         <Status r={r} />
+        <button className="btn-primary" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
       </div>
     </form>
   );
@@ -93,21 +93,21 @@ export function AiModelForm({ current, models, save }: { current: string; models
   const [value, setValue] = useState(current);
   return (
     <form action={action} className="space-y-4">
-      <div role="radiogroup" aria-label="Assistant model" className="grid gap-3 sm:grid-cols-3">
+      <div role="radiogroup" aria-label="Assistant model" className="grid gap-2 sm:grid-cols-3">
         {models.map((m) => (
-          <label key={m.id} className={`cursor-pointer rounded-2xl border p-4 transition-colors ${value === m.id ? "border-accent bg-accent-tint" : "border-line hover:border-ink/25"}`}>
+          <label key={m.id} className={`cursor-pointer rounded-lg border p-3 transition-colors ${value === m.id ? "border-accent bg-accent-tint" : "border-line hover:border-ink/25"}`}>
             <input type="radio" name="model" value={m.id} checked={value === m.id} onChange={() => setValue(m.id)} className="sr-only" />
             <span className="flex items-baseline justify-between gap-2">
-              <span className="font-semibold">{m.label}</span>
-              <span className="text-sm font-medium text-muted" aria-label={`cost ${m.cost.length} of 3`}>{m.cost}</span>
+              <span className="text-sm font-semibold">{m.label}</span>
+              <span className="num text-xs font-medium text-muted" aria-label={`cost ${m.cost.length} of 3`}>{m.cost}</span>
             </span>
-            <span className="mt-1 block text-sm text-muted">{m.hint}</span>
+            <span className="mt-1 block text-[13px] text-muted">{m.hint}</span>
           </label>
         ))}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center justify-end gap-3">
+        {r.message && <p className={`text-[13px] ${r.ok ? "text-accent" : "text-red-700"}`}>{r.message}</p>}
         <button className="btn-primary" disabled={pending || value === current}>{pending ? "Saving…" : "Save"}</button>
-        {r.message && <p className={`text-sm ${r.ok ? "text-accent" : "text-red-700"}`}>{r.message}</p>}
       </div>
     </form>
   );

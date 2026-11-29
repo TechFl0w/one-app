@@ -16,9 +16,9 @@ export default async function DocumentPage({ params, searchParams }: PageProps<"
   const v = doc.view;
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 md:py-12">
-      {paid && v.state !== "paid" && <p className="no-print mb-4 rounded-2xl bg-[#E3F1EB] px-4 py-3 text-sm font-semibold text-[#17694F]">Thank you — your payment went through. It can take a moment to show here.</p>}
-      <DocumentView doc={v} className="card p-6 md:p-10" />
-      <div className="mt-6">
+      {paid && v.state !== "paid" && <p className="no-print mb-4 rounded-lg border border-[color-mix(in_srgb,var(--ok)_25%,var(--card))] bg-green-50 px-4 py-3 text-sm font-medium text-ok">Thank you — your payment went through. It can take a moment to show here.</p>}
+      <DocumentView doc={v} className="card p-5 md:p-10" />
+      <div className="mt-4">
         <CustomerActions token={token} canAccept={v.canAccept} canPay={v.canPay} kind={v.kind} amount={formatMoney(v.balance ?? v.total, v.business.currency)} />
       </div>
     </main>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
-import { Bot, CalendarDays, CreditCard, FileSpreadsheet, Globe, Mail, MessageCircle, MessageSquare, Plug } from "lucide-react";
+import { Bot, CalendarDays, CreditCard, FileSpreadsheet, Globe, Mail, MessageCircle, MessageSquare, type Plug } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAccount, stripeConfigured } from "@/server/payments";
@@ -17,11 +17,14 @@ import type { Blueprint } from "@/schema/blueprint";
 
 type Health = "on" | "off" | "attention" | "soon";
 const PILL: Record<Health, [string, string]> = {
-  on: ["Connected", "bg-accent-tint text-accent"],
-  off: ["Not connected", "bg-ground text-muted"],
-  attention: ["Needs attention", "bg-amber-50 text-amber-900"],
-  soon: ["Coming soon", "bg-ground text-muted"],
+  on: ["Connected", "bg-[color-mix(in_srgb,var(--ok)_11%,var(--card))] text-[color-mix(in_srgb,var(--ok)_85%,var(--ink))]"],
+  off: ["Not connected", "bg-line-soft text-muted"],
+  attention: ["Needs attention", "bg-[color-mix(in_srgb,var(--warn)_13%,var(--card))] text-[color-mix(in_srgb,var(--warn)_85%,var(--ink))]"],
+  soon: ["Coming soon", "bg-line-soft text-muted"],
 };
+const BADGE = "inline-flex items-center gap-1.5 rounded px-1.5 text-xs font-medium leading-[18px] whitespace-nowrap";
+const DOT = <span aria-hidden className="h-1.5 w-1.5 rounded-[2px] bg-current" />;
+const ICON = "flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-ground text-muted";
 
 /** What in the setup uses a channel, in plain words. */
 function usedBy(bp: Blueprint, channel: "email" | "whatsapp" | "sms"): string[] {
@@ -181,49 +184,46 @@ export default async function IntegrationsPage({ params, searchParams }: { param
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div className="mb-2 flex items-center gap-3">
-        <Plug className="h-6 w-6 text-accent" />
-        <h1 className="text-2xl font-bold tracking-tight">Integrations</h1>
-      </div>
-      <p className="mb-6 text-sm text-muted">Everything your business is connected to, whether it’s working, and what uses it — and everything you can connect.</p>
-      <h2 className="mb-3 text-lg font-semibold">Your connections</h2>
+      <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Integrations</h1>
+      <p className="mb-5 mt-1 text-sm text-muted">Everything your business is connected to, whether it’s working, and what uses it — and everything you can connect.</p>
+      <h2 className="mb-3 text-[15px] font-semibold">Your connections</h2>
 
       <div className="grid gap-3">
         {cards.map((c) => (
-          <div key={c.title} className="card flex flex-wrap items-start gap-4 p-5">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent-tint text-accent"><c.icon className="h-5 w-5" /></span>
+          <div key={c.title} className="card flex flex-wrap items-start gap-3 p-4">
+            <span className={ICON}><c.icon className="h-4 w-4" /></span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="font-semibold">{c.title}</p>
-                <span className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${PILL[c.health][1]}`}>{PILL[c.health][0]}</span>
+                <p className="text-sm font-semibold">{c.title}</p>
+                <span className={`${BADGE} ${PILL[c.health][1]}`}>{DOT}{PILL[c.health][0]}</span>
               </div>
-              <p className="mt-0.5 text-sm text-muted">{c.text}</p>
+              <p className="mt-0.5 text-[13px] text-muted">{c.text}</p>
               {c.uses && c.uses.length > 0 && <p className="mt-1 text-xs text-muted">Used by: {c.uses.join(" · ")}</p>}
             </div>
-            {c.href && c.action && <Link href={c.href} className="btn-ghost px-4 py-1.5 text-sm">{c.action}</Link>}
+            {c.href && c.action && <Link href={c.href} className="btn-ghost px-3 py-1.5 text-sm">{c.action}</Link>}
           </div>
         ))}
 
-        <div id="calendar" className="card scroll-mt-24 p-5">
-          <div className="flex items-start gap-4">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent-tint text-accent"><CalendarDays className="h-5 w-5" /></span>
+        <div id="calendar" className="card scroll-mt-24 p-4">
+          <div className="flex items-start gap-3">
+            <span className={ICON}><CalendarDays className="h-4 w-4" /></span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="font-semibold">Your calendar (Google, Apple, Outlook)</p>
-                <span className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${PILL[sc ? "on" : "off"][1]}`}>{sc ? "Ready" : "No bookings yet"}</span>
+                <p className="text-sm font-semibold">Your calendar (Google, Apple, Outlook)</p>
+                <span className={`${BADGE} ${PILL[sc ? "on" : "off"][1]}`}>{DOT}{sc ? "Ready" : "No bookings yet"}</span>
               </div>
-              <p className="mt-0.5 text-sm text-muted">Subscribe once and bookings show up in your own calendar, kept up to date. Each person can have their own.</p>
+              <p className="mt-0.5 text-[13px] text-muted">Subscribe once and bookings show up in your own calendar, kept up to date. Each person can have their own.</p>
             </div>
           </div>
           {google && sc && (
-            <div className="mt-4 rounded-2xl bg-ground p-4">
+            <div className="mt-4 rounded-md border border-line-soft bg-ground p-4">
               <p className="text-sm font-semibold">Google Calendar — two-way</p>
               <p className="mb-3 text-xs text-muted">Bookings appear in Google Calendar, and anything already in someone’s calendar blocks those times on the booking page.</p>
-              {googleMsg === "connected" && <p className="mb-3 rounded-xl bg-accent-tint px-3 py-2 text-sm text-accent">Connected. New and changed bookings will show up in Google Calendar within a few minutes.</p>}
-              {typeof googleMsg === "string" && googleMsg.startsWith("synced:") && <p className="mb-3 rounded-xl bg-accent-tint px-3 py-2 text-sm text-accent">Done — {googleMsg.slice(7)} upcoming {googleMsg.slice(7) === "1" ? "booking is" : "bookings are"} in Google Calendar now.</p>}
-              {typeof googleMsg === "string" && googleMsg.startsWith("sync_error:") && <p className="mb-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">Google said: {googleMsg.slice(11)}</p>}
-              {typeof googleMsg === "string" && googleMsg !== "connected" && !googleMsg.startsWith("synced:") && !googleMsg.startsWith("sync_error:") && <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">{googleMsg === "cancelled" ? "Google wasn’t connected — you can try again any time." : googleMsg === "not_allowed" ? "Only owners and admins can connect calendars." : "Google couldn’t be connected. Try again, and make sure you tick the calendar boxes on Google’s screen."}</p>}
-              <ul className="divide-y divide-line">
+              {googleMsg === "connected" && <p className="mb-3 rounded-md bg-accent-tint px-3 py-2 text-[13px] text-accent">Connected. New and changed bookings will show up in Google Calendar within a few minutes.</p>}
+              {typeof googleMsg === "string" && googleMsg.startsWith("synced:") && <p className="mb-3 rounded-md bg-accent-tint px-3 py-2 text-[13px] text-accent">Done — {googleMsg.slice(7)} upcoming {googleMsg.slice(7) === "1" ? "booking is" : "bookings are"} in Google Calendar now.</p>}
+              {typeof googleMsg === "string" && googleMsg.startsWith("sync_error:") && <p className="mb-3 rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-800">Google said: {googleMsg.slice(11)}</p>}
+              {typeof googleMsg === "string" && googleMsg !== "connected" && !googleMsg.startsWith("synced:") && !googleMsg.startsWith("sync_error:") && <p className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-[13px] text-amber-900">{googleMsg === "cancelled" ? "Google wasn’t connected — you can try again any time." : googleMsg === "not_allowed" ? "Only owners and admins can connect calendars." : "Google couldn’t be connected. Try again, and make sure you tick the calendar boxes on Google’s screen."}</p>}
+              <ul className="divide-y divide-line-soft">
                 {[{ id: null as string | null, name: "Business calendar (every booking)" }, ...feeds.filter((f) => f.id).map((f) => ({ id: f.id, name: f.name }))].map((p) => {
                   const c = googleFor(p.id);
                   return (
@@ -251,8 +251,8 @@ export default async function IntegrationsPage({ params, searchParams }: { param
           )}
           {feeds.length > 0 && (
             <>
-              <p className="mb-1 mt-4 text-sm font-semibold">Subscribe from any calendar — one-way, read only</p>
-              <ul className="divide-y divide-line">
+              <p className="mb-1 mt-4 text-[13px] font-semibold">Subscribe from any calendar — one-way, read only</p>
+              <ul className="divide-y divide-line-soft">
                 {feeds.map((f) => <CalendarFeedRow key={f.id ?? "all"} name={f.name} url={f.url} reset={reset.bind(null, f.id)} />)}
               </ul>
             </>
@@ -261,21 +261,21 @@ export default async function IntegrationsPage({ params, searchParams }: { param
         </div>
 
         {invoices && (
-          <div id="accounting" className="card flex scroll-mt-24 flex-wrap items-start gap-4 p-5">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-accent-tint text-accent"><FileSpreadsheet className="h-5 w-5" /></span>
+          <div id="accounting" className="card flex scroll-mt-24 flex-wrap items-start gap-3 p-4">
+            <span className={ICON}><FileSpreadsheet className="h-4 w-4" /></span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="font-semibold">Accounting (QuickBooks, Xero, your accountant)</p>
-                <span className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${PILL.soon[1]}`}>Direct sync coming</span>
+                <p className="text-sm font-semibold">Accounting (QuickBooks, Xero, your accountant)</p>
+                <span className={`${BADGE} ${PILL.soon[1]}`}>{DOT}Direct sync coming</span>
               </div>
-              <p className="mt-0.5 text-sm text-muted">Download last month’s sent invoices as a spreadsheet QuickBooks and Xero can import.</p>
+              <p className="mt-0.5 text-[13px] text-muted">Download last month’s sent invoices as a spreadsheet QuickBooks and Xero can import.</p>
             </div>
-            <a className="btn-ghost px-4 py-1.5 text-sm" href={`${base}/settings/integrations/export?from=${iso(first)}&to=${iso(last)}`}>Download</a>
+            <a className="btn-ghost px-3 py-1.5 text-sm" href={`${base}/settings/integrations/export?from=${iso(first)}&to=${iso(last)}`}>Download</a>
           </div>
         )}
       </div>
 
-      <h2 className="mb-1 mt-10 text-lg font-semibold">All integrations</h2>
+      <h2 className="mb-1 mt-8 text-[15px] font-semibold">All integrations</h2>
       <p className="mb-4 text-sm text-muted">Connect what’s ready. For the rest, tap “I want this” — we build the most-asked first.</p>
       <IntegrationCatalog items={catalog} request={requestIntegration} />
     </div>

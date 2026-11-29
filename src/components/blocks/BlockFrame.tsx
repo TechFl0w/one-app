@@ -13,7 +13,7 @@ export function BlockFrame({
   return (
     <section className="card flex h-full min-h-0 flex-col overflow-hidden">
       {(title || action) && (
-        <header className="flex items-center justify-between gap-2 px-5 pb-2 pt-4">
+        <header className="flex min-h-[46px] shrink-0 items-center justify-between gap-2 border-b border-line px-4 py-2.5">
           {title && <h2 className="truncate text-sm font-semibold">{title}</h2>}
           {action}
         </header>

@@ -1,4 +1,3 @@
-import { Globe } from "lucide-react";
 import { revalidatePath } from "next/cache";
 import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
@@ -43,15 +42,14 @@ export default async function WebsiteSettingsPage({ params }: { params: Promise<
 
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-2 flex items-center gap-3">
-        <Globe className="h-6 w-6 text-accent" />
-        <h1 className="text-2xl font-bold tracking-tight">Website</h1>
-      </div>
-      <p className="mb-6 text-sm text-muted">A one-page website made from your app: services and prices, team, opening hours, booking and a contact form. Change a price in the app and it changes on the site.</p>
+      <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Website</h1>
+      <p className="mb-5 mt-1 text-sm text-muted">A one-page website made from your app: services and prices, team, opening hours, booking and a contact form. Change a price in the app and it changes on the site.</p>
       {!page ? (
-        <div className="card p-8 text-sm text-muted">Only owners and admins can change the website.</div>
+        <div className="rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">Only owners and admins can change the website.</div>
       ) : (
-        <form action={save} className="card space-y-5 p-6">
+        <form action={save} className="card">
+          <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Publishing & details</h2>
+          <div className="space-y-4 p-5">
           {site ? (
             <>
               <div>
@@ -62,7 +60,7 @@ export default async function WebsiteSettingsPage({ params }: { params: Promise<
                 <input type="checkbox" name="enabled" defaultChecked={site.enabled} className="h-4 w-4 accent-[var(--accent)]" />
                 Published (anyone with the link can see it)
               </label>
-              <p className="rounded-xl bg-ground px-4 py-3 text-sm text-muted">
+              <p className="rounded-md border border-line-soft bg-ground px-3 py-2 text-[13px] text-muted">
                 Edit the words and photos below, or ask the assistant — “make the hero photo the grooming table”, “add a winter special banner”.
               </p>
             </>
@@ -76,14 +74,15 @@ export default async function WebsiteSettingsPage({ params }: { params: Promise<
             </div>
             <div>
               <label className="label" htmlFor="phone">Phone</label>
-              <input id="phone" name="phone" type="tel" className="input" defaultValue={blueprint.business.phone ?? ""} />
+              <input id="phone" name="phone" type="tel" className="input num" defaultValue={blueprint.business.phone ?? ""} />
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          </div>
+          <div className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
             {site ? (
               <>
-                <button className="btn-primary" name="intent" value="save">Save</button>
                 <a className="btn-ghost" href={`/s/${page.slug}`} target="_blank" rel="noopener noreferrer">Open the website</a>
+                <button className="btn-primary" name="intent" value="save">Save</button>
               </>
             ) : (
               <button className="btn-primary" name="intent" value="make">Make my website</button>
@@ -92,8 +91,8 @@ export default async function WebsiteSettingsPage({ params }: { params: Promise<
         </form>
       )}
       {page && site && (
-        <section className="mt-8">
-          <h2 className="mb-3 text-lg font-semibold">Sections</h2>
+        <section className="mt-6">
+          <h2 className="mb-3 text-[15px] font-semibold">Sections</h2>
           <SiteEditor site={site} upload={siteImageTarget.bind(null, businessId)} photos={photos} />
         </section>
       )}

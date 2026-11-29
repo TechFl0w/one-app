@@ -31,11 +31,11 @@ export function ShareBookingLink({ url }: { url: string }) {
         <a className="min-w-0 flex-1 truncate font-medium text-accent underline" href={url} target="_blank" rel="noreferrer">{url}</a>
         <CopyButton text={url} label="Copy link" />
       </div>
-      <details className="rounded-xl border border-line px-4 py-3 text-sm">
+      <details className="rounded-lg border border-line px-4 py-3 text-sm">
         <summary className="cursor-pointer font-medium">Put it on your website</summary>
         <p className="mt-2 text-xs text-muted">Paste this where the booking form should appear (Wix, Squarespace and WordPress all have an “embed HTML” block).</p>
         <div className="mt-2 flex items-start gap-2">
-          <code className="block min-w-0 flex-1 overflow-x-auto whitespace-pre rounded-lg bg-ground p-3 text-xs">{embed}</code>
+          <code className="block min-w-0 flex-1 overflow-x-auto whitespace-pre rounded-md border border-line-soft bg-ground p-3 font-mono text-xs">{embed}</code>
           <CopyButton text={embed} label="Copy" />
         </div>
       </details>

@@ -1,4 +1,3 @@
-import { MessageCircle } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { getLine, whatsappConfigured } from "@/server/whatsapp";
 import { STARTER_TEMPLATES } from "@/whatsapp/core";
@@ -16,10 +15,7 @@ export default async function WhatsAppSettingsPage({ params }: PageProps<"/b/[bu
   const configId = process.env.NEXT_PUBLIC_META_CONFIG_ID;
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-6 flex items-center gap-3">
-        <MessageCircle className="h-6 w-6 text-accent" />
-        <h1 className="text-2xl font-bold tracking-tight">WhatsApp & texts</h1>
-      </div>
+      <h1 className="mb-5 text-[22px] font-semibold tracking-[-0.02em]">WhatsApp & texts</h1>
       <WhatsAppSettings
         configured={whatsappConfigured()}
         meta={appId && configId ? { appId, configId, solutionId: process.env.NEXT_PUBLIC_META_SOLUTION_ID || undefined } : null}

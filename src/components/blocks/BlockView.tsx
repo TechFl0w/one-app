@@ -129,14 +129,14 @@ export async function BlockView({ block, env, fullPage = false }: { block: Block
     }
     case "document":
       return (
-        <section className="card flex h-full flex-col gap-4 overflow-hidden p-4 md:p-6">
+        <section className="card flex h-full flex-col gap-3 overflow-hidden p-4">
           <DocumentActions table={block.source!.table} recordId={env.recordId!} kind={data.view.kind} label={data.view.label} sent={data.view.state !== "draft"} canInvoice={data.canInvoice} invoice={data.invoice} />
           {data.view.kind === "invoice" && env.payments && !env.payments.ready && data.view.state !== "paid" && (
-            <a href={env.payments.settingsHref} className="no-print flex items-center gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:underline">
-              <span className="font-semibold">Connect Stripe to get paid online.</span> Until then {data.view.customer.name || "your client"} can’t pay this invoice from the link.
+            <a href={env.payments.settingsHref} className="no-print flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 hover:underline">
+              <span className="font-medium">Connect Stripe to get paid online.</span> Until then {data.view.customer.name || "your client"} can’t pay this invoice from the link.
             </a>
           )}
-          <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-line p-5 md:p-8">
+          <div className="min-h-0 flex-1 overflow-y-auto rounded-md border border-line p-5 md:p-6">
             <DocumentView doc={data.view} />
           </div>
         </section>
@@ -180,7 +180,7 @@ export async function BlockView({ block, env, fullPage = false }: { block: Block
       // Adding from a list on a record page links the new record to it (a line to its job).
       const defaults = recordDefaults(block.source?.filters, env.recordId);
       return (
-        <BlockFrame title={title} action={<span className="flex items-center gap-2 text-xs text-muted">{data.total}<AddRecordButton table={data.table.id} label={data.table.label.toLowerCase()} defaults={defaults} /></span>}>
+        <BlockFrame title={title} action={<span className="flex items-center gap-2 text-xs text-muted"><span className="num">{data.total}</span><AddRecordButton table={data.table.id} label={data.table.label.toLowerCase()} defaults={defaults} /></span>}>
           {searchable && asked && (block.type === "table" || data.total > 6 || asked.q || Object.keys(asked.active).length > 0) && (
             <BlockSearch blockId={block.id} q={asked.q} active={asked.active} fields={await filterOptions(blueprint, store, searchable, block, now)} />
           )}

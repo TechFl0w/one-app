@@ -7,6 +7,13 @@ import type { Scheduling } from "@/schema/blueprint";
 
 type ConnectInstance = ReturnType<typeof loadConnectAndInitialize>;
 
+/** Stripe's embedded form can't read our CSS, so hand it the live theme tokens (light or dark). */
+function themeVariables() {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string) => css.getPropertyValue(name).trim() || undefined;
+  return { colorPrimary: v("--accent"), colorBackground: v("--card"), colorText: v("--ink"), colorBorder: v("--line"), fontFamily: "Inter, sans-serif", borderRadius: "6px" };
+}
+
 /** Payments setup: Stripe's embedded onboarding, account status, and the deposit rule. */
 export function PaymentsSettings({
   publishableKey,
@@ -45,34 +52,35 @@ export function PaymentsSettings({
             throw e;
           }
         },
-        appearance: { variables: { colorPrimary: "#17694F", fontFamily: "Inter, sans-serif", borderRadius: "6px" } },
+        appearance: { variables: themeVariables() },
       }),
     );
   };
 
   const ready = status.chargesEnabled;
   return (
-    <div className="space-y-6">
-      <section className="card space-y-4 p-6">
-        <div className="flex items-center gap-3">
-          <span className={`h-2.5 w-2.5 rounded-full ${ready ? "bg-accent" : status.connected ? "bg-amber-500" : "bg-line"}`} />
+    <div className="space-y-5">
+      <section className="card">
+        <div className="flex items-center gap-3 border-b border-line px-4 py-3">
+          <span className={`h-2 w-2 rounded-full ${ready ? "bg-ok" : status.connected ? "bg-warn" : "bg-faint"}`} />
           <p className="flex-1 text-sm font-semibold">
             {ready ? "Payments are on" : status.connected ? "Almost there — Stripe needs a few more details" : "Not connected yet"}
           </p>
           {status.connected && (
-            <button type="button" className="btn-ghost px-3 py-1.5" disabled={refreshing} onClick={() => startRefresh(refresh)}>
+            <button type="button" className="btn-ghost px-2.5 py-1 text-xs" disabled={refreshing} onClick={() => startRefresh(refresh)}>
               {refreshing ? "Checking…" : "Check again"}
             </button>
           )}
         </div>
+        <div className="space-y-4 p-5">
         <p className="text-sm text-muted">
           Take deposits, send payment links and charge rent automatically. Money goes straight to your own Stripe account
           {status.payoutsEnabled ? " and is paid out to your bank." : "."} Already use Stripe? You can sign in during setup.
         </p>
         {!publishableKey ? (
-          <p className="rounded-xl bg-ground px-4 py-3 text-sm text-muted">Payments aren’t enabled on this server yet. Until then, take payment in person or send your own payment links.</p>
+          <p className="rounded-lg border border-dashed border-line px-4 py-3 text-sm text-muted">Payments aren’t enabled on this server yet. Until then, take payment in person or send your own payment links.</p>
         ) : connect ? (
-          <div className="rounded-2xl border border-line p-2">
+          <div className="rounded-md border border-line p-2">
             <ConnectComponentsProvider connectInstance={connect}>
               <ConnectAccountOnboarding onExit={() => startRefresh(async () => { await refresh(); setConnect(null); })} />
             </ConnectComponentsProvider>
@@ -85,10 +93,12 @@ export function PaymentsSettings({
           )
         )}
         {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
+        </div>
       </section>
 
-      <form action={saveAction} className="card space-y-4 p-6">
-        <h2 className="font-semibold">Deposits for online bookings</h2>
+      <form action={saveAction} className="card">
+        <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Deposits for online bookings</h2>
+        <div className="space-y-4 p-5">
         {!canHold && <p className="text-sm text-muted">Your booking setup has no “awaiting deposit” status yet — ask the assistant to add one before turning deposits on.</p>}
         <fieldset className="space-y-2 text-sm">
           {[["none", "No deposit"], ["percent", "A percentage of the price"], ["fixed", "A fixed amount"]].map(([v, l]) => (
@@ -101,12 +111,15 @@ export function PaymentsSettings({
         {kind !== "none" && (
           <div className="max-w-40">
             <label className="label" htmlFor="value">{kind === "percent" ? "Percent" : "Amount"}</label>
-            <input id="value" name="value" type="number" min="1" step={kind === "percent" ? "1" : "0.01"} max={kind === "percent" ? 100 : undefined} defaultValue={deposit?.value ?? (kind === "percent" ? 20 : 10)} className="input" required />
+            <input id="value" name="value" type="number" min="1" step={kind === "percent" ? "1" : "0.01"} max={kind === "percent" ? 100 : undefined} defaultValue={deposit?.value ?? (kind === "percent" ? 20 : 10)} className="input num" required />
           </div>
         )}
         <p className="text-xs text-muted">Customers pay on Stripe right after picking a time; the time is held for 30 minutes meanwhile. {ready ? "" : "Deposits start once payments are on."}</p>
-        {saved.message && <p className={`text-sm ${saved.ok ? "text-accent" : "text-red-700"}`} role="status">{saved.message}</p>}
-        <button className="btn-primary" disabled={saving}>{saving ? "Saving…" : "Save"}</button>
+        </div>
+        <div className="flex items-center justify-end gap-3 border-t border-line px-4 py-3">
+          {saved.message && <p className={`text-[13px] ${saved.ok ? "text-accent" : "text-red-700"}`} role="status">{saved.message}</p>}
+          <button className="btn-primary" disabled={saving}>{saving ? "Saving…" : "Save"}</button>
+        </div>
       </form>
     </div>
   );

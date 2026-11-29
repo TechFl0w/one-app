@@ -21,8 +21,8 @@ export function Approvals({ rows, resolve }: { rows: ApprovalRow[]; resolve: (id
 
   if (!rows.length)
     return (
-      <div className="card flex flex-col items-center gap-2 p-12 text-center text-sm text-muted">
-        <ShieldCheck className="h-6 w-6" />
+      <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-line p-10 text-center text-sm text-muted">
+        <ShieldCheck className="h-5 w-5 text-faint" />
         Nothing waiting for you.
       </div>
     );
@@ -38,19 +38,19 @@ export function Approvals({ rows, resolve }: { rows: ApprovalRow[]; resolve: (id
   return (
     <div className="space-y-4">
     {open.length > 1 && (
-      <div className="card flex flex-wrap items-center justify-between gap-3 border-accent/30 bg-accent-tint p-5">
+      <div className="card flex flex-wrap items-center justify-between gap-3 bg-accent-tint p-4">
         <div>
-          <p className="font-semibold">{open.length} things are waiting</p>
-          <p className="text-sm text-muted">Read them below, then approve them all at once — or one by one.</p>
+          <p className="text-sm font-semibold"><span className="num">{open.length}</span> things are waiting</p>
+          <p className="text-[13px] text-muted">Read them below, then approve them all at once — or one by one.</p>
         </div>
         <button type="button" className="btn-primary" disabled={busy} onClick={approveAll}>
           Approve all
         </button>
       </div>
     )}
-    <ul className="space-y-3">
+    <ul className="space-y-2">
       {rows.map((r) => (
-        <li key={r.id} className="card space-y-3 p-5">
+        <li key={r.id} className="card space-y-3 p-4">
           <p className="text-xs text-muted">Your assistant asked {new Intl.DateTimeFormat("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(r.created_at))}</p>
           <ul className="list-disc space-y-1 pl-5 text-sm">
             {r.items.map((i, n) => <li key={n}>{i}</li>)}

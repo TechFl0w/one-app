@@ -15,8 +15,20 @@ export const TONE: Record<Tone, { color: string; tint: string }> = {
 
 export const toneOf = (v: unknown, fallback: Tone = "accent"): Tone => ((TONES as readonly string[]).includes(String(v)) ? (v as Tone) : fallback);
 
-/** Board columns without a colour of their own take these, in order (stages read left to right). */
-export const COLUMN_COLORS = ["#2B6CB0", "#3B7DC4", "#B7791F", "#6B46C1", "#C2410C", "#17694F", "#0E7490", "#6E685D"];
+/**
+ * Board columns without a colour of their own take these, in order (stages read left to right).
+ * Theme tokens (and mixes of them), so they follow light and dark mode.
+ */
+export const COLUMN_COLORS = [
+  "var(--info)",
+  "color-mix(in srgb, var(--info) 55%, var(--accent))",
+  "var(--warn)",
+  "color-mix(in srgb, var(--warn) 55%, var(--bad))",
+  "var(--bad)",
+  "var(--accent)",
+  "color-mix(in srgb, var(--accent) 45%, var(--info))",
+  "var(--muted)",
+];
 
-/** A colour at low opacity, for column and row backgrounds ("#RRGGBB" → "#RRGGBB14"). */
-export const soft = (hex: string, alpha = "14") => (/^#[0-9a-f]{6}$/i.test(hex) ? `color-mix(in srgb, ${hex} ${Math.round((parseInt(alpha, 16) / 255) * 100)}%, var(--card))` : "var(--ground)");
+/** A colour at low opacity, for column and row backgrounds (alpha as hex, "14" ≈ 8%), mixed into the card colour. */
+export const soft = (color: string, alpha = "14") => (color ? `color-mix(in srgb, ${color} ${Math.round((parseInt(alpha, 16) / 255) * 100)}%, var(--card))` : "var(--ground)");

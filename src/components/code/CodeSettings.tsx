@@ -17,19 +17,20 @@ export function CodeSettings({ available, keys, functions, runs, save, remove }:
   const fnLabel = (id: string) => functions.find((f) => f.id === id)?.label ?? id;
 
   return (
-    <div className="space-y-6">
-      {!available && <p className="card p-5 text-sm text-muted">Server code can’t run on this server yet. You can still save keys and ask the assistant to write integrations.</p>}
+    <div className="space-y-5">
+      {!available && <p className="rounded-lg border border-dashed border-line p-4 text-sm text-muted">Server code can’t run on this server yet. You can still save keys and ask the assistant to write integrations.</p>}
 
-      <section className="card space-y-4 p-6">
-        <div className="flex items-center gap-2"><KeyRound className="h-5 w-5 text-accent" /><h2 className="font-semibold">API keys</h2></div>
+      <section className="card">
+        <div className="flex items-center gap-2 border-b border-line px-4 py-3"><KeyRound className="h-4 w-4 text-muted" /><h2 className="text-sm font-semibold">API keys</h2></div>
+        <div className="space-y-4 p-5">
         <p className="text-sm text-muted">
           Keys for outside services (shipping, accounting, calendars…). They’re only ever added to requests going to their own host, by the sandbox — the code the assistant writes never sees them, and they can’t be read back here.
         </p>
         {keys.length > 0 && (
-          <ul className="divide-y divide-line/70 rounded-2xl border border-line">
+          <ul className="divide-y divide-line-soft rounded-md border border-line">
             {keys.map((k) => (
-              <li key={k.name} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                <span className="font-mono font-semibold">{k.name}</span>
+              <li key={k.name} className="flex h-10 items-center gap-3 px-3 text-sm">
+                <span className="num font-medium">{k.name}</span>
                 <span className="flex-1 truncate text-muted">{k.host} · {k.header}</span>
                 <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" disabled={busy} onClick={() => start(() => remove(k.name))} aria-label={`Remove ${k.name}`}><Trash2 className="h-4 w-4" /></button>
               </li>
@@ -37,7 +38,7 @@ export function CodeSettings({ available, keys, functions, runs, save, remove }:
           </ul>
         )}
         <form action={action} className="grid gap-3 sm:grid-cols-2">
-          <label className="block"><span className="label">Name</span><input name="name" className="input font-mono uppercase" placeholder="SHIPPO" maxLength={40} required /></label>
+          <label className="block"><span className="label">Name</span><input name="name" className="input num uppercase" placeholder="SHIPPO" maxLength={40} required /></label>
           <label className="block"><span className="label">API host</span><input name="host" className="input" placeholder="api.goshippo.com" required /></label>
           <label className="block"><span className="label">Header</span><input name="header" className="input" defaultValue="Authorization" /></label>
           <div>
@@ -45,27 +46,29 @@ export function CodeSettings({ available, keys, functions, runs, save, remove }:
             <input type="hidden" name="prefix" value={prefix} />
             <Select value={prefix} onChange={(v) => setPrefix(v as string)} ariaLabel="Before the key" options={[{ value: "Bearer ", label: "Bearer …" }, { value: "Token ", label: "Token …" }, { value: "ShippoToken ", label: "ShippoToken …" }, { value: "Basic ", label: "Basic …" }, { value: "none", label: "Nothing (key only)" }]} />
           </div>
-          <label className="block sm:col-span-2"><span className="label">Key</span><input name="value" type="password" autoComplete="off" className="input font-mono" required /></label>
-          <div className="flex items-center gap-3 sm:col-span-2">
+          <label className="block sm:col-span-2"><span className="label">Key</span><input name="value" type="password" autoComplete="off" className="input num" required /></label>
+          <div className="flex items-center justify-end gap-3 sm:col-span-2">
+            {state.message && <p className={`text-[13px] ${state.ok ? "text-accent" : "text-red-700"}`}>{state.message}</p>}
             <button className="btn-primary" disabled={pending}>{pending ? "Saving…" : "Save key"}</button>
-            {state.message && <p className={`text-sm ${state.ok ? "text-accent" : "text-red-700"}`}>{state.message}</p>}
           </div>
         </form>
+        </div>
       </section>
 
-      <section className="card space-y-3 p-6">
-        <h2 className="font-semibold">Server code</h2>
+      <section className="card">
+        <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Server code</h2>
+        <div className="p-5">
         {functions.length === 0 ? (
           <p className="text-sm text-muted">None yet. Ask the assistant, e.g. “when an order is marked shipped, create a label in Shippo”.</p>
         ) : (
           <ul className="space-y-2">
             {functions.map((f) => (
-              <li key={f.id} className="rounded-2xl border border-line px-4 py-3 text-sm">
+              <li key={f.id} className="rounded-md border border-line px-3 py-2.5 text-sm">
                 <p className="font-medium">{f.label}</p>
-                <p className="text-muted">Can reach: {f.hosts.join(", ") || "only One App"}</p>
+                <p className="text-[13px] text-muted">Can reach: {f.hosts.join(", ") || "only One App"}</p>
                 {f.webhookUrl && (
                   <p className="mt-1 flex items-center gap-2 text-xs text-muted">
-                    Webhook: <code className="truncate">{f.webhookUrl}</code>
+                    Webhook: <code className="num truncate">{f.webhookUrl}</code>
                     <button type="button" className="rounded-md p-1 hover:bg-ground" onClick={() => void navigator.clipboard?.writeText(f.webhookUrl!)} aria-label="Copy webhook URL"><Copy className="h-3.5 w-3.5" /></button>
                   </p>
                 )}
@@ -73,21 +76,22 @@ export function CodeSettings({ available, keys, functions, runs, save, remove }:
             ))}
           </ul>
         )}
+        </div>
       </section>
 
       {runs.length > 0 && (
-        <section className="card space-y-3 p-6">
-          <h2 className="font-semibold">Recent runs</h2>
-          <ul className="divide-y divide-line/70 text-sm">
+        <section className="card">
+          <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Recent runs</h2>
+          <ul className="divide-y divide-line-soft text-sm">
             {runs.map((r) => (
-              <li key={r.id} className="py-2.5">
+              <li key={r.id} className="px-4 py-2.5">
                 <div className="flex items-center gap-2">
-                  <span className={`h-2 w-2 rounded-full ${r.status === "ok" ? "bg-accent" : r.status === "error" ? "bg-red-600" : "bg-amber-500"}`} />
+                  <span className={`h-1.5 w-1.5 rounded-[2px] ${r.status === "ok" ? "bg-ok" : r.status === "error" ? "bg-bad" : "bg-warn"}`} />
                   <span className="font-medium">{fnLabel(r.function_id)}</span>
-                  <span className="text-muted">· {r.trigger} · {when(r.started_at)}</span>
+                  <span className="text-muted">· {r.trigger} · <span className="num text-xs">{when(r.started_at)}</span></span>
                 </div>
                 {r.error && <p className="mt-1 text-red-700">{r.error}</p>}
-                {r.logs.length > 0 && <pre className="mt-1 max-h-24 overflow-auto rounded-xl bg-ground px-3 py-2 text-xs">{r.logs.join("\n")}</pre>}
+                {r.logs.length > 0 && <pre className="mt-1 max-h-24 overflow-auto num rounded-md border border-line-soft bg-ground px-3 py-2 text-xs">{r.logs.join("\n")}</pre>}
               </li>
             ))}
           </ul>

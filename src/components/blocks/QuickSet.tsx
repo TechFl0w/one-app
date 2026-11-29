@@ -32,8 +32,9 @@ export function QuickSet({ table, recordId, field, buttons, current }: { table: 
             if (!r.ok) return setError(r.error);
             router.refresh();
           }}
-          className="rounded-md border px-3 py-1 text-xs font-semibold transition-colors disabled:opacity-60"
-          style={i === 0 ? { background: b.color ?? "var(--accent)", borderColor: b.color ?? "var(--accent)", color: "#fff" } : { borderColor: "var(--line)", background: "var(--card)" }}
+          className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-60 ${i === 0 ? (b.color ? "" : "border-accent bg-accent text-on-accent hover:bg-accent-hover") : "border-line bg-card text-ink hover:bg-ground"}`}
+          // A choice's own colour fills the first button as a tint (readable on light and dark).
+          style={i === 0 && b.color ? { background: `color-mix(in srgb, ${b.color} 14%, var(--card))`, borderColor: `color-mix(in srgb, ${b.color} 40%, var(--card))`, color: `color-mix(in srgb, ${b.color} var(--badge-mix), var(--ink))` } : undefined}
         >
           {saving === b.value ? "…" : b.label}
         </button>
