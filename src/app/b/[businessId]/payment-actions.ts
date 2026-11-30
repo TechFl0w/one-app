@@ -5,11 +5,12 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { commitChangeSet, getCurrentBlueprint } from "@/server/blueprints";
 import { cancelSubscription, createCheckout, ensureAccount, onboardingSession, refreshAccount, refundPayment } from "@/server/payments";
+import { getClaims } from "@/lib/auth";
 
 /** Owners/admins only — checked as the user before the service role touches Stripe state. */
 async function requireManager(businessId: string) {
   const supabase = await createClient();
-  const { data: claims } = await supabase.auth.getClaims();
+  const { data: claims } = await getClaims({ email: true });
   const uid = claims?.claims.sub as string | undefined;
   const email = claims?.claims.email as string | undefined;
   const { data } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", uid ?? "").maybeSingle();

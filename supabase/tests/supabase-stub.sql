@@ -8,9 +8,14 @@ end $$;
 
 create schema auth;
 create schema if not exists extensions;
-create table auth.users (id uuid primary key, email text);
+create table auth.users (id uuid primary key, email text, created_at timestamptz default now());
 create function auth.uid() returns uuid language sql stable
   as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+
+-- Supabase reads the verified JWT's claims; tests set just the subject (a Clerk-style user id).
+create function auth.jwt() returns jsonb language sql stable
+  as $$ select jsonb_strip_nulls(jsonb_build_object('sub', nullif(current_setting('request.jwt.claim.sub', true), ''))) $$;
+grant execute on function auth.jwt() to anon, authenticated, service_role;
 
 create function auth.role() returns text language sql stable
   as $$ select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), current_user::text) $$;

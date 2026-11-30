@@ -14,6 +14,7 @@ import { CalendarFeedRow } from "@/components/settings/CalendarFeedRow";
 import { IntegrationCatalog, type CatalogItem } from "@/components/settings/IntegrationCatalog";
 import { recordLabel } from "@/engine/blockData";
 import type { Blueprint } from "@/schema/blueprint";
+import { getClaims } from "@/lib/auth";
 
 type Health = "on" | "off" | "attention" | "soon";
 const PILL: Record<Health, [string, string]> = {
@@ -65,7 +66,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
   async function syncGoogleNow() {
     "use server";
     const { supabase: db, blueprint: current } = await getBusinessContext(businessId);
-    const { data: claims } = await db.auth.getClaims();
+    const { data: claims } = await getClaims();
     const { data: m } = await db.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
     if (!m || !["owner", "admin"].includes(m.role)) return;
     const r = await syncUpcoming(createAdminClient(), current, businessId);
@@ -76,7 +77,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
   async function disconnectGoogle(personId: string | null) {
     "use server";
     const { supabase: db } = await getBusinessContext(businessId);
-    const { data: claims } = await db.auth.getClaims();
+    const { data: claims } = await getClaims();
     const { data: m } = await db.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
     if (!m || !["owner", "admin"].includes(m.role)) return;
     await removeConnection(createAdminClient(), businessId, personId);
@@ -86,7 +87,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
   async function reset(personId: string | null) {
     "use server";
     const { supabase: db } = await getBusinessContext(businessId);
-    const { data: claims } = await db.auth.getClaims();
+    const { data: claims } = await getClaims();
     const { data: m } = await db.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
     if (!m || !["owner", "admin"].includes(m.role)) return;
     await resetFeed(createAdminClient(), businessId, personId);

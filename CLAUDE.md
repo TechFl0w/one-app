@@ -44,7 +44,9 @@ Read `docs/` before building a feature. Build order: `docs/roadmap.md`.
 
 ## Stack
 - Next.js (App Router, TypeScript, server actions) on Vercel
-- Supabase: Postgres, Auth, RLS, Storage, Edge Functions / cron for automation jobs
+- Supabase: Postgres, RLS, Storage, Edge Functions / cron for automation jobs
+- Clerk: sign-in/sign-up and the AI-apps OAuth login; Supabase accepts Clerk tokens (third-party auth).
+  User ids are Clerk ids (text); SQL uses `public.current_user_id()`, never `auth.uid()`. See `docs/auth.md`.
 - Anthropic API (Claude) for the builder/owner agent, using tool calls against our own typed tools
 - Later: Stripe Connect (payments), Resend (email), Twilio WhatsApp (customer lines), MCP server per business
 

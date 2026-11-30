@@ -54,9 +54,8 @@ export async function setupTestDb(): Promise<TestDb> {
     as: (uid, fn) => tx(uid, fn, false),
     asCommit: (uid, fn) => tx(uid, fn, true),
     async newUser() {
-      const id = randomUUID();
-      await db.query("insert into auth.users (id) values ($1)", [id]);
-      return id;
+      // A Clerk-style user id (sign-in is Clerk; the database only ever sees the JWT subject).
+      return `user_${randomUUID().replace(/-/g, "").slice(0, 24)}`;
     },
     async createBusiness(uid, name, blueprint) {
       const bp = blueprint ?? emptyBlueprint({ name, type: "other", timezone: "UTC" });

@@ -10,42 +10,6 @@ function Status({ r }: { r: FormResult }) {
   return r.message ? <p className={`text-[13px] ${r.ok ? "text-accent" : "text-red-700"}`} role="status">{r.message}</p> : null;
 }
 
-/** Profile, email and password for the signed-in person. */
-export function AccountForms({ name, email, saveProfile, changeEmail, changePassword }: { name: string; email: string; saveProfile: Action; changeEmail: Action; changePassword: Action }) {
-  const [p, profileAction, p1] = useActionState(saveProfile, {});
-  const [e, emailAction, p2] = useActionState(changeEmail, {});
-  const [w, passwordAction, p3] = useActionState(changePassword, {});
-  return (
-    <div className="divide-y divide-line-soft">
-      <form action={profileAction} className="grid gap-3 py-5 first:pt-0 sm:grid-cols-[200px_1fr]">
-        <div><p className="text-sm font-medium">Your name</p><p className="text-[13px] text-muted">Shown to your team.</p></div>
-        <div className="flex flex-wrap items-center gap-3">
-          <input name="name" defaultValue={name} className="input max-w-sm" maxLength={100} aria-label="Your name" />
-          <button className="btn-ghost" disabled={p1}>Save</button>
-          <Status r={p} />
-        </div>
-      </form>
-      <form action={emailAction} className="grid gap-3 py-5 sm:grid-cols-[200px_1fr]">
-        <div><p className="text-sm font-medium">Email</p><p className="text-[13px] text-muted">You sign in with this.</p></div>
-        <div className="flex flex-wrap items-center gap-3">
-          <input name="email" type="email" defaultValue={email} className="input max-w-sm" aria-label="Email" />
-          <button className="btn-ghost" disabled={p2}>Change</button>
-          <Status r={e} />
-        </div>
-      </form>
-      <form action={passwordAction} className="grid gap-3 py-5 last:pb-0 sm:grid-cols-[200px_1fr]">
-        <div><p className="text-sm font-medium">Password</p><p className="text-[13px] text-muted">At least 8 characters.</p></div>
-        <div className="flex flex-wrap items-center gap-3">
-          <input name="password" type="password" autoComplete="new-password" placeholder="New password" className="input max-w-[14rem]" aria-label="New password" />
-          <input name="confirm" type="password" autoComplete="new-password" placeholder="Repeat it" className="input max-w-[14rem]" aria-label="Repeat new password" />
-          <button className="btn-ghost" disabled={p3}>Change</button>
-          <Status r={w} />
-        </div>
-      </form>
-    </div>
-  );
-}
-
 const CURRENCIES = ["CAD", "USD", "EUR", "GBP", "AUD", "NZD", "CHF", "SEK", "NOK", "DKK", "JPY", "MXN", "BRL", "ZAR", "SGD", "HKD", "INR"];
 
 /** Business name, timezone, currency, review link. */

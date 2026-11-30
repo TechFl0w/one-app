@@ -7,13 +7,14 @@ import { inSessionWindow, toE164, verificationCode } from "@/whatsapp/core";
 import { buyNumber, refreshLine, registerSender, searchNumbers, sendWhatsApp, submitStarterTemplates } from "@/server/whatsapp";
 import { ensureEmailSettings } from "@/server/email";
 import { getCurrentBlueprint } from "@/server/blueprints";
+import { getClaims } from "@/lib/auth";
 
 export type WaState = { ok?: boolean; message?: string };
 
 /** Owners/admins only — checked as the signed-in user before the service role is used. */
 async function requireManager(businessId: string) {
   const supabase = await createClient();
-  const { data: claims } = await supabase.auth.getClaims();
+  const { data: claims } = await getClaims();
   const uid = claims?.claims.sub as string | undefined;
   const { data } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", uid ?? "").maybeSingle();
   if (!data || !["owner", "admin"].includes(data.role)) throw new Error("Only owners and admins can manage WhatsApp");

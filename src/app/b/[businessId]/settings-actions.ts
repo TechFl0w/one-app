@@ -8,44 +8,6 @@ import { aiModelInfo, isAiModel } from "@/agent/models";
 export type FormResult = { ok?: boolean; message?: string };
 const fail = (e: unknown): FormResult => ({ ok: false, message: e instanceof Error ? e.message : "Couldn’t save." });
 
-/** Your name (shown to your team). */
-export async function saveProfile(_prev: FormResult, form: FormData): Promise<FormResult> {
-  try {
-    const name = String(form.get("name") ?? "").trim().slice(0, 100);
-    const { error } = await (await createClient()).auth.updateUser({ data: { full_name: name } });
-    if (error) return { ok: false, message: error.message };
-    return { ok: true, message: "Saved." };
-  } catch (e) {
-    return fail(e);
-  }
-}
-
-/** A new sign-in email: Supabase sends a confirmation link to the new address first. */
-export async function changeEmail(_prev: FormResult, form: FormData): Promise<FormResult> {
-  try {
-    const email = String(form.get("email") ?? "").trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, message: "That email address doesn’t look right." };
-    const { error } = await (await createClient()).auth.updateUser({ email });
-    if (error) return { ok: false, message: error.message };
-    return { ok: true, message: `Check ${email} and click the link to confirm the change.` };
-  } catch (e) {
-    return fail(e);
-  }
-}
-
-export async function changePassword(_prev: FormResult, form: FormData): Promise<FormResult> {
-  try {
-    const password = String(form.get("password") ?? "");
-    if (password.length < 8) return { ok: false, message: "Use at least 8 characters." };
-    if (password !== String(form.get("confirm") ?? "")) return { ok: false, message: "The two passwords don’t match." };
-    const { error } = await (await createClient()).auth.updateUser({ password });
-    if (error) return { ok: false, message: error.message };
-    return { ok: true, message: "Password changed." };
-  } catch (e) {
-    return fail(e);
-  }
-}
-
 /** Business details: name, timezone, currency, review link (owners/admins; RLS checks). */
 export async function saveBusiness(businessId: string, _prev: FormResult, form: FormData): Promise<FormResult> {
   try {

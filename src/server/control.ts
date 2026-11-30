@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Blueprint, type Field } from "@/schema/blueprint";
 import { insightsFrom, learnedAdvice, withLearnedFields, type HistoryEntry, type Insight } from "@/engine/learning";
+import { getClaims } from "@/lib/auth";
 
 /**
  * The control center: One App's own people see every app their users built (setup only — never
@@ -21,7 +22,7 @@ export const platformAdmins = () =>
 /** The signed-in platform admin, or a 404 for everyone else (the page doesn't exist for them). */
 export const requirePlatformAdmin = cache(async (): Promise<{ userId: string; email: string }> => {
   const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
+  const { data } = await getClaims({ email: true });
   const email = String(data?.claims.email ?? "").toLowerCase();
   const userId = data?.claims.sub as string | undefined;
   if (!userId || !email || !platformAdmins().includes(email)) notFound();
