@@ -510,6 +510,20 @@ export const OWNER_TOOLS: OwnerTool[] = [
   }),
 
   tool({
+    name: "cancel_recurring_charge",
+    description: "Stop a recurring charge (a weekly or monthly payment from list_payments) so the customer isn't charged again. Always needs the owner's confirmation.",
+    input: z.strictObject({ payment_id: z.uuid(), reason: z.string().max(200).optional() }),
+    risk: "risky",
+    describe: (i) => [`Stop recurring charge ${i.payment_id.slice(0, 8)}${i.reason ? ` (${i.reason})` : ""}`],
+    run: async (b, i, fx) => {
+      if (!b.payments) throw new Error("Payments aren’t connected yet.");
+      await b.payments.cancelRecurring(i.payment_id);
+      fx.changed = true;
+      return { stopped: i.payment_id };
+    },
+  }),
+
+  tool({
     name: "explain_automation",
     description: "Explain what an automation does, in plain words, with its trigger, conditions and actions.",
     input: z.strictObject({ id: z.string().regex(/^aut_[a-z0-9_]{1,60}$/) }),

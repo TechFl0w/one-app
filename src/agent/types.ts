@@ -44,6 +44,8 @@ export interface PaymentsBackend {
   list(limit: number): Promise<{ id: string; kind: string; amount: number; currency: string; description: string; status: string; created_at: string; record_id: string | null }[]>;
   /** Only called after the owner confirmed. */
   refund(paymentId: string): Promise<void>;
+  /** Stops a recurring charge. Only called after the owner confirmed. */
+  cancelRecurring(paymentId: string): Promise<void>;
 }
 
 export interface BuildPlan {

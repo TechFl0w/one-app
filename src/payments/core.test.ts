@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type Stripe from "stripe";
-import { checkoutParams, depositAmount, fromMinor, interpretEvent, platformFee, toMinor } from "./core";
+import { checkoutParams, depositAmount, fromMinor, interpretEvent, platformFee, subscriptionStatus, toMinor } from "./core";
 
 describe("amounts", () => {
   it("converts to minor units, including zero-decimal currencies", () => {
@@ -67,5 +67,22 @@ describe("interpretEvent", () => {
     expect(interpretEvent(ev("charge.refunded", { refunded: true, payment_intent: "pi_9" }))).toEqual({ kind: "refunded", paymentIntent: "pi_9" });
     expect(interpretEvent(ev("account.updated", { id: "acct_1", charges_enabled: true, payouts_enabled: false, details_submitted: true }))).toMatchObject({ kind: "account", chargesEnabled: true });
     expect(interpretEvent(ev("invoice.paid", {}))).toBeNull();
+  });
+
+  it("follows recurring charges after their first payment", () => {
+    const at = (iso: string) => Date.parse(iso) / 1000;
+    const inv = { id: "in_2", billing_reason: "subscription_cycle", amount_paid: 25000, currency: "cad", parent: { subscription_details: { subscription: "sub_1" } }, lines: { data: [{ period: { end: at("2026-12-07T00:00:00Z") } }] } };
+    expect(interpretEvent(ev("invoice.paid", inv))).toEqual({ kind: "renewed", subscription: "sub_1", invoiceId: "in_2", amount: 250, currency: "CAD", periodEnd: "2026-12-07T00:00:00.000Z" });
+    // Older API versions put the subscription on the invoice itself.
+    expect(interpretEvent(ev("invoice.paid", { ...inv, parent: null, subscription: "sub_1" }))).toMatchObject({ kind: "renewed", subscription: "sub_1" });
+    // The first payment comes from the checkout session, so its invoice is skipped.
+    expect(interpretEvent(ev("invoice.paid", { ...inv, billing_reason: "subscription_create" }))).toBeNull();
+    expect(interpretEvent(ev("invoice.payment_failed", inv))).toEqual({ kind: "subscription", subscription: "sub_1", status: "past_due" });
+    const sub = { id: "sub_1", status: "active", items: { data: [{ current_period_end: at("2026-12-07T00:00:00Z") }] } };
+    expect(interpretEvent(ev("customer.subscription.updated", sub))).toEqual({ kind: "subscription", subscription: "sub_1", status: "active", periodEnd: "2026-12-07T00:00:00.000Z" });
+    expect(interpretEvent({ ...ev("customer.subscription.deleted", { ...sub, status: "canceled", canceled_at: at("2026-11-30T10:00:00Z") }), created: 0 } as Stripe.Event)).toMatchObject({ kind: "subscription", status: "canceled", canceledAt: "2026-11-30T10:00:00.000Z" });
+    expect(subscriptionStatus("trialing")).toBe("active");
+    expect(subscriptionStatus("unpaid")).toBe("past_due");
+    expect(subscriptionStatus("incomplete_expired")).toBe("canceled");
   });
 });

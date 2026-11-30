@@ -11,6 +11,18 @@ they're needed (inside the "what I'll build" checklist), with visible health sta
 - **Calendar.** Bookings live in-app; customers get .ics invites.
 - **Inbound forwarding address** per business, so owners can forward order/booking emails without granting inbox access.
 
+## Turning Stripe on (once, for the platform)
+1. Stripe dashboard → Connect → get started. Connected accounts use the **full Stripe dashboard** and pay
+   their own fees (`controller` settings in `src/server/payments.ts`).
+2. Vercel env: `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET`,
+   `STRIPE_DEFAULT_COUNTRY` (e.g. `CA`), optional `PLATFORM_FEE_PERCENT`. Test-mode keys first.
+3. Stripe → Developers → Webhooks → add a **Connect** endpoint (events on connected accounts) at
+   `https://<app>/api/webhooks/stripe` with: `checkout.session.completed`,
+   `checkout.session.async_payment_succeeded`, `checkout.session.expired`, `charge.refunded`,
+   `account.updated`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`,
+   `customer.subscription.deleted`. Its signing secret is `STRIPE_WEBHOOK_SECRET`.
+Owners then connect in one step: "Get paid online" right after the app is built, or Settings › Payments.
+
 ## One-click
 - **Stripe Connect** (embedded components, networked onboarding for existing Stripe users). Deposits, payment
   links, recurring rent/memberships, refunds; platform fee possible. Fallback: "use payment links for now".
