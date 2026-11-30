@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { commitChangeSet, getCurrentBlueprint } from "@/server/blueprints";
-import { ensureAccount, onboardingSession, refreshAccount } from "@/server/payments";
+import { cancelSubscription, createCheckout, ensureAccount, onboardingSession, refreshAccount, refundPayment } from "@/server/payments";
 
 /** Owners/admins only — checked as the user before the service role touches Stripe state. */
 async function requireManager(businessId: string) {
@@ -49,5 +49,64 @@ export async function saveDepositRule(businessId: string, _prev: { message?: str
     return { ok: true, message: "Saved." };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Couldn’t save." };
+  }
+}
+
+type ActionResult = { ok: true; url?: string } | { ok: false; error: string };
+const failed = (e: unknown): ActionResult => ({ ok: false, error: e instanceof Error ? e.message : "Something went wrong" });
+const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+
+/** "+ New payment link": one-off or weekly/monthly, in the business's currency. Returns the link to share. */
+export async function createPaymentLink(
+  businessId: string,
+  input: { amount: number; description: string; repeat: "once" | "week" | "month"; email?: string },
+): Promise<ActionResult> {
+  try {
+    const { supabase } = await requireManager(businessId);
+    const description = input.description.trim().slice(0, 200);
+    if (!description) return { ok: false, error: "Say what the payment is for." };
+    if (!(input.amount > 0) || input.amount > 100_000) return { ok: false, error: "Enter an amount between 1 and 100,000." };
+    const email = input.email?.trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: "That email address doesn’t look right." };
+    const bp = await getCurrentBlueprint(supabase, businessId);
+    const { url } = await createCheckout(createAdminClient(), {
+      businessId,
+      kind: input.repeat === "once" ? "payment" : "subscription",
+      ...(input.repeat === "once" ? {} : { interval: input.repeat }),
+      amount: Math.round(input.amount * 100) / 100,
+      currency: (bp.business.currency ?? process.env.DEFAULT_CURRENCY ?? "CAD").toUpperCase(),
+      description,
+      successUrl: `${appUrl()}/paid`,
+      cancelUrl: `${appUrl()}/paid?cancelled=1`,
+      ...(email ? { customerEmail: email } : {}),
+    });
+    revalidatePath(`/b/${businessId}/settings/payments`);
+    return { ok: true, url };
+  } catch (e) {
+    return failed(e);
+  }
+}
+
+/** Full refund. The owner confirmed it on the Payments screen. */
+export async function refundPaymentAction(businessId: string, paymentId: string): Promise<ActionResult> {
+  try {
+    await requireManager(businessId);
+    await refundPayment(createAdminClient(), businessId, paymentId);
+    revalidatePath(`/b/${businessId}/settings/payments`);
+    return { ok: true };
+  } catch (e) {
+    return failed(e);
+  }
+}
+
+/** Stops a weekly/monthly charge. The owner confirmed it on the Payments screen. */
+export async function stopRecurringAction(businessId: string, paymentId: string): Promise<ActionResult> {
+  try {
+    await requireManager(businessId);
+    await cancelSubscription(createAdminClient(), businessId, paymentId);
+    revalidatePath(`/b/${businessId}/settings/payments`);
+    return { ok: true };
+  } catch (e) {
+    return failed(e);
   }
 }

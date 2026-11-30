@@ -89,7 +89,35 @@ export type PaymentUpdate =
   | { kind: "paid"; paymentId: string; sessionId: string; paymentIntent?: string; subscription?: string }
   | { kind: "expired"; paymentId: string }
   | { kind: "refunded"; paymentIntent: string }
-  | { kind: "account"; accountId: string; chargesEnabled: boolean; payoutsEnabled: boolean; detailsSubmitted: boolean };
+  | { kind: "account"; accountId: string; chargesEnabled: boolean; payoutsEnabled: boolean; detailsSubmitted: boolean }
+  /** A recurring charge was paid again (not its first payment, which arrives as a checkout). */
+  | { kind: "renewed"; subscription: string; invoiceId: string; amount: number; currency: string; periodEnd?: string }
+  | { kind: "subscription"; subscription: string; status: SubscriptionStatus; periodEnd?: string; canceledAt?: string };
+
+export type SubscriptionStatus = "active" | "past_due" | "canceled";
+
+/** Stripe's subscription states, as an owner needs them: running, payment trouble, or stopped. */
+export function subscriptionStatus(s: string): SubscriptionStatus {
+  if (s === "active" || s === "trialing") return "active";
+  if (s === "canceled" || s === "incomplete_expired") return "canceled";
+  return "past_due"; // past_due, unpaid, incomplete, paused
+}
+
+const iso = (unix: unknown) => (typeof unix === "number" ? new Date(unix * 1000).toISOString() : undefined);
+const idOf = (v: unknown): string | undefined => (typeof v === "string" ? v : v && typeof v === "object" && "id" in v ? String((v as { id: unknown }).id) : undefined);
+
+/** The subscription an invoice belongs to (newer API versions moved it under `parent`). */
+function invoiceSubscription(inv: Stripe.Invoice): string | undefined {
+  const legacy = (inv as unknown as { subscription?: unknown }).subscription;
+  return idOf(inv.parent?.subscription_details?.subscription) ?? idOf(legacy);
+}
+
+/** When the current paid period ends (on the subscription or, in newer API versions, its items). */
+function periodEnd(sub: Stripe.Subscription): string | undefined {
+  const top = (sub as unknown as { current_period_end?: number }).current_period_end;
+  const item = sub.items?.data?.[0] as unknown as { current_period_end?: number } | undefined;
+  return iso(top ?? item?.current_period_end);
+}
 
 export function interpretEvent(event: Stripe.Event): PaymentUpdate | null {
   switch (event.type) {
@@ -115,6 +143,24 @@ export function interpretEvent(event: Stripe.Event): PaymentUpdate | null {
       const c = event.data.object as Stripe.Charge;
       const pi = typeof c.payment_intent === "string" ? c.payment_intent : c.payment_intent?.id;
       return pi && c.refunded ? { kind: "refunded", paymentIntent: pi } : null;
+    }
+    case "invoice.paid": {
+      const inv = event.data.object as Stripe.Invoice;
+      const subscription = invoiceSubscription(inv);
+      // The first payment of a subscription is recorded from its checkout session.
+      if (!subscription || !inv.id || inv.billing_reason === "subscription_create" || !(inv.amount_paid > 0)) return null;
+      const line = inv.lines?.data?.[0];
+      return { kind: "renewed", subscription, invoiceId: inv.id, amount: fromMinor(inv.amount_paid, inv.currency), currency: inv.currency.toUpperCase(), periodEnd: iso(line?.period?.end) };
+    }
+    case "invoice.payment_failed": {
+      const subscription = invoiceSubscription(event.data.object as Stripe.Invoice);
+      return subscription ? { kind: "subscription", subscription, status: "past_due" } : null;
+    }
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted": {
+      const sub = event.data.object as Stripe.Subscription;
+      const status = event.type === "customer.subscription.deleted" ? "canceled" : subscriptionStatus(sub.status);
+      return { kind: "subscription", subscription: sub.id, status, periodEnd: periodEnd(sub), ...(status === "canceled" ? { canceledAt: iso(sub.canceled_at ?? sub.ended_at) ?? new Date(event.created * 1000).toISOString() } : {}) };
     }
     case "account.updated": {
       const a = event.data.object as Stripe.Account;

@@ -7,7 +7,7 @@ import { ChangeSetError, previewChangeSet } from "@/engine/changeSet";
 import { errorResult, okResult } from "@/engine/commit";
 import { riskyOps } from "@/engine/editing";
 import { commitChangeSet, getCurrentBlueprint } from "./blueprints";
-import { createCheckout, refundPayment, stripeConfigured } from "./payments";
+import { createCheckout, cancelSubscription, refundPayment, stripeConfigured } from "./payments";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createRecord, deleteRecord, getRecord, listRecords, updateRecord } from "./records";
 import { functionsAvailable, runFunction } from "./functions";
@@ -58,12 +58,16 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
             });
           },
           async list(limit) {
-            const { data } = await supabase.from("payments").select("id, kind, amount, currency, description, status, created_at, record_id").eq("business_id", businessId).order("created_at", { ascending: false }).limit(limit);
+            const { data } = await supabase.from("payments").select("id, kind, amount, currency, description, status, created_at, record_id, subscription_status, current_period_end").eq("business_id", businessId).order("created_at", { ascending: false }).limit(limit);
             return (data ?? []).map((p) => ({ ...p, amount: Number(p.amount) }));
           },
           async refund(paymentId) {
             await manager();
             await refundPayment(createAdminClient(), businessId, paymentId);
+          },
+          async cancelRecurring(paymentId) {
+            await manager();
+            await cancelSubscription(createAdminClient(), businessId, paymentId);
           },
         }
       : undefined,

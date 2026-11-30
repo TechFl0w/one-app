@@ -97,6 +97,7 @@ export async function createCheckout(
     .insert({
       business_id: input.businessId, table_id: input.tableId ?? null, record_id: input.recordId ?? null, kind: input.kind,
       amount: input.amount, currency: input.currency.toUpperCase(), description: input.description,
+      ...(input.kind === "subscription" ? { interval: input.interval ?? "month" } : {}),
     })
     .select("id")
     .single();
@@ -135,10 +136,36 @@ export async function applyStripeEvent(admin: SupabaseClient, event: Stripe.Even
     case "refunded":
       await admin.from("payments").update({ status: "refunded", refunded_at: now }).eq("payment_intent_id", u.paymentIntent).neq("status", "refunded");
       return "refunded";
+    case "renewed": {
+      const parent = await subscriptionRow(admin, u.subscription);
+      if (!parent) return "unknown subscription";
+      // stripe_invoice_id is unique, so a replayed event adds nothing.
+      const { error } = await admin.from("payments").upsert(
+        {
+          business_id: parent.business_id, table_id: parent.table_id, record_id: parent.record_id, kind: "subscription", parent_id: parent.id,
+          amount: u.amount, currency: u.currency, description: parent.description, status: "paid", paid_at: now, stripe_invoice_id: u.invoiceId,
+        },
+        { onConflict: "stripe_invoice_id", ignoreDuplicates: true },
+      );
+      if (error) throw new Error(`Could not record renewal: ${error.message}`);
+      await admin.from("payments").update({ subscription_status: "active", ...(u.periodEnd ? { current_period_end: u.periodEnd } : {}) }).eq("id", parent.id).or("subscription_status.is.null,subscription_status.neq.canceled");
+      return "renewed";
+    }
+    case "subscription": {
+      const parent = await subscriptionRow(admin, u.subscription);
+      if (!parent) return "unknown subscription";
+      // Once stopped it stays stopped (events can arrive out of order).
+      if (parent.subscription_status === "canceled") return "already canceled";
+      await admin
+        .from("payments")
+        .update({ subscription_status: u.status, ...(u.periodEnd ? { current_period_end: u.periodEnd } : {}), ...(u.canceledAt ? { canceled_at: u.canceledAt } : {}) })
+        .eq("id", parent.id);
+      return `subscription ${u.status}`;
+    }
     case "paid": {
       const { data: p } = await admin
         .from("payments")
-        .update({ status: "paid", paid_at: now, payment_intent_id: u.paymentIntent ?? null, subscription_id: u.subscription ?? null })
+        .update({ status: "paid", paid_at: now, payment_intent_id: u.paymentIntent ?? null, subscription_id: u.subscription ?? null, ...(u.subscription ? { subscription_status: "active" } : {}) })
         .eq("id", u.paymentId)
         .eq("status", "pending")
         .select("*")
@@ -149,6 +176,22 @@ export async function applyStripeEvent(admin: SupabaseClient, event: Stripe.Even
       return p ? "paid" : "already handled";
     }
   }
+}
+
+/** The recurring charge (its first payment row) a Stripe subscription belongs to. */
+async function subscriptionRow(admin: SupabaseClient, subscription: string) {
+  const { data } = await admin.from("payments").select("*").eq("subscription_id", subscription).is("parent_id", null).maybeSingle();
+  return data as { id: string; business_id: string; table_id: string | null; record_id: string | null; description: string; subscription_status: string | null } | null;
+}
+
+/** Stops a recurring charge now (no further payments). Risky: callers must have the owner's confirmation. */
+export async function cancelSubscription(admin: SupabaseClient, businessId: string, paymentId: string): Promise<void> {
+  const { data: p } = await admin.from("payments").select("*").eq("business_id", businessId).eq("id", paymentId).maybeSingle();
+  if (!p || p.kind !== "subscription" || !p.subscription_id || p.parent_id) throw new Error("That isn’t a recurring charge");
+  if (p.subscription_status === "canceled") return;
+  const acct = await getAccount(admin, businessId);
+  await stripeClient().subscriptions.cancel(p.subscription_id, {}, { stripeAccount: acct!.accountId, idempotencyKey: `cancel:${paymentId}` });
+  await admin.from("payments").update({ subscription_status: "canceled", canceled_at: new Date().toISOString() }).eq("id", paymentId);
 }
 
 /** A paid deposit confirms its held booking (if it is still held). */
