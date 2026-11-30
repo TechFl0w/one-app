@@ -85,37 +85,72 @@ export function DragBoard({
     router.refresh();
   };
 
+  // The drag follows the pointer anywhere on the page: once a card is pressed we listen on the
+  // window (not the card), so moving fast or over empty columns never loses the drag.
+  const dragRef = useRef<typeof drag>(null);
+  const setDragBoth = (d: typeof drag) => {
+    dragRef.current = d;
+    setDrag(d);
+  };
+  const stopListening = useRef<() => void>(() => {});
+  useEffect(() => () => stopListening.current(), []);
+
   const onPointerDown = (e: React.PointerEvent, id: string) => {
-    if (!canMove || e.button !== 0) return;
-    e.preventDefault(); // no text selection while dragging
+    if (!canMove || e.button !== 0 || !e.isPrimary) return;
+    e.preventDefault(); // no text selection or native link drag while dragging
     start.current = { x: e.clientX, y: e.clientY };
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    setDrag({ id, x: e.clientX, y: e.clientY, dx: e.clientX - rect.left, dy: e.clientY - rect.top, w: rect.width, over: undefined, moved: false });
-  };
-  const onPointerMove = (e: React.PointerEvent) => {
-    if (!drag || !start.current) return;
-    const far = Math.abs(e.clientX - start.current.x) + Math.abs(e.clientY - start.current.y) > 6;
-    if (!drag.moved && !far) return;
-    // Capture only once it's a real drag: a plain click must still reach the card (it opens it).
-    if (!drag.moved) (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    // Near the board's edge: scroll, so columns off-screen can be reached.
-    const box = scroller.current?.getBoundingClientRect();
-    if (box && scroller.current) {
-      if (e.clientX > box.right - 60) scroller.current.scrollLeft += 24;
-      else if (e.clientX < box.left + 60) scroller.current.scrollLeft -= 24;
-    }
-    setDrag({ ...drag, x: e.clientX, y: e.clientY, over: columnAt(e.clientX, e.clientY), moved: true });
-  };
-  const onPointerUp = (e: React.PointerEvent) => {
-    if (!drag) return;
-    const d = drag;
-    setDrag(null);
-    start.current = null;
-    if (!d.moved) return; // a plain click: the card opens its record
-    suppressClick.current = true;
-    setTimeout(() => (suppressClick.current = false), 0);
-    const to = columnAt(e.clientX, e.clientY);
-    if (to !== undefined) void move(d.id, to);
+    setDragBoth({ id, x: e.clientX, y: e.clientY, dx: e.clientX - rect.left, dy: e.clientY - rect.top, w: rect.width, over: undefined, moved: false });
+
+    const pointerId = e.pointerId;
+    const onMove = (ev: PointerEvent) => {
+      const d = dragRef.current;
+      if (ev.pointerId !== pointerId || !d || !start.current) return;
+      // The button is no longer held but we never heard the release (e.g. let go outside the
+      // window): end the drag here instead of leaving a card stuck to the pointer.
+      if (ev.pointerType === "mouse" && ev.buttons === 0) return finish(ev.clientX, ev.clientY);
+      const far = Math.abs(ev.clientX - start.current.x) + Math.abs(ev.clientY - start.current.y) > 6;
+      if (!d.moved && !far) return;
+      ev.preventDefault();
+      // Near the board's edge: scroll, so columns off-screen can be reached.
+      const box = scroller.current?.getBoundingClientRect();
+      if (box && scroller.current) {
+        if (ev.clientX > box.right - 60) scroller.current.scrollLeft += 24;
+        else if (ev.clientX < box.left + 60) scroller.current.scrollLeft -= 24;
+      }
+      setDragBoth({ ...d, x: ev.clientX, y: ev.clientY, over: columnAt(ev.clientX, ev.clientY), moved: true });
+    };
+    const onUp = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      finish(ev.clientX, ev.clientY);
+    };
+    const finish = (x: number, y: number) => {
+      stopListening.current();
+      const d = dragRef.current;
+      setDragBoth(null);
+      start.current = null;
+      if (!d?.moved) return; // a plain click: the card opens its record
+      suppressClick.current = true;
+      setTimeout(() => (suppressClick.current = false), 0);
+      const to = columnAt(x, y);
+      if (to !== undefined) void move(d.id, to);
+    };
+    const onCancel = (ev: PointerEvent) => {
+      if (ev.pointerId !== pointerId) return;
+      stopListening.current();
+      setDragBoth(null);
+      start.current = null;
+    };
+    stopListening.current();
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    stopListening.current = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      stopListening.current = () => {};
+    };
   };
 
   const byColumn = (g: string | null) => cards.filter((c) => (where.get(c.id) ?? null) === g);
@@ -147,9 +182,7 @@ export function DragBoard({
                   <div
                     key={c.id}
                     onPointerDown={(e) => onPointerDown(e, c.id)}
-                    onPointerMove={onPointerMove}
-                    onPointerUp={onPointerUp}
-                    onPointerCancel={() => setDrag(null)}
+                    onDragStart={(e) => e.preventDefault()}
                     className={`${canMove ? "cursor-grab touch-none select-none active:cursor-grabbing" : ""} ${drag?.moved && drag.id === c.id ? "opacity-30" : ""}`}
                   >
                     {c.node}
