@@ -52,6 +52,7 @@ alter table public.ai_usage alter column user_id drop default, alter column user
 
 alter table public.integration_requests alter column requested_by type text using requested_by::text;
 alter table public.calendar_connections alter column connected_by type text using connected_by::text;
+alter table public.mailchimp_connections alter column connected_by type text using connected_by::text;
 
 -- ---------- functions that read the signed-in user ----------
 create or replace function public.is_member(bid uuid)
@@ -197,6 +198,7 @@ begin
   update public.ai_usage set user_id = p_new where user_id = p_old;
   update public.integration_requests set requested_by = p_new where requested_by = p_old;
   update public.calendar_connections set connected_by = p_new where connected_by = p_old;
+  update public.mailchimp_connections set connected_by = p_new where connected_by = p_old;
   return moved;
 end;
 $$;

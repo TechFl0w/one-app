@@ -427,6 +427,11 @@ export const BusinessInfo = z.strictObject({
   /** Sales tax the business charges (GST, HST, VAT), in percent; 0/absent = none. */
   taxRate: z.number().min(0).max(30).optional(),
   taxName: z.string().max(20).optional(),
+  /**
+   * Where the owner says they've put their booking link (guided steps in Settings › Integrations):
+   * the Book button on their Google Business Profile, their Instagram profile, their Facebook page.
+   */
+  listings: z.strictObject({ google: z.boolean().optional(), instagram: z.boolean().optional(), facebook: z.boolean().optional() }).optional(),
 });
 
 // ---------- scheduling (bookings) ----------

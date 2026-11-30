@@ -15,6 +15,13 @@ import { IntegrationCatalog, type CatalogItem } from "@/components/settings/Inte
 import { recordLabel } from "@/engine/blockData";
 import type { Blueprint } from "@/schema/blueprint";
 import { getClaims } from "@/lib/auth";
+import { mailchimpConfigured, contactSource } from "@/integrations/mailchimp";
+import { audiences as mailchimpAudiences, getStatus as mailchimpStatus } from "@/server/mailchimp";
+import { MailchimpCard } from "@/components/settings/MailchimpCard";
+import { ListingGuides } from "@/components/settings/ListingGuides";
+import { listingProgress } from "@/integrations/listings";
+import { bookingPageUrl, ensureBookingPage } from "@/server/bookingPage";
+import { addMarketingConsentField, chooseMailchimpAudience, disconnectMailchimp, saveReviewLink, setListingDone, setMailchimpMode, syncMailchimpNow } from "../../marketing-actions";
 
 type Health = "on" | "off" | "attention" | "soon";
 const PILL: Record<Health, [string, string]> = {
@@ -38,8 +45,10 @@ function usedBy(bp: Blueprint, channel: "email" | "whatsapp" | "sms"): string[] 
  */
 export default async function IntegrationsPage({ params, searchParams }: { params: Promise<{ businessId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { businessId } = await params;
-  const googleMsg = (await searchParams).google;
-  const { supabase, blueprint: bp } = await getBusinessContext(businessId);
+  const sp = await searchParams;
+  const googleMsg = sp.google;
+  const mailchimpMsg = typeof sp.mailchimp === "string" ? sp.mailchimp : undefined;
+  const { supabase, blueprint: bp, userId } = await getBusinessContext(businessId);
   const base = `/b/${businessId}`;
   const admin = createAdminClient();
   const [account, line, tokens] = await Promise.all([
@@ -61,6 +70,18 @@ export default async function IntegrationsPage({ params, searchParams }: { param
   const google = googleConfigured();
   const googleConns = google ? await listConnections(admin, businessId) : [];
   const googleFor = (personId: string | null) => googleConns.find((c) => c.personId === personId);
+  const { data: me } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId ?? "").maybeSingle();
+  const canManage = !!me && ["owner", "admin"].includes(me.role as string);
+
+  // Marketing: Mailchimp (connected) and the guided Google / Instagram / Facebook set-ups.
+  const mailchimp = mailchimpConfigured();
+  const mcStatus = mailchimp ? await mailchimpStatus(admin, businessId).catch(() => null) : null;
+  const mcAudiences = mcStatus?.ok && canManage ? await mailchimpAudiences(admin, businessId) : [];
+  const contacts = contactSource(bp);
+  const consentLabel = contacts?.consent ? bp.tables.find((t) => t.id === contacts.table)?.fields.find((f) => f.id === contacts.consent)?.label ?? null : null;
+  const bookingPage = sc ? await ensureBookingPage(supabase, businessId, bp.business.name).catch(() => null) : null;
+  const listings = listingProgress(bp);
+
   const connectHref = (personId: string | null) => `/api/integrations/google/start?business=${businessId}${personId ? `&person=${personId}` : ""}`;
 
   async function syncGoogleNow() {
@@ -115,9 +136,9 @@ export default async function IntegrationsPage({ params, searchParams }: { param
     { id: "quickbooks", name: "QuickBooks", category: "Accounting", text: "Invoices, payments and clients sent to QuickBooks Online." },
     { id: "xero", name: "Xero", category: "Accounting", text: "Invoices, payments and clients sent to Xero." },
     { id: "accounting_csv", name: "Spreadsheet export", category: "Accounting", text: "Sent invoices as a spreadsheet for your accountant.", ...(invoices ? { href: "#accounting" } : {}) },
-    { id: "google_business", name: "Google Business Profile", category: "Marketing", text: "A Book button on Google Maps and Search, and review requests." },
-    { id: "instagram", name: "Instagram & Facebook", category: "Marketing", text: "Book from your profile; messages in your inbox." },
-    { id: "mailchimp", name: "Mailchimp", category: "Marketing", text: "Keep your mailing list in step with your clients." },
+    { id: "google_business", name: "Google Business Profile", category: "Marketing", text: "A Book button on Google Maps and Search, and review requests.", href: "#google-business", action: "Set up" },
+    { id: "instagram", name: "Instagram & Facebook", category: "Marketing", text: "Book from your profile and page. Messages in your inbox are coming.", href: "#instagram", action: "Set up" },
+    { id: "mailchimp", name: "Mailchimp", category: "Marketing", text: "Keep your mailing list in step with your clients.", ...(mailchimp ? { href: "#mailchimp" } : {}) },
     { id: "zapier", name: "Zapier / Make", category: "Automation", text: "Connect thousands of other apps with no code." },
     { id: "webhooks", name: "API & webhooks", category: "Automation", text: "Your own code and services, with API keys.", href: `${base}/settings/code` },
     { id: "ai_apps", name: "Claude, ChatGPT…", category: "Automation", text: "Run your business from your AI app.", href: `${base}/settings/connections` },
@@ -260,6 +281,32 @@ export default async function IntegrationsPage({ params, searchParams }: { param
           )}
           <p className="mt-3 text-xs text-muted">Keep these links private — anyone with one can see those bookings. “New link” stops the old one.</p>
         </div>
+
+        <MailchimpCard
+          configured={mailchimp}
+          canManage={canManage}
+          connectHref={`/api/integrations/mailchimp/start?business=${businessId}`}
+          status={mcStatus}
+          audiences={mcAudiences}
+          source={contacts ? { label: contacts.label, consentLabel } : null}
+          timezone={bp.business.timezone}
+          msg={mailchimpMsg}
+          chooseAudience={chooseMailchimpAudience.bind(null, businessId)}
+          setMode={setMailchimpMode.bind(null, businessId)}
+          syncNow={syncMailchimpNow.bind(null, businessId)}
+          disconnect={disconnectMailchimp.bind(null, businessId)}
+          addConsentField={addMarketingConsentField.bind(null, businessId)}
+        />
+
+        <ListingGuides
+          bookingUrl={bookingPage ? bookingPageUrl(bookingPage.slug) : null}
+          bookingSettingsHref={`${base}/settings/booking`}
+          reviewUrl={bp.business.reviewUrl ?? null}
+          listings={{ google: listings.google.bookingLink, instagram: listings.social.instagram, facebook: listings.social.facebook }}
+          canManage={canManage}
+          setDone={setListingDone.bind(null, businessId)}
+          saveReview={saveReviewLink.bind(null, businessId)}
+        />
 
         {invoices && (
           <div id="accounting" className="card flex scroll-mt-24 flex-wrap items-start gap-3 p-4">

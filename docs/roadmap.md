@@ -11,6 +11,10 @@ for it at the moment it's needed ("Connect Stripe so Sarah can pay this invoice 
 27. **Twilio** — SMS reminders and replies (WhatsApp settings exist), one number per business.
 28. **Accounting** — QuickBooks Online and Xero: push invoices, payments and clients; map tax (GST/PST).
 29. **Connection health** — one Settings page listing every connection, its status and what uses it.
+30. **Marketing** — Mailchimp (clients → one audience, consent respected, sync on save + "Sync now");
+    guided Google Business Profile (Book button, review link) and Instagram/Facebook (Book now) with a done tick.
+    Next: a "Send me news and offers" tick on the booking page and contact form; Instagram/Facebook
+    messages in the Inbox (needs Meta app review).
 
 ## Phase 0 — Foundation
 1. Next.js + TypeScript + Supabase project, auth, `businesses` + `memberships`, RLS policies.
