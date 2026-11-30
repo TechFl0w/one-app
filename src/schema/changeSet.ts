@@ -41,9 +41,13 @@ export const RenameTarget = z.discriminatedUnion("kind", [
 ]);
 export type RenameTarget = z.infer<typeof RenameTarget>;
 
+/** Business details that may be absent (name, type and timezone always stay). */
+const OptionalBusinessKey = z.enum(Object.entries(BusinessInfo.shape).filter(([, s]) => s.safeParse(undefined).success).map(([k]) => k) as [string, ...string[]]);
+
 export const Operation = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("rename"), target: RenameTarget, label: Label }),
-  z.strictObject({ op: z.literal("updateBusiness"), business: BusinessInfo.partial() }),
+  /** Sets the given details; `clear` removes optional ones (how undo takes back a first-time value). */
+  z.strictObject({ op: z.literal("updateBusiness"), business: BusinessInfo.partial(), clear: z.array(OptionalBusinessKey).max(20).optional() }),
 
   z.strictObject({ op: z.literal("addTable"), table: Table, index: z.int().min(0).optional() }),
   z.strictObject({ op: z.literal("removeTable"), tableId: TableId }),

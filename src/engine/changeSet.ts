@@ -291,13 +291,24 @@ function applyOp(bp: Blueprint, op: Operation): Operation[] {
 
     case "updateBusiness": {
       const old: Record<string, unknown> = {};
+      // Details that weren't there before: undo clears them again.
+      const wasUnset = new Set<string>();
       const biz = bp.business as Record<string, unknown>;
+      const remember = (key: string) => {
+        if (biz[key] === undefined) wasUnset.add(key);
+        else old[key] = biz[key];
+      };
       for (const [key, value] of Object.entries(op.business)) {
         if (value === undefined) continue;
-        old[key] = biz[key];
+        remember(key);
         biz[key] = value;
       }
-      return [{ op: "updateBusiness", business: old as Partial<Blueprint["business"]> }];
+      for (const key of op.clear ?? []) {
+        if ((op.business as Record<string, unknown>)[key] !== undefined) continue;
+        remember(key);
+        delete biz[key];
+      }
+      return [{ op: "updateBusiness", business: old as Partial<Blueprint["business"]>, ...(wasUnset.size ? { clear: [...wasUnset] } : {}) }];
     }
 
     case "addTable": {
@@ -571,7 +582,7 @@ function describe(bp: Blueprint, op: Operation): string {
       return `Rename ${t.kind} ${old} to ${q(op.label)}`;
     }
     case "updateBusiness":
-      return `Update business details (${Object.keys(op.business).join(", ")})`;
+      return `Update business details (${[...Object.keys(op.business), ...(op.clear ?? [])].join(", ")})`;
     case "addTable":
       return `Add table ${q(op.table.label)}`;
     case "removeTable":

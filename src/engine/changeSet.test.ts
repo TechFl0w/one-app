@@ -214,6 +214,8 @@ describe("undo", () => {
   it.each<[string, Operation[]]>([
     ["rename", [{ op: "rename", target: { kind: "automation", automationId: "aut_reminder" }, label: "Heads-up" }]],
     ["updateBusiness", [{ op: "updateBusiness", business: { name: "Polished", timezone: "UTC" } }]],
+    ["updateBusiness, first-time values", [{ op: "updateBusiness", business: { reviewUrl: "https://g.page/r/x/review", listings: { google: true } } }]],
+    ["updateBusiness clear", [{ op: "updateBusiness", business: { reviewUrl: "https://g.page/r/x/review" } }, { op: "updateBusiness", business: {}, clear: ["reviewUrl"] }]],
     ["addTable", [{ op: "addTable", table: { id: "tbl_x", label: "X", fields: [] }, index: 0 }]],
     ["removeTable", [
       { op: "removeBlock", pageId: "pg_clients", blockId: "blk_clients" },
