@@ -19,6 +19,7 @@ const RULES: { template: string; when: RegExp; answers?: Answers }[] = [
   { template: "appointments", when: /\b(massage|wellness|yoga|pilates)\b/i, answers: { kind: "wellness" } },
   { template: "appointments", when: /\b(physio\w*|therap\w*|clinic|chiro\w*|dentist|osteo\w*|counsell?\w*)\b/i, answers: { kind: "health" } },
   { template: "appointments", when: /\b(coach\w*|tutor\w*|lessons?|teach\w*|trainer)\b/i, answers: { kind: "coaching" } },
+  { template: "projects", when: /\b(projects?|roadmaps?|sprints?|backlog|kanban|to-?do lists?|task (lists?|boards?|management)|software|saas|start-?up|tech company|dev(elopment)? (team|studio)|agency|youtube channel\w*|podcast)\b/i },
   { template: "maker_shop", when: /\b(sell|shop|etsy|orders?|products?|handmade|make (candles|soap|jewel\w*|cakes|art)|bakery|candles?|jewel\w*)\b/i },
   { template: "appointments", when: /\b(appointments?|bookings?|book online|clients book)\b/i, answers: { kind: "other" } },
 ];
@@ -37,6 +38,11 @@ export function guessTemplate(text: string): { templateId: string; answers: Answ
     if (/rebook|come back|regulars/i.test(t)) extras.push("rebook");
     if (/rooms?|stations?|chairs?|beds?/i.test(t)) extras.push("stations");
     if (extras.length > 1) answers.extras = extras;
+  }
+  // A list of projects ("- OneApp", "1. Farm Hub") becomes the projects themselves.
+  if (rule.template === "projects") {
+    const items = [...t.matchAll(/^\s*(?:[-*•]|\d+[.)])\s+(.+)$/gm)].map((m) => m[1].replace(/\s*\([^)]*\)\s*$/, "").trim()).filter(Boolean);
+    if (items.length) answers.projects = [...new Set(items)].slice(0, 30);
   }
   return { templateId: rule.template, answers };
 }
