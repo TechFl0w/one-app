@@ -272,17 +272,17 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
         </div>
       ))}
       <AddField table={t.id} onAdded={(f) => setAdded((x) => [...x, f])} />
-      {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {confirmAmount === "asking" && (
-        <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
           This changes an amount. Save it?{" "}
-          <button type="submit" className="font-semibold underline" onClick={() => setConfirmAmount("yes")}>Yes, save</button>
+          <button type="submit" className="font-medium underline" onClick={() => setConfirmAmount("yes")}>Yes, save</button>
         </p>
       )}
       {deleting === "asking" && (
-        <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
           Delete this {t.label.replace(/s$/, "").toLowerCase()}? It’s kept in the activity log.{" "}
-          <button type="button" className="font-semibold underline" onClick={() => void remove()}>Yes, delete</button>
+          <button type="button" className="font-medium underline" onClick={() => void remove()}>Yes, delete</button>
         </p>
       )}
       <div className="flex items-center justify-end gap-2 pt-1">

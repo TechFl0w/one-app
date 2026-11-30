@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Bot, MessageCircle, UserRound } from "lucide-react";
+import { Bot, MessageCircle, Search, UserRound } from "lucide-react";
 import { inSessionWindow } from "@/whatsapp/core";
 
 export interface ConversationItem {
@@ -45,6 +45,9 @@ export function WhatsAppInbox({
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
+  const [q, setQ] = useState("");
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? items.filter((c) => [c.customer_name, c.customer_phone].some((v) => v?.toLowerCase().includes(needle))) : items;
   const open = items.find((c) => c.id === openId);
   const when = (iso: string | null) =>
     iso ? new Intl.DateTimeFormat("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: timezone }).format(new Date(iso)) : "";
@@ -77,8 +80,8 @@ export function WhatsAppInbox({
 
   if (items.length === 0)
     return (
-      <div className="card flex flex-col items-center gap-2 p-12 text-center text-sm text-muted">
-        <MessageCircle className="h-6 w-6" />
+      <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-line p-10 text-center text-sm text-muted">
+        <MessageCircle className="h-5 w-5 text-faint" />
         No WhatsApp conversations yet.
       </div>
     );
@@ -86,45 +89,54 @@ export function WhatsAppInbox({
   const canReply = open ? inSessionWindow(open.last_inbound_at) : false;
   return (
     <div className="card grid min-h-[60vh] overflow-hidden md:grid-cols-[320px_1fr]">
-      <ul className="divide-y divide-line/70 border-b border-line md:border-b-0 md:border-r" aria-label="Conversations">
-        {items.map((c) => (
+      <div className="flex min-w-0 flex-col border-b border-line md:border-b-0 md:border-r">
+      <div className="border-b border-line p-2">
+        <label className="flex h-8 items-center gap-2 rounded-md border border-line bg-ground px-2.5 text-faint focus-within:border-accent">
+          <Search className="h-3.5 w-3.5 shrink-0" />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or number" aria-label="Search conversations" className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-faint" />
+        </label>
+      </div>
+      <ul className="divide-y divide-line-soft" aria-label="Conversations">
+        {shown.length === 0 && <li className="px-4 py-6 text-center text-[13px] text-muted">No conversations match.</li>}
+        {shown.map((c) => (
           <li key={c.id}>
-            <button type="button" onClick={() => select(c.id)} aria-current={c.id === openId} className={`block w-full px-4 py-3 text-left ${c.id === openId ? "bg-accent-tint" : "hover:bg-ground"}`}>
+            <button type="button" onClick={() => select(c.id)} aria-current={c.id === openId} className={`block w-full px-4 py-2.5 text-left ${c.id === openId ? "bg-accent-tint" : "hover:bg-ink/[0.025]"}`}>
               <div className="flex items-baseline gap-2">
-                {c.unread > 0 && <span className="h-2 w-2 shrink-0 rounded-full bg-accent" aria-label="Unread" />}
+                {c.unread > 0 && <span className="h-1.5 w-1.5 shrink-0 -translate-y-px rounded-full bg-accent" aria-label="Unread" />}
                 <span className={`min-w-0 flex-1 truncate text-sm ${c.unread ? "font-semibold" : ""}`}>{c.customer_name ?? c.customer_phone}</span>
-                <span className="shrink-0 text-xs text-muted">{when(c.last_message_at)}</span>
+                <span className="num shrink-0 text-[11px] text-faint">{when(c.last_message_at)}</span>
               </div>
-              <p className="flex items-center gap-1 text-xs text-muted">
+              <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
                 {c.mode === "agent" ? <><Bot className="h-3 w-3" /> Assistant answering</> : <><UserRound className="h-3 w-3" /> You’re answering</>}
               </p>
             </button>
           </li>
         ))}
       </ul>
+      </div>
       {!open && <p className="hidden items-center justify-center p-6 text-sm text-muted md:flex">Pick a conversation.</p>}
       {open && (
         <section className="flex min-w-0 flex-col">
-          <header className="flex items-center gap-3 border-b border-line px-5 py-3">
+          <header className="flex items-center gap-3 border-b border-line px-4 py-3">
             <div className="min-w-0 flex-1">
-              <h2 className="truncate font-semibold">{open.customer_name ?? open.customer_phone}</h2>
-              <p className="text-xs text-muted">{open.customer_phone}</p>
+              <h2 className="truncate text-sm font-semibold">{open.customer_name ?? open.customer_phone}</h2>
+              <p className="num text-xs text-muted">{open.customer_phone}</p>
             </div>
-            <button type="button" className="btn-ghost px-3 py-1.5" disabled={busy} onClick={() => toggle(open)}>
+            <button type="button" className="btn-ghost px-2.5 py-1 text-xs" disabled={busy} onClick={() => toggle(open)}>
               {open.mode === "agent" ? "Take over" : "Hand back to assistant"}
             </button>
           </header>
-          <ol className="flex-1 space-y-3 overflow-y-auto p-5" aria-label="Messages">
+          <ol className="flex-1 space-y-2.5 overflow-y-auto bg-ground p-4" aria-label="Messages">
             {messages.map((m) => (
               <li key={m.id} className={`flex ${m.direction === "out" ? "justify-end" : ""}`}>
-                <div className={`max-w-[80%] rounded-2xl px-4 py-2 text-sm ${m.direction === "out" ? "bg-accent-tint" : "bg-ground"}`}>
+                <div className={`max-w-[80%] rounded-lg border px-3 py-2 text-sm ${m.direction === "out" ? "border-transparent bg-accent-tint" : "border-line bg-card"}`}>
                   <p className="whitespace-pre-wrap">{m.body}</p>
-                  <p className="mt-1 text-[11px] text-muted">{m.direction === "out" ? `${AUTHOR[m.author] ?? m.author} · ` : ""}{when(m.created_at)}</p>
+                  <p className="mt-1 text-[11px] text-faint">{m.direction === "out" ? `${AUTHOR[m.author] ?? m.author} · ` : ""}<span className="num">{when(m.created_at)}</span></p>
                 </div>
               </li>
             ))}
           </ol>
-          <form className="border-t border-line p-4" onSubmit={(e) => { e.preventDefault(); send(open); }}>
+          <form className="border-t border-line p-3" onSubmit={(e) => { e.preventDefault(); send(open); }}>
             {canReply ? (
               <div className="flex gap-2">
                 <input className="input flex-1" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Write a reply…" aria-label="Reply" maxLength={4000} />

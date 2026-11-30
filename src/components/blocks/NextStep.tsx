@@ -21,8 +21,8 @@ export function NextStepButton({ recordId }: { recordId: string }) {
         e.preventDefault();
         void board.move(recordId, next.id);
       }}
-      className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-ground"
-      style={{ borderColor: next.color, color: next.color }}
+      className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-md border bg-card px-3 py-1 text-xs font-medium transition-colors hover:bg-ground"
+      style={{ borderColor: `color-mix(in srgb, ${next.color ?? "var(--accent)"} 40%, var(--line))`, color: `color-mix(in srgb, ${next.color ?? "var(--accent)"} var(--badge-mix), var(--ink))` }}
       aria-label={`Move to ${next.label}`}
     >
       <ArrowRight className="h-3.5 w-3.5" aria-hidden /> {next.label}

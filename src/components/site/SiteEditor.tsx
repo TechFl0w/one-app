@@ -58,11 +58,11 @@ export function SiteEditor({ site, upload, photos }: { site: Site; upload: (name
       {sections.map((s, i) => (
         <div key={s.id} className="card space-y-3 p-4">
           <div className="flex items-center gap-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-muted">{NAMES[s.type]}</p>
+            <p className="text-sm font-semibold">{NAMES[s.type]}</p>
             <span className="ml-auto flex gap-1">
-              <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="rounded-full p-1.5 hover:bg-ground disabled:opacity-30" aria-label="Move up"><ArrowUp className="h-4 w-4" /></button>
-              <button type="button" disabled={i === sections.length - 1} onClick={() => move(i, 1)} className="rounded-full p-1.5 hover:bg-ground disabled:opacity-30" aria-label="Move down"><ArrowDown className="h-4 w-4" /></button>
-              {s.type !== "hero" && <button type="button" onClick={() => setSections((x) => x.filter((_, n) => n !== i))} className="rounded-full p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label="Remove section"><Trash2 className="h-4 w-4" /></button>}
+              <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="rounded-md p-1.5 text-muted hover:bg-ink/[0.04] hover:text-ink disabled:opacity-30" aria-label="Move up"><ArrowUp className="h-4 w-4" /></button>
+              <button type="button" disabled={i === sections.length - 1} onClick={() => move(i, 1)} className="rounded-md p-1.5 text-muted hover:bg-ink/[0.04] hover:text-ink disabled:opacity-30" aria-label="Move down"><ArrowDown className="h-4 w-4" /></button>
+              {s.type !== "hero" && <button type="button" onClick={() => setSections((x) => x.filter((_, n) => n !== i))} className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label="Remove section"><Trash2 className="h-4 w-4" /></button>}
             </span>
           </div>
           {s.type !== "banner" && <input className={field} value={s.title ?? ""} onChange={(e) => set(i, { title: e.target.value })} placeholder="Heading" aria-label="Heading" />}
@@ -74,11 +74,11 @@ export function SiteEditor({ site, upload, photos }: { site: Site; upload: (name
             <label className="flex cursor-pointer items-center gap-3 text-sm">
               {s.image && previews[s.image.path] ? (
                 // eslint-disable-next-line @next/next/no-img-element -- local preview or signed URL
-                <img src={previews[s.image.path]} alt="" className="h-14 w-20 rounded-xl object-cover" />
+                <img src={previews[s.image.path]} alt="" className="h-14 w-20 rounded-md border border-line object-cover" />
               ) : (
-                <span className="flex h-14 w-20 items-center justify-center rounded-xl bg-ground text-muted"><ImagePlus className="h-5 w-5" /></span>
+                <span className="flex h-14 w-20 items-center justify-center rounded-md border border-dashed border-line bg-ground text-muted"><ImagePlus className="h-5 w-5" /></span>
               )}
-              <span className="font-semibold text-accent">{s.image ? "Change photo" : "Add a photo"}</span>
+              <span className="font-medium text-accent">{s.image ? "Change photo" : "Add a photo"}</span>
               <input type="file" accept="image/*" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const img = await photo(f); if (img) set(i, { image: img }); } }} />
             </label>
           )}
@@ -87,11 +87,11 @@ export function SiteEditor({ site, upload, photos }: { site: Site; upload: (name
               {s.images.map((im, k) => (
                 <button key={im.path} type="button" onClick={() => set(i, { images: s.images.filter((_, n) => n !== k) })} className="group relative" aria-label={`Remove ${im.name}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- local preview or signed URL */}
-                  {previews[im.path] ? <img src={previews[im.path]} alt="" className="h-16 w-16 rounded-xl object-cover" /> : <span className="flex h-16 w-16 items-center justify-center rounded-xl bg-ground text-xs">{im.name}</span>}
-                  <span className="absolute inset-0 hidden items-center justify-center rounded-xl bg-black/50 text-white group-hover:flex"><Trash2 className="h-4 w-4" /></span>
+                  {previews[im.path] ? <img src={previews[im.path]} alt="" className="h-16 w-16 rounded-md border border-line object-cover" /> : <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-md border border-line bg-ground p-1 text-xs text-muted">{im.name}</span>}
+                  <span className="absolute inset-0 hidden items-center justify-center rounded-md bg-black/60 text-white group-hover:flex"><Trash2 className="h-4 w-4" /></span>
                 </button>
               ))}
-              <label className="flex h-16 w-16 cursor-pointer items-center justify-center rounded-xl border border-dashed border-line text-muted hover:border-accent hover:text-accent">
+              <label className="flex h-16 w-16 cursor-pointer items-center justify-center rounded-md border border-dashed border-line text-muted hover:border-accent hover:text-accent">
                 <Plus className="h-5 w-5" />
                 <input type="file" accept="image/*" multiple className="sr-only" onChange={async (e) => { const added: Img[] = []; for (const f of Array.from(e.target.files ?? []).slice(0, 24 - s.images.length)) { const img = await photo(f); if (img) added.push(img); } set(i, { images: [...s.images, ...added] }); }} />
               </label>
@@ -105,7 +105,7 @@ export function SiteEditor({ site, upload, photos }: { site: Site; upload: (name
                   <input className={field} value={q.name} onChange={(e) => set(i, { quotes: s.quotes.map((x, n) => (n === k ? { ...x, name: e.target.value } : x)) })} placeholder="Name" aria-label="Name" />
                 </div>
               ))}
-              {s.quotes.length < 12 && <button type="button" className="text-sm font-semibold text-accent hover:underline" onClick={() => set(i, { quotes: [...s.quotes, { text: "", name: "" }] })}>+ Add a review</button>}
+              {s.quotes.length < 12 && <button type="button" className="text-sm font-medium text-accent hover:underline" onClick={() => set(i, { quotes: [...s.quotes, { text: "", name: "" }] })}>+ Add a review</button>}
             </div>
           )}
         </div>
@@ -115,12 +115,12 @@ export function SiteEditor({ site, upload, photos }: { site: Site; upload: (name
           <option value="">Add a section…</option>
           {ADD.map((a) => <option key={a.type} value={a.type}>{a.label}</option>)}
         </select>
-        <button type="button" className="btn-ghost px-4 py-2" disabled={!adding} onClick={() => { const a = ADD.find((x) => x.type === adding); if (a) setSections((x) => [...x, a.make(newId(a.type))]); setAdding(""); }}>
+        <button type="button" className="btn-ghost" disabled={!adding} onClick={() => { const a = ADD.find((x) => x.type === adding); if (a) setSections((x) => [...x, a.make(newId(a.type))]); setAdding(""); }}>
           <Plus className="h-4 w-4" /> Add
         </button>
         <button type="button" className="btn-primary ml-auto" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save website"}</button>
       </div>
-      {msg && <p className={`rounded-xl px-3 py-2 text-sm ${msg.bad ? "bg-red-50 text-red-800" : "bg-accent-tint text-accent"}`}>{msg.text}</p>}
+      {msg && <p className={`rounded-md px-3 py-2 text-sm ${msg.bad ? "bg-red-50 text-red-800" : "bg-accent-tint text-accent"}`}>{msg.text}</p>}
     </div>
   );
 }

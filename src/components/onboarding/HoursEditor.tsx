@@ -45,11 +45,11 @@ export function HoursEditor({ value, onChange }: { value: string; onChange: (v: 
   const bad = (d: Day) => hours[d]?.length && range(d)[0] >= range(d)[1];
 
   return (
-    <div className="space-y-2">
+    <div className="divide-y divide-line-soft overflow-hidden rounded-md border border-line">
       {DAYS.map(([d, label]) => {
         const open = !!hours[d]?.length;
         return (
-          <div key={d} className={`flex flex-wrap items-center gap-3 rounded-2xl border px-4 py-2.5 ${open ? "border-line" : "border-line/60 bg-ground"}`}>
+          <div key={d} className={`flex flex-wrap items-center gap-3 px-3 py-2 ${open ? "bg-card" : "bg-ground"}`}>
             <label className="flex w-32 shrink-0 cursor-pointer items-center gap-2 text-sm font-medium">
               <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={open} onChange={() => toggle(d)} />
               {label}
@@ -59,13 +59,13 @@ export function HoursEditor({ value, onChange }: { value: string; onChange: (v: 
                 <Select size="sm" className="w-32" value={range(d)[0]} onChange={(v) => time(d, 0, v as string)} options={TIMES} searchable={false} ariaLabel={`${label} opens`} />
                 <span className="text-muted">to</span>
                 <Select size="sm" className="w-32" value={range(d)[1]} onChange={(v) => time(d, 1, v as string)} options={TIMES} searchable={false} ariaLabel={`${label} closes`} />
-                <button type="button" className="ml-auto rounded-full p-1.5 text-muted hover:bg-ground hover:text-ink" title="Use these times for every open day" aria-label={`Use ${label}’s times for every open day`} onClick={() => copyToAll(d)}>
+                <button type="button" className="ml-auto rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" title="Use these times for every open day" aria-label={`Use ${label}’s times for every open day`} onClick={() => copyToAll(d)}>
                   <Copy className="h-4 w-4" />
                 </button>
                 {bad(d) && <span className="w-full text-xs text-red-700">Closing time must be after opening time.</span>}
               </div>
             ) : (
-              <span className="text-sm text-muted">Closed</span>
+              <span className="text-[13px] text-faint">Closed</span>
             )}
           </div>
         );

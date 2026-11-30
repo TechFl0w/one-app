@@ -9,7 +9,7 @@ export function ActivityBlock({ rows, blueprint, tableId, recordId, ctx }: { row
   if (!rows.length) return <Empty>Nothing has happened yet.</Empty>;
   const fmt = (f: Parameters<typeof valueText>[0], v: unknown) => (v === null || v === undefined || v === "" ? "—" : typeof v === "object" && !Array.isArray(v) ? "a file" : valueText(f, v, {}, ctx));
   return (
-    <ol className="h-full space-y-3 overflow-y-auto px-5 pb-5">
+    <ol className="h-full space-y-3 overflow-y-auto px-4 py-3">
       {rows.map((row) => {
         const line = auditLine(blueprint, row, undefined, fmt);
         const own = row.record_id === recordId && row.table_id === tableId;
@@ -19,10 +19,10 @@ export function ActivityBlock({ rows, blueprint, tableId, recordId, ctx }: { row
         const title = line.changes.length ? line.changes.slice(0, 3).map((c) => `${c.field} → ${c.after}`).join(", ") : line.what[0].toUpperCase() + line.what.slice(1);
         return (
           <li key={row.id} className="flex gap-3">
-            <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: opt?.color ?? (row.action === "record.created" ? "var(--accent)" : "var(--muted)") }} />
+            <span className="mt-[7px] h-2 w-2 shrink-0 rounded-full" style={{ background: opt?.color ?? (row.action === "record.created" ? "var(--accent)" : "var(--muted)") }} />
             <div className="min-w-0 text-sm">
-              <p className="font-semibold">{title}</p>
-              <p className="text-xs text-muted">
+              <p className="font-medium">{title}</p>
+              <p className="mt-0.5 text-xs text-muted">
                 {!own && table && line.changes.length > 0 ? `${singular(table.label)} · ` : ""}
                 {line.who} · {formatDateTime(row.created_at, ctx)}
               </p>

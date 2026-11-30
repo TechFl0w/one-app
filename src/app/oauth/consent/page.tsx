@@ -27,8 +27,8 @@ export default async function ConsentPage({ searchParams }: PageProps<"/oauth/co
     <Shell>
       <div className="flex items-center gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element -- logo comes from the AI app's registration */}
-        {data.client.logo_uri ? <img src={data.client.logo_uri} alt="" className="h-10 w-10 rounded-xl" /> : <Bot className="h-10 w-10 text-accent" />}
-        <h1 className="text-xl font-bold tracking-tight">{app} wants to use One App</h1>
+        {data.client.logo_uri ? <img src={data.client.logo_uri} alt="" className="h-10 w-10 rounded-lg border border-line" /> : <Bot className="h-10 w-10 text-accent" />}
+        <h1 className="text-[22px] font-semibold tracking-[-0.02em]">{app} wants to use One App</h1>
       </div>
       <p className="text-sm text-muted">Signed in as <span className="font-medium text-ink">{data.user.email}</span>.</p>
       <ul className="space-y-2 text-sm">
@@ -49,7 +49,7 @@ export default async function ConsentPage({ searchParams }: PageProps<"/oauth/co
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
-      <div className="card w-full max-w-md space-y-4 p-8">{children}</div>
+      <div className="card w-full max-w-md space-y-4 p-6">{children}</div>
     </main>
   );
 }

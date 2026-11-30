@@ -138,25 +138,25 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
       <div className="w-full">
         {header}
         <section className="mx-auto w-full max-w-md px-4 pb-16 text-center">
-          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-accent text-white">
-            <Check className="h-8 w-8" />
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-accent text-on-accent">
+            <Check className="h-6 w-6" strokeWidth={2.25} />
           </div>
-          <h1 className="text-3xl font-bold tracking-tight">{done.confirmed ? "You’re booked in" : "Request sent"}</h1>
-          <p className="mt-2 text-muted">{done.confirmed ? "See you soon." : `${catalog.business} will confirm your appointment shortly.`}</p>
-          <div className="card mt-6 divide-y divide-line text-left">
+          <h1 className="text-[26px] font-semibold tracking-[-0.02em]">{done.confirmed ? "You’re booked in" : "Request sent"}</h1>
+          <p className="mt-1.5 text-sm text-muted">{done.confirmed ? "See you soon." : `${catalog.business} will confirm your appointment shortly.`}</p>
+          <div className="card mt-6 divide-y divide-line-soft text-left">
             <Row label="When" value={`${f.day(f.dayOf(slot.start))} · ${f.time(slot.start)}`} />
             <Row label="What" value={`${service.name} · ${duration} min`} />
             <Row label="With" value={nameOf(slot.practitionerId)} />
             {price != null && <Row label="Price" value={money(price)} />}
           </div>
-          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
             <a className="btn-ghost" href={icsLink(title, slot.start, done.end)} download="appointment.ics"><CalendarPlus className="h-4 w-4" /> Apple / Outlook</a>
             <a className="btn-ghost" href={googleCalendarLink(title, slot.start, done.end)} target="_blank" rel="noopener noreferrer"><CalendarPlus className="h-4 w-4" /> Google Calendar</a>
           </div>
           {done.manage && (
-            <a className="mt-4 inline-block text-sm font-semibold text-accent hover:underline" href={done.manage}>Manage or cancel your booking</a>
+            <a className="mt-4 inline-block text-sm font-medium text-accent hover:underline" href={done.manage}>Manage or cancel your booking</a>
           )}
-          {done.demo && <p className="mt-6 text-sm text-muted">This is the demo salon — nothing was saved.</p>}
+          {done.demo && <p className="mt-6 rounded-lg border border-dashed border-line px-4 py-3 text-[13px] text-muted">This is the demo salon — nothing was saved.</p>}
         </section>
       </div>
     );
@@ -170,22 +170,22 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
       {header}
       <div ref={top} className="mx-auto grid w-full max-w-5xl scroll-mt-4 gap-8 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
-          {returned === "paid" && <p className="mb-4 rounded-xl bg-accent-tint px-4 py-3 text-sm text-accent">Thank you — your deposit is paid. We’ll confirm your booking in a moment.</p>}
-          {returned === "cancelled" && <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">The deposit wasn’t paid, so the time is only held for a little while. You can book again below.</p>}
-          <div className="mb-5 flex items-center gap-3">
+          {returned === "paid" && <p className="mb-4 rounded-lg bg-accent-tint px-4 py-3 text-sm text-accent">Thank you — your deposit is paid. We’ll confirm your booking in a moment.</p>}
+          {returned === "cancelled" && <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">The deposit wasn’t paid, so the time is only held for a little while. You can book again below.</p>}
+          <div className="mb-4 flex items-center gap-3">
             {back && (
-              <button type="button" onClick={() => go(back)} className="rounded-full p-2 hover:bg-card" aria-label="Back">
-                <ArrowLeft className="h-5 w-5" />
+              <button type="button" onClick={() => go(back)} className="rounded-md border border-line bg-card p-2 text-muted transition-colors hover:bg-ground hover:text-ink" aria-label="Back">
+                <ArrowLeft className="h-4 w-4" />
               </button>
             )}
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step {n} of {steps.length}</p>
-              <h2 className="text-2xl font-bold tracking-tight">
+              <p className="text-xs font-medium text-muted">Step <span className="num">{n}</span> of <span className="num">{steps.length}</span></p>
+              <h2 className="text-[22px] font-semibold tracking-[-0.02em]">
                 {step === "service" ? "Choose a service" : step === "kind" ? `What size is your ${catalog.for?.label ?? "pet"}?` : step === "who" ? "With whom?" : step === "when" ? "Pick a time" : "Your details"}
               </h2>
             </div>
           </div>
-          <div className="mb-6 h-1 overflow-hidden rounded-full bg-line" aria-hidden>
+          <div className="mb-6 h-1 overflow-hidden rounded-full bg-line-soft" aria-hidden>
             <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${(n / steps.length) * 100}%` }} />
           </div>
 
@@ -196,12 +196,12 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
               {kinds.map((k) => {
                 const v = service.variants?.[k.id];
                 return (
-                  <button key={k.id} type="button" onClick={() => chooseKind(k.id)} aria-pressed={kind === k.id} className={`card flex items-center justify-between gap-3 p-5 text-left transition hover:border-accent ${kind === k.id ? "border-accent ring-2 ring-accent-tint" : ""}`}>
+                  <button key={k.id} type="button" onClick={() => chooseKind(k.id)} aria-pressed={kind === k.id} className={`card flex items-center justify-between gap-3 p-4 text-left transition-colors hover:border-[color-mix(in_srgb,var(--accent)_45%,var(--line))] ${kind === k.id ? "border-accent shadow-[0_0_0_1px_var(--accent)]" : ""}`}>
                     <span>
-                      <span className="block text-lg font-semibold">{k.label}</span>
-                      <span className="flex items-center gap-1 text-sm text-muted"><Clock className="h-3.5 w-3.5" /> {v?.durationMin ?? service.durationMin} min</span>
+                      <span className="block text-[15px] font-semibold">{k.label}</span>
+                      <span className="mt-0.5 flex items-center gap-1 text-[13px] text-muted"><Clock className="h-3.5 w-3.5" /> <span className="num">{v?.durationMin ?? service.durationMin} min</span></span>
                     </span>
-                    {(v?.price ?? service.price) != null && <span className="text-lg font-semibold tabular-nums">{money((v?.price ?? service.price)!)}</span>}
+                    {(v?.price ?? service.price) != null && <span className="num text-[15px] font-medium">{money((v?.price ?? service.price)!)}</span>}
                   </button>
                 );
               })}
@@ -211,18 +211,18 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
           {step === "who" && (
             <div className="grid gap-3 sm:grid-cols-2">
               {[{ id: null as string | null, name: "Anyone available", photo: undefined as string | undefined }, ...people].map((p) => (
-                <button key={p.id ?? "any"} type="button" onClick={() => chooseWho(p.id)} aria-pressed={who === p.id} className={`card flex items-center gap-4 p-4 text-left transition hover:border-accent ${who === p.id ? "border-accent ring-2 ring-accent-tint" : ""}`}>
+                <button key={p.id ?? "any"} type="button" onClick={() => chooseWho(p.id)} aria-pressed={who === p.id} className={`card flex items-center gap-3.5 p-4 text-left transition-colors hover:border-[color-mix(in_srgb,var(--accent)_45%,var(--line))] ${who === p.id ? "border-accent shadow-[0_0_0_1px_var(--accent)]" : ""}`}>
                   {p.photo && shop.photos[p.photo] ? (
                     // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                    <img src={shop.photos[p.photo]} alt="" className="h-14 w-14 shrink-0 rounded-full object-cover" />
+                    <img src={shop.photos[p.photo]} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" />
                   ) : (
-                    <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold ${p.id ? "bg-accent-tint text-accent" : "bg-ground text-muted"}`}>
-                      {p.id ? initials(p.name) : <User className="h-6 w-6" />}
+                    <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold ${p.id ? "bg-accent-tint text-accent" : "border border-line bg-ground text-muted"}`}>
+                      {p.id ? initials(p.name) : <User className="h-5 w-5" />}
                     </span>
                   )}
                   <span>
-                    <span className="block text-lg font-semibold">{p.name}</span>
-                    {!p.id && <span className="text-sm text-muted">The first free time with anyone</span>}
+                    <span className="block text-[15px] font-semibold">{p.name}</span>
+                    {!p.id && <span className="text-[13px] text-muted">The first free time with anyone</span>}
                   </span>
                 </button>
               ))}
@@ -231,18 +231,18 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
 
           {step === "when" && (
             loading || !slots ? (
-              <p className="flex items-center gap-2 py-8 text-muted"><Loader2 className="h-4 w-4 animate-spin" /> Finding free times…</p>
+              <p className="flex items-center gap-2 py-8 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> Finding free times…</p>
             ) : slots.length === 0 ? (
-              <div className="card p-8 text-center text-muted">No free times in the next few weeks.{people.length > 1 ? " Try someone else, or get in touch." : " Please get in touch."}</div>
+              <div className="rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">No free times in the next few weeks.{people.length > 1 ? " Try someone else, or get in touch." : " Please get in touch."}</div>
             ) : (
               <div>
                 <WeekStrip available={byDay} selected={day} onPick={(d) => { setDay(d); setSlot(null); }} />
-                <p className="mb-3 mt-6 font-semibold">{day ? f.day(day) : ""}</p>
+                <p className="mb-2.5 mt-6 text-sm font-semibold">{day ? f.day(day) : ""}</p>
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
                   {(day ? byDay.get(day) ?? [] : []).map((s) => {
                     const on = slot?.start === s.start && slot.practitionerId === s.practitionerId;
                     return (
-                      <button key={s.start + s.practitionerId} type="button" aria-pressed={on} onClick={() => setSlot(s)} className={`h-12 rounded-[var(--button-radius)] border text-base font-semibold tabular-nums transition ${on ? "border-accent bg-accent text-white" : "border-line bg-card hover:border-accent hover:text-accent"}`}>
+                      <button key={s.start + s.practitionerId} type="button" aria-pressed={on} onClick={() => setSlot(s)} className={`num h-11 rounded-[var(--button-radius)] border text-sm font-medium transition-colors ${on ? "border-accent bg-accent text-on-accent" : "border-line bg-card hover:border-[color-mix(in_srgb,var(--accent)_45%,var(--line))] hover:text-accent"}`}>
                         {f.time(s.start)}
                       </button>
                     );
@@ -256,7 +256,7 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
           {step === "details" && slot && (
             <form action={submit} id="booking-form" className="grid gap-4 sm:grid-cols-2">
               {catalog.for && (
-                <fieldset className="card grid gap-4 p-5 sm:col-span-2 sm:grid-cols-2">
+                <fieldset className="card grid gap-4 p-4 sm:col-span-2 sm:grid-cols-2">
                   <legend className="sr-only">Your {catalog.for.label}</legend>
                   <div className="sm:col-span-2">
                     <label className="label" htmlFor="for_name">Your {catalog.for.label}’s name</label>
@@ -280,7 +280,7 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
               </div>
               <p className="-mt-2 text-xs text-muted sm:col-span-2">Email or phone, so we can confirm.</p>
               {(catalog.requirements ?? []).length > 0 && (
-                <div className="grid gap-4 rounded-2xl bg-ground p-4 sm:col-span-2">
+                <div className="grid gap-4 rounded-lg border border-line bg-card p-4 sm:col-span-2">
                   <p className="text-sm font-semibold">Before your visit</p>
                   {catalog.requirements!.map((r) =>
                     r.field.type === "file" ? (
@@ -296,19 +296,19 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
               <button className="btn-primary hidden sm:col-span-2 lg:inline-flex" disabled={booking}>{booking ? "Booking…" : "Book appointment"}</button>
             </form>
           )}
-          {error && <p className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{error}</p>}
+          {error && <p className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{error}</p>}
         </div>
 
         <aside className="hidden lg:block">
-          <div className="card sticky top-6 p-6">
+          <div className="card sticky top-6 p-5">
             <SummaryList service={service} duration={duration} kind={kinds?.find((k) => k.id === kind)?.label} who={slot ? nameOf(slot.practitionerId) : who ? nameOf(who) : service ? "Anyone available" : null} when={slot ? `${f.day(f.dayOf(slot.start), "short")} · ${f.time(slot.start)}` : null} />
             {price != null && service && (
-              <div className="mt-5 flex items-baseline justify-between border-t border-line pt-4">
+              <div className="mt-4 flex items-baseline justify-between border-t border-line pt-3.5">
                 <span className="text-sm text-muted">Total</span>
-                <span className="text-xl font-bold tabular-nums">{money(price)}</span>
+                <span className="num text-xl font-medium tracking-[-0.03em]">{money(price)}</span>
               </div>
             )}
-            <p className="mt-4 flex items-center gap-1.5 text-xs text-muted"><CalendarCheck className="h-3.5 w-3.5" /> Times in {tz.replace(/_/g, " ")}</p>
+            <p className="mt-4 flex items-center gap-1.5 text-xs text-faint"><CalendarCheck className="h-3.5 w-3.5" /> Times in {tz.replace(/_/g, " ")}</p>
           </div>
         </aside>
       </div>
@@ -318,8 +318,8 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-card/95 px-4 py-3 backdrop-blur lg:hidden">
           <div className="mx-auto flex max-w-5xl items-center gap-3">
             <div className="min-w-0 flex-1 text-sm">
-              <p className="truncate font-semibold">{service.name}{price != null ? ` · ${money(price)}` : ""}</p>
-              <p className="truncate text-muted">{slot ? `${f.day(f.dayOf(slot.start), "short")} · ${f.time(slot.start)}` : `${duration} min`}</p>
+              <p className="truncate font-semibold">{service.name}{price != null && <span className="num font-medium"> · {money(price)}</span>}</p>
+              <p className="num truncate text-[13px] text-muted">{slot ? `${f.day(f.dayOf(slot.start), "short")} · ${f.time(slot.start)}` : `${duration} min`}</p>
             </div>
             {step === "when" ? (
               <button type="button" className="btn-primary px-6" disabled={!canContinue} onClick={() => go("details")}>Continue</button>
@@ -341,17 +341,17 @@ function ShopHeader({ shop, tz }: { shop: Shop; tz: string }) {
     return new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: m ? "2-digit" : undefined, timeZone: "UTC" }).format(new Date(Date.UTC(2020, 0, 1, h, m)));
   };
   return (
-    <header className="mb-8">
-      <div className="relative h-36 w-full overflow-hidden bg-accent-tint sm:h-52">
+    <header className="mb-8 border-b border-line pb-6">
+      <div className="relative h-32 w-full overflow-hidden border-b border-line bg-accent-tint sm:h-48">
         {shop.cover ? (
           // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
           <img src={shop.cover} alt="" className="h-full w-full object-cover" />
         ) : (
-          <div className="h-full w-full" style={{ background: "radial-gradient(circle at 20% 20%, var(--accent-tint), transparent 60%), linear-gradient(135deg, var(--accent), var(--accent-hover))", opacity: 0.9 }} />
+          <div className="h-full w-full" style={{ backgroundImage: "radial-gradient(color-mix(in srgb, var(--accent) 22%, transparent) 1px, transparent 1.5px)", backgroundSize: "14px 14px" }} />
         )}
       </div>
       <div className="relative z-10 mx-auto -mt-10 flex max-w-5xl items-end gap-4 px-4 sm:-mt-12 sm:px-6">
-        <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-3xl border-4 border-[var(--ground)] bg-card text-2xl font-extrabold text-accent shadow-soft sm:h-24 sm:w-24">
+        <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-3xl border border-line bg-card text-2xl font-semibold tracking-[-0.02em] text-accent ring-4 ring-ground sm:h-24 sm:w-24">
           {shop.logo ? (
             // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
             <img src={shop.logo} alt="" className="h-full w-full object-cover" />
@@ -360,11 +360,11 @@ function ShopHeader({ shop, tz }: { shop: Shop; tz: string }) {
           )}
         </div>
         <div className="min-w-0 pb-1">
-          <h1 className="truncate pt-12 text-2xl font-extrabold tracking-tight sm:text-3xl">{shop.name}</h1>
+          <h1 className="truncate pt-12 text-[22px] font-semibold tracking-[-0.02em] sm:text-[28px]">{shop.name}</h1>
           <p className="text-sm text-muted">{ranges?.length ? `Open today ${ranges.map(([a, b]) => `${hm(a)}–${hm(b)}`).join(", ")}` : "Closed today"}</p>
         </div>
       </div>
-      <div className="mx-auto mt-3 flex max-w-5xl flex-wrap gap-x-5 gap-y-1 px-4 text-sm text-muted sm:px-6">
+      <div className="mx-auto mt-3 flex max-w-5xl flex-wrap gap-x-5 gap-y-1 px-4 text-[13px] text-muted sm:px-6">
         {shop.address && (
           <a className="inline-flex items-center gap-1.5 hover:text-ink" href={`https://maps.google.com/?q=${encodeURIComponent(shop.address)}`} target="_blank" rel="noopener noreferrer">
             <MapPin className="h-4 w-4" /> {shop.address}
@@ -372,23 +372,23 @@ function ShopHeader({ shop, tz }: { shop: Shop; tz: string }) {
         )}
         {shop.phone && (
           <a className="inline-flex items-center gap-1.5 hover:text-ink" href={`tel:${shop.phone.replace(/[^+\d]/g, "")}`}>
-            <Phone className="h-4 w-4" /> {shop.phone}
+            <Phone className="h-4 w-4" /> <span className="num">{shop.phone}</span>
           </a>
         )}
       </div>
-      {shop.intro && <p className="mx-auto mt-3 max-w-5xl px-4 text-muted sm:px-6">{shop.intro}</p>}
+      {shop.intro && <p className="mx-auto mt-3 max-w-5xl px-4 text-sm text-muted sm:px-6">{shop.intro}</p>}
     </header>
   );
 }
 
 function Services({ catalog, photos, money, selected, onPick }: { catalog: Catalog; photos: Record<string, string>; money: (n: number) => string; selected?: string; onPick: (s: CatalogService) => void }) {
-  if (!catalog.services.length) return <div className="card p-8 text-center text-muted">No services can be booked online right now.</div>;
+  if (!catalog.services.length) return <div className="rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">No services can be booked online right now.</div>;
   const groups = [...new Set(catalog.services.map((s) => s.category ?? ""))].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : 0));
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       {groups.map((g) => (
         <section key={g || "other"}>
-          {groups.length > 1 && <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-muted">{g || "More"}</h3>}
+          {groups.length > 1 && <h3 className="mb-2.5 text-sm font-semibold">{g || "More"}</h3>}
           <div className="grid gap-3 sm:grid-cols-2">
             {catalog.services.filter((s) => (s.category ?? "") === g).map((s) => {
               const Icon = iconFor(s.name);
@@ -399,19 +399,19 @@ function Services({ catalog, photos, money, selected, onPick }: { catalog: Catal
               const minD = Math.min(...durations);
               const maxD = Math.max(...durations);
               return (
-                <button key={s.id} type="button" onClick={() => onPick(s)} aria-pressed={selected === s.id} className={`card flex items-center gap-4 p-4 text-left transition hover:-translate-y-0.5 hover:border-accent ${selected === s.id ? "border-accent ring-2 ring-accent-tint" : ""}`}>
+                <button key={s.id} type="button" onClick={() => onPick(s)} aria-pressed={selected === s.id} className={`card flex items-center gap-3.5 p-4 text-left transition-colors hover:border-[color-mix(in_srgb,var(--accent)_45%,var(--line))] ${selected === s.id ? "border-accent shadow-[0_0_0_1px_var(--accent)]" : ""}`}>
                   {s.photo && photos[s.photo] ? (
                     // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                    <img src={photos[s.photo]} alt="" className="h-16 w-16 shrink-0 rounded-2xl object-cover" />
+                    <img src={photos[s.photo]} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
                   ) : (
-                    <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-accent-tint text-accent"><Icon className="h-7 w-7" /></span>
+                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-accent-tint text-accent"><Icon className="h-6 w-6" strokeWidth={1.75} /></span>
                   )}
                   <span className="min-w-0 flex-1">
-                    <span className="block font-semibold leading-snug">{s.name}</span>
-                    {s.description && <span className="mt-0.5 line-clamp-2 block text-sm text-muted">{s.description}</span>}
-                    <span className="mt-1 flex items-center gap-1 text-sm text-muted"><Clock className="h-3.5 w-3.5" /> {minD === maxD ? `${minD} min` : `${minD}–${maxD} min`}</span>
+                    <span className="block text-[15px] font-semibold leading-snug">{s.name}</span>
+                    {s.description && <span className="mt-0.5 line-clamp-2 block text-[13px] text-muted">{s.description}</span>}
+                    <span className="mt-1 flex items-center gap-1 text-[13px] text-muted"><Clock className="h-3.5 w-3.5" /> <span className="num">{minD === maxD ? `${minD} min` : `${minD}–${maxD} min`}</span></span>
                   </span>
-                  {from != null && <span className="shrink-0 text-right font-semibold tabular-nums">{varies && <span className="block text-xs font-normal text-muted">from</span>}{money(from)}</span>}
+                  {from != null && <span className="num shrink-0 text-right font-medium">{varies && <span className="block font-sans text-xs font-normal text-muted">from</span>}{money(from)}</span>}
                 </button>
               );
             })}
@@ -460,12 +460,12 @@ function SummaryList({ service, duration, kind, who, when }: { service: CatalogS
   ];
   return (
     <>
-      <p className="text-sm font-semibold text-muted">Your appointment</p>
-      <dl className="mt-4 space-y-4 text-sm">
+      <p className="text-sm font-semibold">Your appointment</p>
+      <dl className="mt-3.5 space-y-3 text-sm">
         {items.map(([label, value]) => (
           <div key={label}>
-            <dt className="text-xs uppercase tracking-wider text-muted">{label}</dt>
-            <dd className={`mt-0.5 ${value ? "font-medium" : "text-muted"}`}>{value ?? "—"}</dd>
+            <dt className="text-xs text-muted">{label}</dt>
+            <dd className={`mt-0.5 ${value ? "font-medium" : "text-faint"}`}>{value ?? "—"}</dd>
           </div>
         ))}
       </dl>
@@ -475,7 +475,7 @@ function SummaryList({ service, duration, kind, who, when }: { service: CatalogS
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between gap-4 px-5 py-3 text-sm">
+    <div className="flex justify-between gap-4 px-4 py-2.5 text-sm">
       <span className="text-muted">{label}</span>
       <span className="text-right font-medium">{value}</span>
     </div>
@@ -508,9 +508,9 @@ function WeekStrip({ available, selected, onPick }: { available: Map<string, unk
   return (
     <div>
       <div className="mb-2 flex items-center">
-        <span className="flex-1 font-semibold">{label}</span>
-        <button type="button" className="rounded-full p-2 hover:bg-card disabled:opacity-30" disabled={!canBack} onClick={() => shift(-1)} aria-label="Previous week"><ChevronLeft className="h-5 w-5" /></button>
-        <button type="button" className="rounded-full p-2 hover:bg-card disabled:opacity-30" disabled={!canNext} onClick={() => shift(1)} aria-label="Next week"><ChevronRight className="h-5 w-5" /></button>
+        <span className="flex-1 text-sm font-semibold">{label}</span>
+        <button type="button" className="rounded-md border border-transparent p-1.5 text-muted hover:border-line hover:bg-card hover:text-ink disabled:opacity-30" disabled={!canBack} onClick={() => shift(-1)} aria-label="Previous week"><ChevronLeft className="h-4 w-4" /></button>
+        <button type="button" className="rounded-md border border-transparent p-1.5 text-muted hover:border-line hover:bg-card hover:text-ink disabled:opacity-30" disabled={!canNext} onClick={() => shift(1)} aria-label="Next week"><ChevronRight className="h-4 w-4" /></button>
       </div>
       <div className="grid grid-cols-7 gap-1.5">
         {list.map((d) => {
@@ -518,10 +518,10 @@ function WeekStrip({ available, selected, onPick }: { available: Map<string, unk
           const on = d === selected;
           const date = new Date(`${d}T12:00:00Z`);
           return (
-            <button key={d} type="button" disabled={!open} onClick={() => onPick(d)} aria-pressed={on} aria-label={open ? `${d}, free times` : `${d}, no free times`} className={`flex flex-col items-center rounded-2xl border py-2.5 transition ${on ? "border-accent bg-accent text-white" : open ? "border-line bg-card hover:border-accent" : "border-transparent text-muted/50"}`}>
-              <span className="text-[11px] font-semibold uppercase">{new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" }).format(date)}</span>
-              <span className="text-lg font-bold tabular-nums">{date.getUTCDate()}</span>
-              {open && !on && <span className="mt-0.5 h-1 w-1 rounded-full bg-accent" />}
+            <button key={d} type="button" disabled={!open} onClick={() => onPick(d)} aria-pressed={on} aria-label={open ? `${d}, free times` : `${d}, no free times`} className={`flex flex-col items-center rounded-lg border py-2 transition-colors ${on ? "border-accent bg-accent text-on-accent" : open ? "border-line bg-card hover:border-[color-mix(in_srgb,var(--accent)_45%,var(--line))]" : "border-transparent text-faint/70"}`}>
+              <span className={`text-[11px] font-medium ${on ? "" : "text-muted"}`}>{new Intl.DateTimeFormat(undefined, { weekday: "short", timeZone: "UTC" }).format(date)}</span>
+              <span className="num text-[17px] font-medium">{date.getUTCDate()}</span>
+              {open && !on && <span className="mt-1 h-1 w-1 rounded-full bg-accent" />}
             </button>
           );
         })}
@@ -555,9 +555,9 @@ function DocUpload({ slug, field, name, label }: { slug: string; field: string; 
     <div className="sm:col-span-2">
       <p className="label">{label}</p>
       {file && <input type="hidden" name={name} value={JSON.stringify(file)} />}
-      <label className="flex cursor-pointer items-center gap-3 rounded-2xl border border-dashed border-line bg-card px-4 py-3 text-sm hover:border-accent">
+      <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-line bg-ground px-4 py-3 text-sm hover:border-[color-mix(in_srgb,var(--accent)_45%,var(--line))]">
         <input type="file" className="sr-only" accept="image/*,application/pdf" onChange={(e) => e.target.files?.[0] && void pick(e.target.files[0])} />
-        <span className="font-semibold text-accent">{state === "busy" ? "Uploading…" : file ? "Replace" : "Upload"}</span>
+        <span className="font-medium text-accent">{state === "busy" ? "Uploading…" : file ? "Replace" : "Upload"}</span>
         <span className="truncate text-muted">{file ? file.name : "A photo or PDF — or bring it along on the day"}</span>
       </label>
       {msg && <p className="mt-1 text-xs text-red-700">{msg}</p>}

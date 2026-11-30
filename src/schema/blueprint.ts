@@ -579,7 +579,7 @@ export const Theme = z.strictObject({
     .optional(),
   font: z.enum(THEME_FONTS).optional(),
   headingFont: z.enum(THEME_FONTS).optional(),
-  /** Card corner radius in px (buttons stay pills unless squareButtons). */
+  /** Card corner radius in px (buttons stay 6px unless squareButtons, which follows the card radius up to 12px). */
   radius: z.int().min(0).max(32).optional(),
   squareButtons: z.boolean().optional(),
   /** Where the page menu lives: a sidebar (default), a bar along the top, or only a menu button. */

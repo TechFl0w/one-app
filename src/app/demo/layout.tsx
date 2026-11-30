@@ -22,18 +22,18 @@ export default async function DemoLayout({ children }: LayoutProps<"/demo">) {
       basePath="/demo"
       sandbox={{ list: demoSandboxList, get: demoSandboxGet, create: demoSandboxCreate, update: demoSandboxUpdate, remove: demoSandboxRemove, freeTimes: demoFreeTimes, bookTime: demoBookTime, search: demoSearch }}
       footer={
-        <div className="space-y-1">
-          <Link href="/demo/inbox" className="flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted hover:bg-ground hover:text-ink">
+        <div className="space-y-px">
+          <Link href="/demo/inbox" className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
             <Inbox className="h-4 w-4" /> Inbox
-            <span className="ml-auto rounded-full bg-accent px-2 text-xs font-semibold text-white">1</span>
+            <span className="ml-auto num rounded bg-accent px-1.5 text-[11px] font-medium leading-[18px] text-on-accent">1</span>
           </Link>
           {/* Only businesses that take online bookings have a public booking page. */}
           {demo.blueprint.scheduling && (
-            <Link href="/book/demo" className="flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted hover:bg-ground hover:text-ink">
+            <Link href="/book/demo" className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
               <CalendarCheck className="h-4 w-4" /> Booking page
             </Link>
           )}
-          <Link href="/demo/automations" className="flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted hover:bg-ground hover:text-ink">
+          <Link href="/demo/automations" className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
             <Zap className="h-4 w-4" /> Automations
           </Link>
         </div>

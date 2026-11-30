@@ -14,11 +14,11 @@ export function Secret({ text }: { text: string }) {
         e.preventDefault();
         setShown((s) => !s);
       }}
-      className="inline-flex items-center gap-1.5 rounded-full bg-ground px-2 py-0.5 text-sm hover:text-ink"
+      className="inline-flex items-center gap-1.5 rounded border border-line-soft bg-ground px-1.5 text-sm leading-[22px] hover:text-ink"
       aria-label={shown ? "Hide" : "Show private value"}
     >
       {shown ? <EyeOff className="h-3.5 w-3.5 text-muted" /> : <Eye className="h-3.5 w-3.5 text-muted" />}
-      <span className={shown ? "font-medium" : "tracking-widest text-muted"}>{shown ? text : "••••••"}</span>
+      <span className={shown ? "num font-medium" : "tracking-widest text-muted"}>{shown ? text : "••••••"}</span>
     </button>
   );
 }

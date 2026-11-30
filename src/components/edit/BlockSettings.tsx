@@ -38,7 +38,7 @@ export function BlockSettings({
 
   return (
     <Dialog open={open} onClose={onClose} title="Block settings" side>
-      <div className="space-y-8">
+      <div className="space-y-6">
         <div>
           <label className="label" htmlFor={`title-${block.id}`}>Title</label>
           <input
@@ -93,7 +93,7 @@ function FieldsEditor({ table }: { table: Table }) {
           <li key={f.id} className="flex items-center gap-2">
             <input
               aria-label={`Rename ${f.label}`}
-              className="input py-2"
+              className="input py-1.5"
               defaultValue={f.label}
               maxLength={80}
               onBlur={(e) => rename(f, e.target.value)}
@@ -102,7 +102,7 @@ function FieldsEditor({ table }: { table: Table }) {
             <span className="w-24 shrink-0 truncate text-xs text-muted">{TYPE_LABEL[f.type] ?? f.type}</span>
             <button
               type="button"
-              className="rounded-full p-2 text-muted hover:bg-red-50 hover:text-red-700"
+              className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-700"
               aria-label={`Remove ${f.label}`}
               onClick={() => push({ op: "removeField", tableId: table.id, fieldId: f.id })}
             >
@@ -135,8 +135,8 @@ function AddField({ table }: { table: Table }) {
   };
 
   return (
-    <div className="mt-4 space-y-3 rounded-2xl bg-ground p-4">
-      <p className="text-sm font-semibold">Add a field</p>
+    <div className="mt-4 space-y-3 rounded-lg border border-line bg-ground p-4">
+      <p className="text-[13px] font-semibold">Add a field</p>
       <div className="flex gap-2">
         <input className="input" placeholder="Name" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} aria-label="New field name" />
         <Select className="w-44 shrink-0" value={type} onChange={(v) => setType(v as Field["type"])} ariaLabel="New field type" options={ADDABLE_FIELD_TYPES.map((t) => ({ value: t.type, label: t.label }))} />
@@ -148,7 +148,7 @@ function AddField({ table }: { table: Table }) {
         <Select value={linkTo} onChange={(v) => setLinkTo(v as string)} ariaLabel="Link to table" placeholder="Link to…" options={blueprint.tables.map((t) => ({ value: t.id, label: t.label }))} />
       )}
       {problem && <p className="text-sm text-red-700">{problem}</p>}
-      <button type="button" className="btn-primary px-4 py-2" onClick={add}>Add field</button>
+      <button type="button" className="btn-primary" onClick={add}>Add field</button>
     </div>
   );
 }

@@ -13,6 +13,7 @@ import { AddPageDialog } from "@/components/edit/AddDialogs";
 import { PageIcon } from "./Icon";
 import type { MenuCount } from "@/engine/menuCounts";
 import { TONE, toneOf } from "@/components/blocks/tone";
+import { ThemeToggle } from "./ThemeToggle";
 
 export interface SidebarProps {
   basePath: string;
@@ -28,8 +29,8 @@ function CountPill({ count, active }: { count?: MenuCount; active: boolean }) {
   const filled = !count.tone || count.tone === "accent";
   return (
     <span
-      className="ml-auto shrink-0 rounded-full px-2 py-px text-xs font-bold tabular-nums"
-      style={filled ? { background: "var(--accent)", color: "#fff" } : active ? { background: "var(--card)", color: t.color } : { background: t.tint, color: t.color }}
+      className="num ml-auto shrink-0 rounded px-1.5 text-[11px] font-medium leading-[18px]"
+      style={filled ? { background: "var(--accent)", color: "var(--on-accent)" } : active ? { background: "var(--card)", color: t.color } : { background: t.tint, color: t.color }}
     >
       {count.value}
       {count.label ? ` ${count.label}` : ""}
@@ -37,7 +38,7 @@ function CountPill({ count, active }: { count?: MenuCount; active: boolean }) {
   );
 }
 
-/** White sidebar with the business's pages; collapses into a drawer on phones. In Edit mode
+/** Sidebar (a quiet rail) with the business's pages; collapses into a drawer on phones. In Edit mode
  * every page (hidden ones too) can be renamed, reordered, hidden and added. */
 export function Sidebar({ basePath, businesses = [], footer, counts = {} }: SidebarProps) {
   const { blueprint, editing, push } = useEdit();
@@ -57,15 +58,15 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
 
   const nav = (
     <>
-      <div className="relative mb-6">
+      <div className="relative mb-4">
         <button
           type="button"
-          className="flex w-full items-center gap-3 rounded-2xl px-2 py-1.5 text-left hover:bg-ground disabled:hover:bg-transparent"
+          className="flex w-full items-center gap-2.5 rounded-md px-1.5 py-1.5 text-left hover:bg-ink/[0.04] disabled:hover:bg-transparent"
           onClick={() => setSwitching((s) => !s)}
           disabled={businesses.length < 2}
           aria-expanded={switching}
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent text-sm font-bold text-white">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent text-xs font-semibold text-on-accent">
             {businessName.slice(0, 1).toUpperCase()}
           </span>
           <span className="min-w-0 flex-1 truncate font-semibold">{businessName}</span>
@@ -75,7 +76,7 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
           <ul className="card absolute inset-x-0 top-full z-20 mt-1 p-1.5">
             {businesses.map((b) => (
               <li key={b.id}>
-                <Link href={`/b/${b.id}`} className="block truncate rounded-xl px-3 py-2 text-sm hover:bg-ground">
+                <Link href={`/b/${b.id}`} className="block truncate rounded-md px-2.5 py-1.5 text-sm hover:bg-ground">
                   {b.name}
                 </Link>
               </li>
@@ -84,12 +85,12 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
         )}
       </div>
       {!editing && <SearchButton onClick={() => setOpen(false)} />}
-      <nav className="flex-1 space-y-0.5 overflow-y-auto" aria-label="Pages">
+      <nav className="flex-1 space-y-px overflow-y-auto" aria-label="Pages">
         {editing &&
           pages.map((p, i) => (
-            <div key={p.id} className={`group flex items-center gap-1 rounded-2xl px-1.5 py-1 ${p.hidden ? "opacity-50" : ""} ${p.id === activeId ? "bg-accent-tint" : ""}`}>
+            <div key={p.id} className={`group flex items-center gap-1 rounded-md px-1 py-0.5 ${p.hidden ? "opacity-50" : ""} ${p.id === activeId ? "bg-accent-tint" : ""}`}>
               {/* Jump to another page while editing; the unsaved draft stays. */}
-              <Link href={`${basePath}/p/${p.id}`} aria-label={`Open ${p.label}`} title={`Open ${p.label}`} className="rounded-full p-1 text-muted hover:bg-card hover:text-accent">
+              <Link href={`${basePath}/p/${p.id}`} aria-label={`Open ${p.label}`} title={`Open ${p.label}`} className="rounded-md p-1 text-muted hover:bg-card hover:text-accent">
                 <PageIcon name={p.icon} className="h-[18px] w-[18px] shrink-0" />
               </Link>
               <input
@@ -105,19 +106,19 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
                 }}
                 onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
               />
-              <button type="button" className="rounded-full p-1 text-muted hover:bg-card hover:text-ink disabled:opacity-30" disabled={i === 0} onClick={() => { const op = movePageOp(blueprint, p.id, -1); if (op) push(op); }} aria-label={`Move ${p.label} up`}>
+              <button type="button" className="rounded-md p-1 text-muted hover:bg-card hover:text-ink disabled:opacity-30" disabled={i === 0} onClick={() => { const op = movePageOp(blueprint, p.id, -1); if (op) push(op); }} aria-label={`Move ${p.label} up`}>
                 <ArrowUp className="h-3.5 w-3.5" />
               </button>
-              <button type="button" className="rounded-full p-1 text-muted hover:bg-card hover:text-ink disabled:opacity-30" disabled={i === pages.length - 1} onClick={() => { const op = movePageOp(blueprint, p.id, 1); if (op) push(op); }} aria-label={`Move ${p.label} down`}>
+              <button type="button" className="rounded-md p-1 text-muted hover:bg-card hover:text-ink disabled:opacity-30" disabled={i === pages.length - 1} onClick={() => { const op = movePageOp(blueprint, p.id, 1); if (op) push(op); }} aria-label={`Move ${p.label} down`}>
                 <ArrowDown className="h-3.5 w-3.5" />
               </button>
-              <button type="button" className="rounded-full p-1 text-muted hover:bg-card hover:text-ink" onClick={() => push({ op: "setPageHidden", pageId: p.id, hidden: !p.hidden })} aria-label={p.hidden ? `Show ${p.label}` : `Hide ${p.label}`}>
+              <button type="button" className="rounded-md p-1 text-muted hover:bg-card hover:text-ink" onClick={() => push({ op: "setPageHidden", pageId: p.id, hidden: !p.hidden })} aria-label={p.hidden ? `Show ${p.label}` : `Hide ${p.label}`}>
                 {p.hidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
               </button>
             </div>
           ))}
         {editing && (
-          <button type="button" className="mt-2 flex w-full items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-accent hover:bg-accent-tint" onClick={() => setAddingPage(true)}>
+          <button type="button" className="mt-2 flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-sm font-medium text-accent hover:bg-accent-tint" onClick={() => setAddingPage(true)}>
             <Plus className="h-4 w-4" /> Add page
           </button>
         )}
@@ -129,18 +130,24 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
               href={`${basePath}/p/${p.id}`}
               onClick={() => setOpen(false)}
               aria-current={active ? "page" : undefined}
-              className={`flex items-center gap-3 rounded-full px-4 py-2 text-sm transition-colors ${
-                active ? "bg-accent-tint font-semibold text-accent" : "text-muted hover:bg-ground hover:text-ink"
+              className={`group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors ${
+                active ? "bg-card text-ink shadow-[0_0_0_1px_var(--line),0_1px_2px_rgb(0_0_0/0.04)]" : "text-muted hover:bg-ink/[0.04] hover:text-ink"
               }`}
             >
-              <PageIcon name={p.icon} className="h-[18px] w-[18px] shrink-0" />
+              <PageIcon name={p.icon} className={`h-4 w-4 shrink-0 ${active ? "text-accent" : ""}`} />
               <span className="truncate">{p.label}</span>
               <CountPill count={counts[p.id]} active={active} />
             </Link>
           );
         })}
       </nav>
-      {footer && <div className="mt-4 border-t border-line pt-4">{footer}</div>}
+      <div className="mt-3 border-t border-line pt-3">
+        {footer}
+        <div className={`flex items-center justify-between gap-2 px-1 text-xs text-faint ${footer ? "mt-3" : ""}`}>
+          <span>Appearance</span>
+          <ThemeToggle />
+        </div>
+      </div>
     </>
   );
 
@@ -148,7 +155,7 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
     <>
       {/* Phone top bar (and the only bar for the "minimal" menu) */}
       <header className={`sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-card px-4 py-3 ${menu === "minimal" ? "" : "md:hidden"}`}>
-        <button type="button" className="-ml-1 rounded-full p-1.5 hover:bg-ground" onClick={() => setOpen(true)} aria-label="Open menu">
+        <button type="button" className="-ml-1 rounded-md p-1.5 hover:bg-ground" onClick={() => setOpen(true)} aria-label="Open menu">
           <Menu className="h-5 w-5" />
         </button>
         <span className="truncate font-semibold">{businessName}</span>
@@ -157,7 +164,7 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
       {menu === "top" && (
         <header className="sticky top-0 z-30 hidden items-center gap-2 border-b border-line bg-card px-6 py-3 md:flex">
           <span className="mr-4 flex items-center gap-2 font-semibold">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-sm font-bold text-white">{businessName.slice(0, 1).toUpperCase()}</span>
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-xs font-semibold text-on-accent">{businessName.slice(0, 1).toUpperCase()}</span>
             <span className="max-w-48 truncate">{businessName}</span>
           </span>
           <nav className="flex min-w-0 flex-1 gap-1 overflow-x-auto" aria-label="Pages">
@@ -166,7 +173,7 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
                 key={p.id}
                 href={`${basePath}/p/${p.id}`}
                 aria-current={p.id === activeId ? "page" : undefined}
-                className={`flex shrink-0 items-center gap-2 rounded-full px-3.5 py-1.5 text-sm ${p.id === activeId ? "bg-accent-tint font-semibold text-accent" : "text-muted hover:bg-ground hover:text-ink"}`}
+                className={`flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium ${p.id === activeId ? "bg-accent-tint text-accent" : "text-muted hover:bg-ground hover:text-ink"}`}
               >
                 <PageIcon name={p.icon} className="h-4 w-4" />
                 {p.label}
@@ -180,11 +187,11 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
       )}
       {open && (
         <div className={`fixed inset-0 z-40 ${menu === "side" ? "md:hidden" : ""}`}>
-          <div className="absolute inset-0 bg-ink/20" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-card p-4 shadow-soft">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-rail p-3 shadow-pop">
             <button
               type="button"
-              className="absolute right-3 top-3 rounded-full p-1.5 hover:bg-ground"
+              className="absolute right-3 top-3 rounded-md p-1.5 hover:bg-ground"
               onClick={() => setOpen(false)}
               aria-label="Close menu"
             >
@@ -196,7 +203,7 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
       )}
       <AddPageDialog open={addingPage} onClose={() => setAddingPage(false)} basePath={basePath} />
       {/* Desktop sidebar */}
-      {menu === "side" && <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-card p-4 md:flex">{nav}</aside>}
+      {menu === "side" && <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-line bg-rail p-3 md:flex">{nav}</aside>}
     </>
   );
 }

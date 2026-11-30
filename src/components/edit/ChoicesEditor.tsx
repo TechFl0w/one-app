@@ -7,7 +7,8 @@ import { useEditOptional } from "./editContext";
 import { newId } from "@/engine/editing";
 import type { Field } from "@/schema/blueprint";
 
-const SWATCHES = ["#2B6CB0", "#3B7DC4", "#0E7490", "#17694F", "#B7791F", "#C2410C", "#B42318", "#6B46C1", "#8B5CF6", "#6E685D"];
+// Saved on the choice itself (user data, shown on public pages too), so these stay concrete colours.
+const SWATCHES = ["#2B6CB0", "#3B7DC4", "#0E7490", "#17694F", "#B7791F", "#C2410C", "#B42318", "#5B7A2E", "#A0660A", "#6E685D"];
 type Option = { id: string; label: string; color?: string };
 
 /**
@@ -46,16 +47,16 @@ export function ChoicesEditor({ open, onClose, table, fieldId }: { open: boolean
           {options.map((o, i) => (
             <li key={o.id} className="flex items-center gap-2">
               <div className="flex gap-1">
-                <button type="button" disabled={i === 0} onClick={() => setOptions((x) => { const c = [...x]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; return c; })} className="rounded-full px-1.5 text-muted hover:text-ink disabled:opacity-30" aria-label={`Move ${o.label} up`}>↑</button>
-                <button type="button" disabled={i === options.length - 1} onClick={() => setOptions((x) => { const c = [...x]; [c[i + 1], c[i]] = [c[i], c[i + 1]]; return c; })} className="rounded-full px-1.5 text-muted hover:text-ink disabled:opacity-30" aria-label={`Move ${o.label} down`}>↓</button>
+                <button type="button" disabled={i === 0} onClick={() => setOptions((x) => { const c = [...x]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; return c; })} className="rounded-md px-1.5 text-muted hover:text-ink disabled:opacity-30" aria-label={`Move ${o.label} up`}>↑</button>
+                <button type="button" disabled={i === options.length - 1} onClick={() => setOptions((x) => { const c = [...x]; [c[i + 1], c[i]] = [c[i], c[i + 1]]; return c; })} className="rounded-md px-1.5 text-muted hover:text-ink disabled:opacity-30" aria-label={`Move ${o.label} down`}>↓</button>
               </div>
               <input className="input min-w-0 flex-1 py-1.5" value={o.label} onChange={(e) => set(i, { label: e.target.value })} aria-label="Choice name" />
               <div className="flex gap-1" role="radiogroup" aria-label={`Colour of ${o.label}`}>
                 {SWATCHES.slice(0, 6).map((c) => (
-                  <button key={c} type="button" role="radio" aria-checked={o.color === c} onClick={() => set(i, { color: c })} className={`h-5 w-5 rounded-full ${o.color === c ? "ring-2 ring-ink ring-offset-1" : ""}`} style={{ background: c }} aria-label={c} />
+                  <button key={c} type="button" role="radio" aria-checked={o.color === c} onClick={() => set(i, { color: c })} className={`h-5 w-5 rounded-full ${o.color === c ? "ring-2 ring-ink ring-offset-1 ring-offset-card" : ""}`} style={{ background: c }} aria-label={c} />
                 ))}
               </div>
-              <button type="button" onClick={() => setOptions((x) => x.filter((_, n) => n !== i))} className="rounded-full p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label={`Remove ${o.label}`}>
+              <button type="button" onClick={() => setOptions((x) => x.filter((_, n) => n !== i))} className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label={`Remove ${o.label}`}>
                 <Trash2 className="h-4 w-4" />
               </button>
             </li>
@@ -63,7 +64,7 @@ export function ChoicesEditor({ open, onClose, table, fieldId }: { open: boolean
         </ul>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); add(); }}>
           <input className="input min-w-0 flex-1 py-1.5" placeholder="New choice" value={newLabel} onChange={(e) => setNewLabel(e.target.value)} aria-label="New choice" />
-          <button className="btn-ghost px-3 py-1.5 text-sm"><Plus className="h-4 w-4" /> Add</button>
+          <button className="btn-ghost px-3 py-1.5"><Plus className="h-4 w-4" /> Add</button>
         </form>
         {error && <p className="text-sm text-red-700">{error}</p>}
         <div className="flex justify-end gap-2">

@@ -1,7 +1,7 @@
 import type { Block, Blueprint, Field, Table } from "@/schema/blueprint";
 import type { RecordRow } from "@/schema/records";
 import { groupField, recordLabel, type Group, type LinkLabels } from "@/engine/blockData";
-import { FieldValue, formatMoney, valueText, type FormatCtx } from "./format";
+import { FieldValue, formatMoney, Pill, valueText, type FormatCtx } from "./format";
 import { EditRecordButton, OpenRecord, RecordFile, RecordRowLink } from "./RecordOpener";
 import { HeroPhoto, StageStepper } from "./RecordHero";
 import { QuickSet } from "./QuickSet";
@@ -33,13 +33,20 @@ function columnsFor(block: Block, table: Table): Field[] {
   return table.fields.filter((f) => f.type !== "long_text").slice(0, 8);
 }
 
+/** Figures line up on the right in tables (money, counts, computed numbers). */
+const alignsRight = (f: Field) => f.type === "money" || f.type === "number" || ((f.type === "formula" || f.type === "rollup") && !!f.format);
+
 export function Empty({ children }: { children: React.ReactNode }) {
-  return <div className="flex h-full min-h-16 items-center justify-center px-5 pb-5 text-center text-sm text-muted">{children}</div>;
+  return (
+    <div className="flex min-h-0 flex-1 p-4">
+      <div className="flex min-h-14 flex-1 items-center justify-center rounded-lg border border-dashed border-line px-4 py-4 text-center text-sm text-muted">{children}</div>
+    </div>
+  );
 }
 
 function More({ shown, total }: { shown: number; total: number }) {
   if (total <= shown) return null;
-  return <p className="px-5 py-2 text-xs text-muted">Showing {shown} of {total}</p>;
+  return <p className="border-t border-line px-4 py-2 text-xs text-muted">Showing <span className="num">{shown}</span> of <span className="num">{total}</span></p>;
 }
 
 /**
@@ -79,11 +86,11 @@ export function TableBlock({ block, table, records, total, labels, ctx }: Record
   if (!records.length) return <Empty>No {table.label.toLowerCase()} yet.</Empty>;
   return (
     <div className="h-full overflow-auto">
-      <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
+      <table className="w-full min-w-max border-separate border-spacing-0 text-sm [&_tbody_tr:last-child_td]:border-b-0">
         <thead className="sticky top-0 z-10 bg-card">
           <tr>
             {cols.map((f) => (
-              <th key={f.id} scope="col" className="border-b border-line px-5 py-2 text-left text-xs font-medium text-muted first:pl-5">
+              <th key={f.id} scope="col" className={`h-8 whitespace-nowrap border-b border-line px-4 text-[11px] font-medium tracking-wide text-faint ${alignsRight(f) ? "text-right" : "text-left"}`}>
                 {f.label}
               </th>
             ))}
@@ -93,7 +100,7 @@ export function TableBlock({ block, table, records, total, labels, ctx }: Record
           {records.map((r) => (
             <RecordRowLink key={r.id} table={table.id} recordId={r.id}>
               {cols.map((f, i) => (
-                <td key={f.id} className={`border-b border-line/60 px-5 py-2.5 ${i === 0 ? "font-medium" : ""}`}>
+                <td key={f.id} className={`h-10 whitespace-nowrap border-b border-line-soft px-4 ${i === 0 ? "font-medium" : ""} ${alignsRight(f) ? "text-right" : ""}`}>
                   {quick && quick.field.id === f.id && (quick.whenEmpty ? r.data[f.id] == null || r.data[f.id] === "" : !quick.buttons.some((b) => b.value === r.data[f.id])) ? (
                     <QuickSet table={table.id} recordId={r.id} field={f.id} buttons={quick.buttons} current={<FieldValue field={f} value={r.data[f.id]} labels={labels} ctx={ctx} />} />
                   ) : (
@@ -121,7 +128,7 @@ function detailFields(table: Table, exclude: (string | undefined)[], max: number
 /** Numbers and amounts say what they are ("In stock 3", "Balance $305"); names, badges and dates speak for themselves. */
 function Labelled({ field }: { field: Field }) {
   const numeric = field.type === "number" || field.type === "money" || field.type === "formula" || (field.type === "rollup" && field.agg !== "latest");
-  return numeric ? <span className="mr-1 text-muted/70">{field.label}</span> : null;
+  return numeric ? <span className="mr-1 text-faint">{field.label}</span> : null;
 }
 
 /** Fields a list item or card shows under its title: options.fields, else a sensible few. */
@@ -151,7 +158,7 @@ function Facts({ fields, record, labels, ctx }: { fields: Field[]; record: Recor
         <p className="mt-0.5 truncate text-[13px] text-muted">
           {line.map((f, i) => (
             <span key={f.id}>
-              {i > 0 && <span className="mx-1.5 text-muted/50">·</span>}
+              {i > 0 && <span className="mx-1.5 text-faint">·</span>}
               <Labelled field={f} />
               <FieldValue field={f} value={record.data[f.id]} labels={labels} ctx={ctx} />
             </span>
@@ -176,20 +183,20 @@ export function ListBlock({ block, table, records, total, labels, ctx }: Records
   const details = shownFields(block, table, [cover?.id], 3);
   const tone = block.options?.tone ? TONE[toneOf(block.options.tone)] : undefined;
   return (
-    <div className="h-full overflow-auto px-3 pb-3">
-      <ul className="space-y-2">
+    <div className="h-full overflow-auto">
+      <ul className="divide-y divide-line-soft">
         {records.map((r) => (
           <OpenRecord
             as="li"
             key={r.id}
             table={table.id}
             recordId={r.id}
-            className="flex items-center gap-3 rounded-2xl p-2.5 transition-colors hover:bg-ground"
-            style={tone ? { background: tone.tint } : { background: "color-mix(in srgb, var(--ground) 55%, transparent)" }}
+            className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-ink/[0.025]"
+            style={tone ? { background: tone.tint } : undefined}
           >
-            {cover && <CoverImage value={r.data[cover.id]} label={recordLabel(table, r, labels)} className="h-16 w-24 shrink-0 rounded-xl sm:h-[76px] sm:w-28" />}
+            {cover && <CoverImage value={r.data[cover.id]} label={recordLabel(table, r, labels)} className="h-12 w-16 shrink-0 rounded-md sm:h-14 sm:w-20" />}
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-bold">{recordLabel(table, r, labels)}</p>
+              <p className="truncate text-sm font-medium">{recordLabel(table, r, labels)}</p>
               <Facts fields={details} record={r} labels={labels} ctx={ctx} />
             </div>
           </OpenRecord>
@@ -211,8 +218,8 @@ export function GalleryBlock({ block, table, records, total, labels, ctx }: Reco
   const cover = coverField(block, table);
   const details = shownFields(block, table, [cover?.id, colorBy?.id], 3);
   return (
-    <div className="h-full overflow-auto px-5 pb-5">
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
+    <div className="h-full overflow-auto p-4">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
         {records.map((r) => {
           const title = recordLabel(table, r, labels);
           if (colorBy) {
@@ -220,23 +227,31 @@ export function GalleryBlock({ block, table, records, total, labels, ctx }: Reco
             const o = colorBy.type === "status" || colorBy.type === "choice" ? colorBy.options.find((x) => x.id === v) : undefined;
             if (!o)
               return (
-                <OpenRecord as="li" key={r.id} table={table.id} recordId={r.id} className="flex min-h-56 flex-col items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-[#CFC6B6] bg-card p-5 text-center">
-                  <span className="text-xs font-bold uppercase tracking-widest text-muted">{title}</span>
-                  <span className="text-2xl font-extrabold">{typeof block.options?.emptyLabel === "string" ? block.options.emptyLabel : "Free"}</span>
+                <OpenRecord as="li" key={r.id} table={table.id} recordId={r.id} className="flex min-h-56 flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-line bg-card p-4 text-center transition-colors hover:border-[color-mix(in_srgb,var(--ink)_22%,var(--line))]">
+                  <span className="text-xs font-medium text-muted">{title}</span>
+                  <span className="text-lg font-semibold text-faint">{typeof block.options?.emptyLabel === "string" ? block.options.emptyLabel : "Free"}</span>
                 </OpenRecord>
               );
-            const color = o.color ?? "#1F1B14";
+            const color = o.color ?? "var(--muted)";
             return (
-              <OpenRecord as="li" key={r.id} table={table.id} recordId={r.id} className="flex min-h-56 flex-col overflow-hidden rounded-3xl text-white shadow-[0_10px_30px_rgba(31,27,20,.18)]" style={{ background: `linear-gradient(160deg, ${color}, color-mix(in srgb, ${color} 55%, #1F1B14))` }}>
-                <div className="flex items-center justify-between px-5 pt-4">
-                  <span className="text-xs font-bold uppercase tracking-widest opacity-80">{title}</span>
-                  <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold">{o.label}</span>
+              <OpenRecord
+                as="li"
+                key={r.id}
+                table={table.id}
+                recordId={r.id}
+                className="flex min-h-56 flex-col overflow-hidden rounded-lg border transition-colors"
+                // The status's own colour as a tint, so the map reads at a glance in light and dark.
+                style={{ background: `color-mix(in srgb, ${color} 12%, var(--card))`, borderColor: `color-mix(in srgb, ${color} 38%, var(--card))` }}
+              >
+                <div className="flex items-center justify-between gap-2 px-4 pt-3.5">
+                  <span className="truncate text-xs font-medium text-muted">{title}</span>
+                  <Pill label={o.label} color={o.color} />
                 </div>
-                {cover && <CoverImage value={r.data[cover.id]} label={title} className="mx-5 mt-3 h-28 rounded-2xl !bg-none bg-white/10 text-white/50" />}
-                <div className="space-y-1 px-5 pb-5 pt-3 text-sm [&_a]:text-white [&_span]:!bg-white/15 [&_span]:!text-white">
+                {cover && <CoverImage value={r.data[cover.id]} label={title} className="mx-4 mt-3 h-28 rounded-md" />}
+                <div className="space-y-1 px-4 pb-4 pt-3 text-sm">
                   {details.map((f) =>
                     r.data[f.id] == null || r.data[f.id] === "" ? null : (
-                      <p key={f.id} className={`truncate ${f === details[0] ? "text-lg font-extrabold" : "opacity-90"}`}>
+                      <p key={f.id} className={`truncate ${f === details[0] ? "text-[15px] font-semibold" : "text-muted"}`}>
                         <FieldValue field={f} value={r.data[f.id]} labels={labels} ctx={ctx} />
                       </p>
                     ),
@@ -246,10 +261,10 @@ export function GalleryBlock({ block, table, records, total, labels, ctx }: Reco
             );
           }
           return (
-            <OpenRecord as="li" key={r.id} table={table.id} recordId={r.id} className="overflow-hidden rounded-2xl border border-line bg-card shadow-soft transition hover:-translate-y-0.5 hover:border-accent/40">
+            <OpenRecord as="li" key={r.id} table={table.id} recordId={r.id} className="card overflow-hidden transition-colors hover:border-[color-mix(in_srgb,var(--ink)_22%,var(--line))]">
               {cover && <CoverImage value={r.data[cover.id]} label={title} className="aspect-[4/3] w-full" />}
               <div className="p-3.5">
-                <p className="truncate font-bold">{title}</p>
+                <p className="truncate text-sm font-medium">{title}</p>
                 <Facts fields={details} record={r} labels={labels} ctx={ctx} />
               </div>
             </OpenRecord>
@@ -273,7 +288,7 @@ export function BoardBlock({ block, table, records, labels, ctx, groups = [] }: 
   const colored = groups.map((g, i) => ({ ...g, color: g.color ?? COLUMN_COLORS[i % COLUMN_COLORS.length] }));
   const valid = (v: unknown) => typeof v === "string" && colored.some((g) => g.id === v);
   const hasNone = records.some((r) => !valid(r.data[gf.id]));
-  const columns: Group[] = [...colored, ...(hasNone ? [{ id: null, label: `No ${gf.label.toLowerCase()}`, color: "#8A8273" }] : [])];
+  const columns: Group[] = [...colored, ...(hasNone ? [{ id: null, label: `No ${gf.label.toLowerCase()}`, color: "var(--faint)" }] : [])];
   // A pipeline (options.nextButton: stages run left to right) gets a "→ next stage" button on each card.
   const steps = gf.type === "status" && !derived && block.options?.nextButton === true ? colored.map((g) => g.id!) : undefined;
   const cards = records.map((r) => {
@@ -283,10 +298,10 @@ export function BoardBlock({ block, table, records, labels, ctx, groups = [] }: 
       id: r.id,
       group: valid(v) ? (v as string) : null,
       node: (
-        <OpenRecord as="article" table={table.id} recordId={r.id} className="overflow-hidden rounded-2xl border border-line bg-card shadow-soft hover:border-ink/20" style={{ borderTop: "3px solid var(--column, var(--line))" }}>
+        <OpenRecord as="article" table={table.id} recordId={r.id} className="overflow-hidden rounded-md border border-line bg-card transition-colors hover:border-[color-mix(in_srgb,var(--ink)_22%,var(--line))]">
           {shownCover && <CoverImage value={r.data[shownCover.id]} label={title} className="h-24 w-full" />}
           <div className="p-3">
-            <p className="text-[15px] font-bold leading-snug">{title}</p>
+            <p className="text-sm font-medium leading-snug">{title}</p>
             <Facts fields={details} record={r} labels={labels} ctx={ctx} />
             {steps && <NextStepButton recordId={r.id} />}
           </div>
@@ -333,22 +348,23 @@ export function NumberBlock({
     <>
       <div className="flex items-center gap-2.5">
         {icon && (
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: raised ? "var(--card)" : tone.tint, color: tone.color }}>
-            <PageIcon name={icon} className="h-[18px] w-[18px]" />
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md" style={{ background: raised ? "var(--card)" : tone.tint, color: tone.color }}>
+            <PageIcon name={icon} className="h-3.5 w-3.5" />
           </span>
         )}
-        {title && <span className="truncate text-xs font-bold uppercase tracking-wider text-muted">{title}</span>}
+        {title && <span className="truncate text-[13px] font-medium text-muted">{title}</span>}
       </div>
-      <p className="mt-3 text-4xl font-extrabold leading-none tracking-tight tabular-nums" style={{ color: raised || options.alert !== true ? tone.color : undefined }}>
+      {/* Figures in ink; a non-accent tone (or a raised alert) colours them. */}
+      <p className="num mt-3 text-[26px] font-medium leading-none tracking-[-0.03em]" style={{ color: raised || (options.tone && options.tone !== "accent" && options.alert !== true) ? tone.color : undefined }}>
         {text}
       </p>
-      {sub && <p className="mt-2 truncate text-[13px] text-muted">{sub}</p>}
+      {sub && <p className="mt-2 truncate text-xs text-muted">{sub}</p>}
     </>
   );
-  const cls = "card flex h-full min-h-0 flex-col overflow-hidden px-5 pb-4 pt-4";
-  const style = { borderTop: `4px solid ${tone.color}`, ...(raised ? { background: tone.tint, borderColor: tone.color } : {}) };
+  const cls = "card flex h-full min-h-0 flex-col overflow-hidden px-4 pb-4 pt-3.5";
+  const style = raised ? { background: tone.tint, borderColor: `color-mix(in srgb, ${tone.color} 35%, var(--card))` } : {};
   return href ? (
-    <Link href={href} className={`${cls} transition hover:-translate-y-0.5 hover:shadow-soft`} style={style}>
+    <Link href={href} className={`${cls} transition-colors hover:border-[color-mix(in_srgb,var(--ink)_22%,var(--line))]`} style={style}>
       {body}
     </Link>
   ) : (
@@ -361,7 +377,7 @@ export function NumberBlock({
 export function NotesBlock({ block }: { block: Block }) {
   const text = typeof block.options?.text === "string" ? block.options.text : "";
   return (
-    <div className="h-full overflow-auto whitespace-pre-wrap px-5 pb-5 text-sm leading-relaxed text-muted">
+    <div className="h-full overflow-auto whitespace-pre-wrap px-4 py-3 text-sm leading-relaxed text-muted">
       {text || "Empty note."}
     </div>
   );
@@ -411,21 +427,21 @@ export function DetailsBlock({ table, record, labels, ctx, basePath, options = {
   };
 
   const hero = (
-    <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-start">
+    <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:p-5">
       {cover && <HeroPhoto value={record.data[cover.id]} label={titleText} />}
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-x-2 text-[13px] text-muted">
-              <span className="font-semibold uppercase tracking-wider">{singular(table.label)}</span>
+              <span className="font-medium">{singular(table.label)}</span>
               {links.map((f) => (
                 <span key={f.id} className="inline-flex items-center gap-2">
-                  <span className="text-muted/50">·</span>
+                  <span className="text-faint">·</span>
                   {value(f)}
                 </span>
               ))}
             </p>
-            <h1 className="mt-1 text-2xl font-extrabold tracking-tight md:text-[28px]">{titleText}</h1>
+            <h1 className="mt-0.5 text-[22px] font-semibold leading-tight tracking-[-0.02em]">{titleText}</h1>
           </div>
           <EditRecordButton table={table.id} recordId={record.id} label={`Edit ${singular(table.label).toLowerCase()}`} />
         </div>
@@ -452,10 +468,10 @@ export function DetailsBlock({ table, record, labels, ctx, basePath, options = {
     </div>
   );
   const factList = (
-    <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+    <dl className={`grid grid-cols-1 gap-x-6 sm:grid-cols-2 ${part === "facts" ? "" : "gap-y-3"}`}>
       {facts.map((f) => (
-        <div key={f.id} className={`min-w-0 ${f.type === "long_text" || part === "facts" ? "sm:col-span-2" : ""} ${part === "facts" && f.type !== "long_text" ? "flex items-baseline justify-between gap-4 border-b border-line/60 pb-2" : ""}`}>
-          <dt className="text-xs text-muted">{f.label}</dt>
+        <div key={f.id} className={`min-w-0 ${f.type === "long_text" || part === "facts" ? "sm:col-span-2" : ""} ${part === "facts" && f.type !== "long_text" ? "flex min-h-9 items-baseline justify-between gap-4 border-b border-line-soft py-2 last:border-b-0" : ""}`}>
+          <dt className={part === "facts" ? "shrink-0 text-[13px] text-muted" : "text-xs text-muted"}>{f.label}</dt>
           <dd className={`mt-0.5 text-sm ${f.type === "long_text" ? "whitespace-pre-wrap" : "truncate"} ${part === "facts" && f.type !== "long_text" ? "text-right font-medium" : ""}`}>{value(f)}</dd>
         </div>
       ))}
@@ -467,20 +483,20 @@ export function DetailsBlock({ table, record, labels, ctx, basePath, options = {
   if (part === "facts")
     return (
       <section className="card flex h-full flex-col overflow-hidden">
-        <h2 className="px-5 pb-2 pt-4 text-sm font-semibold">{typeof options.title === "string" ? options.title : "Details"}</h2>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">{factList}</div>
+        <h2 className="flex min-h-[46px] shrink-0 items-center border-b border-line px-4 py-2.5 text-sm font-semibold">{typeof options.title === "string" ? options.title : "Details"}</h2>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-1">{factList}</div>
       </section>
     );
   if (part === "photos")
     return (
       <section className="card flex h-full flex-col overflow-hidden">
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">{photos.length ? photos : <p className="text-sm text-muted">{table.label} have no photo field yet.</p>}</div>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">{photos.length ? photos : <p className="rounded-lg border border-dashed border-line px-4 py-5 text-center text-sm text-muted">{table.label} have no photo field yet.</p>}</div>
       </section>
     );
   return (
     <div className="card flex h-full flex-col overflow-hidden">
       <div className="border-b border-line">{hero}</div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:px-5">
         {files.length > 1 || (files.length === 1 && files[0] !== cover) || files.some((f) => "multiple" in f && f.multiple) ? <div className="mb-5 flex flex-col gap-4">{photos}</div> : null}
         {files.length === 1 && !("multiple" in files[0] && files[0].multiple) && !record.data[files[0].id] && <div className="mb-5">{photos}</div>}
         {factList}

@@ -49,7 +49,7 @@ export function RecordOpenerProvider({ children }: { children: React.ReactNode }
           }
         }}
       />
-      {toast && <p role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm text-white shadow-soft">{toast}</p>}
+      {toast && <p role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-md bg-ink px-4 py-2 text-sm text-ground shadow-pop">{toast}</p>}
     </Ctx.Provider>
   );
 }
@@ -57,10 +57,10 @@ export function RecordOpenerProvider({ children }: { children: React.ReactNode }
 /** A table row that opens its record. */
 export function RecordRowLink({ table, recordId, children }: { table: string; recordId: string; children: React.ReactNode }) {
   const open = useContext(Ctx);
-  if (!open) return <tr className="hover:bg-ground/60">{children}</tr>;
+  if (!open) return <tr className="hover:bg-ink/[0.025]">{children}</tr>;
   return (
     <tr
-      className="cursor-pointer hover:bg-ground/60 focus-visible:bg-ground/60 focus-visible:outline-none"
+      className="cursor-pointer hover:bg-ink/[0.025] focus-visible:bg-ink/[0.04] focus-visible:outline-none"
       tabIndex={0}
       onClick={() => open.go(table, recordId)}
       onKeyDown={(e) => e.key === "Enter" && open.go(table, recordId)}
@@ -81,7 +81,7 @@ export function AddRecordButton({ table, label, defaults, big }: { table: string
       </button>
     );
   return (
-    <button type="button" className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-accent hover:bg-accent-tint" onClick={() => open.form({ table, ...(defaults && Object.keys(defaults).length ? { defaults } : {}) })} aria-label={`Add ${label}`}>
+    <button type="button" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-accent hover:bg-accent-tint" onClick={() => open.form({ table, ...(defaults && Object.keys(defaults).length ? { defaults } : {}) })} aria-label={`Add ${label}`}>
       <Plus className="h-3.5 w-3.5" /> Add
     </button>
   );
@@ -155,7 +155,7 @@ export function RecordFile({ table, recordId, field, file, label, multiple }: { 
     return (
       <div className="min-w-0">
         <p className="mb-1.5 text-xs text-muted">{label}</p>
-        {asFiles(value).length ? <MediaGallery value={value} bridge={sandbox.bridge} label={label} size={multiple ? "h-28 w-28" : "h-40 w-56"} /> : <p className="rounded-2xl border-2 border-dashed border-line px-4 py-5 text-center text-sm text-muted">Photos and videos go here — drop, paste or snap them (not in the demo).</p>}
+        {asFiles(value).length ? <MediaGallery value={value} bridge={sandbox.bridge} label={label} size={multiple ? "h-28 w-28" : "h-40 w-56"} /> : <p className="rounded-lg border border-dashed border-line px-4 py-5 text-center text-sm text-muted">Photos and videos go here — drop, paste or snap them (not in the demo).</p>}
       </div>
     );
   const save = async (v: unknown) => {

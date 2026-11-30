@@ -57,7 +57,7 @@ const STAGES: [string, string][] = [
   ["Lead", "#6E685D"],
   ["Site visit", "#2B6CB0"],
   ["Quoting", "#B7791F"],
-  ["Won", "#6B46C1"],
+  ["Won", "#17694F"],
   ["Scheduled", "#3B7DC4"],
   ["In progress", "#C2410C"],
   ["Done", "#17694F"],

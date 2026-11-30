@@ -1,4 +1,3 @@
-import { CalendarCheck } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { bookingPageUrl, ensureBookingPage, updateBookingPage } from "@/server/bookingPage";
 import { ShareBookingLink } from "@/components/booking/ShareBookingLink";
@@ -28,20 +27,19 @@ export default async function BookingSettingsPage({ params }: PageProps<"/b/[bus
 
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-6 flex items-center gap-3">
-        <CalendarCheck className="h-6 w-6 text-accent" />
-        <h1 className="text-2xl font-bold tracking-tight">Online booking</h1>
-      </div>
+      <h1 className="mb-5 text-[22px] font-semibold tracking-[-0.02em]">Online booking</h1>
       {!blueprint.scheduling ? (
-        <div className="card p-8 text-sm text-muted">This business isn’t set up for bookings yet. Ask the assistant to add bookings, or start from the salon template.</div>
+        <div className="rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">This business isn’t set up for bookings yet. Ask the assistant to add bookings, or start from the salon template.</div>
       ) : !page ? (
-        <div className="card p-8 text-sm text-muted">Only owners and admins can change the booking page.</div>
+        <div className="rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">Only owners and admins can change the booking page.</div>
       ) : (
-        <form action={save} className="card space-y-5 p-6">
+        <form action={save} className="card">
+          <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Booking page</h2>
+          <div className="space-y-4 p-5">
           <div>
             <p className="label">Your booking link</p>
             <ShareBookingLink url={bookingPageUrl(page.slug)} />
-            <p className="mt-2 text-xs text-muted">Share it on Instagram, Google or WhatsApp. Customers pick a service, a time and leave their details.</p>
+            <p className="mt-1.5 text-xs text-muted">Share it on Instagram, Google or WhatsApp. Customers pick a service, a time and leave their details.</p>
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="enabled" defaultChecked={page.enabled} className="h-4 w-4 accent-[var(--accent)]" />
@@ -54,13 +52,16 @@ export default async function BookingSettingsPage({ params }: PageProps<"/b/[bus
           <div>
             <label className="label" htmlFor="review_url">Review link</label>
             <input id="review_url" name="review_url" type="url" pattern="https://.*" className="input" defaultValue={blueprint.business.reviewUrl ?? ""} placeholder="https://g.page/r/…/review" />
-            <p className="mt-1 text-xs text-muted">Review requests send happy clients here (for example your Google review link). Reminders and follow-ups are on the Automations page.</p>
+            <p className="mt-1.5 text-xs text-muted">Review requests send happy clients here (for example your Google review link). Reminders and follow-ups are on the Automations page.</p>
           </div>
-          <p className="text-xs text-muted">
+          <p className="rounded-md border border-line-soft bg-ground px-3 py-2 text-xs text-muted">
             New bookings start as {blueprint.scheduling.rules.autoConfirm ? "confirmed" : "requests you approve"}; slots every {blueprint.scheduling.rules.slotStepMin} min, at least{" "}
             {Math.round(blueprint.scheduling.rules.minNoticeMin / 60)} h ahead, up to {blueprint.scheduling.rules.horizonDays} days out. Ask the assistant to change these.
           </p>
-          <button className="btn-primary">Save</button>
+          </div>
+          <div className="flex justify-end border-t border-line px-4 py-3">
+            <button className="btn-primary">Save</button>
+          </div>
         </form>
       )}
     </div>

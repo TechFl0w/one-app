@@ -74,27 +74,27 @@ export function Wizard({ build }: { build?: BuildAction }) {
   const q = step >= 1 && step <= questions.length ? questions[step - 1] : null;
 
   return (
-    <div className="card w-full max-w-xl p-6 sm:p-8">
-      <div className="mb-6 flex items-center gap-3">
+    <div className="card w-full max-w-xl p-5 sm:p-6">
+      <div className="mb-5 flex items-center gap-3">
         {step > 0 && (
-          <button type="button" className="rounded-full p-1.5 hover:bg-ground" onClick={() => setStep((s) => s - 1)} aria-label="Back">
+          <button type="button" className="rounded-md p-1.5 hover:bg-ground" onClick={() => setStep((s) => s - 1)} aria-label="Back">
             <ArrowLeft className="h-4 w-4" />
           </button>
         )}
         <div className="flex flex-1 gap-1.5" aria-hidden>
           {Array.from({ length: lastStep + 1 }, (_, i) => (
-            <span key={i} className={`h-1.5 flex-1 rounded-full ${i <= step ? "bg-accent" : "bg-line"}`} />
+            <span key={i} className={`h-1 flex-1 rounded-full ${i <= step ? "bg-accent" : "bg-line"}`} />
           ))}
         </div>
-        <span className="text-xs text-muted">
+        <span className="num text-xs text-muted">
           {step + 1} / {lastStep + 1}
         </span>
       </div>
 
       {step === 0 && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <div>
-            <h1 className="text-2xl font-bold">What business do you run, and what do you need help with?</h1>
+            <h1 className="text-[22px] font-semibold tracking-[-0.02em]">What business do you run, and what do you need help with?</h1>
             <p className="mt-1 text-sm text-muted">In your own words. I’ll ask two or three things, show you the plan, then build it.</p>
           </div>
           <textarea
@@ -108,7 +108,7 @@ export function Wizard({ build }: { build?: BuildAction }) {
           />
           <div className="flex flex-wrap gap-2">
             {EXAMPLES.map((ex) => (
-              <button key={ex} type="button" className="rounded-full bg-ground px-3 py-1.5 text-left text-xs text-muted hover:bg-accent-tint hover:text-accent" onClick={() => describe(ex)}>
+              <button key={ex} type="button" className="rounded-md border border-line bg-ground px-2.5 py-1 text-left text-xs text-muted hover:border-transparent hover:bg-accent-tint hover:text-accent" onClick={() => describe(ex)}>
                 {ex}
               </button>
             ))}
@@ -118,18 +118,18 @@ export function Wizard({ build }: { build?: BuildAction }) {
             <input id="biz-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Studio Mila" maxLength={80} />
           </div>
           {template && !picking ? (
-            <p className="rounded-2xl bg-accent-tint px-4 py-3 text-sm text-accent">
-              I’ll start from <b>{template.label.toLowerCase()}</b> — {template.description.charAt(0).toLowerCase() + template.description.slice(1)}{" "}
-              <button type="button" className="font-semibold underline" onClick={() => setPicking(true)}>Not quite?</button>
+            <p className="rounded-md bg-accent-tint px-3 py-2.5 text-sm text-accent">
+              I’ll start from <b className="font-semibold">{template.label.toLowerCase()}</b> — {template.description.charAt(0).toLowerCase() + template.description.slice(1)}{" "}
+              <button type="button" className="font-medium underline" onClick={() => setPicking(true)}>Not quite?</button>
             </p>
           ) : (
             <fieldset>
               <legend className="label">Pick the closest</legend>
               <div className="grid gap-2 sm:grid-cols-2">
                 {TEMPLATES.map((t) => (
-                  <label key={t.id} className={`cursor-pointer rounded-2xl border p-4 ${templateId === t.id ? "border-accent bg-accent-tint" : "border-line hover:bg-ground"}`}>
+                  <label key={t.id} className={`cursor-pointer rounded-lg border p-3 ${templateId === t.id ? "border-accent bg-accent-tint" : "border-line hover:bg-ground"}`}>
                     <input type="radio" name="template" className="sr-only" checked={templateId === t.id} onChange={() => { setTemplateId(t.id); setAnswers({}); setKnown([]); }} />
-                    <span className={`block font-semibold ${templateId === t.id ? "text-accent" : ""}`}>{t.label}</span>
+                    <span className={`block text-sm font-semibold ${templateId === t.id ? "text-accent" : ""}`}>{t.label}</span>
                     <span className="mt-1 block text-xs text-muted">{t.description}</span>
                   </label>
                 ))}
@@ -144,17 +144,17 @@ export function Wizard({ build }: { build?: BuildAction }) {
       {preview && (
         <div className="space-y-5">
           <div>
-            <h1 className="text-2xl font-bold">Here’s what I’ll build</h1>
+            <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Here’s what I’ll build</h1>
             <p className="mt-1 text-sm text-muted">For {name.trim()}. Anything I didn’t ask about starts with a sensible default. Rename, move or remove anything later — by clicking or by asking the assistant.</p>
           </div>
           <section>
             <h2 className="mb-2 text-sm font-semibold">Pages</h2>
             <ul className="grid gap-2 sm:grid-cols-2">
               {menuPages(preview.blueprint).map((p) => (
-                <li key={p.id} className="flex items-center gap-2 rounded-xl bg-ground px-3 py-2 text-sm">
-                  <PageIcon name={p.icon} className="h-4 w-4 text-accent" />
+                <li key={p.id} className="flex items-center gap-2 rounded-md border border-line-soft bg-ground px-3 py-2 text-sm">
+                  <PageIcon name={p.icon} className="h-4 w-4 text-muted" />
                   <span className="font-medium">{p.label}</span>
-                  <span className="ml-auto text-xs text-muted">{p.layout.blocks.length} block{p.layout.blocks.length === 1 ? "" : "s"}</span>
+                  <span className="ml-auto text-xs text-muted"><span className="num">{p.layout.blocks.length}</span> block{p.layout.blocks.length === 1 ? "" : "s"}</span>
                 </li>
               ))}
             </ul>
@@ -187,13 +187,13 @@ export function Wizard({ build }: { build?: BuildAction }) {
               <p className="mt-1 text-xs text-muted">Messages only go out once you connect WhatsApp or email.</p>
             </section>
           )}
-          {preview.seed.length > 0 && <p className="text-sm text-muted">Starts with {preview.seed.length} records from your answers.</p>}
+          {preview.seed.length > 0 && <p className="text-sm text-muted">Starts with <span className="num">{preview.seed.length}</span> records from your answers.</p>}
         </div>
       )}
 
       {error && <p className="mt-4 text-sm text-red-700" role="alert">{error}</p>}
 
-      <div className="mt-8 flex justify-end">
+      <div className="mt-6 flex justify-end">
         {step < lastStep ? (
           <button type="button" className="btn-primary" onClick={next}>Continue</button>
         ) : build ? (
@@ -217,13 +217,13 @@ function QuestionStep({ question: q, answers, value, onChange }: { question: Que
   };
   return (
     <fieldset className="space-y-4">
-      <legend className="text-xl font-bold">{resolve(q.label, answers)}</legend>
+      <legend className="text-lg font-semibold tracking-[-0.015em]">{resolve(q.label, answers)}</legend>
       {(q.kind === "list" || q.kind === "hours") && q.hint && <p className="text-sm text-muted">{q.hint}</p>}
       {q.kind === "hours" && typeof value === "string" && <HoursEditor value={value} onChange={onChange} />}
       {q.kind === "choice" && (
         <div className="space-y-2">
           {q.options.map((o) => (
-            <label key={o.id} className={`flex cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3 ${value === o.id ? "border-accent bg-accent-tint" : "border-line hover:bg-ground"}`}>
+            <label key={o.id} className={`flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2.5 ${value === o.id ? "border-accent bg-accent-tint" : "border-line hover:bg-ground"}`}>
               <input type="radio" name={q.id} className="sr-only" checked={value === o.id} onChange={() => onChange(o.id)} />
               <span className="flex-1 text-sm font-medium">{o.label}</span>
               {value === o.id && <Check className="h-4 w-4 text-accent" />}
@@ -236,7 +236,7 @@ function QuestionStep({ question: q, answers, value, onChange }: { question: Que
           {q.options.map((o) => {
             const on = Array.isArray(value) && value.includes(o.id);
             return (
-              <label key={o.id} className={`flex cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3 ${on ? "border-accent bg-accent-tint" : "border-line hover:bg-ground"}`}>
+              <label key={o.id} className={`flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2.5 ${on ? "border-accent bg-accent-tint" : "border-line hover:bg-ground"}`}>
                 <input
                   type="checkbox"
                   className="h-4 w-4 accent-[var(--accent)]"
@@ -256,9 +256,9 @@ function QuestionStep({ question: q, answers, value, onChange }: { question: Que
         <div className="space-y-3">
           <ul className="flex flex-wrap gap-2">
             {value.map((v) => (
-              <li key={v} className="flex items-center gap-1 rounded-full bg-accent-tint py-1 pl-3 pr-1 text-sm text-accent">
+              <li key={v} className="flex items-center gap-1 rounded-md bg-accent-tint py-0.5 pl-2.5 pr-1 text-sm text-accent">
                 {v}
-                <button type="button" className="rounded-full p-0.5 hover:bg-card" onClick={() => onChange(value.filter((x) => x !== v))} aria-label={`Remove ${v}`}>
+                <button type="button" className="rounded-md p-0.5 hover:bg-card" onClick={() => onChange(value.filter((x) => x !== v))} aria-label={`Remove ${v}`}>
                   <X className="h-3.5 w-3.5" />
                 </button>
               </li>
@@ -273,7 +273,7 @@ function QuestionStep({ question: q, answers, value, onChange }: { question: Que
           >
             {/* Leaving the field also adds what was typed, so Continue never drops it. */}
             <input className="input" value={entry} onChange={(e) => setEntry(e.target.value)} onBlur={add} placeholder={resolve(q.placeholder, answers)} maxLength={60} aria-label={resolve(q.label, answers)} />
-            <button className="btn-ghost shrink-0 px-4" aria-label="Add"><Plus className="h-4 w-4" /></button>
+            <button className="btn-ghost shrink-0 px-3" aria-label="Add"><Plus className="h-4 w-4" /></button>
           </form>
         </div>
       )}

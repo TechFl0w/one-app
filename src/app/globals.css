@@ -1,75 +1,136 @@
 @import "tailwindcss";
 
-/* Light, warm look — see docs/design.md. No dark theme. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* "Ledger": precise, warm neutrals, forest green, 8px corners, light and dark. See docs/design.md. */
 :root {
-  --ground: #f7f5f0;
+  --ground: #fafaf8;
+  --rail: #f4f3ef;
   --card: #ffffff;
-  --line: #e7e2d8;
-  --ink: #1f1b14;
-  --muted: #6e685d;
+  --line: #e7e5df;
+  --line-soft: #f0efeb;
+  --ink: #18191a;
+  --muted: #6a6862;
+  --faint: #9b9890;
   --accent: #17694f;
-  --accent-hover: #0f4f3b;
-  --accent-tint: #e3f1eb;
+  --accent-hover: #0f5640;
+  --accent-tint: #e8f1ec;
+  --on-accent: #ffffff;
+  /* Semantic hues (status badges, alerts); separate from the accent. */
+  --ok: #17694f;
+  --info: #2c5aa8;
+  --warn: #a0660a;
+  --bad: #b4352a;
+  /* How much of a choice's own colour its badge text keeps (the rest is ink, for contrast). */
+  --badge-mix: 82%;
   /* Overridable by the business's theme (ThemeStyle). */
-  --font-body: var(--font-jakarta);
+  --font-body: var(--font-inter);
   --font-heading: var(--font-body);
-  --card-radius: 20px;
-  --button-radius: 9999px;
+  --font-figures: var(--font-geist-mono);
+  --card-radius: 8px;
+  --button-radius: 6px;
+  color-scheme: light;
+}
+.dark {
+  --ground: #111312;
+  --rail: #0c0e0d;
+  --card: #171a18;
+  --line: #282c29;
+  --line-soft: #1f2321;
+  --ink: #e9eae6;
+  --muted: #9a9e98;
+  --faint: #6d716b;
+  --accent: #4fb98e;
+  --accent-hover: #6cc9a2;
+  --accent-tint: #163027;
+  --on-accent: #07130e;
+  --ok: #4fb98e;
+  --info: #7ea6ec;
+  --warn: #e0a743;
+  --bad: #ef7d70;
+  --badge-mix: 55%;
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-ground: var(--ground);
+  --color-rail: var(--rail);
   --color-card: var(--card);
   --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
+  --color-faint: var(--faint);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-tint: var(--accent-tint);
+  --color-on-accent: var(--on-accent);
+  --color-ok: var(--ok);
+  --color-info: var(--info);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
   --font-sans: var(--font-body);
+  --font-mono: var(--font-figures), ui-monospace, monospace;
   --radius-card: var(--card-radius);
-  --shadow-soft: 0 1px 2px rgb(28 27 25 / 0.04), 0 4px 16px rgb(28 27 25 / 0.05);
+  /* Tighter corners everywhere: the old rounded-xl/2xl/3xl now land on 8–12px. */
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
+  --radius-3xl: 12px;
+  --shadow-soft: 0 1px 2px rgb(20 20 18 / 0.04);
+  --shadow-pop: 0 1px 2px rgb(20 20 18 / 0.06), 0 12px 40px -8px rgb(20 20 18 / 0.22);
   /* Alert tints follow the theme: mixed into the card colour, so a dark theme gets dark tints
      and the text (mixed towards the theme's ink) stays readable. */
-  --color-red-50: color-mix(in srgb, #dc2626 10%, var(--card));
-  --color-red-100: color-mix(in srgb, #dc2626 18%, var(--card));
-  --color-amber-50: color-mix(in srgb, #d97706 12%, var(--card));
-  --color-amber-100: color-mix(in srgb, #d97706 20%, var(--card));
-  --color-blue-50: color-mix(in srgb, #2563eb 10%, var(--card));
-  --color-green-50: color-mix(in srgb, #16a34a 10%, var(--card));
-  --color-emerald-50: color-mix(in srgb, #059669 10%, var(--card));
-  --color-red-700: color-mix(in srgb, #b91c1c 80%, var(--ink));
-  --color-red-800: color-mix(in srgb, #991b1b 75%, var(--ink));
-  --color-amber-800: color-mix(in srgb, #92400e 75%, var(--ink));
-  --color-amber-900: color-mix(in srgb, #78350f 70%, var(--ink));
+  --color-red-50: color-mix(in srgb, var(--bad) 10%, var(--card));
+  --color-red-100: color-mix(in srgb, var(--bad) 18%, var(--card));
+  --color-red-200: color-mix(in srgb, var(--bad) 30%, var(--card));
+  --color-amber-50: color-mix(in srgb, var(--warn) 12%, var(--card));
+  --color-amber-100: color-mix(in srgb, var(--warn) 20%, var(--card));
+  --color-amber-200: color-mix(in srgb, var(--warn) 32%, var(--card));
+  --color-blue-50: color-mix(in srgb, var(--info) 10%, var(--card));
+  --color-green-50: color-mix(in srgb, var(--ok) 10%, var(--card));
+  --color-emerald-50: color-mix(in srgb, var(--ok) 10%, var(--card));
+  --color-red-700: color-mix(in srgb, var(--bad) 85%, var(--ink));
+  --color-red-800: color-mix(in srgb, var(--bad) 75%, var(--ink));
+  --color-amber-800: color-mix(in srgb, var(--warn) 80%, var(--ink));
+  --color-amber-900: color-mix(in srgb, var(--warn) 70%, var(--ink));
+  --color-blue-800: color-mix(in srgb, var(--info) 75%, var(--ink));
 }
 
 body {
   background: var(--ground);
   color: var(--ink);
+  font-size: 14px;
+  font-feature-settings: "cv11", "ss01";
 }
 h1, h2, h3 {
   font-family: var(--font-heading);
+  letter-spacing: -0.015em;
 }
+::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 
 /* Shared building blocks (Tailwind v4 @utility so they compose with @apply). */
 @utility card {
-  @apply rounded-card border border-line bg-card shadow-soft;
+  @apply rounded-card border border-line bg-card;
 }
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-[var(--button-radius)] px-5 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-[var(--button-radius)] px-3.5 py-2 leading-5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-accent text-white hover:bg-accent-hover;
+  @apply btn bg-accent text-on-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_1px_2px_rgb(0_0_0/0.12)] hover:bg-accent-hover;
 }
 @utility btn-ghost {
-  @apply btn border border-line bg-card text-ink hover:bg-ground;
+  @apply btn border border-line bg-card text-ink shadow-[0_1px_1px_rgb(0_0_0/0.03)] hover:border-[color-mix(in_srgb,var(--ink)_22%,var(--line))] hover:bg-ground;
 }
 @utility input {
-  @apply w-full rounded-xl border border-line bg-card px-4 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent-tint;
+  @apply w-full rounded-[var(--button-radius)] border border-line bg-card px-3 py-2 text-sm outline-none placeholder:text-faint focus:border-accent focus:ring-3 focus:ring-[color-mix(in_srgb,var(--accent)_18%,transparent)];
 }
 @utility label {
-  @apply mb-1.5 block text-sm font-medium text-ink;
+  @apply mb-1.5 block text-[13px] font-medium text-ink;
+}
+/* Money, times and counts: monospaced figures that line up. */
+@utility num {
+  @apply font-mono tabular-nums tracking-tight;
 }
 
 /* Printing a quote or invoice: just the paper. */

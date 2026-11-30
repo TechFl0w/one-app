@@ -81,10 +81,11 @@ export function valueText(field: Field, value: unknown, labels: LinkLabels, ctx:
 export function Pill({ label, color }: { label: string; color?: string }) {
   return (
     <span
-      className="inline-flex max-w-full items-center gap-1.5 truncate rounded-full px-2.5 py-0.5 text-xs font-medium"
-      style={{ background: color ? `${color}1A` : "var(--accent-tint)", color: color ?? "var(--accent)" }}
+      className="inline-flex max-w-full items-center gap-1.5 truncate rounded px-1.5 py-px text-xs font-medium leading-[18px]"
+      // The choice's own colour, mixed towards the theme so it reads on light and dark cards.
+      style={{ background: color ? `color-mix(in srgb, ${color} 12%, var(--card))` : "var(--accent-tint)", color: color ? `color-mix(in srgb, ${color} var(--badge-mix), var(--ink))` : "var(--accent)" }}
     >
-      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: color ?? "var(--accent)" }} />
+      <span className="h-1.5 w-1.5 shrink-0 rounded-[2px]" style={{ background: color ?? "var(--accent)" }} />
       {label}
     </span>
   );
@@ -93,7 +94,7 @@ export function Pill({ label, color }: { label: string; color?: string }) {
 /** Rich rendering of a value inside tables, cards and lists. */
 export function FieldValue({ field, value, labels, ctx }: { field: Field; value: unknown; labels: LinkLabels; ctx: FormatCtx }) {
   if (value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)) {
-    return <span className="text-muted/50">—</span>;
+    return <span className="text-faint">—</span>;
   }
   if (field.sensitive) return <Secret text={valueText(field, value, labels, ctx)} />;
   switch (field.type) {
@@ -110,16 +111,19 @@ export function FieldValue({ field, value, labels, ctx }: { field: Field; value:
       );
     }
     case "checkbox":
-      return value ? <Check className="h-4 w-4 text-accent" aria-label="Yes" /> : <span className="text-muted/50">—</span>;
+      return value ? <Check className="h-4 w-4 text-accent" aria-label="Yes" /> : <span className="text-faint">—</span>;
     case "email":
       return <a className="hover:underline" href={`mailto:${value}`}>{String(value)}</a>;
     case "phone":
-      return <a className="whitespace-nowrap hover:underline" href={`tel:${String(value).replace(/[^+\d]/g, "")}`}>{String(value)}</a>;
+      return <a className="num whitespace-nowrap hover:underline" href={`tel:${String(value).replace(/[^+\d]/g, "")}`}>{String(value)}</a>;
     case "file":
       return <FileCell value={value} />;
     case "money":
     case "number":
-      return <span className="tabular-nums">{valueText(field, value, labels, ctx)}</span>;
+      return <span className="num">{valueText(field, value, labels, ctx)}</span>;
+    case "formula":
+    case "rollup":
+      return typeof value === "number" ? <span className="num">{valueText(field, value, labels, ctx)}</span> : <>{valueText(field, value, labels, ctx)}</>;
     default:
       return <>{valueText(field, value, labels, ctx)}</>;
   }

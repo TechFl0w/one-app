@@ -37,9 +37,9 @@ export default async function WelcomePage({ params }: { params: Promise<{ busine
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="mb-2">
-        <p className="flex items-center gap-2 text-sm font-semibold text-accent"><PartyPopper className="h-4 w-4" /> Your app is ready</p>
-        <h1 className="mt-1 text-3xl font-extrabold tracking-tight">Three things and you’re open for business</h1>
-        <p className="mt-2 text-muted">Each takes a minute. You can do them later too — they wait under “Finish setting up” in the menu.</p>
+        <p className="flex items-center gap-1.5 text-xs font-medium text-accent"><PartyPopper className="h-3.5 w-3.5" /> Your app is ready</p>
+        <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.02em]">Three things and you’re open for business</h1>
+        <p className="mt-1 text-sm text-muted">Each takes a minute. You can do them later too — they wait under “Finish setting up” in the menu.</p>
       </div>
 
       <Step n={1} done={paid} icon={CreditCard} title="Get paid online">
@@ -71,7 +71,7 @@ export default async function WelcomePage({ params }: { params: Promise<{ busine
       ) : (
         <Step n={2} done={!!bp.site} icon={Globe} title="Get a website">
           {bp.site && page ? (
-            <p className="text-sm text-muted">Your website is ready. <Link className="font-semibold text-accent hover:underline" href={`${base}/settings/website`}>Edit it or share the link</Link>.</p>
+            <p className="text-sm text-muted">Your website is ready. <Link className="font-medium text-accent hover:underline" href={`${base}/settings/website`}>Edit it or share the link</Link>.</p>
           ) : (
             <form action={makeSite}>
               <p className="mb-3 text-sm text-muted">A one-page website made from your app — what you do, your prices, and a form that sends enquiries straight here.</p>
@@ -95,12 +95,12 @@ export default async function WelcomePage({ params }: { params: Promise<{ busine
 
 function Step({ n, done, icon: Icon, title, children }: { n: number; done: boolean; icon: typeof Check; title: string; children: React.ReactNode }) {
   return (
-    <section className="card p-6">
+    <section className="card p-5">
       <div className="mb-3 flex items-center gap-3">
-        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${done ? "bg-accent text-white" : "bg-accent-tint text-accent"}`}>{done ? <Check className="h-5 w-5" /> : n}</span>
-        <h2 className="flex items-center gap-2 text-lg font-bold"><Icon className="h-5 w-5 text-accent" /> {title}</h2>
+        <span className={`num flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-medium ${done ? "bg-accent text-on-accent" : "border border-line bg-ground text-muted"}`}>{done ? <Check className="h-3.5 w-3.5" /> : n}</span>
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold"><Icon className="h-4 w-4 text-muted" /> {title}</h2>
       </div>
-      <div className="pl-12">{children}</div>
+      <div className="pl-9">{children}</div>
     </section>
   );
 }

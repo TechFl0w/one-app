@@ -60,12 +60,12 @@ export function ImportWizard({ tables, basePath, run }: { tables: Table[]; baseP
   if (result) {
     const page = result.pageId ?? undefined;
     return (
-      <section className="card space-y-3 p-6">
-        <h2 className="font-semibold">Imported {result.imported.toLocaleString()} row{result.imported === 1 ? "" : "s"}</h2>
-        {result.skipped > 0 && <p className="text-sm text-muted">{result.skipped} row{result.skipped === 1 ? " was" : "s were"} skipped:</p>}
+      <section className="card space-y-3 p-5">
+        <h2 className="text-[15px] font-semibold">Imported <span className="num">{result.imported.toLocaleString()}</span> row{result.imported === 1 ? "" : "s"}</h2>
+        {result.skipped > 0 && <p className="text-sm text-muted"><span className="num">{result.skipped}</span> row{result.skipped === 1 ? " was" : "s were"} skipped:</p>}
         {result.problems.length > 0 && (
-          <ul className="max-h-60 overflow-auto rounded-xl bg-ground px-4 py-2 text-sm">
-            {result.problems.map((p, i) => <li key={i}>Row {p.row}{p.field ? ` · ${p.field}` : ""}: {p.message}</li>)}
+          <ul className="max-h-60 divide-y divide-line-soft overflow-auto rounded-md border border-line-soft bg-ground px-3 py-1 text-[13px]">
+            {result.problems.map((p, i) => <li key={i} className="py-1">Row <span className="num">{p.row}</span>{p.field ? ` · ${p.field}` : ""}: {p.message}</li>)}
           </ul>
         )}
         <div className="flex gap-2">
@@ -77,21 +77,21 @@ export function ImportWizard({ tables, basePath, run }: { tables: Table[]; baseP
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <label
-        className="card flex cursor-pointer flex-col items-center gap-2 border-dashed p-10 text-center hover:bg-ground"
+        className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-line bg-card p-8 text-center hover:bg-ground"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) void load(f); }}
       >
-        {grid ? <FileSpreadsheet className="h-7 w-7 text-accent" /> : <Upload className="h-7 w-7 text-accent" />}
-        <span className="font-semibold">{grid ? `${fileName} · ${rows.length.toLocaleString()} rows` : "Drop a CSV file here, or click to choose"}</span>
-        <span className="text-sm text-muted">From Excel, Google Sheets, Numbers, or another app’s export.</span>
+        {grid ? <FileSpreadsheet className="h-5 w-5 text-accent" /> : <Upload className="h-5 w-5 text-muted" />}
+        <span className="text-sm font-medium">{grid ? `${fileName} · ${rows.length.toLocaleString()} rows` : "Drop a CSV file here, or click to choose"}</span>
+        <span className="text-[13px] text-muted">From Excel, Google Sheets, Numbers, or another app’s export.</span>
         <input type="file" accept=".csv,.tsv,.txt,text/csv" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void load(f); e.target.value = ""; }} aria-label="CSV file" />
       </label>
 
       {grid && (
         <>
-          <section className="card grid gap-4 p-6 sm:grid-cols-2">
+          <section className="card grid gap-4 p-5 sm:grid-cols-2">
             <div>
               <span className="label">Import into</span>
               <Select value={target} onChange={(v) => pickTarget(v as string)} ariaLabel="Import into" options={[{ value: NEW, label: "A new table" }, ...tables.map((t) => ({ value: t.id, label: t.label }))]} />
@@ -106,13 +106,13 @@ export function ImportWizard({ tables, basePath, run }: { tables: Table[]; baseP
           </section>
 
           {table && (
-            <section className="card space-y-3 p-6">
-              <h2 className="font-semibold">Match the columns</h2>
-              <ul className="space-y-2">
+            <section className="card">
+              <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Match the columns</h2>
+              <ul className="space-y-2 p-4">
                 {headers.map((h, i) => (
                   <li key={i} className="grid items-center gap-2 sm:grid-cols-[1fr_auto_1fr]">
-                    <span className="truncate text-sm"><span className="font-medium">{h || `Column ${i + 1}`}</span> <span className="text-muted">e.g. {rows.find((r) => r[i]?.trim())?.[i]?.slice(0, 40) ?? "—"}</span></span>
-                    <span className="hidden text-muted sm:block">→</span>
+                    <span className="truncate text-sm"><span className="font-medium">{h || `Column ${i + 1}`}</span> <span className="text-[13px] text-muted">e.g. {rows.find((r) => r[i]?.trim())?.[i]?.slice(0, 40) ?? "—"}</span></span>
+                    <span className="hidden text-faint sm:block">→</span>
                     <Select
                       value={mapping[i] ?? ""}
                       onChange={(v) => setMapping((m) => m.map((x, j) => (j === i ? (v as string) || null : x)))}
@@ -127,17 +127,17 @@ export function ImportWizard({ tables, basePath, run }: { tables: Table[]; baseP
 
           <section className="card overflow-x-auto p-0">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-line text-muted"><tr>{headers.map((h, i) => <th key={i} className="whitespace-nowrap px-4 py-2 font-medium">{h}</th>)}</tr></thead>
-              <tbody>{rows.slice(0, 5).map((r, i) => <tr key={i} className="border-b border-line/60">{headers.map((_, j) => <td key={j} className="max-w-48 truncate px-4 py-2">{r[j]}</td>)}</tr>)}</tbody>
+              <thead className="border-b border-line"><tr>{headers.map((h, i) => <th key={i} className="h-8 whitespace-nowrap px-4 text-[11px] font-medium uppercase tracking-wide text-faint">{h}</th>)}</tr></thead>
+              <tbody>{rows.slice(0, 5).map((r, i) => <tr key={i} className="border-b border-line-soft last:border-0 hover:bg-ink/[0.025]">{headers.map((_, j) => <td key={j} className="h-10 max-w-48 truncate px-4">{r[j]}</td>)}</tr>)}</tbody>
             </table>
-            {rows.length > 5 && <p className="px-4 py-2 text-xs text-muted">…and {(rows.length - 5).toLocaleString()} more</p>}
+            {rows.length > 5 && <p className="border-t border-line px-4 py-2 text-xs text-muted">…and <span className="num">{(rows.length - 5).toLocaleString()}</span> more</p>}
           </section>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center justify-end gap-3">
+            <p className="text-[13px] text-muted">Imports don’t trigger automations.</p>
             <button type="button" className="btn-primary" disabled={busy || (target === NEW && !newName.trim())} onClick={go}>
               {busy ? "Importing…" : `Import ${rows.length.toLocaleString()} rows`}
             </button>
-            <p className="text-sm text-muted">Imports don’t trigger automations.</p>
           </div>
         </>
       )}

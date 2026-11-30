@@ -124,8 +124,8 @@ export function DragBoard({
   return (
     <BoardMove.Provider value={{ move, next: (id) => { const i = steps?.indexOf(where.get(id) ?? "") ?? -1; return i >= 0 && steps && i < steps.length - 1 ? columns.find((c) => c.id === steps[i + 1]) : undefined; } }}>
     <div className="relative flex h-full flex-col">
-      {locked && <p className="px-5 pb-2 text-xs text-muted">{locked}</p>}
-      <div ref={scroller} className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-5 pb-5" onClickCapture={(e) => suppressClick.current && (e.stopPropagation(), e.preventDefault())}>
+      {locked && <p className="px-4 pt-3 text-xs text-muted">{locked}</p>}
+      <div ref={scroller} className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4" onClickCapture={(e) => suppressClick.current && (e.stopPropagation(), e.preventDefault())}>
         {columns.map((g) => {
           const items = byColumn(g.id);
           const over = drag?.moved && drag.over === g.id;
@@ -133,15 +133,16 @@ export function DragBoard({
             <div
               key={g.id ?? "_none"}
               data-board-column={g.id ?? "_none"}
-              className={`flex w-[17rem] shrink-0 flex-col rounded-[20px] p-2 transition-shadow ${over ? "ring-2 ring-offset-2" : ""}`}
-              style={{ background: soft(g.color ?? "", "16"), ["--column" as string]: g.color ?? "var(--line)", ...(over ? { ["--tw-ring-color" as string]: g.color ?? "var(--accent)" } : {}) }}
+              className={`flex w-[17rem] shrink-0 flex-col rounded-lg border border-line-soft p-1.5 transition-shadow ${over ? "ring-2 ring-offset-2 ring-offset-card" : ""}`}
+              style={{ background: soft(g.color ?? "", "0A"), ["--column" as string]: g.color ?? "var(--line)", ...(over ? { ["--tw-ring-color" as string]: g.color ?? "var(--accent)" } : {}) }}
             >
-              <div className="mb-1 flex items-center gap-2 rounded-2xl px-3 py-2.5 text-white" style={{ background: g.color ?? "var(--muted)" }}>
-                <span className="truncate text-sm font-bold">{g.label}</span>
-                <span className="ml-auto rounded-full bg-white/25 px-2 text-xs font-bold">{items.length}</span>
+              <div className="mb-1 flex items-center gap-2 px-2 py-2">
+                <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: g.color ?? "var(--muted)" }} />
+                <span className="truncate text-[13px] font-semibold">{g.label}</span>
+                <span className="num ml-auto text-xs text-muted">{items.length}</span>
               </div>
-              <div className="min-h-16 flex-1 space-y-2.5 overflow-y-auto p-0.5">
-                {!items.length && <p className="m-1 rounded-2xl border-[1.5px] border-dashed border-ink/15 px-3 py-4 text-center text-xs text-muted">{canMove ? "Drop here" : "Nothing here"}</p>}
+              <div className="min-h-16 flex-1 space-y-1.5 overflow-y-auto p-0.5">
+                {!items.length && <p className="m-1 rounded-md border border-dashed border-line px-3 py-4 text-center text-xs text-muted">{canMove ? "Drop here" : "Nothing here"}</p>}
                 {items.map((c) => (
                   <div
                     key={c.id}
@@ -159,18 +160,18 @@ export function DragBoard({
           );
         })}
         {edit && !locked && (
-          <button type="button" onClick={() => setEditing(true)} className="flex w-44 shrink-0 flex-col items-center justify-center gap-1 rounded-[20px] border-[1.5px] border-dashed border-line text-sm font-semibold text-muted hover:border-accent hover:text-accent">
+          <button type="button" onClick={() => setEditing(true)} className="flex w-44 shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line text-sm font-medium text-muted hover:border-accent hover:text-accent">
             <Plus className="h-5 w-5" /> Add or edit columns
           </button>
         )}
       </div>
       {editing && <ChoicesEditor open onClose={() => { setEditing(false); router.refresh(); }} table={table} fieldId={field} />}
       {dragged && drag && (
-        <div className="pointer-events-none fixed z-[100] rotate-2 shadow-lg" style={{ left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w }}>
+        <div className="pointer-events-none fixed z-[100] rotate-2 rounded-md shadow-pop" style={{ left: drag.x - drag.dx, top: drag.y - drag.dy, width: drag.w }}>
           {dragged.node}
         </div>
       )}
-      {error && <p role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm text-white shadow-soft">{error}</p>}
+      {error && <p role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-md bg-ink px-4 py-2 text-sm text-ground shadow-pop">{error}</p>}
     </div>
     </BoardMove.Provider>
   );

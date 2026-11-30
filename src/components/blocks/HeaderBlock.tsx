@@ -29,21 +29,21 @@ export function HeaderBlock({ block, blueprint, stats, ctx, now = new Date(), bo
   const add = (Array.isArray(o.add) ? o.add : []).map((id) => blueprint.tables.find((t) => t.id === id)).filter((t) => !!t).slice(0, 3);
   const num = (s: Stat) => (s.value === null ? "—" : s.field?.type === "money" ? formatMoney(s.value, s.field.currency ?? ctx.currency, ctx.locale) : s.field ? valueText(s.field, s.value, {}, ctx) : String(s.value));
   return (
-    <section className="card flex h-full flex-wrap items-center gap-4 px-5 py-5 sm:gap-5 md:px-7 md:py-6" style={{ background: "linear-gradient(120deg, var(--card) 55%, var(--accent-tint))" }}>
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-ink text-base font-extrabold tracking-tight text-ground sm:h-16 sm:w-16 sm:rounded-[18px] sm:text-xl">{initials || "•"}</div>
+    <section className="card flex h-full flex-wrap items-center gap-4 px-5 py-4">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-ink text-sm font-semibold tracking-tight text-ground sm:h-12 sm:w-12 sm:text-base">{initials || "•"}</div>
       <div className="min-w-0 flex-[1_1_10rem]">
-        <p className="text-sm text-muted">{typeof o.title === "string" && o.title ? o.title : `${greeting(now, ctx.timezone)}, ${name}`}</p>
-        <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight md:text-[28px]">{date}</h1>
+        <p className="text-xs text-muted sm:text-[13px]">{typeof o.title === "string" && o.title ? o.title : `${greeting(now, ctx.timezone)}, ${name}`}</p>
+        <h1 className="mt-0.5 text-[22px] font-semibold leading-tight tracking-[-0.02em]">{date}</h1>
         {(stats.length > 0 || typeof o.text === "string") && (
-          <p className="mt-1.5 text-sm text-ink/80">
+          <p className="mt-1 text-[13px] text-muted">
             {typeof o.text === "string" && o.text}
             {stats.map((s, i) => {
               const hot = s.tone && s.value ? TONE[toneOf(s.tone)].color : undefined;
               return (
                 <span key={i}>
-                  {(i > 0 || typeof o.text === "string") && <span className="mx-1.5 text-muted/60">·</span>}
-                  <span className="whitespace-nowrap" style={hot ? { color: hot, fontWeight: 600 } : undefined}>
-                    {num(s)} {plural(s.label, s.value)}
+                  {(i > 0 || typeof o.text === "string") && <span className="mx-1.5 text-faint">·</span>}
+                  <span className="whitespace-nowrap" style={hot ? { color: hot, fontWeight: 500 } : undefined}>
+                    <span className="num text-ink" style={hot ? { color: hot } : undefined}>{num(s)}</span> {plural(s.label, s.value)}
                   </span>
                 </span>
               );
@@ -54,7 +54,7 @@ export function HeaderBlock({ block, blueprint, stats, ctx, now = new Date(), bo
       {(add.length > 0 || bookingHref) && (
         <div className="flex flex-wrap gap-2">
           {bookingHref && (
-            <Link href={bookingHref} className="btn-ghost inline-flex items-center gap-1.5" title="Your public booking link — share it with clients">
+            <Link href={bookingHref} className="btn-ghost" title="Your public booking link — share it with clients">
               <CalendarCheck className="h-4 w-4" aria-hidden />
               Booking page
             </Link>

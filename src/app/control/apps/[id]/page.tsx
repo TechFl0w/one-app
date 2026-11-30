@@ -14,12 +14,12 @@ export default async function ControlApp({ params }: PageProps<"/control/apps/[i
   const { business, blueprint: bp, history } = await loadApp(id);
   const pages = menuPages(bp).filter((p) => !p.recordOf);
   return (
-    <main className="mx-auto w-full max-w-[1400px] flex-1 space-y-6 px-4 py-8 md:px-8">
+    <main className="mx-auto w-full max-w-[1400px] flex-1 space-y-5 px-4 py-6 md:px-8">
       <div className="flex flex-wrap items-end gap-4">
         <div className="mr-auto">
           <Link href="/control" className="text-sm text-muted hover:text-ink">‹ Apps</Link>
-          <h1 className="text-3xl font-extrabold tracking-tight">{business.name}</h1>
-          <p className="text-sm text-muted">
+          <h1 className="text-[22px] font-semibold tracking-[-0.02em]">{business.name}</h1>
+          <p className="mt-0.5 text-[13px] text-muted">
             {business.type} · created {when(business.created_at)} · version {bp.version} · {bp.tables.length} tables · {bp.components?.length ?? 0} custom screens · {bp.documents?.length ?? 0} documents
           </p>
         </div>
@@ -28,14 +28,14 @@ export default async function ControlApp({ params }: PageProps<"/control/apps/[i
         </Link>
       </div>
 
-      <section className="space-y-4">
-        <h2 className="text-lg font-bold">Pages</h2>
+      <section className="space-y-3">
+        <h2 className="text-[15px] font-semibold">Pages</h2>
         <div className="grid gap-4 lg:grid-cols-2">
           {pages.map((p) => (
-            <Link key={p.id} href={`/control/apps/${id}/preview/p/${p.id}`} className="card block p-4 transition hover:-translate-y-0.5">
-              <p className="mb-3 flex items-center gap-2 font-semibold">
+            <Link key={p.id} href={`/control/apps/${id}/preview/p/${p.id}`} className="card block p-4 transition-colors hover:border-[color-mix(in_srgb,var(--ink)_22%,var(--line))]">
+              <p className="mb-3 flex items-center gap-2 text-sm font-semibold">
                 <PageIcon name={p.icon} className="h-4 w-4 text-muted" /> {p.label}
-                {p.badge && <span className="rounded-full bg-ground px-2 text-xs text-muted">count</span>}
+                {p.badge && <span className="rounded bg-line-soft px-1.5 text-xs font-medium leading-[18px] text-muted">count</span>}
               </p>
               <LayoutSketch blueprint={bp} blocks={p.layout.blocks} />
             </Link>
@@ -43,20 +43,20 @@ export default async function ControlApp({ params }: PageProps<"/control/apps/[i
         </div>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
         <section className="card p-5">
-          <h2 className="mb-3 text-lg font-bold">Data</h2>
+          <h2 className="mb-3 text-[15px] font-semibold">Data</h2>
           <ul className="space-y-3 text-sm">
             {bp.tables.map((t) => (
               <li key={t.id}>
-                <p className="font-semibold">{t.label}</p>
-                <p className="text-muted">{t.fields.map((f) => `${f.label} (${f.type})`).join(" · ")}</p>
+                <p className="font-medium">{t.label}</p>
+                <p className="text-[13px] text-muted">{t.fields.map((f) => `${f.label} (${f.type})`).join(" · ")}</p>
               </li>
             ))}
           </ul>
           {bp.automations.length > 0 && (
             <>
-              <h3 className="mb-2 mt-5 font-bold">Automations</h3>
+              <h3 className="mb-2 mt-5 text-sm font-semibold">Automations</h3>
               <ul className="space-y-1 text-sm">
                 {bp.automations.map((a) => (
                   <li key={a.id} className={a.enabled ? "" : "text-muted line-through"}>{a.label}</li>
@@ -66,17 +66,17 @@ export default async function ControlApp({ params }: PageProps<"/control/apps/[i
           )}
         </section>
         <section className="card p-5">
-          <h2 className="mb-3 text-lg font-bold">Changes since setup</h2>
+          <h2 className="mb-3 text-[15px] font-semibold">Changes since setup</h2>
           {!history.length && <p className="text-sm text-muted">Not changed since it was set up.</p>}
           <ol className="space-y-2.5 text-sm">
             {history.map((h) => (
               <li key={h.id} className="flex gap-3">
-                <span className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${h.source === "ai" ? "bg-[#F2EDFA] text-[#6B46C1]" : h.source === "ui" ? "bg-accent-tint text-accent" : "bg-ground text-muted"}`}>
+                <span className={`mt-px inline-flex shrink-0 items-center gap-1.5 rounded px-1.5 text-xs font-medium leading-[18px] before:h-1.5 before:w-1.5 before:rounded-[2px] before:bg-current ${h.source === "ai" ? "bg-blue-50 text-blue-800" : h.source === "ui" ? "bg-accent-tint text-accent" : "bg-line-soft text-muted"}`}>
                   {SOURCE[h.source] ?? h.source}
                 </span>
                 <span className="min-w-0">
                   <span className="block">{h.summary ?? "Changed the setup"}</span>
-                  <span className="text-xs text-muted">{when(h.created_at)} · v{h.from_version} → v{h.to_version}</span>
+                  <span className="num text-xs text-muted">{when(h.created_at)} · v{h.from_version} → v{h.to_version}</span>
                 </span>
               </li>
             ))}

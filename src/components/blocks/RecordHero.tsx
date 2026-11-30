@@ -12,12 +12,12 @@ export function HeroPhoto({ value, label }: { value: unknown; label: string }) {
   const viewer = useMediaViewer();
   const bridge = useSandbox()?.bridge;
   const files = asFiles(value);
-  const img = <CoverImage value={value} label={label} className="h-44 w-full rounded-2xl sm:h-40 sm:w-60" />;
+  const img = <CoverImage value={value} label={label} className="h-44 w-full rounded-lg sm:h-40 sm:w-60" />;
   if (!files.length) return <div className="shrink-0">{img}</div>;
   return (
     <button type="button" className="relative shrink-0 text-left" onClick={() => viewer?.open(files, 0, bridge)} aria-label={`Photos of ${label}`}>
       {img}
-      {files.length > 1 && <span className="absolute bottom-2 left-2 rounded-full bg-ink/70 px-2 py-0.5 text-xs font-semibold text-white">{files.length} photos</span>}
+      {files.length > 1 && <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 text-xs font-medium leading-[18px] text-white">{files.length} photos</span>}
     </button>
   );
 }
@@ -47,6 +47,8 @@ export function StageStepper({ table, recordId, field, label, value, steps }: { 
     router.refresh();
   };
   const color = at >= 0 ? steps[at].color : "var(--accent)";
+  // Text in the step's colour keeps contrast on light and dark cards.
+  const text = `color-mix(in srgb, ${color} var(--badge-mix), var(--ink))`;
   return (
     <div className="mt-4">
       <ol aria-label={label} className="flex gap-1">
@@ -56,8 +58,8 @@ export function StageStepper({ table, recordId, field, label, value, steps }: { 
           return (
             <li key={s.id} className="min-w-0 flex-1">
               <button type="button" disabled={!sandbox} onClick={() => void go(s.id)} className="group block w-full text-left" aria-current={here ? "step" : undefined} title={`${label}: ${s.label}`}>
-                <span className="block h-2 rounded-full transition-colors" style={{ background: done || here ? color : "var(--line)", opacity: done ? 0.55 : 1 }} />
-                <span className={`mt-1.5 hidden truncate text-[11px] md:block ${here ? "font-bold" : "text-muted group-hover:text-ink"}`} style={here ? { color } : undefined}>
+                <span className="block h-1.5 rounded-[2px] transition-colors" style={{ background: done || here ? color : "var(--line)", opacity: done ? 0.55 : 1 }} />
+                <span className={`mt-1.5 hidden truncate text-[11px] md:block ${here ? "font-medium" : "text-muted group-hover:text-ink"}`} style={here ? { color: text } : undefined}>
                   {done && <Check className="mr-0.5 inline h-3 w-3" aria-hidden />}
                   {s.label}
                 </span>
@@ -68,11 +70,11 @@ export function StageStepper({ table, recordId, field, label, value, steps }: { 
       </ol>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <span className="text-sm md:hidden">
-          <b style={{ color }}>{at >= 0 ? steps[at].label : "Not started"}</b>
-          <span className="text-muted"> · step {Math.max(at + 1, 0)} of {steps.length}</span>
+          <b className="font-medium" style={{ color: text }}>{at >= 0 ? steps[at].label : "Not started"}</b>
+          <span className="text-muted"> · step <span className="num">{Math.max(at + 1, 0)}</span> of <span className="num">{steps.length}</span></span>
         </span>
         {next && sandbox && (
-          <button type="button" className="btn-primary px-4 py-1.5 text-sm" style={{ background: next.color, borderColor: next.color }} onClick={() => void go(next.id)}>
+          <button type="button" className="btn-primary px-3 py-1.5" onClick={() => void go(next.id)}>
             <ArrowRight className="h-4 w-4" /> {next.label}
           </button>
         )}

@@ -15,9 +15,9 @@ type Hit = { table: string; tableLabel: string; id: string; title: string };
 export function SearchButton({ onClick }: { onClick?: () => void }) {
   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
   return (
-    <button type="button" onClick={() => { onClick?.(); window.dispatchEvent(new Event("one:search")); }} className="mb-3 flex w-full items-center gap-2 rounded-full border border-line bg-ground px-4 py-2 text-sm text-muted hover:text-ink">
+    <button type="button" onClick={() => { onClick?.(); window.dispatchEvent(new Event("one:search")); }} className="mb-3 flex w-full items-center gap-2 rounded-md border border-line bg-card px-2 py-1.5 text-[13px] text-muted hover:border-[color-mix(in_srgb,var(--ink)_22%,var(--line))] hover:text-ink">
       <Search className="h-4 w-4" /> Search
-      <kbd className="ml-auto rounded-md border border-line px-1.5 text-[11px]" suppressHydrationWarning>{mac ? "⌘K" : "Ctrl K"}</kbd>
+      <kbd className="num ml-auto rounded border border-line px-1 text-[10.5px] text-faint" suppressHydrationWarning>{mac ? "⌘K" : "Ctrl K"}</kbd>
     </button>
   );
 }
@@ -80,10 +80,10 @@ export function GlobalSearch() {
   return (
     <>
       {open && (
-        <div className="fixed inset-0 z-[90] flex items-start justify-center bg-ink/30 px-4 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
-          <div className="w-full max-w-xl overflow-hidden rounded-card border border-line bg-card shadow-soft" role="dialog" aria-label="Search">
+        <div className="fixed inset-0 z-[90] flex items-start justify-center bg-[color-mix(in_srgb,var(--rail)_40%,rgb(10_12_11/0.38))] px-4 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
+          <div className="w-full max-w-xl overflow-hidden rounded-xl border border-line bg-card shadow-pop" role="dialog" aria-label="Search">
             <label className="flex items-center gap-3 border-b border-line px-4 py-3">
-              <Search className="h-5 w-5 text-muted" />
+              <Search className="h-4 w-4 text-faint" />
               <input
                 ref={input}
                 value={q}
@@ -94,12 +94,12 @@ export function GlobalSearch() {
                   if (e.key === "Enter" && hits[active]) go(hits[active]);
                 }}
                 placeholder="Search clients, jobs, invoices…"
-                className="min-w-0 flex-1 bg-transparent text-base outline-none"
+                className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint"
                 aria-label="Search everything"
               />
-              <kbd className="rounded-md border border-line px-1.5 text-[11px] text-muted">Esc</kbd>
+              <kbd className="num rounded border border-line px-1 text-[10.5px] text-faint">Esc</kbd>
             </label>
-            <div className="max-h-[55vh] overflow-y-auto p-2">
+            <div className="max-h-[55vh] overflow-y-auto p-1.5">
               {q.trim().length < 2 ? (
                 <p className="px-3 py-6 text-center text-sm text-muted">Type a name, phone number, address or anything else.</p>
               ) : busy && !hits.length ? (
@@ -109,11 +109,11 @@ export function GlobalSearch() {
               ) : (
                 groups.map((g) => (
                   <div key={g} className="mb-1">
-                    <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-muted">{g}</p>
+                    <p className="px-2.5 pb-1 pt-2 text-xs font-medium text-faint">{g}</p>
                     {hits.filter((h) => h.tableLabel === g).map((h) => {
                       const i = hits.indexOf(h);
                       return (
-                        <button key={`${h.table}:${h.id}`} type="button" onMouseEnter={() => setActive(i)} onClick={() => go(h)} className={`flex w-full items-center rounded-xl px-3 py-2 text-left text-sm ${i === active ? "bg-accent-tint text-accent" : "hover:bg-ground"}`}>
+                        <button key={`${h.table}:${h.id}`} type="button" onMouseEnter={() => setActive(i)} onClick={() => go(h)} className={`flex w-full items-center rounded-md px-2.5 py-2 text-left text-sm ${i === active ? "bg-ink/[0.05] text-ink" : "hover:bg-ink/[0.025]"}`}>
                           <span className="truncate font-medium">{h.title}</span>
                         </button>
                       );

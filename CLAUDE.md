@@ -40,7 +40,7 @@ Read `docs/` before building a feature. Build order: `docs/roadmap.md`.
   page or a separate add page. Lists and tables also have "+ Add" in their header (same modal).
 - **Search and filters above every table/list,** and app-wide search (⌘K) in the menu.
 - **Settings and other multi-part screens get a top tab menu** — owners never scroll to find a section.
-- Record pages for every record; status/choice values as coloured badges; the theme everywhere (light and dark).
+- Record pages for every record; status/choice values as coloured badges; the theme everywhere, in light and dark.
 
 ## Stack
 - Next.js (App Router, TypeScript, server actions) on Vercel
@@ -52,6 +52,7 @@ Read `docs/` before building a feature. Build order: `docs/roadmap.md`.
 - TypeScript strict. Validate all blueprint/config JSON with zod schemas in `src/schema/`.
 - Blueprint changes go through one function (`applyChangeSet`) — never mutate config ad hoc.
 - Tests for the blueprint engine, slot finder and permission checks are required.
-- UI: light, warm look. Off-white `#F7F5F0` ground, white cards, accent forest green `#17694F`,
-  font Plus Jakarta Sans, pill buttons. No purple, no dark sidebar. See `docs/design.md`.
+- UI: the "Ledger" system — warm neutrals, accent forest green `#17694F`, Inter + Geist Mono for figures,
+  8px cards / 6px buttons, thin borders instead of shadows. Light and dark are both required: use the
+  theme tokens, never hex colours. No purple. See `docs/design.md` and `docs/design-screens/Ledger.html`.
 - Keep replies and PR descriptions short.

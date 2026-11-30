@@ -1,5 +1,6 @@
 "use client";
 
+import { useDarkMode } from "@/theme/useMode";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
@@ -73,7 +74,8 @@ export function SandboxFrame({
   const [confirm, setConfirm] = useState<{ title: string; body: string; yes: string; danger?: boolean; resolve: (ok: boolean) => void } | null>(null);
   const ask = (c: Omit<NonNullable<typeof confirm>, "resolve">) => new Promise<boolean>((resolve) => setConfirm({ ...c, resolve }));
   const themeKey = JSON.stringify(theme ?? null);
-  const srcDoc = useMemo(() => (origin ? sandboxSrcdoc(origin, JSON.parse(themeKey) ?? undefined, css) : undefined), [origin, themeKey, css]);
+  const dark = useDarkMode();
+  const srcDoc = useMemo(() => (origin ? sandboxSrcdoc(origin, JSON.parse(themeKey) ?? undefined, css, dark) : undefined), [origin, themeKey, css, dark]);
   const init = useRef<HostToFrame>({ type: "init", compiled, props, schema, autoHeight });
   useEffect(() => {
     init.current = { type: "init", compiled, props, schema, autoHeight };
@@ -259,11 +261,11 @@ export function SandboxFrame({
         />
       )}
       {crash && (
-        <p className="absolute inset-x-3 bottom-3 flex items-center gap-2 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">
+        <p className="absolute inset-x-3 bottom-3 flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 shadow-pop">
           <AlertTriangle className="h-4 w-4 shrink-0" /> This part hit an error: {crash}. Ask the assistant to fix it, or undo the last change.
         </p>
       )}
-      {toast && <p role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm text-white shadow-soft">{toast}</p>}
+      {toast && <p role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-md bg-ink px-3.5 py-2 text-[13px] font-medium text-ground shadow-pop">{toast}</p>}
       <RecordDialog
         request={form?.request ?? null}
         schema={schema}
@@ -277,9 +279,9 @@ export function SandboxFrame({
       />
       <Dialog open={!!confirm} onClose={() => { confirm?.resolve(false); setConfirm(null); }} title={confirm?.title ?? ""}>
         <p className="whitespace-pre-line text-sm text-muted">{confirm?.body}</p>
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-4 flex justify-end gap-2">
           <button type="button" className="btn-ghost" onClick={() => { confirm?.resolve(false); setConfirm(null); }}>Cancel</button>
-          <button type="button" className={confirm?.danger ? "btn bg-red-700 text-white hover:bg-red-800" : "btn-primary"} onClick={() => { confirm?.resolve(true); setConfirm(null); }}>{confirm?.yes}</button>
+          <button type="button" className={confirm?.danger ? "btn bg-bad text-on-accent hover:bg-bad/90" : "btn-primary"} onClick={() => { confirm?.resolve(true); setConfirm(null); }}>{confirm?.yes}</button>
         </div>
       </Dialog>
     </div>

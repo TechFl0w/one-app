@@ -1,4 +1,3 @@
-import { Code2 } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { functionsAvailable } from "@/server/functions";
 import { CodeSettings, type KeyRow, type RunRow } from "@/components/code/CodeSettings";
@@ -14,10 +13,7 @@ export default async function CodeSettingsPage({ params }: PageProps<"/b/[busine
   const app = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-6 flex items-center gap-3">
-        <Code2 className="h-6 w-6 text-accent" />
-        <h1 className="text-2xl font-bold tracking-tight">API keys & server code</h1>
-      </div>
+      <h1 className="mb-5 text-[22px] font-semibold tracking-[-0.02em]">API keys & server code</h1>
       <CodeSettings
         available={functionsAvailable()}
         keys={(keys ?? []) as KeyRow[]}

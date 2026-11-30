@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Inbox } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { ensureEmailSettings } from "@/server/email";
 import { emailDomains, inboundAddress } from "@/email/compose";
@@ -9,12 +8,12 @@ import { markInboxRead } from "../email-actions";
 import { conversationMessages, markConversationRead, replyAction, setConversationMode } from "../whatsapp-actions";
 
 function Tabs({ businessId, active, waUnread }: { businessId: string; active: "email" | "whatsapp"; waUnread: number }) {
-  const cls = (on: boolean) => `rounded-full px-4 py-1.5 text-sm ${on ? "bg-accent text-white" : "text-muted hover:bg-white"}`;
+  const cls = (on: boolean) => `-mb-px border-b-2 py-2.5 text-sm font-medium transition-colors ${on ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink"}`;
   return (
-    <nav className="mb-4 flex gap-2" aria-label="Inbox channels">
+    <nav className="mb-4 flex gap-5 border-b border-line" aria-label="Inbox channels">
       <Link href={`/b/${businessId}/inbox`} className={cls(active === "email")} aria-current={active === "email" ? "page" : undefined}>Email</Link>
       <Link href={`/b/${businessId}/inbox?tab=whatsapp`} className={cls(active === "whatsapp")} aria-current={active === "whatsapp" ? "page" : undefined}>
-        WhatsApp{waUnread > 0 ? ` (${waUnread})` : ""}
+        WhatsApp{waUnread > 0 ? <span className="num ml-1.5 text-xs text-faint">({waUnread})</span> : ""}
       </Link>
     </nav>
   );
@@ -37,12 +36,9 @@ export default async function InboxPage({ params, searchParams }: PageProps<"/b/
   if (tab === "whatsapp") {
     return (
       <div className="mx-auto max-w-5xl">
-        <div className="mb-2 flex items-center gap-3">
-          <Inbox className="h-6 w-6 text-accent" />
-          <h1 className="text-2xl font-bold tracking-tight">Inbox</h1>
-        </div>
+        <h1 className="mb-4 text-[22px] font-semibold tracking-[-0.02em]">Inbox</h1>
         {tabs}
-        <p className="mb-6 text-sm text-muted">
+        <p className="mb-4 text-[13px] text-muted">
           The assistant answers customers on WhatsApp and hands over anything it can’t handle. <Link className="text-accent hover:underline" href={`/b/${businessId}/settings/whatsapp`}>WhatsApp settings</Link>
         </p>
         <WhatsAppInbox

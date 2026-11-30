@@ -10,11 +10,11 @@ export function CalendarFeedRow({ name, url, reset }: { name: string; url: strin
   return (
     <li className="flex flex-wrap items-center gap-2 py-2.5">
       <span className="min-w-0 flex-1 text-sm font-medium">{name}</span>
-      <a className="btn-ghost px-3 py-1.5 text-xs" href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`} target="_blank" rel="noopener noreferrer">Add to Google</a>
-      <a className="btn-ghost px-3 py-1.5 text-xs" href={webcal}>Apple / Outlook</a>
+      <a className="btn-ghost px-2.5 py-1 text-xs" href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`} target="_blank" rel="noopener noreferrer">Add to Google</a>
+      <a className="btn-ghost px-2.5 py-1 text-xs" href={webcal}>Apple / Outlook</a>
       <button
         type="button"
-        className="btn-ghost px-3 py-1.5 text-xs"
+        className="btn-ghost px-2.5 py-1 text-xs"
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(url);
@@ -28,7 +28,7 @@ export function CalendarFeedRow({ name, url, reset }: { name: string; url: strin
         {copied ? <Check className="h-3.5 w-3.5 text-accent" /> : <Copy className="h-3.5 w-3.5" />} {copied ? "Copied" : "Copy link"}
       </button>
       <form action={reset}>
-        <button className="px-2 py-1.5 text-xs text-muted hover:text-ink hover:underline" title="Makes a new link; the old one stops working">New link</button>
+        <button className="rounded-md px-2 py-1 text-xs text-muted hover:text-ink hover:underline" title="Makes a new link; the old one stops working">New link</button>
       </form>
     </li>
   );

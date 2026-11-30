@@ -103,23 +103,23 @@ export function CalendarBlock({
   const todayKey = isoDate(nowParts);
 
   return (
-    <div className="h-full overflow-auto px-5 pb-5">
+    <div className="h-full overflow-auto px-4 pb-4">
       <div className="flex min-w-max">
-        <div className="sticky left-0 z-10 w-12 shrink-0 bg-card pt-8" style={hasAllDay ? { paddingTop: 32 + allDayRows * 26 + 8 } : undefined}>
+        <div className="sticky left-0 z-10 w-14 shrink-0 bg-card pt-8" style={hasAllDay ? { paddingTop: 32 + allDayRows * 26 + 8 } : undefined}>
           {hours.map((h) => (
-            <div key={h} className="relative text-[11px] text-muted" style={{ height: HOUR_PX }}>
-              <span className="absolute -top-2">{new Intl.DateTimeFormat(ctx.locale ?? "en-CA", { hour: "numeric", timeZone: "UTC" }).format(Date.UTC(2000, 0, 1, h))}</span>
+            <div key={h} className="num relative text-[10.5px] text-faint" style={{ height: HOUR_PX }}>
+              <span className="absolute -top-2 right-2 whitespace-nowrap">{new Intl.DateTimeFormat(ctx.locale ?? "en-CA", { hour: "numeric", timeZone: "UTC" }).format(Date.UTC(2000, 0, 1, h))}</span>
             </div>
           ))}
         </div>
         {columns.map((c) => (
-          <div key={c.key} className="min-w-36 flex-1 border-l border-line/70">
+          <div key={c.key} className="min-w-36 flex-1 border-l border-line-soft">
             <div className="sticky top-0 z-10 bg-card">
-              <div className="h-8 truncate px-2 text-xs font-semibold leading-8">{c.label}</div>
+              <div className="h-8 truncate px-2 text-[13px] font-medium leading-8">{c.label}</div>
               {hasAllDay && (
                 <div className="space-y-0.5 px-1 pb-2" style={{ minHeight: allDayRows * 26 + 8 }}>
                   {c.allDay.map(({ r, label }) => (
-                    <OpenRecord key={r.id} table={table.id} recordId={r.id} className="block truncate rounded-md bg-accent px-2 py-0.5 text-xs font-semibold text-white hover:brightness-110" title={`${label} · ${recordLabel(table, r, labels)}`}>
+                    <OpenRecord key={r.id} table={table.id} recordId={r.id} className="block truncate rounded-md border px-2 py-0.5 text-xs font-medium hover:brightness-95 border-[color-mix(in_srgb,var(--accent)_30%,var(--card))] bg-[color-mix(in_srgb,var(--accent)_10%,var(--card))] text-[color-mix(in_srgb,var(--accent)_70%,var(--ink))]" title={`${label} · ${recordLabel(table, r, labels)}`}>
                       {recordLabel(table, r, labels)} <span className="font-normal opacity-80">· {label}</span>
                     </OpenRecord>
                   ))}
@@ -128,22 +128,22 @@ export function CalendarBlock({
             </div>
             <div className="relative" style={{ height }}>
               {hours.map((h) => (
-                <div key={h} className="border-t border-line/50" style={{ height: HOUR_PX }} />
+                <div key={h} className="border-t border-line-soft" style={{ height: HOUR_PX }} />
               ))}
               {(!week || c.key === todayKey) && nowTop >= 0 && nowTop <= height && (
-                <div className="absolute inset-x-0 z-[5] border-t-2 border-accent/70" style={{ top: nowTop }} aria-hidden />
+                <div className="absolute inset-x-0 z-[5] border-t-[1.5px] border-bad before:absolute before:-left-1 before:-top-[4.5px] before:h-[7px] before:w-[7px] before:rounded-full before:bg-bad" style={{ top: nowTop }} aria-hidden />
               )}
               {c.items.map(({ r, top, height: h, time, lane, lanes }) => (
                 <OpenRecord
                   key={r.id}
                   table={table.id}
                   recordId={r.id}
-                  className="absolute overflow-hidden rounded-lg border-l-[3px] border-accent bg-accent-tint px-2 py-1 text-xs ring-1 ring-card hover:z-[6] hover:brightness-95"
+                  className="absolute overflow-hidden rounded-md border px-2 py-1 text-xs leading-snug ring-1 ring-card hover:z-[6] hover:brightness-95 border-[color-mix(in_srgb,var(--accent)_30%,var(--card))] bg-[color-mix(in_srgb,var(--accent)_10%,var(--card))] text-[color-mix(in_srgb,var(--accent)_70%,var(--ink))]"
                   style={{ top, height: h, left: `calc(${(lane / lanes) * 100}% + 4px)`, width: `calc(${100 / lanes}% - 8px)` }}
                   title={`${time} · ${recordLabel(table, r, labels)}`}
                 >
-                  <p className="truncate font-semibold text-accent">{recordLabel(table, r, labels)}</p>
-                  <p className="truncate text-muted">{time}</p>
+                  <p className="truncate font-semibold">{recordLabel(table, r, labels)}</p>
+                  <p className="num truncate text-[10.5px] opacity-75">{time}</p>
                 </OpenRecord>
               ))}
             </div>

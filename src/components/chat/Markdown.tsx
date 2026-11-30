@@ -57,7 +57,7 @@ export function inline(s: string): ReactNode[] {
     const t = m[0];
     const k = `${m.index}`;
     if (t.startsWith("**") || t.startsWith("__")) out.push(<strong key={k} className="font-semibold">{t.slice(2, -2)}</strong>);
-    else if (t.startsWith("`")) out.push(<code key={k} className="rounded bg-card px-1 py-0.5 text-[0.9em]">{t.slice(1, -1)}</code>);
+    else if (t.startsWith("`")) out.push(<code key={k} className="num rounded border border-line-soft bg-ground px-1 py-px text-[0.88em]">{t.slice(1, -1)}</code>);
     else if (t.startsWith("[")) {
       const [, label, href] = /^\[([^\]]+)\]\((.+)\)$/.exec(t)!;
       out.push(<a key={k} href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-accent underline underline-offset-2">{label}</a>);

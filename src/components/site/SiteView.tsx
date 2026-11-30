@@ -20,19 +20,19 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
   const b = bp.business;
   const phoneHref = b.phone ? `tel:${b.phone.replace(/[^+\d]/g, "")}` : null;
   const cta = (kind: "book" | "contact" | "call" | undefined, light = false) => {
-    const cls = light ? "btn bg-white px-6 py-3 text-base text-ink hover:bg-white/90" : "btn-primary px-6 py-3 text-base";
-    if (kind === "book" && bookHref) return <a href={bookHref} className={cls}><CalendarCheck className="h-5 w-5" /> Book online</a>;
-    if (kind === "call" && phoneHref) return <a href={phoneHref} className={cls}><Phone className="h-5 w-5" /> Call us</a>;
+    const cls = light ? "btn bg-card px-5 py-2.5 text-[15px] text-ink hover:bg-ground" : "btn-primary px-5 py-2.5 text-[15px]";
+    if (kind === "book" && bookHref) return <a href={bookHref} className={cls}><CalendarCheck className="h-4 w-4" /> Book online</a>;
+    if (kind === "call" && phoneHref) return <a href={phoneHref} className={cls}><Phone className="h-4 w-4" /> Call us</a>;
     if (kind === "contact" && contact) return <a href="#contact" className={cls}>Get in touch</a>;
     return null;
   };
   const img = (p?: { path: string }) => (p ? photos[p.path] : undefined);
 
   return (
-    <div className="min-h-screen bg-[var(--ground)] text-ink">
-      <nav className="sticky top-0 z-30 border-b border-line/70 bg-[var(--ground)]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-accent text-sm font-extrabold text-white">
+    <div className="min-h-screen bg-ground text-ink">
+      <nav className="sticky top-0 z-30 border-b border-line bg-ground/90 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-2.5 px-4 sm:px-6">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-accent text-xs font-semibold text-on-accent">
             {b.logo && photos[b.logo.path] ? (
               // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
               <img src={photos[b.logo.path]} alt="" className="h-full w-full object-cover" />
@@ -40,10 +40,10 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
               initials(b.name)
             )}
           </span>
-          <span className="truncate font-extrabold tracking-tight">{b.name}</span>
+          <span className="truncate text-[15px] font-semibold tracking-[-0.01em]">{b.name}</span>
           <span className="ml-auto flex items-center gap-2">
-            {phoneHref && <a href={phoneHref} className="hidden rounded-full px-3 py-2 text-sm font-semibold hover:bg-card sm:inline-flex">{b.phone}</a>}
-            {bookHref ? <a href={bookHref} className="btn-primary px-4 py-2">Book</a> : contact ? <a href="#contact" className="btn-primary px-4 py-2">Contact</a> : null}
+            {phoneHref && <a href={phoneHref} className="num hidden rounded-md px-2.5 py-1.5 text-[13px] text-muted hover:bg-ink/[0.04] hover:text-ink sm:inline-flex">{b.phone}</a>}
+            {bookHref ? <a href={bookHref} className="btn-primary py-1.5">Book</a> : contact ? <a href="#contact" className="btn-primary py-1.5">Contact</a> : null}
           </span>
         </div>
       </nav>
@@ -58,17 +58,17 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                   // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
                   <img src={pic} alt="" className="absolute inset-0 h-full w-full object-cover" />
                 ) : (
-                  <div className="absolute inset-0" style={{ background: "radial-gradient(circle at 15% 20%, color-mix(in srgb, var(--accent) 35%, white), transparent 55%), linear-gradient(135deg, var(--accent), var(--accent-hover))" }} />
+                  <div className="absolute inset-0 bg-accent" style={{ backgroundImage: "radial-gradient(color-mix(in srgb, var(--on-accent) 16%, transparent) 1px, transparent 1.5px)", backgroundSize: "16px 16px" }} />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-black/20 to-black/5" />
-                <div className="relative mx-auto flex min-h-[62vh] max-w-6xl flex-col justify-end px-4 pb-14 pt-24 text-white sm:px-6 sm:pb-20">
-                  <h1 className="max-w-3xl text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-6xl">{s.title ?? b.name}</h1>
-                  {s.subtitle && <p className="mt-4 max-w-xl text-lg text-white/85 sm:text-xl">{s.subtitle}</p>}
-                  <div className="mt-8 flex flex-wrap gap-3">
+                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-black/0" />
+                <div className="relative mx-auto flex min-h-[58vh] max-w-6xl flex-col justify-end px-4 pb-12 pt-24 text-white sm:px-6 sm:pb-16">
+                  <h1 className="max-w-3xl text-[38px] font-semibold leading-[1.05] tracking-[-0.03em] sm:text-[56px]">{s.title ?? b.name}</h1>
+                  {s.subtitle && <p className="mt-3 max-w-xl text-base text-white/85 sm:text-lg">{s.subtitle}</p>}
+                  <div className="mt-7 flex flex-wrap gap-2.5">
                     {cta(s.cta, true)}
                     {b.address && (
-                      <a href={`https://maps.google.com/?q=${encodeURIComponent(b.address)}`} target="_blank" rel="noopener noreferrer" className="btn border border-white/40 px-5 py-3 text-base text-white hover:bg-white/10">
-                        <MapPin className="h-5 w-5" /> Directions
+                      <a href={`https://maps.google.com/?q=${encodeURIComponent(b.address)}`} target="_blank" rel="noopener noreferrer" className="btn border border-white/40 px-5 py-2.5 text-[15px] text-white hover:bg-white/10">
+                        <MapPin className="h-4 w-4" /> Directions
                       </a>
                     )}
                   </div>
@@ -78,7 +78,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           }
           case "banner":
             return (
-              <div key={s.id} className={`px-4 py-3 text-center text-sm font-semibold sm:text-base ${s.tone === "amber" ? "bg-amber-100 text-amber-900" : s.tone === "neutral" ? "bg-card text-ink" : "bg-accent text-white"}`}>
+              <div key={s.id} className={`border-b border-line px-4 py-2.5 text-center text-sm font-medium ${s.tone === "amber" ? "bg-amber-50 text-amber-900" : s.tone === "neutral" ? "bg-card text-ink" : "bg-accent text-on-accent"}`}>
                 {s.text}
               </div>
             );
@@ -88,29 +88,29 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
             const groups = [...new Set(list.map((x) => x.category ?? ""))];
             return (
               <Section key={s.id} id="services" title={s.title ?? "Services"} intro={s.intro}>
-                <div className="space-y-10">
+                <div className="space-y-8">
                   {groups.map((g) => (
                     <div key={g || "all"}>
-                      {g && groups.length > 1 && <h3 className="mb-4 text-sm font-bold uppercase tracking-wider text-accent">{g}</h3>}
+                      {g && groups.length > 1 && <h3 className="mb-3 text-[15px] font-semibold">{g}</h3>}
                       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         {list.filter((x) => (x.category ?? "") === g).map((x) => {
                           const Icon = iconFor(x.name);
                           const prices = [x.price, ...Object.values(x.variants ?? {}).map((v) => v.price)].filter((p): p is number => p != null);
                           return (
-                            <div key={x.id} className="card flex gap-4 p-5">
+                            <div key={x.id} className="card flex gap-3.5 p-4">
                               {x.photo && photos[x.photo] ? (
                                 // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                                <img src={photos[x.photo]} alt="" className="h-16 w-16 shrink-0 rounded-2xl object-cover" />
+                                <img src={photos[x.photo]} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
                               ) : (
-                                <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-accent-tint text-accent"><Icon className="h-7 w-7" /></span>
+                                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-accent-tint text-accent"><Icon className="h-6 w-6" strokeWidth={1.75} /></span>
                               )}
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-baseline justify-between gap-3">
-                                  <p className="font-bold leading-snug">{x.name}</p>
-                                  {prices.length > 0 && <p className="shrink-0 font-bold tabular-nums">{new Set(prices).size > 1 ? "from " : ""}{money(Math.min(...prices))}</p>}
+                                  <p className="text-[15px] font-semibold leading-snug">{x.name}</p>
+                                  {prices.length > 0 && <p className="shrink-0 font-medium">{new Set(prices).size > 1 && <span className="text-xs font-normal text-muted">from </span>}<span className="num">{money(Math.min(...prices))}</span></p>}
                                 </div>
-                                {x.description && <p className="mt-1 text-sm text-muted">{x.description}</p>}
-                                <p className="mt-1 flex items-center gap-1 text-sm text-muted"><Clock className="h-3.5 w-3.5" /> {x.durationMin} min</p>
+                                {x.description && <p className="mt-1 text-[13px] text-muted">{x.description}</p>}
+                                <p className="mt-1.5 flex items-center gap-1 text-[13px] text-muted"><Clock className="h-3.5 w-3.5" /> <span className="num">{x.durationMin} min</span></p>
                               </div>
                             </div>
                           );
@@ -119,7 +119,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                     </div>
                   ))}
                 </div>
-                {bookHref && <div className="mt-8">{cta("book")}</div>}
+                {bookHref && <div className="mt-6">{cta("book")}</div>}
               </Section>
             );
           }
@@ -128,16 +128,16 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
             if (!people.length) return null;
             return (
               <Section key={s.id} title={s.title ?? "Our team"} intro={s.intro}>
-                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                   {people.map((p) => (
                     <div key={p.id} className="card overflow-hidden text-center">
                       {p.photo && photos[p.photo] ? (
                         // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
                         <img src={photos[p.photo]} alt="" className="aspect-square w-full object-cover" />
                       ) : (
-                        <div className="flex aspect-square w-full items-center justify-center bg-accent-tint text-4xl font-extrabold text-accent">{initials(p.name)}</div>
+                        <div className="flex aspect-square w-full items-center justify-center border-b border-line bg-accent-tint text-3xl font-semibold tracking-[-0.02em] text-accent">{initials(p.name)}</div>
                       )}
-                      <p className="p-4 font-bold">{p.name}</p>
+                      <p className="px-4 py-3 text-sm font-semibold">{p.name}</p>
                     </div>
                   ))}
                 </div>
@@ -149,10 +149,10 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
             return (
               <Section key={s.id} title={s.title ?? "About us"}>
                 <div className={`grid items-center gap-8 ${pic ? "md:grid-cols-2" : ""}`}>
-                  <p className="whitespace-pre-line text-lg leading-relaxed text-muted">{s.text}</p>
+                  <p className="whitespace-pre-line text-[17px] leading-relaxed text-muted">{s.text}</p>
                   {pic && (
                     // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                    <img src={pic} alt="" className="aspect-[4/3] w-full rounded-card object-cover" />
+                    <img src={pic} alt="" className="aspect-[4/3] w-full rounded-card border border-line object-cover" />
                   )}
                 </div>
               </Section>
@@ -166,7 +166,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
                   {pics.map((u, i) => (
                     // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                    <img key={i} src={u} alt="" loading="lazy" className={`w-full rounded-2xl object-cover ${i === 0 ? "col-span-2 row-span-2 aspect-square" : "aspect-square"}`} />
+                    <img key={i} src={u} alt="" loading="lazy" className={`w-full rounded-card object-cover ${i === 0 ? "col-span-2 row-span-2 aspect-square" : "aspect-square"}`} />
                   ))}
                 </div>
               </Section>
@@ -177,42 +177,42 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
               <Section key={s.id} title={s.title ?? "What clients say"}>
                 <div className="grid gap-4 md:grid-cols-3">
                   {s.quotes.map((q, i) => (
-                    <figure key={i} className="card p-6">
+                    <figure key={i} className="card flex flex-col p-5">
                       <div className="mb-3 flex gap-0.5 text-accent">{Array.from({ length: 5 }, (_, k) => <Star key={k} className="h-4 w-4" fill="currentColor" />)}</div>
-                      <Quote className="h-5 w-5 text-muted/40" />
-                      <blockquote className="mt-1 leading-relaxed">{q.text}</blockquote>
-                      <figcaption className="mt-4 text-sm font-semibold text-muted">— {q.name}</figcaption>
+                      <Quote className="h-4 w-4 text-faint" />
+                      <blockquote className="mt-1.5 text-[15px] leading-relaxed">{q.text}</blockquote>
+                      <figcaption className="mt-auto pt-4 text-[13px] font-medium text-muted">— {q.name}</figcaption>
                     </figure>
                   ))}
                 </div>
-                {s.link && b.reviewUrl && <a href={b.reviewUrl} target="_blank" rel="noopener noreferrer" className="mt-6 inline-block font-semibold text-accent hover:underline">Read more reviews</a>}
+                {s.link && b.reviewUrl && <a href={b.reviewUrl} target="_blank" rel="noopener noreferrer" className="mt-5 inline-block text-sm font-medium text-accent hover:underline">Read more reviews</a>}
               </Section>
             );
           case "hours": {
             const hours = bp.scheduling?.hours;
             return (
               <Section key={s.id} id="visit" title={s.title ?? "Visit us"}>
-                <div className="grid gap-6 md:grid-cols-2">
+                <div className="grid gap-4 md:grid-cols-2">
                   {hours && (
-                    <div className="card p-6">
-                      <p className="mb-3 flex items-center gap-2 font-bold"><Clock className="h-5 w-5 text-accent" /> Opening hours</p>
-                      <dl className="divide-y divide-line text-sm">
+                    <div className="card overflow-hidden">
+                      <p className="flex items-center gap-2 border-b border-line px-4 py-3 text-sm font-semibold"><Clock className="h-4 w-4 text-accent" /> Opening hours</p>
+                      <dl className="divide-y divide-line-soft px-4 text-sm">
                         {DAYS.map(([d, label]) => (
-                          <div key={d} className="flex justify-between py-2">
+                          <div key={d} className="flex h-10 items-center justify-between">
                             <dt className="text-muted">{label}</dt>
-                            <dd className="font-medium tabular-nums">{hours[d]?.length ? hours[d]!.map(([a, z]) => `${hm(a)}–${hm(z)}`).join(", ") : "Closed"}</dd>
+                            <dd className="num font-medium">{hours[d]?.length ? hours[d]!.map(([a, z]) => `${hm(a)}–${hm(z)}`).join(", ") : "Closed"}</dd>
                           </div>
                         ))}
                       </dl>
                     </div>
                   )}
-                  <div className="card flex flex-col gap-3 p-6">
+                  <div className="card flex flex-col gap-3 p-5">
                     {b.address && (
-                      <a href={`https://maps.google.com/?q=${encodeURIComponent(b.address)}`} target="_blank" rel="noopener noreferrer" className="flex items-start gap-2 font-semibold hover:underline">
-                        <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-accent" /> {b.address}
+                      <a href={`https://maps.google.com/?q=${encodeURIComponent(b.address)}`} target="_blank" rel="noopener noreferrer" className="flex items-start gap-2 font-medium hover:underline">
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-accent" /> {b.address}
                       </a>
                     )}
-                    {phoneHref && <a href={phoneHref} className="flex items-center gap-2 font-semibold hover:underline"><Phone className="h-5 w-5 text-accent" /> {b.phone}</a>}
+                    {phoneHref && <a href={phoneHref} className="flex items-center gap-2 font-medium hover:underline"><Phone className="h-4 w-4 text-accent" /> <span className="num">{b.phone}</span></a>}
                     {!b.address && !phoneHref && <p className="text-sm text-muted">Get in touch below.</p>}
                     {bookHref && <div className="mt-auto pt-3">{cta("book")}</div>}
                   </div>
@@ -230,11 +230,11 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
       })}
 
       <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-8 text-sm text-muted sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-6 text-[13px] text-muted sm:px-6">
           <span className="font-semibold text-ink">{b.name}</span>
           {b.address && <span>{b.address}</span>}
-          {b.phone && <span>{b.phone}</span>}
-          <span className="ml-auto">© {new Date().getFullYear()}</span>
+          {b.phone && <span className="num">{b.phone}</span>}
+          <span className="ml-auto text-faint">© <span className="num">{new Date().getFullYear()}</span></span>
         </div>
       </footer>
     </div>
@@ -244,10 +244,10 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
 function Section({ id, title, intro, children }: { id?: string; title: string; intro?: string; children: React.ReactNode }) {
   return (
     <section id={id} className="scroll-mt-20">
-      <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 sm:py-20">
-        <h2 className="text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h2>
-        {intro && <p className="mt-3 max-w-2xl text-lg text-muted">{intro}</p>}
-        <div className="mt-8">{children}</div>
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+        <h2 className="text-[28px] font-semibold tracking-[-0.025em] sm:text-[34px]">{title}</h2>
+        {intro && <p className="mt-2 max-w-2xl text-base text-muted">{intro}</p>}
+        <div className="mt-7">{children}</div>
       </div>
     </section>
   );

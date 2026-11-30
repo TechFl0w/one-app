@@ -9,17 +9,17 @@ export default async function ControlLayout({ children }: LayoutProps<"/control"
   const { email } = await requirePlatformAdmin();
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header className="flex flex-wrap items-center gap-2 border-b border-line bg-ink px-4 py-2.5 text-sm text-white md:px-8">
-        <Link href="/control" className="mr-4 font-bold">
+      <header className="flex flex-wrap items-center gap-2 border-b border-line bg-ink px-4 py-2.5 text-sm text-ground md:px-8">
+        <Link href="/control" className="mr-4 font-semibold">
           One App · Control center
         </Link>
-        <Link href="/control" className="rounded-full px-3 py-1 hover:bg-white/10">
+        <Link href="/control" className="rounded-md px-3 py-1 hover:bg-ground/10">
           Apps
         </Link>
-        <Link href="/control/learning" className="rounded-full px-3 py-1 hover:bg-white/10">
+        <Link href="/control/learning" className="rounded-md px-3 py-1 hover:bg-ground/10">
           Learning
         </Link>
-        <span className="ml-auto text-white/60">{email}</span>
+        <span className="ml-auto text-ground/60">{email}</span>
       </header>
       {children}
     </div>

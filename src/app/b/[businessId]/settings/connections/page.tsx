@@ -1,4 +1,3 @@
-import { Plug } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { mcpUrl } from "@/server/mcp";
 import { Connections, type TokenRow } from "@/components/mcp/Connections";
@@ -15,10 +14,7 @@ export default async function ConnectionsPage({ params }: PageProps<"/b/[busines
     .order("created_at", { ascending: false });
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="mb-6 flex items-center gap-3">
-        <Plug className="h-6 w-6 text-accent" />
-        <h1 className="text-2xl font-bold tracking-tight">Connect AI apps</h1>
-      </div>
+      <h1 className="mb-5 text-[22px] font-semibold tracking-[-0.02em]">Connect AI apps</h1>
       <Connections url={mcpUrl(businessId)} tokens={(data ?? []) as TokenRow[]} create={createTokenAction.bind(null, businessId)} revoke={revokeTokenAction.bind(null, businessId)} />
     </div>
   );

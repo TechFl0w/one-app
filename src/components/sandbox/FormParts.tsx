@@ -150,8 +150,8 @@ export function AddField({ table, onAdded }: { table: string; onAdded: (f: Field
   if (!open)
     return (
       <div className="grid gap-1">
-        {done && <p role="status" className="rounded-xl bg-accent-tint px-3 py-2 text-sm text-accent">{done}</p>}
-        <button type="button" className="inline-flex items-center gap-1 justify-self-start text-sm font-semibold text-accent hover:underline" onClick={() => setOpen(true)}>
+        {done && <p role="status" className="rounded-md bg-accent-tint px-3 py-2 text-sm text-accent">{done}</p>}
+        <button type="button" className="inline-flex items-center gap-1 justify-self-start text-sm font-medium text-accent hover:underline" onClick={() => setOpen(true)}>
           <Plus className="h-4 w-4" /> Add field
         </button>
       </div>
@@ -181,7 +181,7 @@ export function AddField({ table, onAdded }: { table: string; onAdded: (f: Field
     setError(null);
   };
   return (
-    <div className="grid gap-2 rounded-2xl border border-dashed border-line p-3">
+    <div className="grid gap-2 rounded-lg border border-dashed border-line p-3">
       <p className="text-sm font-semibold">New field on {t.label.toLowerCase()}</p>
       <div className="flex flex-wrap gap-2">
         <input className="input min-w-0 flex-[1_1_10rem]" placeholder="Name, e.g. Specialities" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Field name" />
@@ -202,10 +202,10 @@ export function AddField({ table, onAdded }: { table: string; onAdded: (f: Field
       {pick && <input className="input" placeholder="Choices, separated by commas (Colour, Balayage, Curly hair)" value={choices} onChange={(e) => setChoices(e.target.value)} aria-label="Choices" />}
       {error && <p className="text-sm text-red-700">{error}</p>}
       <div className="flex gap-2">
-        <button type="button" className="btn-primary px-4 py-1.5 text-sm" disabled={busy} onClick={() => void add()}>
+        <button type="button" className="btn-primary py-1.5" disabled={busy} onClick={() => void add()}>
           {busy ? "Adding…" : "Add field"}
         </button>
-        <button type="button" className="btn-ghost px-4 py-1.5 text-sm" onClick={() => setOpen(false)}>
+        <button type="button" className="btn-ghost py-1.5" onClick={() => setOpen(false)}>
           Cancel
         </button>
       </div>

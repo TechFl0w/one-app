@@ -51,7 +51,7 @@ export function AddPageDialog({ open, onClose, basePath }: { open: boolean; onCl
           <legend className="label">Start from</legend>
           <div className="grid grid-cols-2 gap-2">
             {PAGE_TEMPLATES.map((t) => (
-              <label key={t.id} className={`cursor-pointer rounded-xl border px-3 py-2 text-sm ${template === t.id ? "border-accent bg-accent-tint font-semibold text-accent" : "border-line hover:bg-ground"}`}>
+              <label key={t.id} className={`cursor-pointer rounded-md border px-3 py-2 text-sm ${template === t.id ? "border-accent bg-accent-tint font-medium text-accent" : "border-line hover:bg-ground"}`}>
                 <input type="radio" name="template" value={t.id} checked={template === t.id} onChange={() => setTemplate(t.id)} className="sr-only" />
                 {t.label}
               </label>
@@ -103,7 +103,7 @@ export function AddBlockDialog({
           <legend className="label">Block</legend>
           <div className="grid grid-cols-3 gap-2">
             {ADDABLE_BLOCKS.map((b) => (
-              <label key={b.type} className={`cursor-pointer rounded-xl border px-3 py-2 text-center text-sm ${type === b.type ? "border-accent bg-accent-tint font-semibold text-accent" : "border-line hover:bg-ground"}`}>
+              <label key={b.type} className={`cursor-pointer rounded-md border px-3 py-2 text-center text-sm ${type === b.type ? "border-accent bg-accent-tint font-medium text-accent" : "border-line hover:bg-ground"}`}>
                 <input type="radio" name="type" value={b.type} checked={type === b.type} onChange={() => setType(b.type)} className="sr-only" />
                 {b.label}
               </label>
