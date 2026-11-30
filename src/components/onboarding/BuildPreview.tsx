@@ -1,0 +1,152 @@
+"use client";
+
+import { useState } from "react";
+import { Sparkles, Zap } from "lucide-react";
+import type { Block, Blueprint } from "@/schema/blueprint";
+import type { Built } from "@/templates";
+import { menuPages } from "@/engine/layout";
+import { PageIcon } from "@/components/shell/Icon";
+import { LayoutSketch } from "@/components/control/LayoutSketch";
+
+/** "Here's what I'll build": each page as a small sketch, what it keeps track of, what it starts with. */
+export function BuildPreview({ built }: { built: Built }) {
+  const bp = built.blueprint;
+  const pages = menuPages(bp);
+  const [pageId, setPageId] = useState(pages[0]?.id);
+  const page = pages.find((p) => p.id === pageId) ?? pages[0];
+  const starts = startingRecords(built);
+
+  return (
+    <div className="space-y-5">
+      {page && (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold">Your menu</h2>
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Pages">
+            {pages.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                role="tab"
+                aria-selected={p.id === page.id}
+                onClick={() => setPageId(p.id)}
+                className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm ${p.id === page.id ? "border-accent bg-accent-tint text-accent" : "border-line hover:bg-ground"}`}
+              >
+                <PageIcon name={p.icon} className="h-3.5 w-3.5" />
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div className="mt-3 rounded-lg border border-line-soft bg-ground p-3">
+            <p className="mb-2 text-sm">
+              <span className="font-medium">{page.label}</span>
+              <span className="text-muted"> — {describePage(page.layout.blocks, bp)}</span>
+            </p>
+            <LayoutSketch blueprint={bp} blocks={page.layout.blocks} />
+          </div>
+        </section>
+      )}
+
+      <section>
+        <h2 className="mb-2 text-sm font-semibold">What it keeps track of</h2>
+        <ul className="space-y-1 text-sm">
+          {bp.tables.map((t) => (
+            <li key={t.id}>
+              <span className="font-medium">{t.label}</span>
+              <span className="text-muted"> — {t.fields.slice(0, 6).map((f) => f.label.toLowerCase()).join(", ")}{t.fields.length > 6 ? "…" : ""}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {starts.length > 0 && (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold">Starts with</h2>
+          <ul className="space-y-1.5 text-sm">
+            {starts.map((s) => (
+              <li key={s.table} className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 text-muted">{s.table}</span>
+                {s.names.map((n) => (
+                  <span key={n} className="rounded-md bg-accent-tint px-2 py-0.5 text-accent">{n}</span>
+                ))}
+                {s.more > 0 && <span className="text-xs text-muted">+<span className="num">{s.more}</span> more</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {bp.scheduling && (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold">Online booking</h2>
+          <p className="text-sm">Clients book from your own booking page (you get a link and a QR code to share){bp.scheduling.deposit ? ", and pay a deposit to hold the time" : ""}. Reminders go out the day before.</p>
+        </section>
+      )}
+      {bp.automations.length > 0 && (
+        <section>
+          <h2 className="mb-2 text-sm font-semibold">Done for you automatically</h2>
+          <ul className="space-y-1 text-sm">
+            {bp.automations.map((a) => (
+              <li key={a.id} className="flex items-center gap-2"><Zap className="h-3.5 w-3.5 text-accent" /> {a.label}</li>
+            ))}
+          </ul>
+          {bp.automations.some((a) => a.actions.some((x) => x.type === "send_message")) && <p className="mt-1 text-xs text-muted">Messages only go out once you connect WhatsApp or email.</p>}
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** "Something else": nothing prebuilt — the assistant builds it from the owner's description. */
+export function AssistantBuildPreview({ about }: { about: string }) {
+  return (
+    <div className="space-y-4">
+      <blockquote className="whitespace-pre-line rounded-lg border border-line-soft bg-ground px-3 py-2.5 text-sm">{about.trim()}</blockquote>
+      <section>
+        <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><Sparkles className="h-3.5 w-3.5 text-accent" /> The assistant builds it from this</h2>
+        <ol className="list-decimal space-y-1 pl-5 text-sm">
+          <li>Plans the pages and lists you need.</li>
+          <li>Builds them one by one — you watch each step in the chat.</li>
+          <li>Adds what you named, so nothing starts empty.</li>
+        </ol>
+        <p className="mt-2 text-xs text-muted">Takes a minute or two. Anything it makes can be changed or undone.</p>
+      </section>
+    </div>
+  );
+}
+
+/** A page in a few words: "Tasks board by status · Due dates calendar · 4 counts". */
+export function describePage(blocks: Block[], bp: Blueprint): string {
+  const table = (id?: string) => bp.tables.find((t) => t.id === id);
+  const title = (b: Block) => (typeof b.options?.title === "string" ? b.options.title : undefined);
+  const parts: string[] = [];
+  let counts = 0;
+  for (const b of [...blocks].sort((a, c) => a.y - c.y || a.x - c.x)) {
+    const t = table(b.source?.table);
+    const name = t?.label ?? "";
+    if (b.type === "number") counts++;
+    else if (b.type === "board") {
+      const by = t?.fields.find((f) => f.id === b.source?.groupBy)?.label.toLowerCase();
+      parts.push(`${name} board${by ? ` by ${by}` : ""}`);
+    } else if (b.type === "calendar") parts.push(`${name} calendar`);
+    else if (b.type === "table") parts.push(`${title(b) ?? name} table`);
+    else if (b.type === "list") parts.push(title(b) ?? `${name} list`);
+    else if (b.type === "gallery") parts.push(`${name} cards`);
+    else if (b.type === "custom") parts.push(bp.components?.find((c) => c.id === b.options?.component)?.label ?? "custom screen");
+    else if (b.type === "form") parts.push(`${name} form`);
+  }
+  if (counts) parts.unshift(`${counts} key number${counts === 1 ? "" : "s"}`);
+  const unique = [...new Set(parts)];
+  return unique.length ? unique.join(" · ") : "an empty page to fill in";
+}
+
+/** The records a template creates, by table, named by their title field. */
+function startingRecords(built: Built): { table: string; names: string[]; more: number }[] {
+  const out = new Map<string, string[]>();
+  for (const s of built.seed) {
+    const t = built.blueprint.tables.find((x) => x.id === s.table);
+    const v = t?.primaryField ? s.data[t.primaryField] : undefined;
+    if (!t || typeof v !== "string" || v.startsWith("@ref:") || v.startsWith("opt_")) continue;
+    out.set(t.label, [...(out.get(t.label) ?? []), v]);
+  }
+  return [...out].map(([table, all]) => ({ table, names: all.slice(0, 6), more: Math.max(0, all.length - 6) }));
+}
