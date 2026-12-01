@@ -1,4 +1,6 @@
 import "server-only";
+import { alertConnectionBroken } from "./connectionAlerts";
+import { turnedOff } from "@/integrations/health";
 import Stripe from "stripe";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Blueprint } from "@/schema/blueprint";
@@ -130,12 +132,15 @@ export async function applyStripeEvent(admin: SupabaseClient, event: Stripe.Even
   if (!u) return "ignored";
   const now = new Date().toISOString();
   switch (u.kind) {
-    case "account":
+    case "account": {
+      const { data: before } = await admin.from("business_payments").select("business_id, charges_enabled").eq("stripe_account_id", u.accountId).maybeSingle();
       await admin
         .from("business_payments")
         .update({ charges_enabled: u.chargesEnabled, payouts_enabled: u.payoutsEnabled, details_submitted: u.detailsSubmitted, updated_at: now })
         .eq("stripe_account_id", u.accountId);
+      if (before && turnedOff(before.charges_enabled as boolean, u.chargesEnabled)) await alertConnectionBroken(admin, before.business_id as string, "stripe");
       return "account";
+    }
     case "expired":
       await admin.from("payments").update({ status: "expired" }).eq("id", u.paymentId).eq("status", "pending");
       return "expired";

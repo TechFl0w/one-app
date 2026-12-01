@@ -1,4 +1,5 @@
 import "server-only";
+import { alertConnectionBroken } from "./connectionAlerts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Blueprint } from "@/schema/blueprint";
@@ -83,7 +84,10 @@ async function token(admin: SupabaseClient, c: Conn): Promise<string | null> {
     return null;
   }
 }
-const markBroken = (admin: SupabaseClient, c: Conn, why: string) => admin.from("calendar_connections").update({ status: "error", last_error: why, updated_at: new Date().toISOString() }).eq("id", c.id);
+async function markBroken(admin: SupabaseClient, c: Conn, why: string) {
+  await admin.from("calendar_connections").update({ status: "error", last_error: why, updated_at: new Date().toISOString() }).eq("id", c.id);
+  await alertConnectionBroken(admin, c.business_id, "google_calendar", c.account_email ?? (c.person_id ? "a staff calendar" : null));
+}
 
 /**
  * Writes one booking to the calendars it belongs in (the business's, its staff member's), or

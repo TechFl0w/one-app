@@ -172,7 +172,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
     {
       icon: MessageCircle,
       title: "WhatsApp",
-      health: !whatsappConfigured() ? "soon" : line?.status === "online" ? "on" : line?.lastError ? "attention" : "off",
+      health: !whatsappConfigured() ? "soon" : line?.status === "online" ? "on" : line?.lastError || line?.status === "offline" ? "attention" : "off",
       text: line?.status === "online" ? `Your business number ${line.phone ?? ""} is live.` : "A WhatsApp number for your business: reminders, confirmations and replies.",
       uses: usedBy(bp, "whatsapp"),
       href: `${base}/settings/whatsapp`,
@@ -204,10 +204,27 @@ export default async function IntegrationsPage({ params, searchParams }: { param
     },
   ];
 
+  // Everything that's broken and needs the owner, at the top, so nobody has to scan the cards.
+  const attention = [
+    ...cards.filter((c) => c.health === "attention").map((c) => ({ name: c.title.split(" — ")[0], href: c.href ?? "#" })),
+    ...googleConns.filter((c) => !c.ok).map((c) => ({ name: `Google Calendar${c.email ? ` (${c.email})` : ""}`, href: "#calendar" })),
+    ...(mcStatus && !mcStatus.ok ? [{ name: "Mailchimp", href: "#mailchimp" }] : []),
+  ];
+
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Integrations</h1>
       <p className="mb-5 mt-1 text-sm text-muted">Everything your business is connected to, whether it’s working, and what uses it — and everything you can connect.</p>
+      {attention.length > 0 && (
+        <div role="status" className="mb-5 rounded-lg border border-[color-mix(in_srgb,var(--warn)_35%,var(--line))] bg-[color-mix(in_srgb,var(--warn)_8%,var(--card))] px-4 py-3">
+          <p className="text-sm font-semibold">{attention.length === 1 ? "1 connection needs" : `${attention.length} connections need`} attention</p>
+          <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+            {attention.map((a) => (
+              <li key={a.name}><Link href={a.href} className="text-accent hover:underline">{a.name}</Link></li>
+            ))}
+          </ul>
+        </div>
+      )}
       <h2 className="mb-3 text-[15px] font-semibold">Your connections</h2>
 
       <div className="grid gap-3">

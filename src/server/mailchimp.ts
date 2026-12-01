@@ -1,4 +1,5 @@
 import "server-only";
+import { alertConnectionBroken } from "./connectionAlerts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Blueprint } from "@/schema/blueprint";
@@ -113,7 +114,10 @@ const touch = (admin: SupabaseClient, businessId: string, patch: Record<string, 
   admin.from("mailchimp_connections").update({ ...patch, updated_at: new Date().toISOString() }).eq("business_id", businessId);
 
 /** Access was removed in Mailchimp: show "Needs attention" until the owner connects again. */
-const markBroken = (admin: SupabaseClient, businessId: string) => touch(admin, businessId, { status: "error", last_error: "Mailchimp access was removed — connect again" });
+async function markBroken(admin: SupabaseClient, businessId: string) {
+  await touch(admin, businessId, { status: "error", last_error: "Mailchimp access was removed — connect again" });
+  await alertConnectionBroken(admin, businessId, "mailchimp");
+}
 
 /** The account's audiences, for the picker. Empty when not connected or Mailchimp can't be reached. */
 export async function audiences(admin: SupabaseClient, businessId: string): Promise<Audience[]> {
