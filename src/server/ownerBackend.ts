@@ -7,7 +7,8 @@ import { ChangeSetError, previewChangeSet } from "@/engine/changeSet";
 import { errorResult, okResult } from "@/engine/commit";
 import { riskyOps } from "@/engine/editing";
 import { commitChangeSet, getCurrentBlueprint } from "./blueprints";
-import { createCheckout, cancelSubscription, refundPayment, stripeConfigured } from "./payments";
+import { createCheckout, cancelSubscription, getAccount, refundPayment, stripeConfigured } from "./payments";
+import { connectionsFrom } from "@/agent/connections";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createRecord, deleteRecord, getRecord, listRecords, updateRecord } from "./records";
 import { functionsAvailable, runFunction } from "./functions";
@@ -39,6 +40,12 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
       const { ensureBookingPage, bookingPageUrl } = await import("./bookingPage");
       const page = await ensureBookingPage(supabase, businessId, bp.business.name).catch(() => null);
       return page ? { url: bookingPageUrl(page.slug), enabled: page.enabled } : null;
+    },
+    connections: async () => {
+      // Imported here: whatsapp.ts imports this file.
+      const { getLine, whatsappConfigured } = await import("./whatsapp");
+      const [account, line] = await Promise.all([getAccount(supabase, businessId).catch(() => null), getLine(supabase, businessId).catch(() => null)]);
+      return connectionsFrom({ stripe: stripeConfigured(), twilio: whatsappConfigured() }, account, line);
     },
     query: (q) => listRecords(supabase, businessId, q),
     getRecord: (t, id) => getRecord(supabase, businessId, t, id),

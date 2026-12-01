@@ -84,6 +84,7 @@ export async function submitBooking(
     forName?: string;
     forValues?: Record<string, string | boolean | { path: string; name: string }>;
     clientValues?: Record<string, string | boolean | { path: string; name: string }>;
+    optIn?: boolean;
   },
 ) {
   if (req.website) return { error: "Something went wrong. Please try again." }; // honeypot: bots fill hidden fields
@@ -113,6 +114,7 @@ export async function submitBooking(
         ...(req.forName !== undefined ? { for: { name: req.forName.slice(0, 100), values: req.forValues } } : {}),
         clientValues: req.clientValues,
         filesIn: "page" in r ? r.page.businessId : undefined,
+        optIn: req.optIn === true,
       },
       now,
       { ...(takeDeposit ? { holdUntil: new Date(now.getTime() + holdMinutes * 60_000) } : {}), ...("page" in r ? { externalBusy: googleBusy(createAdminClient("public"), r.page.businessId) } : {}) },

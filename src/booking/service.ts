@@ -7,6 +7,7 @@ import { RecordError } from "@/engine/records";
 import { findSlots, type FinderPractitioner, type FinderResource, type Interval, type Slot } from "./slots";
 import { blocksTime, initialState, optionFor, stateOf } from "./lifecycle";
 import { toE164 } from "@/whatsapp/core";
+import { marketingConsentField, optInValues } from "@/integrations/consent";
 
 /**
  * Bookings on top of the blueprint's records: what can be booked, which times are free, and
@@ -55,6 +56,8 @@ export interface Catalog {
   for?: { label: string; kinds: { id: string; label: string }[] | null; ask: CatalogField[] };
   /** What must be true before booking, with the field the client fills in (files are brought along). */
   requirements?: { label: string; on: "for" | "client"; rule: string; field: CatalogField }[];
+  /** The clients table has a marketing tick box: the page offers "Send me news and offers". */
+  optIn?: true;
 }
 
 const fieldMeta = (t: { fields: Blueprint["tables"][number]["fields"] } | undefined, id: string): CatalogField | undefined => {
@@ -137,6 +140,7 @@ export async function catalog(bp: Blueprint, b: Backend): Promise<Catalog> {
       ? { for: { label: sc.for.label ?? singularOf(fTable.label), kinds: kindsOf(bp, sc)?.map((o) => ({ id: o.id, label: o.label })) ?? null, ask: (sc.for.ask ?? []).map((id) => fieldMeta(fTable, id)).filter((x): x is CatalogField => !!x) } }
       : {}),
     ...(reqs.length ? { requirements: reqs } : {}),
+    ...(marketingConsentField(cTable) ? { optIn: true as const } : {}),
   };
 }
 
@@ -283,6 +287,8 @@ export interface BookingRequest {
   clientValues?: Record<string, unknown>;
   /** Uploaded documents are accepted only from this business's own storage folder. */
   filesIn?: string;
+  /** Ticked "Send me news and offers": sets the clients table's marketing tick box, if it has one. */
+  optIn?: boolean;
 }
 
 /** Keeps only values for fields the booking page asked about, in a type each field accepts. */
@@ -380,7 +386,7 @@ export async function bookSlot(
     if (clientId) forRow = (await all(b, sc.for.table, [{ field: sc.for.client, op: "eq", value: clientId }])).find((r) => String(r.data[sc.for!.name] ?? "").trim().toLowerCase() === forName.toLowerCase());
   }
   const forValues = { ...asked(req.for?.values, forFields, req.filesIn), ...(sc.for?.kind && req.kind && cat?.for?.kinds?.some((k) => k.id === req.kind) ? { [sc.for.kind]: req.kind } : {}) };
-  const clientValues = asked(req.clientValues, clientFields, req.filesIn);
+  const clientValues = { ...asked(req.clientValues, clientFields, req.filesIn), ...optInValues(bp.tables.find((t) => t.id === sc.clients.table), !!req.optIn) };
   const missing = missingRequirements(reqs, { ...(forRow?.data ?? {}), ...forValues }, { ...(clientRow?.data ?? {}), ...clientValues }, isoDate(day));
   if (missing.length) throw new RecordError("invalid", `Before we can book: ${missing.join("; ")}.`);
 

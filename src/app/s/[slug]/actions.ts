@@ -2,6 +2,7 @@
 
 import { publicSite } from "@/server/site";
 import { RecordError } from "@/engine/records";
+import { optInValues } from "@/integrations/consent";
 
 /** The website's contact form: adds the person to the business (a lead or client record). */
 export async function submitContact(slug: string, _prev: { ok?: boolean; message?: string }, form: FormData): Promise<{ ok?: boolean; message?: string }> {
@@ -21,6 +22,7 @@ export async function submitContact(slug: string, _prev: { ok?: boolean; message
   if (c.email && email) values[c.email] = email;
   if (c.phone && phone) values[c.phone] = phone;
   if (c.message && message) values[c.message] = message;
+  Object.assign(values, optInValues(s.blueprint.tables.find((t) => t.id === c.table), form.get("opt_in") === "true"));
   try {
     await s.backend.createRecord(c.table, values);
     return { ok: true, message: `Thanks, ${name.split(" ")[0]} — ${s.blueprint.business.name} will get back to you soon.` };

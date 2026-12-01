@@ -6,15 +6,16 @@ Work top to bottom. Each task should end with tests passing and a short PR.
 Owners judge the app by whether it plugs into what they already use. Do these before more templates.
 Each one: offered during setup when the business needs it, a health status in Settings, and the AI asks
 for it at the moment it's needed ("Connect Stripe so Sarah can pay this invoice online"). See docs/integrations.md.
-25. **Stripe** — Connect exists; offer it in onboarding, prompt on unsent invoices and deposits, recurring charges.
+25. **Stripe** — Connect, onboarding step, invoice-page prompt and recurring charges (payment links) exist;
+    the assistant now sees what's connected and asks for Stripe / the business number exactly when needed.
 26. **Calendar sync** — two-way Google / Outlook, Apple via iCal subscribe; jobs, site visits and bookings out, busy times in.
 27. **Twilio** — SMS reminders and replies (WhatsApp settings exist), one number per business.
 28. **Accounting** — QuickBooks Online and Xero: push invoices, payments and clients; map tax (GST/PST).
 29. **Connection health** — one Settings page listing every connection, its status and what uses it.
 30. **Marketing** — Mailchimp (clients → one audience, consent respected, sync on save + "Sync now");
     guided Google Business Profile (Book button, review link) and Instagram/Facebook (Book now) with a done tick.
-    Next: a "Send me news and offers" tick on the booking page and contact form; Instagram/Facebook
-    messages in the Inbox (needs Meta app review).
+    "Send me news and offers" tick on the booking page and contact form (when the table has a marketing box).
+    Next: Instagram/Facebook messages in the Inbox (needs Meta app review).
 
 ## Phase 0 — Foundation
 1. Next.js + TypeScript + Supabase project, auth, `businesses` + `memberships`, RLS policies.

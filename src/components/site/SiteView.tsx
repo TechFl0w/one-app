@@ -5,6 +5,7 @@ import { iconFor, initials, moneyFmt } from "@/components/booking/parts";
 import { ContactForm } from "./ContactForm";
 import { EditableText } from "./EditableText";
 import type { SiteTextKey } from "@/engine/site";
+import { marketingConsentField } from "@/integrations/consent";
 
 const DAYS: [keyof WeeklyHours, string][] = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
 const hm = (s: string) => {
@@ -238,7 +239,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           case "contact":
             return contact ? (
               <Section key={s.id} id="contact" title={edit ? words(s.id, "title", s.title ?? "Get in touch", "Title") : (s.title ?? "Get in touch")} intro={edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro}>
-                <ContactForm action={contact} />
+                <ContactForm action={contact} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} />
               </Section>
             ) : null;
         }

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Blueprint, Table } from "@/schema/blueprint";
+import { marketingConsentField } from "./consent";
 
 /**
  * Mailchimp, over plain HTTPS (no SDK): sign-in links, tokens, audiences, and keeping a
@@ -97,8 +98,6 @@ export interface ContactSource {
 
 const PEOPLE = /\b(clients?|customers?|contacts?|guests?|patients?|students?|tenants?|renters?|leads?)\b/i;
 const PEOPLE_ID = /^tbl_(client|customer|contact|guest|patient|student|tenant|renter|lead)/;
-/** A tick box about marketing ("OK to email offers", "Newsletter"), not any consent (photo consent isn't). */
-const CONSENT = /marketing|newsletter|mailing.?list|promotion|\boffers\b/i;
 
 /** The clients table and its email/name/consent fields, or null when the setup has none. */
 export function contactSource(bp: Blueprint): ContactSource | null {
@@ -108,7 +107,7 @@ export function contactSource(bp: Blueprint): ContactSource | null {
     const e = t && emailOf(t, email);
     if (!t || !e) return null;
     const n = name && t.fields.some((f) => f.id === name) ? name : (t.primaryField ?? t.fields.find((f) => f.type === "text")?.id);
-    const consent = t.fields.find((f) => f.type === "checkbox" && (CONSENT.test(f.label) || CONSENT.test(f.id)))?.id;
+    const consent = marketingConsentField(t);
     return { table: t.id, label: t.label, email: e, ...(n ? { name: n } : {}), ...(consent ? { consent } : {}) };
   };
   const sc = bp.scheduling?.clients;
