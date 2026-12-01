@@ -1,4 +1,4 @@
-import { SignUp } from "@clerk/nextjs";
+import { ThemedSignUp as SignUp } from "@/components/auth/ClerkScreens";
 import { AuthShell } from "@/components/auth/AuthShell";
 
 /**

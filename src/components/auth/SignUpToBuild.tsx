@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useClerk } from "@clerk/nextjs";
 import { Sparkles } from "lucide-react";
+import { useDarkMode } from "@/theme/useMode";
+import { clerkAppearance } from "./clerkAppearance";
 
 /**
  * The interview's last button when signed out: opens Clerk's sign-up over the page (Google, Apple
@@ -17,6 +19,7 @@ export function SignUpToBuild({ withClerk, beforeOpen }: { withClerk: boolean; b
 
 function OpenSignUp({ beforeOpen }: { beforeOpen: () => void }) {
   const clerk = useClerk();
+  const appearance = clerkAppearance(useDarkMode());
   return (
     <div className="flex flex-col items-end gap-2">
       <button
@@ -24,7 +27,7 @@ function OpenSignUp({ beforeOpen }: { beforeOpen: () => void }) {
         className="btn-primary"
         onClick={() => {
           beforeOpen();
-          clerk.openSignUp({ forceRedirectUrl: "/start?resume=1", signInForceRedirectUrl: "/start?resume=1" });
+          clerk.openSignUp({ appearance, forceRedirectUrl: "/start?resume=1", signInForceRedirectUrl: "/start?resume=1" });
         }}
       >
         <Sparkles className="h-4 w-4" /> Create my account and build it
@@ -36,7 +39,7 @@ function OpenSignUp({ beforeOpen }: { beforeOpen: () => void }) {
           className="font-medium text-accent hover:underline"
           onClick={() => {
             beforeOpen();
-            clerk.openSignIn({ forceRedirectUrl: "/start?resume=1", signUpForceRedirectUrl: "/start?resume=1" });
+            clerk.openSignIn({ appearance, forceRedirectUrl: "/start?resume=1", signUpForceRedirectUrl: "/start?resume=1" });
           }}
         >
           Sign in
