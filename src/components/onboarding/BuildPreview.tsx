@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Sparkles, Zap } from "lucide-react";
+import { Check, Plus, Sparkles, X, Zap } from "lucide-react";
 import type { Block, Blueprint } from "@/schema/blueprint";
 import type { Built, Question } from "@/templates";
 import { menuPages } from "@/engine/layout";
@@ -11,9 +11,11 @@ import { LayoutSketch } from "@/components/control/LayoutSketch";
 /** "Here's what I'll build": each page as a small sketch, what it keeps track of, what it starts with. */
 type Switch = { question: Question & { kind: "multi" }; label: string; value: string[]; onChange: (v: string[]) => void };
 
-export function BuildPreview({ built, switches = [] }: { built: Built; switches?: Switch[] }) {
+export function BuildPreview({ built, switches = [], hidden = [], onHiddenChange }: { built: Built; switches?: Switch[]; hidden?: string[]; onHiddenChange?: (ids: string[]) => void }) {
   const bp = built.blueprint;
-  const pages = menuPages(bp);
+  const all = menuPages(bp);
+  const pages = all.filter((p) => !hidden.includes(p.id));
+  const removed = all.filter((p) => hidden.includes(p.id));
   const [pageId, setPageId] = useState(pages[0]?.id);
   const page = pages.find((p) => p.id === pageId) ?? pages[0];
   const starts = startingRecords(built);
@@ -25,19 +27,26 @@ export function BuildPreview({ built, switches = [] }: { built: Built; switches?
           <h2 className="mb-2 text-sm font-semibold">Your menu</h2>
           <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Pages">
             {pages.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                role="tab"
-                aria-selected={p.id === page.id}
-                onClick={() => setPageId(p.id)}
-                className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm ${p.id === page.id ? "border-accent bg-accent-tint text-accent" : "border-line hover:bg-ground"}`}
-              >
-                <PageIcon name={p.icon} className="h-3.5 w-3.5" />
-                {p.label}
-              </button>
+              <span key={p.id} className={`flex items-center rounded-md border text-sm ${p.id === page.id ? "border-accent bg-accent-tint text-accent" : "border-line hover:bg-ground"}`}>
+                <button type="button" role="tab" aria-selected={p.id === page.id} onClick={() => setPageId(p.id)} className="flex items-center gap-1.5 py-1 pl-2.5 pr-1.5">
+                  <PageIcon name={p.icon} className="h-3.5 w-3.5" />
+                  {p.label}
+                </button>
+                {onHiddenChange && pages.length > 1 && (
+                  <button type="button" className="mr-1 rounded p-0.5 text-faint hover:bg-ink/[0.06] hover:text-ink" aria-label={`Remove ${p.label} from the menu`} title="Remove from the menu" onClick={() => onHiddenChange([...hidden, p.id])}>
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </span>
             ))}
+            {onHiddenChange &&
+              removed.map((p) => (
+                <button key={p.id} type="button" onClick={() => onHiddenChange(hidden.filter((x) => x !== p.id))} className="flex items-center gap-1 rounded-md border border-dashed border-line px-2.5 py-1 text-sm text-muted hover:bg-ground hover:text-ink" title="Add back to the menu">
+                  <Plus className="h-3 w-3" /> {p.label}
+                </button>
+              ))}
           </div>
+          {onHiddenChange && <p className="mt-1.5 text-xs text-muted">Remove what you don’t need; you can add pages back later, or ask the assistant for new ones.</p>}
           <div className="mt-3 rounded-lg border border-line-soft bg-ground p-3">
             <p className="mb-2 text-sm">
               <span className="font-medium">{page.label}</span>

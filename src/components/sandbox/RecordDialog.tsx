@@ -55,6 +55,21 @@ export function parseFormRequest(v: unknown, schema: SandboxSchema): RecordFormR
  * The add/edit form a generated component opens with openRecordForm(): drawn by One App as a
  * real modal over the whole page (a frame can only draw inside its own box).
  */
+/**
+ * What a new record starts with: each status at its first option, then whatever the screen
+ * prefilled — never a calculated field (rollups, formulas, statuses that follow dates or other
+ * records), which One App works out itself and refuses to have set.
+ */
+export function newRecordDefaults(t: Table, prefilled?: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const f of t.fields) if (f.type === "status" && !f.computed && f.options?.length) out[f.id] = f.options[0].id;
+  for (const [k, v] of Object.entries(prefilled ?? {})) {
+    const f = t.fields.find((x) => x.id === k);
+    if (f && !f.computed) out[k] = v;
+  }
+  return out;
+}
+
 export function RecordDialog({ request, schema, bridge, onDone }: { request: RecordFormRequest | null; schema: SandboxSchema; bridge: SandboxBridge; onDone: (saved: SandboxRecord | null, deleted?: boolean) => void }) {
   const t = schema.tables.find((x) => x.id === request?.table);
   // "Edit client" / "New booking": one record, so the table's name in the singular.
@@ -69,9 +84,8 @@ export function RecordDialog({ request, schema, bridge, onDone }: { request: Rec
 
 function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFormRequest; table: Table; schema: SandboxSchema; bridge: SandboxBridge; onDone: (saved: SandboxRecord | null, deleted?: boolean) => void }) {
   const editing = !!request.recordId;
-  // New records: each status starts at its first option, then whatever the screen prefilled.
-  const statusDefaults = Object.fromEntries(t.fields.filter((f) => f.type === "status" && f.options?.length).map((f) => [f.id, f.options![0].id]));
-  const [values, setValues] = useState<Record<string, unknown> | null>(editing ? null : { ...statusDefaults, ...(request.defaults ?? {}) });
+  const statusDefaults = newRecordDefaults(t, request.defaults);
+  const [values, setValues] = useState<Record<string, unknown> | null>(editing ? null : statusDefaults);
   const [links, setLinks] = useState<Record<string, { value: string; label: string }[]>>({});
   const [linkRecs, setLinkRecs] = useState<Record<string, SandboxRecord[]>>({});
   // Link pickers are controlled here so one can narrow another (owner → pets).
@@ -218,7 +232,7 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
       else v = s;
       if (v !== null || editing) data[f.id] = v;
     }
-    if (!editing) for (const [k, v] of Object.entries({ ...statusDefaults, ...(request.defaults ?? {}) })) if (!(k in data) && t.fields.some((f) => f.id === k)) data[k] = v;
+    if (!editing) for (const [k, v] of Object.entries(statusDefaults)) if (!(k in data) && t.fields.some((f) => f.id === k)) data[k] = v;
     try {
       if (!editing) return onDone(unwrap(await bridge.create(t.id, data)));
       const r = await bridge.update(t.id, request.recordId!, data, confirmAmount === "yes");

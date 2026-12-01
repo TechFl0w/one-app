@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { parseFormRequest } from "./RecordDialog";
+import { newRecordDefaults, parseFormRequest } from "./RecordDialog";
+import { TEMPLATES } from "@/templates";
+import { sandboxSchema } from "@/sandbox/schema";
+import { tableOrThrow, validateRecordInput } from "@/engine/records";
 import type { SandboxSchema } from "@/sandbox/protocol";
 
 const schema: SandboxSchema = {
@@ -17,5 +20,33 @@ describe("openRecordForm requests from a frame", () => {
     expect(() => parseFormRequest({ table: "tbl_secret" }, schema)).toThrow("Unknown table");
     expect(() => parseFormRequest("tbl_tenants", schema)).toThrow();
     expect(parseFormRequest({ table: "tbl_tenants", fields: [] }, schema).fields).toBeUndefined();
+  });
+});
+
+describe("a new record's starting values", () => {
+  // The "+ New" form sends these with every create: they must never include a calculated field
+  // (a milestone's status follows its tasks; setting it is refused).
+  it.each(TEMPLATES.map((t) => [t.id, t] as const))("are accepted on every table of %s", (_id, template) => {
+    for (const answers of [{}, ...template.questions.filter((q) => q.kind === "multi").map((q) => ({ [q.id]: q.options.map((o) => o.id) }))]) {
+      const bp = template.build({ name: "Co", timezone: "UTC" }, answers).blueprint;
+      for (const t of sandboxSchema(bp).tables) {
+        const defaults = newRecordDefaults(t);
+        expect(t.fields.filter((f) => f.computed && f.id in defaults).map((f) => f.id), `${t.id}`).toEqual([]);
+        // Only the defaults (required fields aside): nothing the server refuses as calculated.
+        try {
+          validateRecordInput(tableOrThrow(bp, t.id), defaults, "update");
+        } catch (e) {
+          throw new Error(`${template.id} ${t.id}: ${JSON.stringify((e as { errors?: unknown }).errors ?? String(e))}`);
+        }
+      }
+    }
+  });
+
+  it("drops calculated fields a screen tries to prefill", () => {
+    const t = { id: "tbl_m", label: "Milestones", fields: [
+      { id: "fld_s", label: "Status", type: "status", computed: true, options: [{ id: "opt_on_track", label: "On track" }] },
+      { id: "fld_p", label: "Project", type: "link", to: "tbl_p" },
+    ] } as SandboxSchema["tables"][number];
+    expect(newRecordDefaults(t, { fld_s: "opt_on_track", fld_p: "p1" })).toEqual({ fld_p: "p1" });
   });
 });

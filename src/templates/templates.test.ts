@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TEMPLATES, type Answers, type Question } from ".";
+import { TEMPLATES, withHiddenPages, type Answers, type Question } from ".";
 import { resolveSeed } from "./types";
 import { validateRecordInput, tableOrThrow } from "@/engine/records";
 import { loadBlockData } from "@/engine/blockData";
@@ -153,5 +153,19 @@ describe("mechanic dashboard", () => {
     expect(data.stats.map((s) => s.label.split("|").pop())).toEqual(["cars in the shop", "drop-offs today", "late", "to collect"]);
     expect(data.stats.every((s) => typeof s.value === "number")).toBe(true);
     expect(data.stats[3].field?.type).toBe("formula");
+  });
+});
+
+describe("pages taken off the menu on the preview", () => {
+  const { blueprint } = TEMPLATES.find((t) => t.id === "projects")!.build(business, {});
+  it("are hidden, not deleted, and record pages stay", () => {
+    const bp = withHiddenPages(blueprint, ["pg_schedule", "pg_team", "pg_r_task", "nope"]);
+    expect(bp.pages.length).toBe(blueprint.pages.length);
+    expect(bp.pages.filter((p) => p.hidden && !p.recordOf).map((p) => p.id).sort()).toEqual(["pg_schedule", "pg_team"]);
+    expect(bp.pages.find((p) => p.id === "pg_r_task")!.hidden).toBe(blueprint.pages.find((p) => p.id === "pg_r_task")!.hidden);
+  });
+  it("always keep one page in the menu", () => {
+    const menu = blueprint.pages.filter((p) => !p.hidden && !p.recordOf).map((p) => p.id);
+    expect(withHiddenPages(blueprint, menu).pages.filter((p) => !p.hidden && !p.recordOf).length).toBe(1);
   });
 });
