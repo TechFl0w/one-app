@@ -18,6 +18,8 @@ export interface OwnerBackend {
   learnings?(): Promise<string>;
   /** The public booking page (full URL, on/off); null when bookings aren't set up or the caller can't see it. */
   bookingPage?(): Promise<{ url: string; enabled: boolean } | null>;
+  /** Which outside services are connected, so the assistant asks for one exactly when it's needed. */
+  connections?(): Promise<Connections>;
   query(q: RecordQuery): Promise<{ records: RecordRow[]; total: number }>;
   getRecord(tableId: string, id: string): Promise<RecordRow>;
   createRecord(tableId: string, input: Record<string, unknown>): Promise<RecordRow>;
@@ -30,6 +32,13 @@ export interface OwnerBackend {
   payments?: PaymentsBackend;
   /** Generated server code; missing where it can't run (demo, not configured). */
   functions?: FunctionsBackend;
+}
+
+/** Connection status the assistant sees in its setup note ("unavailable": not offered on this server). */
+export interface Connections {
+  stripe: "connected" | "unfinished" | "not_connected" | "unavailable";
+  /** The business number: WhatsApp live, texts only (WhatsApp not approved yet), or none. */
+  messaging: "whatsapp" | "sms_only" | "not_connected" | "unavailable";
 }
 
 export interface FunctionsBackend {

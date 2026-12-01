@@ -33,7 +33,8 @@ export function buildMcpServer(input: {
     if (req.params.name === "get_setup") {
       const learned = backend.learnings ? await backend.learnings().catch(() => "") : "";
       const booking = backend.bookingPage ? await backend.bookingPage().catch(() => null) : null;
-      return text(`${setupSummary(await backend.blueprint(), now(), booking)}${learned ? `\n\n${learned}` : ""}`);
+      const connections = backend.connections ? await backend.connections().catch(() => null) : null;
+      return text(`${setupSummary(await backend.blueprint(), now(), booking, connections)}${learned ? `\n\n${learned}` : ""}`);
     }
     if (req.params.name === "get_build_guide") return text(buildGuide({ renderCheck: false }));
     const effects: ToolEffects = {};

@@ -7,7 +7,7 @@ import { checkStandards } from "@/codegen/standards";
 import { checkDataRules } from "@/engine/dataRules";
 import { SERVER_KIT_DTS } from "@/codegen/serverKitTypes";
 import { executeOwnerTool, OWNER_TOOLS, ownerToolDefinitions, type ToolEffects } from "./ownerTools";
-import type { AgentResponse, OwnerBackend, PendingAction } from "./types";
+import type { AgentResponse, Connections, OwnerBackend, PendingAction } from "./types";
 import { ALLOWANCE_USED_TEXT, aiModelInfo, defaultAiModel, resolveAiModel } from "./models";
 
 /**
@@ -162,7 +162,7 @@ ${SERVER_KIT_DTS}`;
 export const OWNER_SYSTEM = `${CHAT_INTRO}\n${buildGuide({ renderCheck: true })}`;
 
 /** Compact, id-annotated summary of the setup for the model. */
-export function setupSummary(bp: Blueprint, now = new Date(), booking?: { url: string; enabled: boolean } | null): string {
+export function setupSummary(bp: Blueprint, now = new Date(), booking?: { url: string; enabled: boolean } | null, connections?: Connections | null): string {
   const lines: string[] = [];
   lines.push(`Business: ${bp.business.name} (${bp.business.type}), timezone ${bp.business.timezone}, today is ${isoDate(localToday(now, bp.business.timezone))}.`);
   lines.push("", "Tables:");
@@ -223,8 +223,35 @@ export function setupSummary(bp: Blueprint, now = new Date(), booking?: { url: s
     lines.push("", "Data rules not met yet (fix when you touch these, or all when asked to tidy up):");
     for (const c of checks.slice(0, 8)) lines.push(`- ${c}`);
   }
+  if (connections) lines.push("", ...connectionLines(connections));
   lines.push("", "The grid has 12 columns; blocks have x, y, w (width in columns) and h (height in rows).");
   return lines.join("\n");
+}
+
+const STRIPE: Record<Connections["stripe"], string> = {
+  connected: "connected",
+  unfinished: "started but not finished — the owner finishes it in Settings › Payments",
+  not_connected: "not connected",
+  unavailable: "not available yet (don't offer it)",
+};
+const MESSAGING: Record<Connections["messaging"], string> = {
+  whatsapp: "WhatsApp and texts live",
+  sms_only: "texts live; WhatsApp waiting for approval",
+  not_connected: "not set up",
+  unavailable: "not available yet (don't offer it)",
+};
+
+/** What's connected, so the assistant asks for a connection exactly when something needs it. */
+function connectionLines(c: Connections): string[] {
+  const missing = c.stripe === "not_connected" || c.stripe === "unfinished" || c.messaging === "not_connected";
+  return [
+    "Connections (Settings › Integrations):",
+    `- Stripe (clients pay invoices, deposits and payment links online): ${STRIPE[c.stripe]}.`,
+    `- Business number (WhatsApp/SMS reminders, confirmations, customer replies): ${MESSAGING[c.messaging]}.`,
+    ...(missing
+      ? ["- When something you set up or the owner asks for needs one that isn't connected (an invoice or deposit to pay online, a reminder by WhatsApp or text), build it anyway and say in one line what to connect and why, e.g. \"Connect Stripe so Sarah can pay this invoice online — Settings › Integrations.\" Don't repeat it every message."]
+      : []),
+  ];
 }
 
 export const MAX_IMAGES = 8;
@@ -287,11 +314,13 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   const userText = page ? `[The owner is looking at page "${page.label}" (${page.id}).]\n\n${input.message}` : input.message;
   const images = (input.images ?? []).slice(0, MAX_IMAGES);
   const learned = backend.learnings ? await backend.learnings().catch(() => "") : "";
+  // Read once per turn: a connection made mid-turn shows up on the next message.
+  const connections = backend.connections ? await backend.connections().catch(() => null) : null;
   const newContent: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map((im) => ({ type: "image" as const, source: { type: "base64" as const, media_type: im.mediaType, data: im.data } })),
     { type: "text" as const, text: userText },
     // The setup lives in the conversation (not the system prompt), so the history stays cacheable.
-    { type: "text" as const, text: setupNote(bp, now) },
+    { type: "text" as const, text: setupNote(bp, now, connections) },
     // What owners of this kind of business went on to change (approved learnings), when there is any.
     ...(learned ? [{ type: "text" as const, text: learned }] : []),
   ];
@@ -301,7 +330,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
     last?.role === "user"
       ? [...input.history.slice(0, -1), { role: "user", content: [...(typeof last.content === "string" ? [{ type: "text" as const, text: last.content }] : last.content), ...newContent] }]
       : [...input.history, { role: "user", content: newContent }];
-  let lastSetup = setupNote(bp, now);
+  let lastSetup = setupNote(bp, now, connections);
   const modelId = resolveAiModel(input.modelId);
   const usage: TurnUsage = { model: modelId, requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 };
   const startedAt = Date.now();
@@ -369,7 +398,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
     // All results go back in one user message (keeps parallel tool use working).
     const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
     for (const call of toolUses) results.push(await runTool(call, backend, effects, pending, newId));
-    const setup = setupNote(await backend.blueprint(), now);
+    const setup = setupNote(await backend.blueprint(), now, connections);
     const content: Anthropic.Beta.BetaContentBlockParam[] = [...results];
     if (setup !== lastSetup) content.push({ type: "text", text: setup });
     lastSetup = setup;
@@ -400,7 +429,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   return { history: messages, response, pending, usage };
 }
 
-const setupNote = (bp: Blueprint, now: Date) => `Current setup:\n${setupSummary(bp, now)}`;
+const setupNote = (bp: Blueprint, now: Date, connections: Connections | null) => `Current setup:\n${setupSummary(bp, now, null, connections)}`;
 
 async function runTool(
   call: Anthropic.Beta.BetaToolUseBlock,
