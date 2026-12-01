@@ -11,6 +11,8 @@ is the user id everywhere; `public.current_user_id()` reads it (never `auth.uid(
   (answers wait in localStorage), then Clerk returns to `/start?resume=1`, which builds the app with
   the same answers and lands on `/b/<id>/welcome`. Signed-out visits to `/` go to `/start`.
 - `/login` and `/sign-up` are Clerk's own components, themed with the Ledger tokens (light and dark).
+  `/sign-up` makes just the account and goes to `/` (existing owners get their businesses moved
+  over there); new owners sign up from `/start`, which builds their app.
 - Settings › General › Your account opens Clerk's account manager; sign out is there too.
 - Code reads the person with `getClaims()` / `verifiedEmail()` from `src/lib/auth.ts`;
   `createClient()` (`src/lib/supabase/server.ts`) sends their Clerk token to Supabase.

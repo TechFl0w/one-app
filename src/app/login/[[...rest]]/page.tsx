@@ -7,7 +7,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const to = typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/";
   return (
     <AuthShell>
-      <SignIn path="/login" routing="path" signUpUrl="/start" forceRedirectUrl={to} />
+      <SignIn path="/login" routing="path" signUpUrl="/sign-up" forceRedirectUrl={to} signUpForceRedirectUrl={to} />
     </AuthShell>
   );
 }
