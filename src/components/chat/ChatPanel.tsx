@@ -221,12 +221,34 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
     if (!last || last.role !== "assistant" || checked.current.has(last.id)) return;
     checked.current.add(last.id);
     if (last.response?.plan) plan.current = last.response.plan;
+    if (last.response?.allowanceUsed) return; // out of AI allowance: nothing carries on by itself
     if (last.response?.confirm && !last.resolved) return; // waits for the owner
     const verify = last.response?.verify;
     if (verify?.length) void selfCheck(verify[0]);
     else continuePlan();
   }, [transcript, busy]);
 
+
+  // Right after onboarding with "Something else": the owner's own description builds the app.
+  // The ?build= text is taken off the address first, so a reload never starts it twice.
+  const startBuild = useEffectEvent(() => {
+    if (mode.kind !== "server") return;
+    const url = new URL(window.location.href);
+    const about = url.searchParams.get("build")?.trim();
+    if (!about) return;
+    url.searchParams.delete("build");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    setOpen(true);
+    deliver(
+      `Build my app from what I wrote when I signed up:\n\n"${about.slice(0, 600)}"\n\nThe app is empty right now. Make a short plan with plan_build, then build it step by step with the standard building blocks (tables with the right fields and choices, boards, calendars, lists, record pages, a useful first page) — no custom components unless something can't be done with blocks. Add starter records for anything I listed by name. Tell me briefly what you built at the end.`,
+      [],
+      about,
+    );
+  });
+  useEffect(() => {
+    const t = setTimeout(startBuild, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   if (!open) {
     return (

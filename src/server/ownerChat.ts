@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Message, TurnUsage } from "@/agent/ownerAgent";
 import type { PendingAction } from "@/agent/types";
+import { freeAiAllowanceUsd } from "@/agent/models";
 import { MAX_HISTORY_MESSAGES, MAX_TRANSCRIPT_ITEMS, type ChatItem } from "@/agent/transcript";
 
 /** Storage for the owner's conversation and pending confirmations (RLS: own rows only). */
@@ -30,6 +31,22 @@ export async function usageThisMonth(supabase: SupabaseClient, businessId: strin
   start.setUTCHours(0, 0, 0, 0);
   const { data } = await supabase.from("ai_usage").select("cost_usd").eq("business_id", businessId).gte("created_at", start.toISOString()).limit(10000);
   return (data ?? []).reduce((a, r) => ({ cost: a.cost + Number(r.cost_usd), turns: a.turns + 1 }), { cost: 0, turns: 0 });
+}
+
+/**
+ * What the business may still spend on the assistant (USD): the free allowance plus credits
+ * bought or granted, minus everything spent so far. Usage rows can't be deleted from the app.
+ */
+export async function aiAllowanceLeft(supabase: SupabaseClient, businessId: string) {
+  const [spent, credits] = await Promise.all([
+    supabase.from("ai_usage").select("cost_usd").eq("business_id", businessId).limit(100000),
+    supabase.from("ai_credits").select("amount_usd").eq("business_id", businessId).limit(10000),
+  ]);
+  if (spent.error) throw new Error(`Couldn’t check AI usage: ${spent.error.message}`);
+  const sum = (rows: Record<string, unknown>[] | null, key: string) => (rows ?? []).reduce((a, r) => a + Number(r[key] ?? 0), 0);
+  const total = freeAiAllowanceUsd() + sum(credits.data, "amount_usd");
+  const used = sum(spent.data, "cost_usd");
+  return { total, used, left: Math.max(0, total - used) };
 }
 
 export async function loadConversation(supabase: SupabaseClient, businessId: string, userId: string) {

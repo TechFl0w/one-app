@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ArrowLeft, Check, Plus, Sparkles, X, Zap } from "lucide-react";
+import { ArrowLeft, Check, Plus, Sparkles, X } from "lucide-react";
 import { TEMPLATES, templateById, type Answers, type Question } from "@/templates";
 import { initialValue, resolve } from "@/templates/types";
 import { HoursEditor } from "./HoursEditor";
@@ -13,13 +13,12 @@ const EXAMPLES = [
   "We repair cars and need a workshop board",
   "I make candles and sell online",
 ];
-import { menuPages } from "@/engine/layout";
-import { PageIcon } from "@/components/shell/Icon";
+import { AssistantBuildPreview, BuildPreview } from "./BuildPreview";
 import { SignUpToBuild } from "@/components/auth/SignUpToBuild";
 
 /** The interview's answers, kept in this browser while the owner signs up (so nothing is asked twice). */
 const DRAFT_KEY = "one-onboarding-draft";
-type Draft = { templateId: string; name: string; answers: Answers; known: string[]; at: number };
+type Draft = { templateId: string; name: string; answers: Answers; known: string[]; about?: string; at: number };
 function saveDraft(d: Omit<Draft, "at">) {
   try {
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...d, at: Date.now() }));
@@ -39,7 +38,7 @@ const clearDraft = () => {
   } catch {}
 };
 
-type BuildAction = (input: { templateId: string; name: string; timezone: string; answers: Answers }) => Promise<{ error?: string }>;
+type BuildAction = (input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string }) => Promise<{ error?: string }>;
 
 /**
  * Onboarding interview: kind of business + name → 3 short questions → "Here's what I'll build"
@@ -63,9 +62,14 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
 
   const template = templateId ? templateById(templateId) : undefined;
   // At most three follow-up questions; anything after that starts from its default (changeable later).
-  const questions = (template?.questions ?? []).filter((q) => !known.includes(q.id)).slice(0, 3);
+  // Tick-boxes (extras like reminders) aren't a step of their own: they're switches on the preview,
+  // next to what they change.
+  const questions = (template?.questions ?? []).filter((q) => !known.includes(q.id) && q.kind !== "multi").slice(0, 3);
+  const switches = (template?.questions ?? []).filter((q): q is Question & { kind: "multi" } => q.kind === "multi");
   const lastStep = questions.length + 1; // 0 = type+name, 1..n = questions, n+1 = preview
-  const preview = template && step === lastStep ? template.build({ name: name.trim() || "Your business", timezone: "UTC" }, answers) : null;
+  // "Something else": the assistant builds it from the owner's description after sign-up.
+  const blank = template?.id === "blank";
+  const preview = template && !blank && step === lastStep ? template.build({ name: name.trim() || "Your business", timezone: "UTC" }, answers) : null;
 
   const describe = (text: string) => {
     setAbout(text);
@@ -86,20 +90,21 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
         return setError("Tell me a bit more, or pick the closest below.");
       }
       if (!name.trim()) return setError("Give your business a name.");
+      if (blank && about.trim().length < 15) return setError("Tell me in a sentence or two what you need — the assistant builds it from that.");
     }
     setStep((s) => Math.min(s + 1, lastStep));
   };
 
-  const buildFrom = (d: { templateId: string; name: string; answers: Answers }) =>
+  const buildFrom = (d: { templateId: string; name: string; answers: Answers; about?: string }) =>
     startTransition(async () => {
       if (!build) return;
       // The answers are in memory now; a successful build navigates away before anything after it runs.
       clearDraft();
-      const r = await build({ templateId: d.templateId, name: d.name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers: d.answers });
+      const r = await build({ templateId: d.templateId, name: d.name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers: d.answers, about: d.about });
       // On success build() redirects to the new app; only errors come back.
       if (r?.error) setError(r.error);
     });
-  const submit = () => template && buildFrom({ templateId: template.id, name, answers });
+  const submit = () => template && buildFrom({ templateId: template.id, name, answers, about });
 
   // Back from sign-up: put the answers back and build without asking anything again.
   useEffect(() => {
@@ -112,6 +117,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
     setName(d.name);
     setAnswers(d.answers);
     setKnown(d.known);
+    setAbout(d.about ?? "");
     buildFrom(d);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, [resume, build]);
@@ -196,53 +202,26 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
 
       {q && <QuestionStep key={q.id} question={q} answers={answers} value={answers[q.id] ?? initialValue(q, answers)} onChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))} />}
 
-      {preview && (
+      {step === lastStep && template && (
         <div className="space-y-5">
           <div>
             <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Here’s what I’ll build</h1>
-            <p className="mt-1 text-sm text-muted">For {name.trim()}. Anything I didn’t ask about starts with a sensible default. Rename, move or remove anything later — by clicking or by asking the assistant.</p>
+            <p className="mt-1 text-sm text-muted">
+              For {name.trim()}.{" "}
+              {blank ? "Nothing prebuilt — your assistant makes it from what you wrote." : "Tap a page to see it. Rename, move or remove anything later — by clicking or by asking the assistant."}
+            </p>
           </div>
-          <section>
-            <h2 className="mb-2 text-sm font-semibold">Pages</h2>
-            <ul className="grid gap-2 sm:grid-cols-2">
-              {menuPages(preview.blueprint).map((p) => (
-                <li key={p.id} className="flex items-center gap-2 rounded-md border border-line-soft bg-ground px-3 py-2 text-sm">
-                  <PageIcon name={p.icon} className="h-4 w-4 text-muted" />
-                  <span className="font-medium">{p.label}</span>
-                  <span className="ml-auto text-xs text-muted"><span className="num">{p.layout.blocks.length}</span> block{p.layout.blocks.length === 1 ? "" : "s"}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section>
-            <h2 className="mb-2 text-sm font-semibold">What it keeps track of</h2>
-            <ul className="space-y-1 text-sm">
-              {preview.blueprint.tables.map((t) => (
-                <li key={t.id}>
-                  <span className="font-medium">{t.label}</span>
-                  <span className="text-muted"> — {t.fields.slice(0, 5).map((f) => f.label.toLowerCase()).join(", ")}{t.fields.length > 5 ? "…" : ""}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-          {preview.blueprint.scheduling && (
-            <section>
-              <h2 className="mb-2 text-sm font-semibold">Online booking</h2>
-              <p className="text-sm">Clients book from your own booking page (you get a link and a QR code to share){preview.blueprint.scheduling.deposit ? ", and pay a deposit to hold the time" : ""}. Reminders go out the day before.</p>
-            </section>
+          {blank ? <AssistantBuildPreview about={about} /> : preview && (
+            <BuildPreview
+              built={preview}
+              switches={switches.map((sq) => ({
+                question: sq,
+                label: resolve(sq.label, answers),
+                value: Array.isArray(answers[sq.id]) ? (answers[sq.id] as string[]) : sq.default,
+                onChange: (v: string[]) => setAnswers((a) => ({ ...a, [sq.id]: v })),
+              }))}
+            />
           )}
-          {preview.blueprint.automations.length > 0 && (
-            <section>
-              <h2 className="mb-2 text-sm font-semibold">Done for you automatically</h2>
-              <ul className="space-y-1 text-sm">
-                {preview.blueprint.automations.map((a) => (
-                  <li key={a.id} className="flex items-center gap-2"><Zap className="h-3.5 w-3.5 text-accent" /> {a.label}</li>
-                ))}
-              </ul>
-              <p className="mt-1 text-xs text-muted">Messages only go out once you connect WhatsApp or email.</p>
-            </section>
-          )}
-          {preview.seed.length > 0 && <p className="text-sm text-muted">Starts with <span className="num">{preview.seed.length}</span> records from your answers.</p>}
         </div>
       )}
 
@@ -258,7 +237,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
         ) : (
           <SignUpToBuild
             withClerk={signUp}
-            beforeOpen={() => template && saveDraft({ templateId: template.id, name: name.trim(), answers, known })}
+            beforeOpen={() => template && saveDraft({ templateId: template.id, name: name.trim(), answers, known, about })}
           />
         )}
       </div>

@@ -8,12 +8,17 @@ import { templateById, type Answers } from "@/templates";
 import { resolveSeed } from "@/templates/types";
 import { withLearnings } from "@/server/control";
 
-/** Onboarding "Build it": builds the template on the server from the answers, then seeds it. */
-export async function buildBusiness(input: { templateId: string; name: string; timezone: string; answers: Answers }): Promise<{ error?: string }> {
+/**
+ * Onboarding "Build it": builds the template on the server from the answers, then seeds it.
+ * "Something else" (blank) starts empty and the assistant builds it from the owner's own words.
+ */
+export async function buildBusiness(input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string }): Promise<{ error?: string }> {
   const name = input.name.trim();
   if (!name || name.length > 80) return { error: "Give your business a name (up to 80 characters)." };
   const template = templateById(input.templateId);
   if (!template) return { error: "Pick what kind of business you run." };
+  const about = (input.about ?? "").trim().slice(0, 600);
+  if (template.id === "blank" && about.length < 15) return { error: "Tell the assistant a bit about what you need, so it can build it." };
   let timezone = "UTC";
   try {
     timezone = new Intl.DateTimeFormat("en", { timeZone: input.timezone }).resolvedOptions().timeZone;
@@ -23,6 +28,7 @@ export async function buildBusiness(input: { templateId: string; name: string; t
 
   const supabase = await createClient();
   let id: string;
+  let next: string;
   try {
     const built = template.build({ name, timezone }, input.answers ?? {});
     // Starts with what owners of this kind of business were found to add (control center approvals).
@@ -38,9 +44,17 @@ export async function buildBusiness(input: { templateId: string; name: string; t
       const row = await createRecord(supabase, id, s.table, resolveSeed(s.data, ids)).catch((e) => void console.error("seed failed", s.table, e));
       if (row && s.ref) ids.set(s.ref, row.id);
     }
+    // Blank: open the first page with the assistant building from the owner's description.
+    // Taking payments or bookings: first stop is getting paid online and sharing the booking page / website.
+    // Anything else (e.g. projects): straight into the app.
+    const first = blueprint.pages.find((p) => !p.hidden && !p.recordOf) ?? blueprint.pages[0];
+    const takesMoney = !!blueprint.scheduling || !!blueprint.documents?.some((d) => d.kind === "invoice") || blueprint.modules.some((m) => m === "payments" || m === "orders" || m === "bookings");
+    next =
+      template.id === "blank" ? `/b/${id}/p/${first.id}?build=${encodeURIComponent(about)}`
+      : takesMoney ? `/b/${id}/welcome`
+      : `/b/${id}`;
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Something went wrong" };
   }
-  // First stop: getting paid online and sharing the booking page / website.
-  redirect(`/b/${id}/welcome`);
+  redirect(next);
 }

@@ -11,6 +11,7 @@ describe("onboarding's open question", () => {
     ["We fix cars, 4 bays, need a workshop board", "mechanic", {}],
     ["I rent out chairs in my salon to other stylists", "chair_rental", {}],
     ["I make candles and sell on Etsy", "maker_shop", {}],
+    ["Software studio, we need a kanban board", "projects", {}],
     ["Physiotherapy clinic with 3 therapists", "appointments", { kind: "health" }],
   ])("%s", (text, template, answers) => {
     const g = guessTemplate(text)!;
@@ -20,6 +21,10 @@ describe("onboarding's open question", () => {
   });
   it("what they need help with switches it on", () => {
     expect(guessTemplate("hair salon, want online booking and fewer no-shows")!.answers).toEqual({ kind: "hair", extras: ["reminders", "deposits"] });
+  });
+  it("a list of projects becomes the projects", () => {
+    const text = "I run a tech company that develops multiple different products at once.\n\nI have the following projects:\n- OneApp (this app)\n- Farm Hub\n- Strata Hub\n- YouTube Channell\n\nI'd like to manage all these projects from 1 place";
+    expect(guessTemplate(text)).toEqual({ templateId: "projects", answers: { projects: ["OneApp", "Farm Hub", "Strata Hub", "YouTube Channell"] } });
   });
   it("nothing to go on → no guess", () => expect(guessTemplate("hello")).toBeNull());
   it("names it when it can", () => {

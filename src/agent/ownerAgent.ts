@@ -8,7 +8,7 @@ import { checkDataRules } from "@/engine/dataRules";
 import { SERVER_KIT_DTS } from "@/codegen/serverKitTypes";
 import { executeOwnerTool, OWNER_TOOLS, ownerToolDefinitions, type ToolEffects } from "./ownerTools";
 import type { AgentResponse, OwnerBackend, PendingAction } from "./types";
-import { aiModelInfo, defaultAiModel, resolveAiModel } from "./models";
+import { ALLOWANCE_USED_TEXT, aiModelInfo, defaultAiModel, resolveAiModel } from "./models";
 
 /**
  * The owner agent: a manual tool-use loop over OWNER_TOOLS. Who is talking is decided by the
@@ -261,6 +261,8 @@ export interface OwnerTurnInput {
   images?: ChatImage[];
   /** Stop calling the model after this long (ms); defaults to TURN_BUDGET_MS. */
   budgetMs?: number;
+  /** AI spend this turn may still use (USD); stops before a call would go over. Unlimited when unset. */
+  spendLimitUsd?: number;
   model?: ModelCall;
   /** The business's chosen model id (Settings); the default when unset. */
   modelId?: string | null;
@@ -307,8 +309,17 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   const effects: ToolEffects = {};
   const pending: PendingAction[] = [];
   let text = "";
+  let allowanceUsed = false;
+  let lastStepCost = 0;
 
   for (let step = 0; step < MAX_STEPS; step++) {
+    // Stop before the next call could take the business past its AI allowance (the next step is
+    // guessed to cost what the last one did, at least a few cents).
+    if (input.spendLimitUsd !== undefined && usageCost(usage) + Math.max(lastStepCost, 0.05) > input.spendLimitUsd) {
+      allowanceUsed = true;
+      text = ALLOWANCE_USED_TEXT;
+      break;
+    }
     if (step > 0 && Date.now() - startedAt > (input.budgetMs ?? TURN_BUDGET_MS)) {
       text = effects.plan ? "Still building — carrying on with the next part." : "That took a while — tell me to continue and I’ll pick up where I left off.";
       break;
@@ -327,6 +338,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
       messages,
     });
     const u = response.usage;
+    const before = usageCost(usage);
     if (u) {
       usage.requests++;
       usage.inputTokens += u.input_tokens ?? 0;
@@ -334,6 +346,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
       usage.cacheReadTokens += u.cache_read_input_tokens ?? 0;
       usage.cacheWriteTokens += u.cache_creation_input_tokens ?? 0;
     }
+    lastStepCost = usageCost(usage) - before;
     messages.push({ role: "assistant", content: response.content });
 
     if (response.stop_reason === "refusal") {
@@ -368,6 +381,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   const response: AgentResponse = { text, changed: !!effects.changed };
   if (effects.verify?.length) response.verify = effects.verify;
   if (effects.plan) response.plan = effects.plan;
+  if (allowanceUsed) response.allowanceUsed = true;
   if (effects.preview) {
     response.preview = effects.preview;
     response.buttons = [

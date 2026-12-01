@@ -61,9 +61,9 @@ describe("mailchimp", () => {
       expect(contactSource(salonBlueprint())).toBeNull();
     });
 
-    it("finds the customers in every template that has them", () => {
+    it("finds the customers in every template that has them (blank and projects have none)", () => {
       const found = Object.fromEntries(TEMPLATES.map((t) => [t.id, contactSource(t.build({ name: "Co", timezone: "UTC" }, {}).blueprint)?.table ?? null]));
-      for (const [id, table] of Object.entries(found)) if (id !== "blank") expect(table, id).toMatch(/^tbl_(clients|customers|renters)$/);
+      for (const [id, table] of Object.entries(found)) if (id !== "blank" && id !== "projects") expect(table, id).toMatch(/^tbl_(clients|customers|renters)$/);
     });
   });
 
