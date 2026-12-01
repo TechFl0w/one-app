@@ -53,4 +53,12 @@ describe("inbound WhatsApp", () => {
     expect(conv.mode).toBe("owner");
     expect(log[1]).toMatch(/^send\(agent\): Thanks for your message/);
   });
+
+  it("hands over without an AI reply when the AI allowance is used up", async () => {
+    const { deps, log, conv } = fakes({ agentReply: async () => null });
+    expect(await handleInboundWhatsApp(msg, deps)).toBe("escalated");
+    expect(conv.mode).toBe("owner");
+    expect(log.some((l) => l.startsWith("send("))).toBe(false);
+    expect(log.at(-1)).toMatch(/^notify: Ava \(\+16045550101\) wrote on WhatsApp, but the AI allowance is used up/);
+  });
 });

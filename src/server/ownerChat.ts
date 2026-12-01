@@ -7,11 +7,15 @@ import { MAX_HISTORY_MESSAGES, MAX_TRANSCRIPT_ITEMS, type ChatItem } from "@/age
 
 /** Storage for the owner's conversation and pending confirmations (RLS: own rows only). */
 
-/** Logs what a turn cost. Never fails the turn. */
-export async function logUsage(supabase: SupabaseClient, businessId: string, u: TurnUsage) {
+/**
+ * Logs what a turn cost. Never fails the turn. Owner turns are logged as the signed-in user (the
+ * column default); pass `userId: null` for turns no user made (customer agent, service role).
+ */
+export async function logUsage(supabase: SupabaseClient, businessId: string, u: TurnUsage, opts: { userId?: null } = {}) {
   if (!u.requests) return;
   const { error } = await supabase.from("ai_usage").insert({
     business_id: businessId,
+    ...("userId" in opts ? { user_id: null } : {}),
     model: u.model,
     requests: u.requests,
     input_tokens: u.inputTokens,
