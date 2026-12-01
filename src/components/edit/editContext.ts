@@ -36,7 +36,8 @@ export interface EditContextValue {
    * Saves a small, safe setup change right away (a new choice, a new field) — outside Edit mode.
    * Returns an error message when it couldn't be saved (or would need approval).
    */
-  applyNow(ops: Operation[], summary: string): Promise<string | null>;
+  /** `confirmed`: the owner already said yes to a risky change (e.g. removing a field) on screen. */
+  applyNow(ops: Operation[], summary: string, opts?: { confirmed?: boolean }): Promise<string | null>;
 }
 
 /** The edit context when there is one (forms also open outside the app shell). */

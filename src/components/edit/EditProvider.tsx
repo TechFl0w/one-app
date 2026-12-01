@@ -156,17 +156,17 @@ export function EditProvider({ blueprint: fromServer, mode, children }: { bluepr
       adoptBlueprint: (bp: Blueprint) => {
         if (!editing) setBase(bp);
       },
-      applyNow: async (list: Operation[], summary: string) => {
+      applyNow: async (list: Operation[], summary: string, opts?: { confirmed?: boolean }) => {
         const cs: ChangeSet = { baseVersion: base.version, source: "ui", summary, ops: list };
         if (mode.kind === "server") {
-          const r = await saveBlueprintChanges(mode.businessId, cs, false);
+          const r = await saveBlueprintChanges(mode.businessId, cs, !!opts?.confirmed);
           if (!r.ok) return r.needsConfirmation ? "That change needs your approval — ask the assistant." : r.error;
           setBase(r.blueprint);
           router.refresh();
           return null;
         }
         try {
-          setBase(applyChangeSet(base, cs, {}).blueprint);
+          setBase(applyChangeSet(base, cs, { confirmed: !!opts?.confirmed }).blueprint);
           return null;
         } catch (e) {
           return e instanceof Error ? e.message : "Couldn’t change that";
