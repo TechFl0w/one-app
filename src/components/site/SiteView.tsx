@@ -3,6 +3,7 @@ import type { Blueprint, SiteSection, WeeklyHours } from "@/schema/blueprint";
 import type { Catalog } from "@/booking/service";
 import { iconFor, initials, moneyFmt } from "@/components/booking/parts";
 import { ContactForm } from "./ContactForm";
+import { marketingConsentField } from "@/integrations/consent";
 
 const DAYS: [keyof WeeklyHours, string][] = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
 const hm = (s: string) => {
@@ -223,7 +224,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           case "contact":
             return contact ? (
               <Section key={s.id} id="contact" title={s.title ?? "Get in touch"} intro={s.intro}>
-                <ContactForm action={contact} />
+                <ContactForm action={contact} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} />
               </Section>
             ) : null;
         }

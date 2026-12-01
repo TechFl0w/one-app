@@ -120,6 +120,7 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
         kind,
         ...(catalog.for ? { forName: String(form.get("for_name") ?? ""), forValues: pick("for:") } : {}),
         clientValues: pick("client:"),
+        optIn: form.get("opt_in") === "true",
       });
       if ("error" in r) return setError(r.error ?? null);
       if (r.checkoutUrl) {
@@ -290,6 +291,12 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
                     ),
                   )}
                 </div>
+              )}
+              {catalog.optIn && (
+                <label className="flex items-start gap-2 text-sm sm:col-span-2">
+                  <input type="checkbox" name="opt_in" value="true" className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />
+                  Send me news and offers from {catalog.business}
+                </label>
               )}
               {/* Honeypot: hidden from people, bots fill it in. */}
               <input name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />

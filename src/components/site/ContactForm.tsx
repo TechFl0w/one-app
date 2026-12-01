@@ -6,7 +6,7 @@ import { Send } from "lucide-react";
 type State = { ok?: boolean; message?: string };
 
 /** The website's contact form; a message becomes a lead or client in the owner's app. */
-export function ContactForm({ action }: { action: (prev: State, form: FormData) => Promise<State> }) {
+export function ContactForm({ action, optIn }: { action: (prev: State, form: FormData) => Promise<State>; /** Offer "Send me news and offers" (the contact table has a marketing tick box). */ optIn?: string }) {
   const [state, submit, pending] = useActionState(action, {});
   if (state.ok) return <p className="card max-w-xl p-5 text-[15px] font-medium text-accent">{state.message}</p>;
   return (
@@ -27,6 +27,12 @@ export function ContactForm({ action }: { action: (prev: State, form: FormData) 
         <label className="label" htmlFor="c-msg">How can we help?</label>
         <textarea id="c-msg" name="message" className="input" rows={4} maxLength={2000} />
       </div>
+      {optIn && (
+        <label className="flex items-start gap-2 text-sm sm:col-span-2">
+          <input type="checkbox" name="opt_in" value="true" className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />
+          {optIn}
+        </label>
+      )}
       <input name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
       {state.message && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800 sm:col-span-2" role="alert">{state.message}</p>}
       <button className="btn-primary sm:col-span-2 sm:justify-self-start" disabled={pending}><Send className="h-4 w-4" /> {pending ? "Sending…" : "Send"}</button>
