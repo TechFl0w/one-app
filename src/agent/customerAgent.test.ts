@@ -93,4 +93,49 @@ describe("customer agent", () => {
     const r = await runCustomerTurn({ backend, ctx: { phone: AVA_PHONE, profileName: "Ava" }, history: [], message: "my nail chipped, I want a refund", model, now });
     expect(r).toMatchObject({ escalated: "Wants a refund for a chipped nail", reply: "I've passed this to the team." });
   });
+
+  describe("AI usage", () => {
+    const withUsage = (m: Anthropic.Beta.BetaMessage, u: Record<string, number>) => ({ ...m, usage: u }) as unknown as Anthropic.Beta.BetaMessage;
+    // 1000 output tokens × $20 / 1M = 0.02 USD per step on the customer model.
+    const step = { input_tokens: 0, output_tokens: 1000, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+    const ctx = { phone: AVA_PHONE, profileName: "Ava" };
+
+    it("returns the turn's tokens and cost", async () => {
+      const { backend } = setup();
+      const { model } = scripted(
+        withUsage(call("business_info", {}), { input_tokens: 800, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 3000 }),
+        withUsage(say("We're open till 6."), { input_tokens: 200, output_tokens: 50, cache_read_input_tokens: 3000, cache_creation_input_tokens: 400 }),
+      );
+      const r = await runCustomerTurn({ backend, ctx, history: [], message: "when do you close?", model, now });
+      expect(r.allowanceUsed).toBe(false);
+      expect(r.usage).toMatchObject({ model: "claude-opus-5-5", requests: 2, inputTokens: 1000, outputTokens: 150, cacheReadTokens: 3000, cacheWriteTokens: 3400 });
+      expect(r.usage.costUsd).toBeCloseTo((1000 * 4 + 150 * 20 + 3000 * 0.2 + 3400 * 5) / 1e6, 8);
+    });
+
+    it("stops before a call would go over the allowance and hands over to the owner", async () => {
+      const { backend } = setup();
+      const { model, requests } = scripted(
+        withUsage(call("business_info", {}), step),
+        withUsage(call("my_bookings", {}), step),
+        withUsage(call("business_info", {}), step),
+        withUsage(say("…"), step),
+      );
+      const r = await runCustomerTurn({ backend, ctx, history: [], message: "hi", model, now, spendLimitUsd: 0.05 });
+      // 0.02 + 0.02 fits, then 0.04 + 0.02 > 0.05: two calls, then it stops.
+      expect(requests).toHaveLength(2);
+      expect(r.usage.costUsd).toBeCloseTo(0.04, 8);
+      expect(r.allowanceUsed).toBe(true);
+      expect(r.escalated).toMatch(/AI allowance/);
+      expect(r.reply).toMatch(/passed this to the team/);
+    });
+
+    it("an allowance too small for one call makes no call at all", async () => {
+      const { backend } = setup();
+      const { model, requests } = scripted(say("Hi"));
+      const r = await runCustomerTurn({ backend, ctx, history: [], message: "hi", model, now, spendLimitUsd: 0.01 });
+      expect(requests).toHaveLength(0);
+      expect(r.allowanceUsed).toBe(true);
+      expect(r.usage).toMatchObject({ requests: 0, costUsd: 0 });
+    });
+  });
 });

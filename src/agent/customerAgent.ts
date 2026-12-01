@@ -6,7 +6,7 @@ import { availableSlots, bookSlot, catalog, schedulingOf } from "@/booking/servi
 import { customerCanCancel, optionFor, stateOf } from "@/booking/lifecycle";
 import { hoursSummary } from "@/components/blocks/format";
 import { toE164 } from "@/whatsapp/core";
-import { anthropicModel, type Message, type ModelCall } from "./ownerAgent";
+import { anthropicModel, usageCost, type Message, type ModelCall, type TurnUsage } from "./ownerAgent";
 import type { OwnerBackend } from "./types";
 
 /**
@@ -18,6 +18,8 @@ import type { OwnerBackend } from "./types";
 
 export const CUSTOMER_MODEL = "claude-opus-5-5";
 const MAX_STEPS = 6;
+/** Least a customer step is guessed to cost (USD) before the first one is known; low effort, short replies. */
+export const CUSTOMER_MIN_STEP_USD = 0.02;
 
 type Backend = Pick<OwnerBackend, "blueprint" | "query" | "createRecord" | "updateRecord" | "externalBusy">;
 
@@ -154,6 +156,10 @@ export interface CustomerTurnResult {
   history: Message[];
   escalated: string | null;
   changed: boolean;
+  /** Stopped because the next call could go over the business's AI allowance (handed to the owner). */
+  allowanceUsed: boolean;
+  /** Tokens and estimated cost of this turn. */
+  usage: TurnUsage;
 }
 
 /** One customer message in, one reply out (plus whether the owner should take over). */
@@ -162,6 +168,8 @@ export async function runCustomerTurn(input: {
   ctx: CustomerContext;
   history: Message[];
   message: string;
+  /** AI spend this turn may still use (USD); stops before a call would go over. Unlimited when unset. */
+  spendLimitUsd?: number;
   model?: ModelCall;
   now?: Date;
 }): Promise<CustomerTurnResult> {
@@ -170,8 +178,17 @@ export async function runCustomerTurn(input: {
   const messages: Message[] = [...input.history, { role: "user", content: input.message }];
   const fx: Effects = {};
   let reply = "";
+  const usage: TurnUsage = { model: CUSTOMER_MODEL, requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 };
+  let allowanceUsed = false;
+  let lastStepCost = 0;
 
   for (let step = 0; step < MAX_STEPS; step++) {
+    // Same rule as the owner agent: stop before the next call could pass the allowance.
+    if (input.spendLimitUsd !== undefined && usageCost(usage) + Math.max(lastStepCost, CUSTOMER_MIN_STEP_USD) > input.spendLimitUsd) {
+      allowanceUsed = true;
+      fx.escalated ??= "The AI allowance is used up, so the assistant stopped answering";
+      break;
+    }
     const res = await model({
       model: CUSTOMER_MODEL,
       max_tokens: 4000,
@@ -182,6 +199,16 @@ export async function runCustomerTurn(input: {
       tools: customerToolDefinitions(),
       messages,
     });
+    const u = res.usage;
+    const before = usageCost(usage);
+    if (u) {
+      usage.requests++;
+      usage.inputTokens += u.input_tokens ?? 0;
+      usage.outputTokens += u.output_tokens ?? 0;
+      usage.cacheReadTokens += u.cache_read_input_tokens ?? 0;
+      usage.cacheWriteTokens += u.cache_creation_input_tokens ?? 0;
+    }
+    lastStepCost = usageCost(usage) - before;
     messages.push({ role: "assistant", content: res.content });
     if (res.stop_reason === "refusal") {
       reply = "Sorry, I can’t help with that here. Someone from the business will get back to you.";
@@ -216,5 +243,6 @@ export async function runCustomerTurn(input: {
   }
 
   if (!reply) reply = fx.escalated ? "Thanks — I’ve passed this to the team and someone will reply here soon." : "Sorry, could you say that another way?";
-  return { reply, history: messages, escalated: fx.escalated ?? null, changed: !!fx.booked };
+  usage.costUsd = usageCost(usage);
+  return { reply, history: messages, escalated: fx.escalated ?? null, changed: !!fx.booked, allowanceUsed, usage };
 }

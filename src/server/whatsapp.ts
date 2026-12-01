@@ -4,9 +4,10 @@ import twilio from "twilio";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { lineStatusFromSender, STARTER_TEMPLATES, waAddress, type InboundWhatsApp, type LineStatus } from "@/whatsapp/core";
 import type { Conversation, InboundDeps } from "@/whatsapp/inbound";
-import { runCustomerTurn } from "@/agent/customerAgent";
+import { CUSTOMER_MIN_STEP_USD, runCustomerTurn } from "@/agent/customerAgent";
 import type { Message } from "@/agent/ownerAgent";
 import { supabaseOwnerBackend } from "./ownerBackend";
+import { aiAllowanceLeft, logUsage, warnIfAllowanceLow } from "./ownerChat";
 
 /**
  * Twilio WhatsApp and text wiring (service role for all writes). The platform's Twilio account
@@ -161,7 +162,15 @@ export function inboundDeps(admin: SupabaseClient): InboundDeps {
       // so they show in the audit log and still trigger automations.
       const backend = supabaseOwnerBackend(admin, conv.businessId);
       const history = (conv.history.length > 40 ? [] : conv.history) as Message[];
-      return runCustomerTurn({ backend, ctx: { phone: conv.customerPhone, profileName: msg.profileName }, history, message: msg.body });
+      // Customer turns spend the same AI allowance as the owner's assistant. Used up: no AI reply,
+      // the owner takes over (a failed check throws, which also hands over).
+      const { total, left } = await aiAllowanceLeft(admin, conv.businessId);
+      if (left < CUSTOMER_MIN_STEP_USD) return null;
+      const turn = await runCustomerTurn({ backend, ctx: { phone: conv.customerPhone, profileName: msg.profileName }, history, message: msg.body, spendLimitUsd: left });
+      // No user made this turn: logged with a null user_id (service role; RLS never lets a signed-in user insert one).
+      await logUsage(admin, conv.businessId, turn.usage, { userId: null });
+      await warnIfAllowanceLow(admin, conv.businessId, { total, left: left - turn.usage.costUsd });
+      return turn;
     },
     async send(conv, body, author) {
       if (conv.channel === "sms") await sendSms(admin, conv.businessId, conv.customerPhone, body, { author });

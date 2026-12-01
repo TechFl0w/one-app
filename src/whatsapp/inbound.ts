@@ -24,7 +24,8 @@ export interface InboundDeps {
   conversation(businessId: string, customerPhone: string, profileName: string | null, channel: "whatsapp" | "sms"): Promise<Conversation>;
   /** Stores the message; false if this MessageSid was already stored (Twilio retries). */
   saveInbound(conv: Conversation, msg: InboundWhatsApp): Promise<boolean>;
-  agentReply(conv: Conversation, msg: InboundWhatsApp): Promise<{ reply: string; history: unknown[]; escalated: string | null }>;
+  /** The assistant's reply; null when it can't answer at all (the business's AI allowance is used up). */
+  agentReply(conv: Conversation, msg: InboundWhatsApp): Promise<{ reply: string; history: unknown[]; escalated: string | null } | null>;
   /** Sends a free-form reply (we're inside the 24h window: they just wrote) and stores it. */
   send(conv: Conversation, body: string, author: "agent" | "owner"): Promise<void>;
   saveConversation(conv: Conversation, patch: Partial<Pick<Conversation, "mode" | "history">>): Promise<void>;
@@ -52,9 +53,16 @@ export async function handleInboundWhatsApp(msg: InboundWhatsApp, deps: InboundD
     return "answered";
   }
 
-  let result: Awaited<ReturnType<InboundDeps["agentReply"]>>;
+  let result: NonNullable<Awaited<ReturnType<InboundDeps["agentReply"]>>>;
   try {
-    result = await deps.agentReply(conv, msg);
+    const r = await deps.agentReply(conv, msg);
+    if (!r) {
+      // No AI left: no reply from the assistant; the owner answers from the Inbox.
+      await deps.saveConversation(conv, { mode: "owner" });
+      await deps.notifyOwner(businessId, `${who} wrote on ${msg.channel === "sms" ? "text" : "WhatsApp"}, but the AI allowance is used up, so the assistant didn’t answer. Please reply in the Inbox: ${msg.body.slice(0, 140)}`, conv);
+      return "escalated";
+    }
+    result = r;
   } catch {
     // The assistant failed: don't leave the customer hanging, hand over.
     await deps.saveConversation(conv, { mode: "owner" });

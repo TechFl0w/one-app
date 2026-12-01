@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Bot, MessageCircle, Search, UserRound } from "lucide-react";
 import { inSessionWindow } from "@/whatsapp/core";
 
@@ -31,8 +31,11 @@ export function WhatsAppInbox({
   reply,
   setMode,
   markRead,
+  initialOpen,
 }: {
   items: ConversationItem[];
+  /** Conversation to open first (from a notification link). */
+  initialOpen?: string;
   timezone: string;
   load: (id: string) => Promise<ConversationMessage[]>;
   reply: (id: string, body: string) => Promise<{ ok?: boolean; message?: string }>;
@@ -61,6 +64,13 @@ export function WhatsAppInbox({
       start(() => markRead(id));
     }
   };
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !initialOpen || !initial.some((c) => c.id === initialOpen)) return;
+    opened.current = true;
+    select(initialOpen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on first render
+  }, [initialOpen]);
   const toggle = (c: ConversationItem) => {
     const mode = c.mode === "agent" ? "owner" : "agent";
     setItems((l) => l.map((x) => (x.id === c.id ? { ...x, mode } : x)));

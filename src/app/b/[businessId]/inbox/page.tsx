@@ -21,7 +21,9 @@ function Tabs({ businessId, active, waUnread }: { businessId: string; active: "e
 
 export default async function InboxPage({ params, searchParams }: PageProps<"/b/[businessId]/inbox">) {
   const { businessId } = await params;
-  const tab = (await searchParams).tab === "whatsapp" ? "whatsapp" : "email";
+  const sp = await searchParams;
+  const tab = sp.tab === "whatsapp" ? "whatsapp" : "email";
+  const openId = typeof sp.c === "string" ? sp.c : undefined;
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const { data: convs } = await supabase
     .from("conversations")
@@ -48,6 +50,7 @@ export default async function InboxPage({ params, searchParams }: PageProps<"/b/
           reply={replyAction.bind(null, businessId)}
           setMode={setConversationMode.bind(null, businessId)}
           markRead={markConversationRead.bind(null, businessId)}
+          initialOpen={openId}
         />
       </div>
     );

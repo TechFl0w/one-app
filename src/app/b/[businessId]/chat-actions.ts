@@ -7,9 +7,10 @@ import { hasModelCredentials, markResolved, MISSING_KEY_TEXT, newItem, withNote 
 import type { ChatItem } from "@/agent/transcript";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { ALLOWANCE_USED_TEXT } from "@/agent/models";
-import { aiAllowanceLeft, historyForNextTurn, loadConversation, logUsage, loadPending, resolvePending, savePending, saveConversation } from "@/server/ownerChat";
+import { aiAllowanceLeft, warnIfAllowanceLow, historyForNextTurn, loadConversation, logUsage, loadPending, resolvePending, savePending, saveConversation } from "@/server/ownerChat";
 import { undoBlueprintChange } from "./actions";
 import { getClaims } from "@/lib/auth";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Chat panel server actions for a real business. The caller is the signed-in user (RLS). */
 
@@ -53,6 +54,10 @@ export async function sendOwnerMessage(businessId: string, pageId: string | unde
     const { data: biz } = await supabase.from("businesses").select("ai_model").eq("id", businessId).maybeSingle();
     const turn = await runOwnerTurn({ backend, history: historyForNextTurn(convo.history), message, pageId, images, modelId: biz?.ai_model, spendLimitUsd: allowance.left });
     await logUsage(supabase, businessId, turn.usage);
+    // Notifications are written by the server only (service role).
+    await Promise.resolve()
+      .then(() => warnIfAllowanceLow(createAdminClient(), businessId, { total: allowance.total, left: allowance.left - turn.usage.costUsd }))
+      .catch((e) => console.error("low AI credit warning:", e));
     await savePending(supabase, businessId, turn.pending);
     transcript.push(newItem("assistant", turn.response.text, { response: turn.response }));
     await saveConversation(supabase, businessId, userId, withoutImages(turn.history), transcript);

@@ -2,16 +2,20 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Message, TurnUsage } from "@/agent/ownerAgent";
 import type { PendingAction } from "@/agent/types";
-import { freeAiAllowanceUsd } from "@/agent/models";
+import { freeAiAllowanceUsd, lowAllowanceNotice } from "@/agent/models";
 import { MAX_HISTORY_MESSAGES, MAX_TRANSCRIPT_ITEMS, type ChatItem } from "@/agent/transcript";
 
 /** Storage for the owner's conversation and pending confirmations (RLS: own rows only). */
 
-/** Logs what a turn cost. Never fails the turn. */
-export async function logUsage(supabase: SupabaseClient, businessId: string, u: TurnUsage) {
+/**
+ * Logs what a turn cost. Never fails the turn. Owner turns are logged as the signed-in user (the
+ * column default); pass `userId: null` for turns no user made (customer agent, service role).
+ */
+export async function logUsage(supabase: SupabaseClient, businessId: string, u: TurnUsage, opts: { userId?: null } = {}) {
   if (!u.requests) return;
   const { error } = await supabase.from("ai_usage").insert({
     business_id: businessId,
+    ...("userId" in opts ? { user_id: null } : {}),
     model: u.model,
     requests: u.requests,
     input_tokens: u.inputTokens,
@@ -24,13 +28,36 @@ export async function logUsage(supabase: SupabaseClient, businessId: string, u: 
   console.info(`ai turn ${u.model}: ${u.requests} calls, input ${u.inputTokens}, cache read ${u.cacheReadTokens}, cache write ${u.cacheWriteTokens}, output ${u.outputTokens}, about ${u.costUsd.toFixed(3)} USD`);
 }
 
-/** Estimated assistant spend this calendar month (UTC). */
+/**
+ * Estimated assistant spend this calendar month (UTC), with the part spent answering customers
+ * (rows with no user: the customer agent).
+ */
 export async function usageThisMonth(supabase: SupabaseClient, businessId: string) {
   const start = new Date();
   start.setUTCDate(1);
   start.setUTCHours(0, 0, 0, 0);
-  const { data } = await supabase.from("ai_usage").select("cost_usd").eq("business_id", businessId).gte("created_at", start.toISOString()).limit(10000);
-  return (data ?? []).reduce((a, r) => ({ cost: a.cost + Number(r.cost_usd), turns: a.turns + 1 }), { cost: 0, turns: 0 });
+  const { data } = await supabase.from("ai_usage").select("cost_usd, user_id").eq("business_id", businessId).gte("created_at", start.toISOString()).limit(10000);
+  return (data ?? []).reduce(
+    (a, r) => {
+      const cost = Number(r.cost_usd);
+      const customer = r.user_id === null;
+      return { cost: a.cost + cost, turns: a.turns + 1, customerCost: a.customerCost + (customer ? cost : 0), customerTurns: a.customerTurns + (customer ? 1 : 0) };
+    },
+    { cost: 0, turns: 0, customerCost: 0, customerTurns: 0 },
+  );
+}
+
+/**
+ * Warns the owner (once per allowance total) when AI credit is running low. `admin` is a
+ * service-role client: only the server writes notifications. Never fails the turn.
+ */
+export async function warnIfAllowanceLow(admin: SupabaseClient, businessId: string, allowance: { total: number; left: number }) {
+  const notice = lowAllowanceNotice(allowance);
+  if (!notice) return;
+  const { error } = await admin
+    .from("notifications")
+    .upsert({ business_id: businessId, key: notice.key, message: notice.message, link: { page: "settings" } }, { onConflict: "business_id,key", ignoreDuplicates: true });
+  if (error) console.error("low AI credit warning not saved:", error.message);
 }
 
 /**
