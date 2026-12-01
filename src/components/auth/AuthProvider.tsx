@@ -12,7 +12,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInUrl="/login"
       signUpUrl="/sign-up"
       signInFallbackRedirectUrl="/"
-      signUpFallbackRedirectUrl="/start?resume=1"
+      signUpFallbackRedirectUrl="/"
       appearance={{
         variables: {
           colorPrimary: "var(--accent)",
