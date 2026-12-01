@@ -128,4 +128,41 @@ describe("busy times from people's own calendars", () => {
     const broken = await availableSlots(demoBlueprint, backend, { serviceId: GEL, practitionerId: MAI, from: WED, days: 1, externalBusy: async () => { throw new Error("down"); } }, now);
     expect(broken.map((s) => s.start)).toContain(local("10:00"));
   });
+
+  describe("“Send me news and offers”", () => {
+    // The salon with a marketing tick box on clients (the Mailchimp sync reads it).
+    const withConsent = Blueprint.parse({
+      ...demoBlueprint,
+      tables: demoBlueprint.tables.map((t) => (t.id === "tbl_clients" ? { ...t, fields: [...t.fields, { id: "fld_offers", label: "OK to email offers", type: "checkbox" }] } : t)),
+    });
+    const mk = () => memoryBackend({ blueprint: withConsent, records: demoRecords().filter((r) => r.tableId !== "tbl_bookings") }, () => crypto.randomUUID());
+    const client = (state: ReturnType<typeof mk>["state"], email: string) => state.records.find((r) => r.tableId === "tbl_clients" && String(r.data.fld_email ?? "").toLowerCase() === email.toLowerCase())!;
+
+    it("is offered only when the clients table has a marketing tick box", async () => {
+      expect((await catalog(withConsent, mk().backend)).optIn).toBe(true);
+      expect((await catalog(demoBlueprint, setup().backend)).optIn).toBeUndefined();
+    });
+
+    it("ticked: the client agrees; not ticked: nothing is written", async () => {
+      const { backend, state } = mk();
+      await bookSlot(withConsent, backend, { serviceId: GEL, practitionerId: MAI, start: local("10:00"), client: { name: "Zoe", email: "zoe@example.com" }, optIn: true }, now);
+      await bookSlot(withConsent, backend, { serviceId: GEL, practitionerId: MAI, start: local("12:00"), client: { name: "Yan", email: "yan@example.com" } }, now);
+      expect(client(state, "zoe@example.com").data.fld_offers).toBe(true);
+      expect(client(state, "yan@example.com").data).not.toHaveProperty("fld_offers");
+    });
+
+    it("not ticking it on a later booking never unsubscribes a returning client", async () => {
+      const { backend, state } = mk();
+      await bookSlot(withConsent, backend, { serviceId: GEL, practitionerId: MAI, start: local("10:00"), client: { name: "Zoe", email: "zoe@example.com" }, optIn: true }, now);
+      await bookSlot(withConsent, backend, { serviceId: GEL, practitionerId: MAI, start: local("14:00"), client: { name: "Zoe", email: "zoe@example.com" } }, now);
+      expect(state.records.filter((r) => r.tableId === "tbl_clients" && r.data.fld_email === "zoe@example.com")).toHaveLength(1);
+      expect(client(state, "zoe@example.com").data.fld_offers).toBe(true);
+    });
+
+    it("a tick without a marketing field writes nothing", async () => {
+      const { backend, state } = setup();
+      await bookSlot(demoBlueprint, backend, { serviceId: GEL, practitionerId: MAI, start: local("10:00"), client: { name: "Zoe", email: "zoe@example.com" }, optIn: true }, now);
+      expect(Object.keys(client(state, "zoe@example.com").data).some((k) => /offer|market/i.test(k))).toBe(false);
+    });
+  });
 });
