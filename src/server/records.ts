@@ -18,6 +18,7 @@ import { addComputed, loadAllVia, queryWithComputed } from "@/engine/computed";
 import { supabaseStore } from "./store";
 import { recordUpdateIsRisky } from "@/engine/risk";
 import { fillInput } from "@/engine/fill";
+import { contactSource } from "@/integrations/mailchimp";
 
 /**
  * Records CRUD that respects the blueprint. Every call takes a Supabase client acting as the
@@ -115,19 +116,28 @@ export async function createRecord(
 }
 
 /**
- * A booking goes to the connected Google calendars right after it's saved (after the response,
- * so saving stays fast). The 5-minute background job does the same as a backup.
+ * Right after a save (after the response, so saving stays fast): a booking goes to the connected
+ * Google calendars, a client to the Mailchimp audience. The 5-minute background job does the
+ * same as a backup. Neither can fail the save; their errors show in Settings › Integrations.
  */
 function calendarAfterWrite(bp: Blueprint, businessId: string, tableId: string, recordId: string, data: Record<string, unknown> | null, before: Record<string, unknown> | null) {
-  if (!bp.scheduling || tableId !== bp.scheduling.bookings.table) return;
+  const booking = !!bp.scheduling && tableId === bp.scheduling.bookings.table;
+  const client = !!data && contactSource(bp)?.table === tableId;
+  if (!booking && !client) return;
   try {
     after(async () => {
-      const { syncBooking } = await import("./googleCalendar");
       const { createAdminClient } = await import("@/lib/supabase/admin");
-      await syncBooking(createAdminClient(), bp, businessId, recordId, data, before).catch((e) => console.error("calendar sync", e));
+      if (booking) {
+        const { syncBooking } = await import("./googleCalendar");
+        await syncBooking(createAdminClient(), bp, businessId, recordId, data, before).catch((e) => console.error("calendar sync", e));
+      }
+      if (client) {
+        const { syncContact } = await import("./mailchimp");
+        await syncContact(createAdminClient(), bp, businessId, tableId, data, before).catch((e) => console.error("mailchimp sync", e));
+      }
     });
   } catch {
-    // Outside a request (background jobs): the job's own calendar pass covers it.
+    // Outside a request (background jobs): the job's own pass covers it.
   }
 }
 

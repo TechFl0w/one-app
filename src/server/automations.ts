@@ -19,6 +19,8 @@ import { templateVariables } from "@/whatsapp/core";
 import { formatDateTime } from "@/components/blocks/format";
 import { bookingPageUrl } from "./bookingPage";
 import { syncBooking } from "./googleCalendar";
+import { syncContact } from "./mailchimp";
+import { contactSource } from "@/integrations/mailchimp";
 import { ensureBookingLink, manageUrl } from "./bookingLinks";
 import { documentUrl, ensureDocumentLink } from "./documents";
 import { documentFor } from "@/engine/documents";
@@ -223,6 +225,10 @@ export async function automationTick(db: SupabaseClient, now = new Date()) {
     const bpNow = await io.blueprint(e.business_id).catch(() => null);
     if (bpNow?.scheduling && e.table_id === bpNow.scheduling.bookings.table) {
       await syncBooking(db, bpNow, e.business_id, e.record_id, e.kind === "deleted" ? null : e.after, e.before).catch((err) => console.error("calendar sync", err));
+    }
+    // Clients go to the Mailchimp audience (or are unsubscribed when they take back their "yes").
+    if (bpNow && e.kind !== "deleted" && contactSource(bpNow)?.table === e.table_id) {
+      await syncContact(db, bpNow, e.business_id, e.table_id, e.after, e.before).catch((err) => console.error("mailchimp sync", err));
     }
     must(await db.from("record_events").update({ processed_at: now.toISOString() }).eq("id", e.id), "mark event");
   }
