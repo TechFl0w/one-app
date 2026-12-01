@@ -8,11 +8,12 @@ import { commitChangeSet, getCurrentBlueprint } from "@/server/blueprints";
 import { chooseAudience, removeConnection, setAudienceMode, syncAll } from "@/server/mailchimp";
 import { contactSource } from "@/integrations/mailchimp";
 import { withListing, type Listing } from "@/integrations/listings";
+import { getClaims } from "@/lib/auth";
 
 /** Owners/admins only — checked as the user before the service role touches the connection. */
 async function requireManager(businessId: string) {
   const supabase = await createClient();
-  const { data: claims } = await supabase.auth.getClaims();
+  const { data: claims } = await getClaims();
   const uid = claims?.claims.sub as string | undefined;
   const { data } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", uid ?? "").maybeSingle();
   if (!data || !["owner", "admin"].includes(data.role)) throw new Error("Only owners and admins can change integrations");

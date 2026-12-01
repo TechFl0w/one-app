@@ -15,7 +15,7 @@ cp .env.example .env.local   # optional: uncomment and fill in Supabase / Anthro
 npm run dev
 ```
 
-Open http://localhost:3000. Without Supabase settings every route redirects to `/demo`: a sample salon on in-memory data.
+Open http://localhost:3000. Without Supabase and Clerk settings every route redirects to `/demo`: a sample salon on in-memory data. Sign-in is Clerk; see `docs/auth.md`.
 
 Apply `supabase/migrations/*.sql` to your Supabase project (`supabase db push` or the SQL editor).
 

@@ -3,9 +3,11 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { Wizard } from "@/components/onboarding/Wizard";
 import { buildBusiness } from "./actions";
+import { claimLegacyAccount } from "@/server/account";
 
 export default async function Home() {
   const supabase = await createClient();
+  await claimLegacyAccount(supabase);
   const { data: businesses, error } = await supabase.from("businesses").select("id, name").order("created_at");
   if (error) throw new Error(error.message);
 

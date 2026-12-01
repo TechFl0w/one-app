@@ -7,12 +7,16 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentBlueprint } from "./blueprints";
 import { ChangeSetError } from "@/engine/changeSet";
 import { deviceFromUserAgent, type Device } from "@/engine/layout";
+import { getClaims } from "@/lib/auth";
+import { claimLegacyAccount } from "./account";
 
 /** Per-request business context, shared by layouts and pages (React cache dedupes it). */
 export const getBusinessContext = cache(async (businessId: string) => {
   const supabase = await createClient();
+  // Someone who signed up before the move to Clerk gets their businesses on first visit.
+  await claimLegacyAccount(supabase);
   const [{ data: claims }, blueprint, { data: businesses }] = await Promise.all([
-    supabase.auth.getClaims(),
+    getClaims(),
     getCurrentBlueprint(supabase, businessId).catch((e) => {
       if (e instanceof ChangeSetError && e.code === "not_found") notFound();
       throw e;

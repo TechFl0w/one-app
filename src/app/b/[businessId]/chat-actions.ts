@@ -8,6 +8,7 @@ import type { ChatItem } from "@/agent/transcript";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { historyForNextTurn, loadConversation, logUsage, loadPending, resolvePending, savePending, saveConversation } from "@/server/ownerChat";
 import { undoBlueprintChange } from "./actions";
+import { getClaims } from "@/lib/auth";
 
 /** Chat panel server actions for a real business. The caller is the signed-in user (RLS). */
 
@@ -15,7 +16,7 @@ export type ChatResult = { ok: true; transcript: ChatItem[]; changed: boolean } 
 
 async function session(businessId: string) {
   const supabase = await createClient({ source: "ai" });
-  const { data } = await supabase.auth.getClaims();
+  const { data } = await getClaims();
   const userId = data?.claims.sub as string | undefined;
   if (!userId) throw new Error("Please sign in again.");
   return { supabase, userId, backend: supabaseOwnerBackend(supabase, businessId) };

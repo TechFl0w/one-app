@@ -126,12 +126,17 @@ describe("stateless HTTP", () => {
 });
 
 describe("OAuth discovery", () => {
-  it("points AI apps at Supabase Auth for this business's server", async () => {
-    const { protectedResourceMetadata, resourceMetadataUrl } = await import("./urls");
+  it("points AI apps at Clerk for this business's server", async () => {
+    const { clerkFrontendApi, protectedResourceMetadata, resourceMetadataUrl } = await import("./urls");
     expect(resourceMetadataUrl("https://app.one", "b1")).toBe("https://app.one/.well-known/oauth-protected-resource/api/mcp/b1");
-    expect(protectedResourceMetadata("https://app.one", "/api/mcp/b1", "https://ref.supabase.co/")).toEqual({
+    // The publishable key encodes the Frontend API host, followed by "$".
+    const key = `pk_live_${btoa("clerk.app.one$")}`;
+    expect(clerkFrontendApi(key)).toBe("https://clerk.app.one");
+    expect(clerkFrontendApi("pk_test_bm90IGEgaG9zdCE/$")).toBeNull();
+    expect(clerkFrontendApi("")).toBeNull();
+    expect(protectedResourceMetadata("https://app.one", "/api/mcp/b1", "https://clerk.app.one")).toEqual({
       resource: "https://app.one/api/mcp/b1",
-      authorization_servers: ["https://ref.supabase.co/auth/v1"],
+      authorization_servers: ["https://clerk.app.one"],
       bearer_methods_supported: ["header"],
       resource_name: "One App",
     });

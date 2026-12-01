@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { authUrl, mailchimpConfigured } from "@/integrations/mailchimp";
 import { mailchimpRedirectUri, signState } from "@/server/mailchimp";
+import { getClaims } from "@/lib/auth";
 
 /** "Connect Mailchimp": ?business=<id> → Mailchimp's sign-in. Owners and admins only. */
 export async function GET(req: NextRequest) {
@@ -10,7 +11,7 @@ export async function GET(req: NextRequest) {
   const back = (msg: string) => NextResponse.redirect(new URL(`/b/${businessId}/settings/integrations?mailchimp=${encodeURIComponent(msg)}#mailchimp`, req.url));
   if (!mailchimpConfigured()) return back("not_configured");
   const supabase = await createClient();
-  const { data: claims } = await supabase.auth.getClaims();
+  const { data: claims } = await getClaims();
   const userId = claims?.claims.sub as string | undefined;
   if (!userId) return NextResponse.redirect(new URL("/login", req.url));
   const { data: m } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId).maybeSingle();

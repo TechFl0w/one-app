@@ -1,8 +1,9 @@
 import "server-only";
-import { createClient as createSupabase } from "@supabase/supabase-js";
+import { clerkClient } from "@clerk/nextjs/server";
+import { isClerkConfigured } from "@/lib/clerkEnv";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isSupabaseConfigured, supabaseEnv } from "@/lib/supabase/env";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { TOKEN_PREFIX } from "@/mcp/tokens";
 import { buildMcpServer } from "@/mcp/server";
 import { approvalsUrl, requestApproval, verifyToken } from "./mcp";
@@ -12,8 +13,8 @@ import { mcpBusinessUrl, resourceMetadataUrl } from "@/mcp/urls";
 
 /**
  * Serves the MCP server over Streamable HTTP (stateless). Two ways in:
- * - OAuth (Claude.ai, ChatGPT…): a Supabase Auth access token for the owner. Calls run as that
- *   user, so RLS applies exactly as in the app. The business comes from the URL.
+ * - OAuth (Claude.ai, ChatGPT…): a Clerk OAuth access token for an owner or admin. The business
+ *   comes from the URL.
  * - Personal access token (one_…): for tools that take a header. The token picks the business.
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,24 +29,28 @@ function unauthorized(req: Request, businessId: string | undefined, message = "S
   });
 }
 
-async function viaOAuth(jwt: string, businessId: string): Promise<{ backend: OwnerBackend; approve: (a: PendingAction) => Promise<{ approvalUrl: string }> } | string> {
-  const { url, key } = supabaseEnv();
-  const db = createSupabase(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${jwt}`, "x-one-source": "mcp" } },
-  });
-  const { data, error } = await db.auth.getClaims(jwt);
-  const uid = data?.claims.sub;
-  if (error || !uid) return "Your sign-in expired. Reconnect One App in your AI app.";
-  const { data: m } = await db.from("memberships").select("role").eq("business_id", businessId).eq("user_id", uid).maybeSingle();
+/**
+ * OAuth (Claude.ai, ChatGPT…): Clerk is the authorization server. Clerk verifies the access token
+ * and names the person; they must be an owner or admin of the business in the URL. Calls then run
+ * like a personal access token's (service role, scoped to that business, approvals in their name).
+ */
+async function viaOAuth(token: string, businessId: string): Promise<{ backend: OwnerBackend; approve: (a: PendingAction) => Promise<{ approvalUrl: string }> } | string> {
+  if (!isClerkConfigured()) return "Sign-in for AI apps isn’t switched on for this server yet.";
+  let userId: string;
+  try {
+    const t = await (await clerkClient()).idPOAuthAccessToken.verify(token);
+    if (t.revoked || t.expired || !t.subject) return "Your sign-in expired. Reconnect One App in your AI app.";
+    userId = t.subject;
+  } catch {
+    return "Your sign-in expired. Reconnect One App in your AI app.";
+  }
+  const admin = createAdminClient("mcp");
+  const { data: m } = await admin.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId).maybeSingle();
   if (!m || !["owner", "admin"].includes(m.role)) return "Only owners and admins of this business can connect AI apps.";
+  const owner = { tokenId: "oauth", businessId, userId };
   return {
-    backend: supabaseOwnerBackend(db, businessId, { verifiedManager: true }),
-    async approve(a) {
-      const { error: e } = await db.from("agent_pending_actions").insert({ id: a.id, business_id: businessId, tool: a.tool, input: a.input, items: a.items, origin: "mcp" });
-      if (e) throw new Error(`Couldn’t save the approval: ${e.message}`);
-      return { approvalUrl: approvalsUrl(businessId) };
-    },
+    backend: supabaseOwnerBackend(admin, businessId, { verifiedManager: true }),
+    approve: (a) => requestApproval(admin, owner, a),
   };
 }
 
