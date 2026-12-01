@@ -8,6 +8,9 @@ import type { SandboxBridge, SandboxRecord, SandboxSchema } from "@/sandbox/prot
 import { unwrap } from "@/sandbox/result";
 import { MediaUploader } from "@/components/media/Media";
 import { AddField, ChoiceInput, HoursInput } from "./FormParts";
+import { useEditOptional } from "@/components/edit/editContext";
+import { applyChangeSet } from "@/engine/changeSet";
+import { Check, Trash2 } from "lucide-react";
 import { singular } from "@/lib/words";
 import { belongsTo, impliedParent, narrowings, parentFieldOf } from "@/engine/hierarchy";
 export { singular };
@@ -107,11 +110,42 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
   };
   // Fields the owner added from this form ("+ Add field") show up right away.
   const [added, setAdded] = useState<Field[]>([]);
-  const all = t.fields.filter((f) => !SKIP.has(f.type) && !f.computed);
+  // …and fields they removed from it disappear right away (the setup change is undoable).
+  const edit = useEditOptional();
+  const [removing, setRemoving] = useState(false);
+  const [askRemove, setAskRemoveState] = useState<Field | null>(null);
+  // Why it can't go (another field, a list or an automation uses it), worked out before asking.
+  const [blocked, setBlocked] = useState<string | null>(null);
+  const setAskRemove = (f: Field | null) => {
+    setAskRemoveState(f);
+    setBlocked(null);
+    if (!f || !edit) return;
+    try {
+      applyChangeSet(edit.blueprint, { baseVersion: edit.blueprint.version, source: "ui", summary: "check", ops: [{ op: "removeField", tableId: t.id, fieldId: f.id }] }, { confirmed: true });
+    } catch (e) {
+      // The setup check names what still uses it in plain words; anything else (online booking,
+      // documents, the website…) gets a plain reason instead of the technical one.
+      const m = e instanceof Error ? e.message : "";
+      setBlocked(m.startsWith("That can’t be removed yet: ") ? m.slice("That can’t be removed yet: ".length) : "other parts of your app use it, like online booking or a document. Ask the assistant to remove it — it can change those too.");
+    }
+  };
+  const [gone, setGone] = useState<string[]>([]);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const removeField = async (f: Field) => {
+    if (!edit) return;
+    setRemoveBusy(true);
+    setError(null);
+    const err = await edit.applyNow([{ op: "removeField", tableId: t.id, fieldId: f.id }], `Remove “${f.label}” from ${t.label}`, { confirmed: true });
+    setRemoveBusy(false);
+    setAskRemove(null);
+    if (err) return setError(`Couldn’t remove “${f.label}”: ${err}`);
+    setGone((g) => [...g, f.id]);
+  };
+  const all = t.fields.filter((f) => !SKIP.has(f.type) && !f.computed && !gone.includes(f.id));
   const shown = [
     ...(request.fields ? request.fields.map((id) => all.find((f) => f.id === id)).filter((f): f is Field => !!f) : all),
     ...added.filter((a) => !t.fields.some((f) => f.id === a.id) || request.fields),
-  ].filter((f, i, list) => list.findIndex((x) => x.id === f.id) === i);
+  ].filter((f, i, list) => list.findIndex((x) => x.id === f.id) === i && !gone.includes(f.id));
 
   const narrow = narrowings(schema.tables, t.id, shown.map((f) => f.id));
   const asVal = (f: Field, v: unknown): string | string[] => (f.multiple ? (Array.isArray(v) ? v.map(String) : v ? [String(v)] : []) : v == null ? "" : String(v));
@@ -257,16 +291,30 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
       {shown.map((f) => (
         <div key={f.id} className={fullRow(f) || shown.length < 4 ? "sm:col-span-2" : undefined}>
           {f.type === "checkbox" ? (
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" name={f.id} defaultChecked={values[f.id] === true} className="h-4 w-4 accent-[var(--accent)]" />
-              {f.label}
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input type="checkbox" name={f.id} defaultChecked={values[f.id] === true} className="h-4 w-4 accent-[var(--accent)]" />
+                {f.label}
+              </label>
+              {removing && (
+                <button type="button" className="rounded p-0.5 text-faint hover:bg-ink/[0.06] hover:text-bad" aria-label={`Remove ${f.label}`} title={`Remove “${f.label}”`} onClick={() => setAskRemove(f)}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
           ) : (
             <>
-              <label className="label" htmlFor={`rf-${f.id}`}>
-                {f.label}
-                {f.required && <span className="text-accent"> *</span>}
-              </label>
+              <div className="flex items-start justify-between gap-2">
+                <label className="label" htmlFor={`rf-${f.id}`}>
+                  {f.label}
+                  {f.required && <span className="text-accent"> *</span>}
+                </label>
+                {removing && f.id !== t.primaryField && (
+                  <button type="button" className="-mt-0.5 rounded p-0.5 text-faint hover:bg-ink/[0.06] hover:text-bad" aria-label={`Remove ${f.label}`} title={`Remove “${f.label}”`} onClick={() => setAskRemove(f)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
               {f.type === "link" ? (
                 <Select
                   id={`rf-${f.id}`}
@@ -288,7 +336,30 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
           )}
         </div>
       ))}
-      <div className="sm:col-span-2"><AddField table={t.id} onAdded={(f) => setAdded((x) => [...x, f])} /></div>
+      <div className="flex flex-wrap items-start gap-x-5 gap-y-2 sm:col-span-2">
+        <AddField table={t.id} onAdded={(f) => setAdded((x) => [...x, f])} />
+        {edit && shown.some((f) => f.id !== t.primaryField) && (
+          <button type="button" className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink hover:underline" onClick={() => { setRemoving((r) => !r); setAskRemove(null); }}>
+            {removing ? <><Check className="h-4 w-4" /> Done removing</> : <><Trash2 className="h-4 w-4" /> Remove fields</>}
+          </button>
+        )}
+      </div>
+      {askRemove && (
+        <div className="rounded-md border border-line bg-ground px-3 py-2.5 text-sm sm:col-span-2" role="alertdialog" aria-label={`Remove ${askRemove.label}`}>
+          {blocked ? (
+            <p><b className="font-semibold">{askRemove.label}</b> can’t be removed: {blocked.charAt(0).toLowerCase() + blocked.slice(1)}</p>
+          ) : (
+            <p>
+              Remove <b className="font-semibold">{askRemove.label}</b> from {t.label.toLowerCase()}? It goes from this form, the {singular(t.label).toLowerCase()} page and lists.
+              What’s already filled in is kept, so you can bring it back with Undo in Activity.
+            </p>
+          )}
+          <div className="mt-2 flex gap-2">
+            {!blocked && <button type="button" className="btn bg-bad text-on-accent hover:opacity-90" disabled={removeBusy} onClick={() => void removeField(askRemove)}>{removeBusy ? "Removing…" : "Remove"}</button>}
+            <button type="button" className="btn-ghost" onClick={() => setAskRemove(null)}>{blocked ? "OK" : "Keep it"}</button>
+          </div>
+        </div>
+      )}
       {error && <p className="sm:col-span-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {confirmAmount === "asking" && (
         <p className="sm:col-span-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">

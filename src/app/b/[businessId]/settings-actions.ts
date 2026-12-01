@@ -4,6 +4,10 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { commitChangeSet, getCurrentBlueprint } from "@/server/blueprints";
 import { aiModelInfo, isAiModel } from "@/agent/models";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { getClaims } from "@/lib/auth";
+import { creditCheckout } from "@/server/aiCredit";
 
 export type FormResult = { ok?: boolean; message?: string };
 const fail = (e: unknown): FormResult => ({ ok: false, message: e instanceof Error ? e.message : "Couldn’t save." });
@@ -33,6 +37,18 @@ export async function saveBusiness(businessId: string, _prev: FormResult, form: 
   } catch (e) {
     return fail(e);
   }
+}
+
+/** Buy more AI credit (owners and admins): off to Stripe Checkout, back to Settings when paid. */
+export async function buyAiCredit(businessId: string, form: FormData): Promise<void> {
+  const credit = Number(form.get("credit"));
+  const supabase = await createClient();
+  const { data: claims } = await getClaims();
+  const { data: role } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", claims?.claims.sub ?? "").maybeSingle();
+  if (!role || !["owner", "admin"].includes(role.role)) throw new Error("Only owners and admins can buy AI credit.");
+  const h = await headers();
+  const origin = (process.env.NEXT_PUBLIC_APP_URL ?? h.get("origin") ?? `https://${h.get("host")}`).replace(/\/$/, "");
+  redirect(await creditCheckout(businessId, credit, origin));
 }
 
 /** Which assistant model this business uses (owners and admins; RLS enforces it). */

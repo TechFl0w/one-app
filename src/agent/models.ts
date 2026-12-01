@@ -34,7 +34,7 @@ export function freeAiAllowanceUsd(): number {
 }
 
 export const ALLOWANCE_USED_TEXT =
-  "You’ve used the free AI building included with your app. Everything built so far stays and keeps working, and you can still change anything by hand in Edit mode. To keep building with the assistant you’ll need more AI credit — you can see what you’ve used in Settings → Assistant.";
+  "You’ve used the free AI building included with your app. Everything built so far stays and keeps working, and you can still change anything by hand in Edit mode. To keep building with the assistant, add AI credit in Settings → Assistant.";
 
 /** Below this share of the allowance (and at least this many dollars), the owner is warned once. */
 const LOW_SHARE = 0.2;
@@ -48,6 +48,6 @@ export function lowAllowanceNotice(a: { total: number; left: number }): { key: s
   if (a.total <= 0 || a.left >= Math.max(a.total * LOW_SHARE, LOW_MIN_USD)) return null;
   return {
     key: `ai-low:${a.total.toFixed(2)}`,
-    message: `AI credit is running low ($${Math.max(0, a.left).toFixed(2)} of $${a.total.toFixed(2)} left). When it runs out, the assistant stops answering customers and hands them to you. See Settings → Assistant.`,
+    message: `AI credit is running low ($${Math.max(0, a.left).toFixed(2)} of $${a.total.toFixed(2)} left). When it runs out, the assistant stops answering customers and hands them to you. Add AI credit in Settings → Assistant.`,
   };
 }
