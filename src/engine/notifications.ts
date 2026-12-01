@@ -12,5 +12,6 @@ export function notificationHref(basePath: string, link: NotificationLink): stri
   if (safe(link.conversationId)) return `${basePath}/inbox?tab=whatsapp&c=${link.conversationId}`;
   if (safe(link.tableId) && safe(link.recordId)) return `${basePath}/r/${link.tableId}/${link.recordId}`;
   if (link.page === "settings") return `${basePath}/settings`;
+  if (link.page === "integrations") return `${basePath}/settings/integrations`;
   return null;
 }

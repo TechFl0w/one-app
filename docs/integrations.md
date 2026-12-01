@@ -11,6 +11,14 @@ they're needed (inside the "what I'll build" checklist), with visible health sta
 - **Calendar.** Bookings live in-app; customers get .ics invites.
 - **Inbound forwarding address** per business, so owners can forward order/booking emails without granting inbox access.
 
+## Health
+Settings › Integrations lists every connection with a status pill (Connected / Not connected / Needs
+attention / Coming soon) and what uses it, with a "needs attention" summary on top. When a connection
+breaks and needs the owner — Google Calendar or Mailchimp access removed, Stripe pausing card payments,
+the WhatsApp number going offline — they get a notification (Notifications in the menu) once a day per
+connection while it stays broken (`src/integrations/health.ts`, `src/server/connectionAlerts.ts`).
+Passing sync errors only show on the card.
+
 ## Turning Stripe on (once, for the platform)
 1. Stripe dashboard → Connect → get started. Connected accounts use the **full Stripe dashboard** and pay
    their own fees (`controller` settings in `src/server/payments.ts`).

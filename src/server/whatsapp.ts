@@ -1,4 +1,6 @@
 import "server-only";
+import { alertConnectionBroken } from "./connectionAlerts";
+import { turnedOff } from "@/integrations/health";
 import { isTestBusiness } from "./testMode";
 import twilio from "twilio";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -234,7 +236,9 @@ export async function refreshLine(admin: SupabaseClient, businessId: string) {
   if (!line?.senderSid) return line;
   const client = await businessTwilio(admin, businessId);
   const s = await client.messaging.v2.channelsSenders(line.senderSid).fetch();
-  await admin.from("whatsapp_lines").update({ status: lineStatusFromSender(s.status), updated_at: new Date().toISOString() }).eq("business_id", businessId);
+  const status = lineStatusFromSender(s.status);
+  await admin.from("whatsapp_lines").update({ status, updated_at: new Date().toISOString() }).eq("business_id", businessId);
+  if (turnedOff(line.status === "online", status === "online")) await alertConnectionBroken(admin, businessId, "whatsapp");
   const { data: templates } = await admin.from("whatsapp_templates").select("template_key, content_sid, status").eq("business_id", businessId).neq("status", "approved");
   for (const t of templates ?? []) {
     const a = await client.content.v1.contents(t.content_sid).approvalFetch().fetch();
