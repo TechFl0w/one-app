@@ -6,6 +6,7 @@ import { checkoutParams, interpretEvent, type CheckoutInput, type PaymentKind } 
 import { optionFor } from "@/booking/lifecycle";
 import { supabaseOwnerBackend } from "./ownerBackend";
 import { getCurrentBlueprint } from "./blueprints";
+import { grantCredit, isCreditSession } from "./aiCredit";
 
 /**
  * Stripe Connect wiring (service role for all writes). Each business has its own connected
@@ -120,6 +121,11 @@ export async function refundPayment(admin: SupabaseClient, businessId: string, p
 
 /** Applies a verified Stripe webhook event. Idempotent: replays change nothing. */
 export async function applyStripeEvent(admin: SupabaseClient, event: Stripe.Event): Promise<string> {
+  // AI credit an owner bought from One App (our own account, not a business's customer payment).
+  if (event.type.startsWith("checkout.session.") && isCreditSession(event.data.object as Stripe.Checkout.Session)) {
+    if (event.type !== "checkout.session.completed" && event.type !== "checkout.session.async_payment_succeeded") return "ignored";
+    return (await grantCredit(admin, event.data.object as Stripe.Checkout.Session)) ? "ai credit" : "ai credit already handled";
+  }
   const u = interpretEvent(event);
   if (!u) return "ignored";
   const now = new Date().toISOString();

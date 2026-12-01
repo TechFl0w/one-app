@@ -14,6 +14,7 @@ const EXAMPLES = [
   "I make candles and sell online",
 ];
 import { AssistantBuildPreview, BuildPreview } from "./BuildPreview";
+import { pickTemplateFromWords } from "@/app/onboarding-actions";
 import { SignUpToBuild } from "@/components/auth/SignUpToBuild";
 
 /** The interview's answers, kept in this browser while the owner signs up (so nothing is asked twice). */
@@ -85,15 +86,37 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
     const n = guessName(text);
     if (n && !name.trim()) setName(n);
   };
-  const next = () => {
+  // The owner's words are read once by the assistant on Continue (unless they picked by hand):
+  // it picks the closest ready-made app and fills in what they already said, or none.
+  const [reading, setReading] = useState(false);
+  const readFor = useRef("");
+  const next = async () => {
     setError(null);
     if (step === 0) {
-      if (!template) {
+      let tid = templateId;
+      let nm = name;
+      const words = about.trim();
+      if (!picking && words.length >= 15 && readFor.current !== words) {
+        readFor.current = words;
+        setReading(true);
+        const pick = await pickTemplateFromWords(words).catch(() => null);
+        setReading(false);
+        if (pick) {
+          if (pick.templateId !== templateId) setHidePages([]);
+          tid = pick.templateId;
+          setTemplateId(pick.templateId);
+          setAnswers(pick.answers);
+          setKnown(Object.keys(pick.answers));
+          if (pick.name && !nm.trim()) setName((nm = pick.name));
+        }
+      }
+      if (!tid) {
         setPicking(true);
         return setError("Tell me a bit more, or pick the closest below.");
       }
-      if (!name.trim()) return setError("Give your business a name.");
-      if (blank && about.trim().length < 15) return setError("Tell me in a sentence or two what you need — the assistant builds it from that.");
+      if (!nm.trim()) return setError("Give your business a name.");
+      if (tid === "blank" && words.length < 15) return setError("Tell me in a sentence or two what you need — the assistant builds it from that.");
+      return setStep(1);
     }
     setStep((s) => Math.min(s + 1, lastStep));
   };
@@ -235,7 +258,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
 
       <div className="mt-6 flex justify-end">
         {step < lastStep ? (
-          <button type="button" className="btn-primary" onClick={next}>Continue</button>
+          <button type="button" className="btn-primary" onClick={() => void next()} disabled={reading}>{reading ? "Reading what you wrote…" : "Continue"}</button>
         ) : build ? (
           <button type="button" className="btn-primary" onClick={submit} disabled={pending}>
             <Sparkles className="h-4 w-4" /> {pending ? "Building…" : "Build it"}

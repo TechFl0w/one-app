@@ -6,11 +6,16 @@ import { AI_MODELS, aiModelInfo, resolveAiModel } from "@/agent/models";
 import { getClaims } from "@/lib/auth";
 import { AccountCard } from "@/components/auth/AccountCard";
 import { AiModelForm, BusinessForm } from "@/components/settings/SettingsForms";
-import { saveAiModel, saveBusiness } from "../settings-actions";
+import { buyAiCredit, saveAiModel, saveBusiness } from "../settings-actions";
+import { CREDIT_PACKS, creditFromReturn, creditPrice, creditsForSale } from "@/server/aiCredit";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Settings: your account, the business, and everything it's connected to. */
-export default async function SettingsPage({ params }: PageProps<"/b/[businessId]/settings">) {
+export default async function SettingsPage({ params, searchParams }: PageProps<"/b/[businessId]/settings">) {
   const { businessId } = await params;
+  // Back from buying AI credit: check the payment with Stripe and add it (once).
+  const returned = (await searchParams).credit;
+  const bought = typeof returned === "string" && creditsForSale() ? await creditFromReturn(createAdminClient("public"), businessId, returned).catch((e) => (console.error("ai credit return", e), null)) : null;
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const { data } = await getClaims();
   const { data: role } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", data?.claims.sub ?? "").maybeSingle();
@@ -56,7 +61,23 @@ export default async function SettingsPage({ params }: PageProps<"/b/[businessId
                 <div className="h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="AI credit used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(1, allowance.used / (allowance.total || 1)) * 100)}>
                   <div className={`h-full rounded-full ${allowance.left < 0.05 ? "bg-bad" : "bg-accent"}`} style={{ width: `${Math.min(100, (allowance.used / (allowance.total || 1)) * 100)}%` }} />
                 </div>
-                <p className="mt-1.5 text-[13px] text-muted">{allowance.left < 0.05 ? "Used up — the assistant is paused. Everything you built keeps working." : "Included with your app, enough to build it with the assistant."}</p>
+                <p className="mt-1.5 text-[13px] text-muted">{allowance.left < 0.05 ? "Used up — the assistant is paused until you add credit. Everything you built keeps working." : "Free AI building is included with your app; add credit any time to keep going."}</p>
+                {bought && (
+                  <p className="mt-2 rounded-md bg-accent-tint px-3 py-2 text-[13px] text-accent" role="status">
+                    {bought.added ? <>Thanks — <span className="num">${bought.added}</span> of AI credit added.</> : bought.paid ? "That credit is already added." : "The payment hasn’t gone through yet; the credit is added as soon as it does."}
+                  </p>
+                )}
+                {creditsForSale() && (
+                  <form action={buyAiCredit.bind(null, businessId)} className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="text-[13px] font-medium">Add credit</span>
+                    {CREDIT_PACKS.map((c) => (
+                      <button key={c} name="credit" value={c} className="btn-ghost border border-line">
+                        <span className="num">${c}</span>
+                        {creditPrice(c) !== c && <span className="text-xs text-muted">for <span className="num">${creditPrice(c)}</span></span>}
+                      </button>
+                    ))}
+                  </form>
+                )}
               </div>
             )}
             <div>

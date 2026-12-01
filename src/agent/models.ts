@@ -34,4 +34,4 @@ export function freeAiAllowanceUsd(): number {
 }
 
 export const ALLOWANCE_USED_TEXT =
-  "You’ve used the free AI building included with your app. Everything built so far stays and keeps working, and you can still change anything by hand in Edit mode. To keep building with the assistant you’ll need more AI credit — you can see what you’ve used in Settings → Assistant.";
+  "You’ve used the free AI building included with your app. Everything built so far stays and keeps working, and you can still change anything by hand in Edit mode. To keep building with the assistant, add AI credit in Settings → Assistant.";
