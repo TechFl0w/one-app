@@ -5,8 +5,10 @@ import { memoryStore } from "./store";
 import { withComputed } from "./computed";
 import { acceptPatch, assignNumber, documentById, formatNumber, invoiceFromQuote, loadDocument, makeInvoiceFromQuote, paymentRecord } from "./documents";
 import { validateRecordInput, tableOrThrow } from "./records";
+import { isoDate, localToday } from "./dates";
 
-const TODAY = "2026-11-26";
+// The sample data is dated around the real today (in the business's timezone), so the test is too.
+const TODAY = isoDate(localToday(new Date(), "America/Vancouver"));
 const { blueprint: bp, seed } = contractor.build({ name: "Greenline Landscaping", timezone: "America/Vancouver" }, {});
 const ids = new Map<string, string>();
 const rows = seed.map((s, i) => {
