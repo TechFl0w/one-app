@@ -7,7 +7,7 @@ import type { Conversation, InboundDeps } from "@/whatsapp/inbound";
 import { CUSTOMER_MIN_STEP_USD, runCustomerTurn } from "@/agent/customerAgent";
 import type { Message } from "@/agent/ownerAgent";
 import { supabaseOwnerBackend } from "./ownerBackend";
-import { aiAllowanceLeft, logUsage } from "./ownerChat";
+import { aiAllowanceLeft, logUsage, warnIfAllowanceLow } from "./ownerChat";
 
 /**
  * Twilio WhatsApp and text wiring (service role for all writes). The platform's Twilio account
@@ -164,11 +164,12 @@ export function inboundDeps(admin: SupabaseClient): InboundDeps {
       const history = (conv.history.length > 40 ? [] : conv.history) as Message[];
       // Customer turns spend the same AI allowance as the owner's assistant. Used up: no AI reply,
       // the owner takes over (a failed check throws, which also hands over).
-      const { left } = await aiAllowanceLeft(admin, conv.businessId);
+      const { total, left } = await aiAllowanceLeft(admin, conv.businessId);
       if (left < CUSTOMER_MIN_STEP_USD) return null;
       const turn = await runCustomerTurn({ backend, ctx: { phone: conv.customerPhone, profileName: msg.profileName }, history, message: msg.body, spendLimitUsd: left });
       // No user made this turn: logged with a null user_id (service role; RLS never lets a signed-in user insert one).
       await logUsage(admin, conv.businessId, turn.usage, { userId: null });
+      await warnIfAllowanceLow(admin, conv.businessId, { total, left: left - turn.usage.costUsd });
       return turn;
     },
     async send(conv, body, author) {

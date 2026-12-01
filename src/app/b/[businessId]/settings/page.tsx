@@ -47,6 +47,18 @@ export default async function SettingsPage({ params }: PageProps<"/b/[businessId
               <p><span className="num text-[26px] font-medium tracking-[-0.03em]">${usage.cost.toFixed(2)}</span> <span className="text-[13px] text-muted">used this month (estimate)</span></p>
               <p className="text-[13px] text-muted"><span className="num">{usage.turns}</span> assistant {usage.turns === 1 ? "reply" : "replies"} · {aiModelInfo(model).label}</p>
             </div>
+            {usage.customerTurns > 0 && (
+              <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line text-[13px]">
+                <div className="bg-card px-3 py-2">
+                  <dt className="text-muted">Building and running your app</dt>
+                  <dd><span className="num font-medium">${(usage.cost - usage.customerCost).toFixed(2)}</span> <span className="text-muted">· <span className="num">{usage.turns - usage.customerTurns}</span> {usage.turns - usage.customerTurns === 1 ? "reply" : "replies"}</span></dd>
+                </div>
+                <div className="bg-card px-3 py-2">
+                  <dt className="text-muted">Answering customers (WhatsApp, texts)</dt>
+                  <dd><span className="num font-medium">${usage.customerCost.toFixed(2)}</span> <span className="text-muted">· <span className="num">{usage.customerTurns}</span> {usage.customerTurns === 1 ? "reply" : "replies"}</span></dd>
+                </div>
+              </dl>
+            )}
             {allowance && (
               <div>
                 <div className="mb-1.5 flex items-baseline justify-between text-[13px]">
@@ -56,7 +68,7 @@ export default async function SettingsPage({ params }: PageProps<"/b/[businessId
                 <div className="h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="AI credit used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(1, allowance.used / (allowance.total || 1)) * 100)}>
                   <div className={`h-full rounded-full ${allowance.left < 0.05 ? "bg-bad" : "bg-accent"}`} style={{ width: `${Math.min(100, (allowance.used / (allowance.total || 1)) * 100)}%` }} />
                 </div>
-                <p className="mt-1.5 text-[13px] text-muted">{allowance.left < 0.05 ? "Used up — the assistant is paused. Everything you built keeps working." : "Included with your app, enough to build it with the assistant."}</p>
+                <p className="mt-1.5 text-[13px] text-muted">{allowance.left < 0.05 ? "Used up — the assistant is paused and customer messages come to your Inbox. Everything you built keeps working." : "Included with your app, enough to build it with the assistant. Replies to customers use it too."}</p>
               </div>
             )}
             <div>

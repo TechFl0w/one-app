@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { History, Inbox, Plug, Settings, ShieldCheck, Zap } from "lucide-react";
+import { Bell, History, Inbox, Plug, Settings, ShieldCheck, Zap } from "lucide-react";
 import { getAccount } from "@/server/payments";
 import QRCode from "qrcode";
 import { AppShell } from "@/components/shell/AppShell";
@@ -30,6 +30,11 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
     .eq("business_id", businessId)
     .gt("unread", 0);
   const unread = (count ?? 0) + (waCount ?? 0);
+  const { count: alerts } = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("business_id", businessId)
+    .is("read_at", null);
   const { count: approvals } = await supabase
     .from("agent_pending_actions")
     .select("id", { count: "exact", head: true })
@@ -77,6 +82,10 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
           <Link href={`/b/${businessId}/inbox`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
             <Inbox className="h-4 w-4" /> Inbox
             {unread > 0 && <span className="ml-auto num rounded bg-accent px-1.5 text-[11px] font-medium leading-[18px] text-on-accent">{unread}</span>}
+          </Link>
+          <Link href={`/b/${businessId}/notifications`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
+            <Bell className="h-4 w-4" /> Notifications
+            {(alerts ?? 0) > 0 && <span className="ml-auto num rounded bg-accent px-1.5 text-[11px] font-medium leading-[18px] text-on-accent">{alerts}</span>}
           </Link>
           {(approvals ?? 0) > 0 && (
             <Link href={`/b/${businessId}/approvals`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
