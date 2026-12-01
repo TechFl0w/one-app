@@ -277,7 +277,7 @@ export function SandboxFrame({
           if (deleted) setToast("Deleted");
         }}
       />
-      <Dialog open={!!confirm} onClose={() => { confirm?.resolve(false); setConfirm(null); }} title={confirm?.title ?? ""}>
+      <Dialog open={!!confirm} onClose={() => { confirm?.resolve(false); setConfirm(null); }} title={confirm?.title ?? ""} size="sm">
         <p className="whitespace-pre-line text-sm text-muted">{confirm?.body}</p>
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" className="btn-ghost" onClick={() => { confirm?.resolve(false); setConfirm(null); }}>Cancel</button>

@@ -10,6 +10,7 @@ export function Dialog({
   title,
   children,
   side = false,
+  size = "md",
 }: {
   open: boolean;
   onClose: () => void;
@@ -17,6 +18,8 @@ export function Dialog({
   children: React.ReactNode;
   /** Slide-over panel on the right instead of a centered modal. */
   side?: boolean;
+  /** sm: a question to confirm; md: most dialogs; lg: record forms (fields side by side). */
+  size?: "sm" | "md" | "lg";
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -33,8 +36,8 @@ export function Dialog({
       onClick={(e) => e.target === ref.current && onClose()}
       className={`bg-card p-0 text-ink shadow-pop backdrop:bg-black/40 ${
         side
-          ? "m-0 ml-auto h-full max-h-none w-full max-w-md border-l border-line"
-          : "m-auto w-[calc(100%-2rem)] max-w-md rounded-[12px] border border-line"
+          ? "m-0 ml-auto h-full max-h-none w-full max-w-lg border-l border-line"
+          : `m-auto w-[calc(100%-2rem)] ${size === "sm" ? "max-w-md" : size === "lg" ? "max-w-3xl" : "max-w-xl"} rounded-[12px] border border-line`
       }`}
     >
       {open && (

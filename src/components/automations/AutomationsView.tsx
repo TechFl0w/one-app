@@ -155,7 +155,7 @@ export function AutomationsView({ mode, runs, samples }: { mode: EditMode; runs:
       </details>
       ))}
 
-      <Dialog open={!!confirming} onClose={() => setConfirming(null)} title="Please confirm">
+      <Dialog open={!!confirming} onClose={() => setConfirming(null)} title="Please confirm" size="sm">
         <p className="mb-5 text-sm">
           {confirming?.enabled ? "Turn off" : "Turn on"} “{confirming?.label}”? {confirming?.enabled ? "It stops running until you turn it on again." : "It starts running for new events."}
         </p>
