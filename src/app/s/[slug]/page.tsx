@@ -6,7 +6,7 @@ import { SiteView } from "@/components/site/SiteView";
 import { cssDeclarations, themeFontsHref, themeVars } from "@/theme/theme";
 import { demoBlueprint, demoRecords } from "@/demo/salon";
 import { memoryBackend } from "@/agent/memoryBackend";
-import { defaultSite, tagline } from "@/engine/site";
+import { defaultSite, siteCurrency, sitePhotoPaths, tagline } from "@/engine/site";
 import { submitContact } from "./actions";
 import type { Blueprint } from "@/schema/blueprint";
 
@@ -37,17 +37,8 @@ export default async function SitePage({ params }: Params) {
   const bp = s.blueprint;
   const site = bp.site!;
   const cat = bp.scheduling ? await loadCatalog(bp, s.backend).catch(() => null) : null;
-  const photos = s.demo
-    ? {}
-    : await signPhotos(s.businessId, [
-        bp.business.logo?.path,
-        bp.business.cover?.path,
-        ...site.sections.flatMap((x) => ("image" in x && x.image ? [x.image.path] : "images" in x ? x.images.map((i) => i.path) : [])),
-        ...(cat?.services.map((x) => x.photo) ?? []),
-        ...(cat?.practitioners.map((p) => p.photo) ?? []),
-      ]);
-  const priceField = bp.scheduling?.services.price && bp.tables.find((t) => t.id === bp.scheduling!.services.table)?.fields.find((f) => f.id === bp.scheduling!.services.price);
-  const currency = (priceField && priceField.type === "money" && priceField.currency) || bp.business.currency || "CAD";
+  const photos = s.demo ? {} : await signPhotos(s.businessId, sitePhotoPaths(bp, cat));
+  const currency = siteCurrency(bp);
   const theme = bp.theme;
   const vars = themeVars(theme);
   const fonts = themeFontsHref(theme);

@@ -2,7 +2,12 @@ import { revalidatePath } from "next/cache";
 import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
 import { ShareBookingLink } from "@/components/booking/ShareBookingLink";
-import { defaultSite } from "@/engine/site";
+import Link from "next/link";
+import { defaultSite, siteCurrency, sitePhotoPaths } from "@/engine/site";
+import { catalog as loadCatalog } from "@/booking/service";
+import { supabaseOwnerBackend } from "@/server/ownerBackend";
+import { forBrowser } from "@/server/clientBlueprint";
+import { SiteLiveEditor } from "@/components/site/SiteLiveEditor";
 import { SiteEditor } from "@/components/site/SiteEditor";
 import { signPhotos } from "@/server/site";
 import { siteImageTarget } from "./actions";
@@ -11,12 +16,17 @@ import { siteImageTarget } from "./actions";
 const siteUrl = (slug: string) => (process.env.SITE_DOMAIN ? `https://${slug}.${process.env.SITE_DOMAIN}` : `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}/s/${slug}`);
 
 /** The business's public website: make it, publish it, share it; address and phone for it. */
-export default async function WebsiteSettingsPage({ params }: { params: Promise<{ businessId: string }> }) {
+export default async function WebsiteSettingsPage({ params, searchParams }: { params: Promise<{ businessId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { businessId } = await params;
+  // Words are edited on the page itself by default; "Sections" adds, moves and removes parts, and changes photos.
+  const view = (await searchParams).view === "sections" ? "sections" : "page";
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const page = await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null);
   const site = blueprint.site;
-  const photos = site ? await signPhotos(businessId, site.sections.flatMap((x) => ("image" in x && x.image ? [x.image.path] : "images" in x ? x.images.map((i) => i.path) : []))) : {};
+  const cat = site && blueprint.scheduling ? await loadCatalog(blueprint, supabaseOwnerBackend(supabase, businessId)).catch(() => null) : null;
+  const photos = site ? await signPhotos(businessId, sitePhotoPaths(blueprint, cat)) : {};
+  const base = `/b/${businessId}/settings/website`;
+  const tab = (active: boolean) => `-mb-px border-b-2 px-1 pb-2 text-sm font-medium ${active ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`;
 
   async function save(form: FormData) {
     "use server";
@@ -41,13 +51,13 @@ export default async function WebsiteSettingsPage({ params }: { params: Promise<
   }
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-5xl">
       <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Website</h1>
-      <p className="mb-5 mt-1 text-sm text-muted">A one-page website made from your app: services and prices, team, opening hours, booking and a contact form. Change a price in the app and it changes on the site.</p>
+      <p className="mb-5 mt-1 max-w-2xl text-sm text-muted">A one-page website made from your app: services and prices, team, opening hours, booking and a contact form. Change a price in the app and it changes on the site.</p>
       {!page ? (
-        <div className="rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">Only owners and admins can change the website.</div>
+        <div className="max-w-2xl rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">Only owners and admins can change the website.</div>
       ) : (
-        <form action={save} className="card">
+        <form action={save} className="card max-w-2xl">
           <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Publishing & details</h2>
           <div className="space-y-4 p-5">
           {site ? (
@@ -61,7 +71,7 @@ export default async function WebsiteSettingsPage({ params }: { params: Promise<
                 Published (anyone with the link can see it)
               </label>
               <p className="rounded-md border border-line-soft bg-ground px-3 py-2 text-[13px] text-muted">
-                Edit the words and photos below, or ask the assistant — “make the hero photo the grooming table”, “add a winter special banner”.
+                Click the words on the page below to change them, use Sections for photos and parts, or ask the assistant — “make the hero photo the grooming table”, “add a winter special banner”.
               </p>
             </>
           ) : (
@@ -92,8 +102,18 @@ export default async function WebsiteSettingsPage({ params }: { params: Promise<
       )}
       {page && site && (
         <section className="mt-6">
-          <h2 className="mb-3 text-[15px] font-semibold">Sections</h2>
-          <SiteEditor site={site} upload={siteImageTarget.bind(null, businessId)} photos={photos} />
+          <nav className="mb-4 flex gap-5 border-b border-line" aria-label="Edit the website">
+            <Link href={base} className={tab(view === "page")} aria-current={view === "page" ? "page" : undefined}>On the page</Link>
+            <Link href={`${base}?view=sections`} className={tab(view === "sections")} aria-current={view === "sections" ? "page" : undefined}>Sections</Link>
+          </nav>
+          {view === "page" ? (
+            // Keyed on the setup version: after a save elsewhere, the editor starts from what's saved.
+            <SiteLiveEditor key={blueprint.version} bp={forBrowser(blueprint)} site={site} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(blueprint)} />
+          ) : (
+            <div className="max-w-2xl">
+              <SiteEditor key={blueprint.version} site={site} upload={siteImageTarget.bind(null, businessId)} photos={photos} />
+            </div>
+          )}
         </section>
       )}
     </div>

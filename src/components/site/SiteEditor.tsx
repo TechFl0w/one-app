@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2 } from "lucide-react";
 import { useEditOptional } from "@/components/edit/editContext";
 import type { Site, SiteSection } from "@/schema/blueprint";
+import { publishableSections } from "@/engine/site";
 
 type Img = { path: string; name: string };
 const ADD: { type: SiteSection["type"]; label: string; make: (id: string) => SiteSection }[] = [
@@ -44,9 +45,7 @@ export function SiteEditor({ site, upload, photos }: { site: Site; upload: (name
     setBusy(true);
     setMsg(null);
     // Empty quotes and banners are left out rather than published blank.
-    const clean = sections
-      .map((s) => (s.type === "reviews" ? { ...s, quotes: s.quotes.filter((q) => q.text.trim()) } : s))
-      .filter((s) => !(s.type === "banner" && !s.text.trim()) && !(s.type === "about" && !s.text.trim()));
+    const clean = publishableSections(sections);
     const err = await edit.applyNow([{ op: "setSite", site: { ...site, sections: clean } }], "Update the website");
     setBusy(false);
     setMsg(err ? { text: err, bad: true } : { text: "Saved — your website is updated." });

@@ -53,3 +53,67 @@ export function defaultSite(bp: Blueprint): Site {
     ...(contact ? { contact } : {}),
   };
 }
+
+// ---------- editing words in place ----------
+
+/** Which words of a section can be typed over on the page: "title", "subtitle", "quote.2.name"… */
+export type SiteTextKey = "title" | "subtitle" | "intro" | "text" | `quote.${number}.text` | `quote.${number}.name`;
+
+const LIMITS: Record<string, number> = { title: 120, subtitle: 300, intro: 500, text: 3000, banner: 300, quoteText: 600, quoteName: 80 };
+
+/**
+ * One text edit made on the page itself. Trimmed and clipped to what the site allows; clearing an
+ * optional line (a subtitle, an intro, a title) removes it, so the page falls back to its default.
+ * Unknown keys, or keys a section doesn't have (services have no "text"), change nothing.
+ */
+export function setSectionText(sections: SiteSection[], id: string, key: SiteTextKey, raw: string): SiteSection[] {
+  return sections.map((s) => {
+    if (s.id !== id) return s;
+    const quote = /^quote\.(\d+)\.(text|name)$/.exec(key);
+    if (quote) {
+      if (s.type !== "reviews") return s;
+      const i = Number(quote[1]);
+      const part = quote[2] as "text" | "name";
+      if (!s.quotes[i]) return s;
+      const value = raw.trim().slice(0, part === "text" ? LIMITS.quoteText : LIMITS.quoteName);
+      return { ...s, quotes: s.quotes.map((q, n) => (n === i ? { ...q, [part]: value } : q)) };
+    }
+    if (key === "text") {
+      if (s.type !== "about" && s.type !== "banner") return s;
+      // Required: an emptied text stays empty here; saving leaves blank sections out (as the form does).
+      return { ...s, text: raw.trim().slice(0, s.type === "banner" ? LIMITS.banner : LIMITS.text) };
+    }
+    const allowed = key === "title" || (key === "subtitle" && s.type === "hero") || (key === "intro" && (s.type === "services" || s.type === "team" || s.type === "contact"));
+    if (!allowed) return s;
+    const value = raw.replace(/\s+/g, " ").trim().slice(0, LIMITS[key]);
+    const next = { ...s } as Record<string, unknown>;
+    if (value) next[key] = value;
+    else delete next[key];
+    return next as SiteSection;
+  });
+}
+
+/** What's published: blank reviews, banners and about texts are left out rather than shown empty. */
+export function publishableSections(sections: SiteSection[]): SiteSection[] {
+  return sections
+    .map((s) => (s.type === "reviews" ? { ...s, quotes: s.quotes.filter((q) => q.text.trim()) } : s))
+    .filter((s) => !(s.type === "banner" && !s.text.trim()) && !(s.type === "about" && !s.text.trim()));
+}
+
+/** The currency prices show in: the services' money field, else the business's, else CAD. */
+export function siteCurrency(bp: Blueprint): string {
+  const sc = bp.scheduling;
+  const f = sc?.services.price ? bp.tables.find((t) => t.id === sc.services.table)?.fields.find((x) => x.id === sc.services.price) : undefined;
+  return (f && f.type === "money" && f.currency) || bp.business.currency || "CAD";
+}
+
+/** Every photo the site shows (signed for the browser by the page that renders it). */
+export function sitePhotoPaths(bp: Blueprint, cat: { services: { photo?: string }[]; practitioners: { photo?: string }[] } | null): (string | undefined)[] {
+  return [
+    bp.business.logo?.path,
+    bp.business.cover?.path,
+    ...(bp.site?.sections ?? []).flatMap((x) => ("image" in x && x.image ? [x.image.path] : "images" in x ? x.images.map((i) => i.path) : [])),
+    ...(cat?.services.map((x) => x.photo) ?? []),
+    ...(cat?.practitioners.map((p) => p.photo) ?? []),
+  ];
+}

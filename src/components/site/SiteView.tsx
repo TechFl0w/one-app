@@ -3,6 +3,8 @@ import type { Blueprint, SiteSection, WeeklyHours } from "@/schema/blueprint";
 import type { Catalog } from "@/booking/service";
 import { iconFor, initials, moneyFmt } from "@/components/booking/parts";
 import { ContactForm } from "./ContactForm";
+import { EditableText } from "./EditableText";
+import type { SiteTextKey } from "@/engine/site";
 import { marketingConsentField } from "@/integrations/consent";
 
 const DAYS: [keyof WeeklyHours, string][] = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
@@ -16,8 +18,21 @@ const hm = (s: string) => {
  * hours come from the app's own data; booking links to the booking page; the contact form adds
  * a lead. Phones first.
  */
-export function SiteView({ bp, sections, catalog, photos, bookHref, contact, currency }: { bp: Blueprint; sections: SiteSection[]; catalog: Catalog | null; photos: Record<string, string>; bookHref: string | null; contact: ((prev: { ok?: boolean; message?: string }, form: FormData) => Promise<{ ok?: boolean; message?: string }>) | null; currency: string }) {
+export function SiteView({ bp, sections, catalog, photos, bookHref, contact, currency, edit }: {
+  bp: Blueprint;
+  sections: SiteSection[];
+  catalog: Catalog | null;
+  photos: Record<string, string>;
+  bookHref: string | null;
+  contact: ((prev: { ok?: boolean; message?: string }, form: FormData) => Promise<{ ok?: boolean; message?: string }>) | null;
+  currency: string;
+  /** Editing in place (Settings › Website): the owner's words become click-to-type. */
+  edit?: (sectionId: string, key: SiteTextKey, value: string) => void;
+}) {
   const money = moneyFmt(currency);
+  /** The owner's words: plain text on the live site, click-to-type while editing. */
+  const words = (id: string, key: SiteTextKey, value: string | undefined, placeholder: string, multiline = false) =>
+    edit ? <EditableText value={value ?? ""} placeholder={placeholder} multiline={multiline} onSave={(v) => edit(id, key, v)} /> : value;
   const b = bp.business;
   const phoneHref = b.phone ? `tel:${b.phone.replace(/[^+\d]/g, "")}` : null;
   const cta = (kind: "book" | "contact" | "call" | undefined, light = false) => {
@@ -63,8 +78,8 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-black/0" />
                 <div className="relative mx-auto flex min-h-[58vh] max-w-6xl flex-col justify-end px-4 pb-12 pt-24 text-white sm:px-6 sm:pb-16">
-                  <h1 className="max-w-3xl text-[38px] font-semibold leading-[1.05] tracking-[-0.03em] sm:text-[56px]">{s.title ?? b.name}</h1>
-                  {s.subtitle && <p className="mt-3 max-w-xl text-base text-white/85 sm:text-lg">{s.subtitle}</p>}
+                  <h1 className="max-w-3xl text-[38px] font-semibold leading-[1.05] tracking-[-0.03em] sm:text-[56px]">{edit ? words(s.id, "title", s.title ?? b.name, "Your headline") : (s.title ?? b.name)}</h1>
+                  {(s.subtitle || edit) && <p className="mt-3 max-w-xl text-base text-white/85 sm:text-lg">{words(s.id, "subtitle", s.subtitle, "A line about what you do")}</p>}
                   <div className="mt-7 flex flex-wrap gap-2.5">
                     {cta(s.cta, true)}
                     {b.address && (
@@ -80,7 +95,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           case "banner":
             return (
               <div key={s.id} className={`border-b border-line px-4 py-2.5 text-center text-sm font-medium ${s.tone === "amber" ? "bg-amber-50 text-amber-900" : s.tone === "neutral" ? "bg-card text-ink" : "bg-accent text-on-accent"}`}>
-                {s.text}
+                {words(s.id, "text", s.text, "A special or a notice")}
               </div>
             );
           case "services": {
@@ -88,7 +103,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
             if (!list.length) return null;
             const groups = [...new Set(list.map((x) => x.category ?? ""))];
             return (
-              <Section key={s.id} id="services" title={s.title ?? "Services"} intro={s.intro}>
+              <Section key={s.id} id="services" title={edit ? words(s.id, "title", s.title ?? "Services", "Title") : (s.title ?? "Services")} intro={edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro}>
                 <div className="space-y-8">
                   {groups.map((g) => (
                     <div key={g || "all"}>
@@ -128,7 +143,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
             const people = catalog?.practitioners ?? [];
             if (!people.length) return null;
             return (
-              <Section key={s.id} title={s.title ?? "Our team"} intro={s.intro}>
+              <Section key={s.id} title={edit ? words(s.id, "title", s.title ?? "Our team", "Title") : (s.title ?? "Our team")} intro={edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro}>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                   {people.map((p) => (
                     <div key={p.id} className="card overflow-hidden text-center">
@@ -148,9 +163,9 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           case "about": {
             const pic = img(s.image);
             return (
-              <Section key={s.id} title={s.title ?? "About us"}>
+              <Section key={s.id} title={edit ? words(s.id, "title", s.title ?? "About us", "Title") : (s.title ?? "About us")}>
                 <div className={`grid items-center gap-8 ${pic ? "md:grid-cols-2" : ""}`}>
-                  <p className="whitespace-pre-line text-[17px] leading-relaxed text-muted">{s.text}</p>
+                  <p className="whitespace-pre-line text-[17px] leading-relaxed text-muted">{words(s.id, "text", s.text, "Tell people about your business", true)}</p>
                   {pic && (
                     // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
                     <img src={pic} alt="" className="aspect-[4/3] w-full rounded-card border border-line object-cover" />
@@ -163,7 +178,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
             const pics = s.images.map(img).filter((u): u is string => !!u);
             if (!pics.length) return null;
             return (
-              <Section key={s.id} title={s.title ?? "Our work"}>
+              <Section key={s.id} title={edit ? words(s.id, "title", s.title ?? "Our work", "Title") : (s.title ?? "Our work")}>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
                   {pics.map((u, i) => (
                     // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
@@ -175,14 +190,14 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           }
           case "reviews":
             return (
-              <Section key={s.id} title={s.title ?? "What clients say"}>
+              <Section key={s.id} title={edit ? words(s.id, "title", s.title ?? "What clients say", "Title") : (s.title ?? "What clients say")}>
                 <div className="grid gap-4 md:grid-cols-3">
                   {s.quotes.map((q, i) => (
                     <figure key={i} className="card flex flex-col p-5">
                       <div className="mb-3 flex gap-0.5 text-accent">{Array.from({ length: 5 }, (_, k) => <Star key={k} className="h-4 w-4" fill="currentColor" />)}</div>
                       <Quote className="h-4 w-4 text-faint" />
-                      <blockquote className="mt-1.5 text-[15px] leading-relaxed">{q.text}</blockquote>
-                      <figcaption className="mt-auto pt-4 text-[13px] font-medium text-muted">— {q.name}</figcaption>
+                      <blockquote className="mt-1.5 text-[15px] leading-relaxed">{words(s.id, `quote.${i}.text`, q.text, "What they said", true)}</blockquote>
+                      <figcaption className="mt-auto pt-4 text-[13px] font-medium text-muted">— {words(s.id, `quote.${i}.name`, q.name, "Their name")}</figcaption>
                     </figure>
                   ))}
                 </div>
@@ -192,7 +207,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           case "hours": {
             const hours = bp.scheduling?.hours;
             return (
-              <Section key={s.id} id="visit" title={s.title ?? "Visit us"}>
+              <Section key={s.id} id="visit" title={edit ? words(s.id, "title", s.title ?? "Visit us", "Title") : (s.title ?? "Visit us")}>
                 <div className="grid gap-4 md:grid-cols-2">
                   {hours && (
                     <div className="card overflow-hidden">
@@ -223,7 +238,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           }
           case "contact":
             return contact ? (
-              <Section key={s.id} id="contact" title={s.title ?? "Get in touch"} intro={s.intro}>
+              <Section key={s.id} id="contact" title={edit ? words(s.id, "title", s.title ?? "Get in touch", "Title") : (s.title ?? "Get in touch")} intro={edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro}>
                 <ContactForm action={contact} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} />
               </Section>
             ) : null;
@@ -242,7 +257,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
   );
 }
 
-function Section({ id, title, intro, children }: { id?: string; title: string; intro?: string; children: React.ReactNode }) {
+function Section({ id, title, intro, children }: { id?: string; title: React.ReactNode; intro?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section id={id} className="scroll-mt-20">
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
