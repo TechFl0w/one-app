@@ -2,11 +2,14 @@
 
 import { useClerk, useUser } from "@clerk/nextjs";
 import { LogOut, UserRound } from "lucide-react";
+import { useDarkMode } from "@/theme/useMode";
+import { clerkAppearance } from "./clerkAppearance";
 
 /** Your account: who you're signed in as, Clerk's account manager (name, email, password, sign-in methods), sign out. */
 export function AccountCard() {
   const { user } = useUser();
   const { openUserProfile, signOut } = useClerk();
+  const dark = useDarkMode();
   const name = user?.fullName || user?.primaryEmailAddress?.emailAddress || "";
   return (
     <div className="flex flex-wrap items-center gap-3 p-4">
@@ -20,7 +23,7 @@ export function AccountCard() {
         <p className="truncate text-sm font-medium">{name || "Signed in"}</p>
         {user?.fullName && <p className="truncate text-[13px] text-muted">{user.primaryEmailAddress?.emailAddress}</p>}
       </div>
-      <button type="button" className="btn-ghost px-3 py-1.5 text-sm" onClick={() => openUserProfile()}>Manage account</button>
+      <button type="button" className="btn-ghost px-3 py-1.5 text-sm" onClick={() => openUserProfile({ appearance: clerkAppearance(dark) })}>Manage account</button>
       <button type="button" className="btn-ghost px-3 py-1.5 text-sm" onClick={() => void signOut({ redirectUrl: "/login" })}>
         <LogOut className="h-4 w-4" /> Sign out
       </button>

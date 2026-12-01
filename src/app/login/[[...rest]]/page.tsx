@@ -1,4 +1,4 @@
-import { SignIn } from "@clerk/nextjs";
+import { ThemedSignIn as SignIn } from "@/components/auth/ClerkScreens";
 import { AuthShell } from "@/components/auth/AuthShell";
 
 /** Sign in (Clerk): Google, Apple, email code or password, whatever is switched on in Clerk. */
