@@ -23,3 +23,15 @@ export function defaultAiModel(): AiModelId {
 export const resolveAiModel = (choice: unknown): AiModelId => (isAiModel(choice) ? choice : defaultAiModel());
 
 export const aiModelInfo = (id: string) => AI_MODELS.find((m) => m.id === id) ?? AI_MODELS[2];
+
+/**
+ * AI spend each business gets for free (USD): enough to build its app with the assistant.
+ * ONE_FREE_AI_USD overrides it; more comes from ai_credits (bought or granted).
+ */
+export function freeAiAllowanceUsd(): number {
+  const v = Number(process.env.ONE_FREE_AI_USD);
+  return Number.isFinite(v) && v >= 0 && process.env.ONE_FREE_AI_USD?.trim() ? v : 5;
+}
+
+export const ALLOWANCE_USED_TEXT =
+  "You’ve used the free AI building included with your app. Everything built so far stays and keeps working, and you can still change anything by hand in Edit mode. To keep building with the assistant you’ll need more AI credit — you can see what you’ve used in Settings → Assistant.";

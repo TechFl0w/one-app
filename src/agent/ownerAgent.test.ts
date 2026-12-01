@@ -113,6 +113,33 @@ describe("owner agent", () => {
     expect(r.usage.costUsd).toBeCloseTo((1300 * 4 + 250 * 20 + 12500 * 0.2 + 5500 * 5) / 1e6, 8);
   });
 
+  it("stops before a call would go over the AI allowance, and nothing carries on by itself", async () => {
+    const { backend } = setup();
+    const withUsage = (m: Anthropic.Beta.BetaMessage, u: Record<string, number>) => ({ ...m, usage: u }) as unknown as Anthropic.Beta.BetaMessage;
+    // Each step costs 0.03 USD on the default model (1500 output tokens × $20 / 1M).
+    const step = { input_tokens: 0, output_tokens: 1500, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+    const { model, requests } = scripted(
+      withUsage(call("query_records", { table: "tbl_clients" }, "tu_1"), step),
+      withUsage(call("query_records", { table: "tbl_clients" }, "tu_2"), step),
+      withUsage(call("query_records", { table: "tbl_clients" }, "tu_3"), step),
+      withUsage(say("Done."), step),
+    );
+    const r = await runOwnerTurn({ backend, history: [], message: "build it", model, spendLimitUsd: 0.1 });
+    // 0.03 + 0.05 fits, then 0.06 + 0.05 > 0.10: two calls, then it stops.
+    expect(requests).toHaveLength(2);
+    expect(r.usage.costUsd).toBeLessThanOrEqual(0.1);
+    expect(r.response.allowanceUsed).toBe(true);
+    expect(r.response.text).toMatch(/free AI building/);
+  });
+
+  it("an allowance too small for one call makes no call at all", async () => {
+    const { backend } = setup();
+    const { model, requests } = scripted(say("Hi"));
+    const r = await runOwnerTurn({ backend, history: [], message: "hi", model, spendLimitUsd: 0.01 });
+    expect(requests).toHaveLength(0);
+    expect(r.response.allowanceUsed).toBe(true);
+  });
+
   it("holds risky actions for confirmation and runs them only when confirmed", async () => {
     const { backend, state } = setup();
     const { model, requests } = scripted(

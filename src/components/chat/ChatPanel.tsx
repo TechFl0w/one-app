@@ -221,6 +221,7 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
     if (!last || last.role !== "assistant" || checked.current.has(last.id)) return;
     checked.current.add(last.id);
     if (last.response?.plan) plan.current = last.response.plan;
+    if (last.response?.allowanceUsed) return; // out of AI allowance: nothing carries on by itself
     if (last.response?.confirm && !last.resolved) return; // waits for the owner
     const verify = last.response?.verify;
     if (verify?.length) void selfCheck(verify[0]);

@@ -6,7 +6,8 @@ import { cleanImages, runConfirmedAction, runOwnerTurn, withoutImages } from "@/
 import { hasModelCredentials, markResolved, MISSING_KEY_TEXT, newItem, withNote } from "@/agent/chatFlow";
 import type { ChatItem } from "@/agent/transcript";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
-import { historyForNextTurn, loadConversation, logUsage, loadPending, resolvePending, savePending, saveConversation } from "@/server/ownerChat";
+import { ALLOWANCE_USED_TEXT } from "@/agent/models";
+import { aiAllowanceLeft, historyForNextTurn, loadConversation, logUsage, loadPending, resolvePending, savePending, saveConversation } from "@/server/ownerChat";
 import { undoBlueprintChange } from "./actions";
 
 /** Chat panel server actions for a real business. The caller is the signed-in user (RLS). */
@@ -41,8 +42,15 @@ export async function sendOwnerMessage(businessId: string, pageId: string | unde
       await saveConversation(supabase, businessId, userId, convo.history, transcript);
       return { ok: true, transcript, changed: false };
     }
+    // Each business gets a free AI allowance (enough to build its app); past it, the assistant stops.
+    const allowance = await aiAllowanceLeft(supabase, businessId);
+    if (allowance.left < 0.05) {
+      transcript.push(newItem("assistant", ALLOWANCE_USED_TEXT, { response: { text: ALLOWANCE_USED_TEXT, changed: false, allowanceUsed: true } }));
+      await saveConversation(supabase, businessId, userId, convo.history, transcript);
+      return { ok: true, transcript, changed: false };
+    }
     const { data: biz } = await supabase.from("businesses").select("ai_model").eq("id", businessId).maybeSingle();
-    const turn = await runOwnerTurn({ backend, history: historyForNextTurn(convo.history), message, pageId, images, modelId: biz?.ai_model });
+    const turn = await runOwnerTurn({ backend, history: historyForNextTurn(convo.history), message, pageId, images, modelId: biz?.ai_model, spendLimitUsd: allowance.left });
     await logUsage(supabase, businessId, turn.usage);
     await savePending(supabase, businessId, turn.pending);
     transcript.push(newItem("assistant", turn.response.text, { response: turn.response }));

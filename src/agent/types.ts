@@ -80,4 +80,6 @@ export interface AgentResponse {
   verify?: { componentId: string; pageId?: string }[];
   /** A multi-step build (e.g. recreating an app from screenshots); the chat continues it automatically. */
   plan?: BuildPlan;
+  /** The business ran out of AI allowance: nothing continues by itself. */
+  allowanceUsed?: boolean;
 }

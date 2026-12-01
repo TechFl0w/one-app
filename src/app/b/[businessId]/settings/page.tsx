@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ChevronRight, FileSpreadsheet, LogOut } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
-import { usageThisMonth } from "@/server/ownerChat";
+import { aiAllowanceLeft, usageThisMonth } from "@/server/ownerChat";
 import { AI_MODELS, aiModelInfo, resolveAiModel } from "@/agent/models";
 import { signOut } from "@/app/login/actions";
 import { AccountForms, AiModelForm, BusinessForm } from "@/components/settings/SettingsForms";
@@ -15,7 +15,7 @@ export default async function SettingsPage({ params }: PageProps<"/b/[businessId
   const user = data.user;
   const { data: role } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", user?.id ?? "").maybeSingle();
   const manager = role && ["owner", "admin"].includes(role.role);
-  const usage = manager ? await usageThisMonth(supabase, businessId) : null;
+  const [usage, allowance] = manager ? await Promise.all([usageThisMonth(supabase, businessId), aiAllowanceLeft(supabase, businessId).catch(() => null)]) : [null, null];
   const { data: biz } = manager ? await supabase.from("businesses").select("ai_model").eq("id", businessId).maybeSingle() : { data: null };
   const model = resolveAiModel(biz?.ai_model);
   const base = `/b/${businessId}`;
@@ -49,6 +49,18 @@ export default async function SettingsPage({ params }: PageProps<"/b/[businessId
               <p><span className="num text-[26px] font-medium tracking-[-0.03em]">${usage.cost.toFixed(2)}</span> <span className="text-[13px] text-muted">used this month (estimate)</span></p>
               <p className="text-[13px] text-muted"><span className="num">{usage.turns}</span> assistant {usage.turns === 1 ? "reply" : "replies"} · {aiModelInfo(model).label}</p>
             </div>
+            {allowance && (
+              <div>
+                <div className="mb-1.5 flex items-baseline justify-between text-[13px]">
+                  <span className="font-medium">AI credit</span>
+                  <span className="text-muted"><span className="num">${allowance.used.toFixed(2)}</span> of <span className="num">${allowance.total.toFixed(2)}</span> used</span>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="AI credit used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(1, allowance.used / (allowance.total || 1)) * 100)}>
+                  <div className={`h-full rounded-full ${allowance.left < 0.05 ? "bg-bad" : "bg-accent"}`} style={{ width: `${Math.min(100, (allowance.used / (allowance.total || 1)) * 100)}%` }} />
+                </div>
+                <p className="mt-1.5 text-[13px] text-muted">{allowance.left < 0.05 ? "Used up — the assistant is paused. Everything you built keeps working." : "Included with your app, enough to build it with the assistant."}</p>
+              </div>
+            )}
             <div>
               <p className="mb-3 text-[13px] font-medium">Model — a smarter model costs more per message</p>
               <AiModelForm current={model} models={AI_MODELS.map((m, i) => ({ id: m.id, label: m.label, hint: m.hint, cost: "$".repeat(i + 1) }))} save={saveAiModel.bind(null, businessId)} />
