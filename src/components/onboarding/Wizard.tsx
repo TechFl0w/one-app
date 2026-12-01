@@ -62,7 +62,10 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
 
   const template = templateId ? templateById(templateId) : undefined;
   // At most three follow-up questions; anything after that starts from its default (changeable later).
-  const questions = (template?.questions ?? []).filter((q) => !known.includes(q.id)).slice(0, 3);
+  // Tick-boxes (extras like reminders) aren't a step of their own: they're switches on the preview,
+  // next to what they change.
+  const questions = (template?.questions ?? []).filter((q) => !known.includes(q.id) && q.kind !== "multi").slice(0, 3);
+  const switches = (template?.questions ?? []).filter((q): q is Question & { kind: "multi" } => q.kind === "multi");
   const lastStep = questions.length + 1; // 0 = type+name, 1..n = questions, n+1 = preview
   // "Something else": the assistant builds it from the owner's description after sign-up.
   const blank = template?.id === "blank";
@@ -208,7 +211,17 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
               {blank ? "Nothing prebuilt — your assistant makes it from what you wrote." : "Tap a page to see it. Rename, move or remove anything later — by clicking or by asking the assistant."}
             </p>
           </div>
-          {blank ? <AssistantBuildPreview about={about} /> : preview && <BuildPreview built={preview} />}
+          {blank ? <AssistantBuildPreview about={about} /> : preview && (
+            <BuildPreview
+              built={preview}
+              switches={switches.map((sq) => ({
+                question: sq,
+                label: resolve(sq.label, answers),
+                value: Array.isArray(answers[sq.id]) ? (answers[sq.id] as string[]) : sq.default,
+                onChange: (v: string[]) => setAnswers((a) => ({ ...a, [sq.id]: v })),
+              }))}
+            />
+          )}
         </div>
       )}
 

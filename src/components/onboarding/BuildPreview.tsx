@@ -1,15 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Sparkles, Zap } from "lucide-react";
+import { Check, Sparkles, Zap } from "lucide-react";
 import type { Block, Blueprint } from "@/schema/blueprint";
-import type { Built } from "@/templates";
+import type { Built, Question } from "@/templates";
 import { menuPages } from "@/engine/layout";
 import { PageIcon } from "@/components/shell/Icon";
 import { LayoutSketch } from "@/components/control/LayoutSketch";
 
 /** "Here's what I'll build": each page as a small sketch, what it keeps track of, what it starts with. */
-export function BuildPreview({ built }: { built: Built }) {
+type Switch = { question: Question & { kind: "multi" }; label: string; value: string[]; onChange: (v: string[]) => void };
+
+export function BuildPreview({ built, switches = [] }: { built: Built; switches?: Switch[] }) {
   const bp = built.blueprint;
   const pages = menuPages(bp);
   const [pageId, setPageId] = useState(pages[0]?.id);
@@ -74,6 +76,24 @@ export function BuildPreview({ built }: { built: Built }) {
           </ul>
         </section>
       )}
+
+      {switches.map((sw) => (
+        <fieldset key={sw.question.id}>
+          <legend className="mb-2 text-sm font-semibold">{sw.label}</legend>
+          <div className="flex flex-wrap gap-1.5">
+            {sw.question.options.map((o) => {
+              const on = sw.value.includes(o.id);
+              return (
+                <label key={o.id} title={o.hint} className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm ${on ? "border-accent bg-accent-tint text-accent" : "border-line text-muted hover:bg-ground"}`}>
+                  <input type="checkbox" className="sr-only" checked={on} onChange={() => sw.onChange(on ? sw.value.filter((x) => x !== o.id) : [...sw.value, o.id])} />
+                  {on && <Check className="h-3.5 w-3.5" />}
+                  {o.label}
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+      ))}
 
       {bp.scheduling && (
         <section>
