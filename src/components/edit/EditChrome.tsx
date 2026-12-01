@@ -56,7 +56,7 @@ export function EditChrome({ extra }: { extra?: React.ReactNode }) {
         </div>
       )}
 
-      <Dialog open={!!confirm} onClose={cancelConfirm} title="Please confirm">
+      <Dialog open={!!confirm} onClose={cancelConfirm} title="Please confirm" size="sm">
         <p className="mb-3 text-sm text-muted">
           {confirm?.purpose === "undo" ? "Undoing this will:" : "These changes can affect your data or automations:"}
         </p>

@@ -75,8 +75,10 @@ export function RecordDialog({ request, schema, bridge, onDone }: { request: Rec
   // "Edit client" / "New booking": one record, so the table's name in the singular.
   const one = t ? singular(t.label).toLowerCase() : "";
   const title = request?.title ?? (t ? (request?.recordId ? `Edit ${one}` : `New ${one}`) : "");
+  // Forms with a few fields or more open wide, fields side by side.
+  const wide = (request?.fields?.length ?? t?.fields.filter((f) => !SKIP.has(f.type) && !f.computed).length ?? 0) >= 4;
   return (
-    <Dialog open={!!request && !!t} onClose={() => onDone(null)} title={title}>
+    <Dialog open={!!request && !!t} onClose={() => onDone(null)} title={title} size={wide ? "lg" : "md"}>
       {request && t && <Body key={`${request.table}:${request.recordId ?? "new"}`} request={request} table={t} schema={schema} bridge={bridge} onDone={onDone} />}
     </Dialog>
   );
@@ -250,9 +252,10 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
 
   if (!values) return error ? <p className="text-sm text-red-700">{error}</p> : <p className="text-sm text-muted">Loading…</p>;
   return (
-    <form action={submit} className="grid gap-4">
+    // Two columns on wider screens; long text, photos, opening hours and multi-choices get a full row.
+    <form action={submit} className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
       {shown.map((f) => (
-        <div key={f.id}>
+        <div key={f.id} className={fullRow(f) || shown.length < 4 ? "sm:col-span-2" : undefined}>
           {f.type === "checkbox" ? (
             <label className="flex items-center gap-2 text-sm font-medium">
               <input type="checkbox" name={f.id} defaultChecked={values[f.id] === true} className="h-4 w-4 accent-[var(--accent)]" />
@@ -285,21 +288,21 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
           )}
         </div>
       ))}
-      <AddField table={t.id} onAdded={(f) => setAdded((x) => [...x, f])} />
-      {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <div className="sm:col-span-2"><AddField table={t.id} onAdded={(f) => setAdded((x) => [...x, f])} /></div>
+      {error && <p className="sm:col-span-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {confirmAmount === "asking" && (
-        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <p className="sm:col-span-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
           This changes an amount. Save it?{" "}
           <button type="submit" className="font-medium underline" onClick={() => setConfirmAmount("yes")}>Yes, save</button>
         </p>
       )}
       {deleting === "asking" && (
-        <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p className="sm:col-span-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
           Delete this {t.label.replace(/s$/, "").toLowerCase()}? It’s kept in the activity log.{" "}
           <button type="button" className="font-medium underline" onClick={() => void remove()}>Yes, delete</button>
         </p>
       )}
-      <div className="flex items-center justify-end gap-2 pt-1">
+      <div className="flex items-center justify-end gap-2 pt-1 sm:col-span-2">
         {editing && (
           <button type="button" className="mr-auto text-sm font-medium text-red-700 hover:underline" disabled={deleting === "busy"} onClick={() => setDeleting("asking")}>
             {deleting === "busy" ? "Deleting…" : "Delete"}
@@ -311,6 +314,9 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
     </form>
   );
 }
+
+/** Fields that need the form's full width. */
+const fullRow = (f: Field) => f.type === "long_text" || f.type === "file" || f.type === "hours" || (f.multiple && (f.type === "choice" || f.type === "link"));
 
 function FieldInput({ field: f, value, options, table, bridge }: { field: Field; value: unknown; options: { value: string; label: string }[]; table: string; bridge: SandboxBridge }) {
   const id = `rf-${f.id}`;
