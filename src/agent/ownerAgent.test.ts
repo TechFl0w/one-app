@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
 import { runConfirmedAction, runOwnerTurn, setupSummary, type ModelCall } from "./ownerAgent";
 import { ownerToolDefinitions } from "./ownerTools";
+import { connectionsFrom } from "./connections";
 import { memoryBackend } from "./memoryBackend";
 import { demoBlueprint, demoRecords } from "@/demo/salon";
 
@@ -375,5 +376,42 @@ describe("setupSummary: online booking", () => {
   it("says nothing about booking when bookings aren't set up", () => {
     const s = setupSummary({ ...demoBlueprint, scheduling: undefined }, new Date("2026-07-06T16:00:00Z"));
     expect(s).not.toContain("Online booking:");
+  });
+});
+
+describe("setupSummary: connections", () => {
+  const at = new Date("2026-07-06T16:00:00Z");
+  it("tells the agent what's connected and to ask for what's missing in one line", () => {
+    const s = setupSummary(demoBlueprint, at, null, { stripe: "not_connected", messaging: "sms_only" });
+    expect(s).toContain("- Stripe (clients pay invoices, deposits and payment links online): not connected.");
+    expect(s).toContain("texts live; WhatsApp waiting for approval");
+    expect(s).toContain("Connect Stripe so Sarah can pay this invoice online");
+  });
+  it("doesn't nudge when everything is connected, or offer what the server can't do", () => {
+    const all = setupSummary(demoBlueprint, at, null, { stripe: "connected", messaging: "whatsapp" });
+    expect(all).toContain("Connections (Settings › Integrations):");
+    expect(all).not.toContain("say in one line what to connect");
+    expect(setupSummary(demoBlueprint, at, null, { stripe: "unavailable", messaging: "unavailable" })).not.toContain("say in one line what to connect");
+    expect(setupSummary(demoBlueprint, at)).not.toContain("Connections (");
+  });
+  it("is read once per turn and goes in the setup note", async () => {
+    const { backend } = setup();
+    let reads = 0;
+    const withConns = { ...backend, connections: async () => (reads++, { stripe: "unfinished" as const, messaging: "not_connected" as const }) };
+    const { model, requests } = scripted(call("query_records", { table: "tbl_clients" }), say("Done."));
+    await runOwnerTurn({ backend: withConns, history: [], message: "hi", model });
+    expect(reads).toBe(1);
+    const firstNote = JSON.stringify(requests[0].messages[0].content);
+    expect(firstNote).toContain("started but not finished");
+  });
+});
+
+describe("connection status", () => {
+  it("maps stored state to what the assistant is told", () => {
+    const on = { stripe: true, twilio: true };
+    expect(connectionsFrom(on, null, null)).toEqual({ stripe: "not_connected", messaging: "not_connected" });
+    expect(connectionsFrom(on, { chargesEnabled: false }, { phone: "+16045550199", status: "registering" })).toEqual({ stripe: "unfinished", messaging: "sms_only" });
+    expect(connectionsFrom(on, { chargesEnabled: true }, { phone: "+16045550199", status: "online" })).toEqual({ stripe: "connected", messaging: "whatsapp" });
+    expect(connectionsFrom({ stripe: false, twilio: false }, { chargesEnabled: true }, null)).toEqual({ stripe: "unavailable", messaging: "unavailable" });
   });
 });
