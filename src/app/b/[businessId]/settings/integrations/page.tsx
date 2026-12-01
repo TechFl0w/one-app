@@ -18,10 +18,11 @@ import { getClaims } from "@/lib/auth";
 import { mailchimpConfigured, contactSource } from "@/integrations/mailchimp";
 import { audiences as mailchimpAudiences, getStatus as mailchimpStatus } from "@/server/mailchimp";
 import { MailchimpCard } from "@/components/settings/MailchimpCard";
-import { ListingGuides } from "@/components/settings/ListingGuides";
-import { listingProgress } from "@/integrations/listings";
-import { bookingPageUrl, ensureBookingPage } from "@/server/bookingPage";
-import { addMarketingConsentField, chooseMailchimpAudience, disconnectMailchimp, saveReviewLink, setListingDone, setMailchimpMode, syncMailchimpNow } from "../../marketing-actions";
+import { SocialConnections } from "@/components/social/SocialConnections";
+import { PROVIDERS } from "@/integrations/social";
+import { listAccounts as socialAccounts } from "@/server/social";
+import { addMarketingConsentField, chooseMailchimpAudience, disconnectMailchimp, setMailchimpMode, syncMailchimpNow } from "../../marketing-actions";
+import { addGoogleBookButton, disconnectSocial, applyGoogleReviewLink } from "../../social-actions";
 
 type Health = "on" | "off" | "attention" | "soon";
 const PILL: Record<Health, [string, string]> = {
@@ -48,6 +49,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
   const sp = await searchParams;
   const googleMsg = sp.google;
   const mailchimpMsg = typeof sp.mailchimp === "string" ? sp.mailchimp : undefined;
+  const socialMsg = typeof sp.social === "string" ? sp.social : undefined;
   const { supabase, blueprint: bp, userId } = await getBusinessContext(businessId);
   const base = `/b/${businessId}`;
   const admin = createAdminClient();
@@ -73,14 +75,14 @@ export default async function IntegrationsPage({ params, searchParams }: { param
   const { data: me } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId ?? "").maybeSingle();
   const canManage = !!me && ["owner", "admin"].includes(me.role as string);
 
-  // Marketing: Mailchimp (connected) and the guided Google / Instagram / Facebook set-ups.
+  // Marketing: Mailchimp and the social accounts (Google Business Profile, Instagram, Facebook, TikTok, LinkedIn).
   const mailchimp = mailchimpConfigured();
   const mcStatus = mailchimp ? await mailchimpStatus(admin, businessId).catch(() => null) : null;
   const mcAudiences = mcStatus?.ok && canManage ? await mailchimpAudiences(admin, businessId) : [];
   const contacts = contactSource(bp);
   const consentLabel = contacts?.consent ? bp.tables.find((t) => t.id === contacts.table)?.fields.find((f) => f.id === contacts.consent)?.label ?? null : null;
-  const bookingPage = sc ? await ensureBookingPage(supabase, businessId, bp.business.name).catch(() => null) : null;
-  const listings = listingProgress(bp);
+  const social = await socialAccounts(admin, businessId).catch(() => []);
+  const socialOn = Object.fromEntries(Object.values(PROVIDERS).map((p) => [p.id, p.configured()])) as Record<keyof typeof PROVIDERS, boolean>;
 
   const connectHref = (personId: string | null) => `/api/integrations/google/start?business=${businessId}${personId ? `&person=${personId}` : ""}`;
 
@@ -136,8 +138,11 @@ export default async function IntegrationsPage({ params, searchParams }: { param
     { id: "quickbooks", name: "QuickBooks", category: "Accounting", text: "Invoices, payments and clients sent to QuickBooks Online." },
     { id: "xero", name: "Xero", category: "Accounting", text: "Invoices, payments and clients sent to Xero." },
     { id: "accounting_csv", name: "Spreadsheet export", category: "Accounting", text: "Sent invoices as a spreadsheet for your accountant.", ...(invoices ? { href: "#accounting" } : {}) },
-    { id: "google_business", name: "Google Business Profile", category: "Marketing", text: "A Book button on Google Maps and Search, and review requests.", href: "#google-business", action: "Set up" },
-    { id: "instagram", name: "Instagram & Facebook", category: "Marketing", text: "Book from your profile and page. Messages in your inbox are coming.", href: "#instagram", action: "Set up" },
+    { id: "google_business", name: "Google Business Profile", category: "Social", text: "Post updates, see views, calls and reviews, add a Book button.", ...(socialOn.google ? { href: "#social" } : {}) },
+    { id: "instagram", name: "Instagram", category: "Social", text: "Post photos and reels; followers, reach and profile visits.", ...(socialOn.instagram ? { href: "#social" } : {}) },
+    { id: "facebook", name: "Facebook Page", category: "Social", text: "Post to your Page; followers, reach and engagement.", ...(socialOn.facebook ? { href: "#social" } : {}) },
+    { id: "tiktok", name: "TikTok", category: "Social", text: "Post videos and photos; followers, likes and views.", ...(socialOn.tiktok ? { href: "#social" } : {}) },
+    { id: "linkedin", name: "LinkedIn", category: "Social", text: "Post to your profile or company page; page stats.", ...(socialOn.linkedin ? { href: "#social" } : {}) },
     { id: "mailchimp", name: "Mailchimp", category: "Marketing", text: "Keep your mailing list in step with your clients.", ...(mailchimp ? { href: "#mailchimp" } : {}) },
     { id: "zapier", name: "Zapier / Make", category: "Automation", text: "Connect thousands of other apps with no code." },
     { id: "webhooks", name: "API & webhooks", category: "Automation", text: "Your own code and services, with API keys.", href: `${base}/settings/code` },
@@ -298,14 +303,17 @@ export default async function IntegrationsPage({ params, searchParams }: { param
           addConsentField={addMarketingConsentField.bind(null, businessId)}
         />
 
-        <ListingGuides
-          bookingUrl={bookingPage ? bookingPageUrl(bookingPage.slug) : null}
-          bookingSettingsHref={`${base}/settings/booking`}
-          reviewUrl={bp.business.reviewUrl ?? null}
-          listings={{ google: listings.google.bookingLink, instagram: listings.social.instagram, facebook: listings.social.facebook }}
+        <SocialConnections
+          businessId={businessId}
+          accounts={social}
+          configured={socialOn}
           canManage={canManage}
-          setDone={setListingDone.bind(null, businessId)}
-          saveReview={saveReviewLink.bind(null, businessId)}
+          msg={socialMsg}
+          reviewUrl={bp.business.reviewUrl ?? null}
+          hasBooking={!!sc}
+          disconnect={disconnectSocial.bind(null, businessId)}
+          addBook={addGoogleBookButton.bind(null, businessId)}
+          takeReviewLink={applyGoogleReviewLink.bind(null, businessId)}
         />
 
         {invoices && (

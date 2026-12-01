@@ -524,6 +524,54 @@ export const OWNER_TOOLS: OwnerTool[] = [
   }),
 
   tool({
+    name: "social_accounts",
+    description: "The business's connected social accounts (Google Business Profile, Instagram, Facebook Page, TikTok, LinkedIn) with their ids, and recent posts made from the app with how each network took them.",
+    input: z.strictObject({ posts: z.int().min(0).max(20).optional() }),
+    risk: "read",
+    run: async (b, i) => {
+      if (!b.social) throw new Error("Social accounts aren’t available here.");
+      const accounts = await b.social.accounts();
+      if (!accounts.length) return { accounts, hint: "Nothing connected yet. The owner connects accounts in Settings › Integrations › Social accounts." };
+      return { accounts, recentPosts: i.posts === 0 ? [] : await b.social.recentPosts(i.posts ?? 5) };
+    },
+  }),
+
+  tool({
+    name: "social_stats",
+    description: "Followers and the last 28 days' numbers (reach, views, profile visits, calls, reviews…) for each connected social account.",
+    input: z.strictObject({}),
+    risk: "read",
+    run: async (b) => {
+      if (!b.social) throw new Error("Social accounts aren’t available here.");
+      return { stats: await b.social.stats() };
+    },
+  }),
+
+  tool({
+    name: "social_post",
+    description:
+      "Publish a post to connected social accounts (ids from social_accounts), now or at scheduled_at (ISO time). Instagram and TikTok need a photo or video: pass media paths from a record's file field. Write it in the business's voice; keep it short. Always needs the owner's confirmation.",
+    input: z.strictObject({
+      text: z.string().max(5000),
+      link: z.url().max(1000).optional(),
+      account_ids: z.array(z.uuid()).min(1).max(20),
+      media: z.array(z.strictObject({ path: z.string().max(400), mime: z.string().regex(/^(image|video)\/[\w.+-]+$/) })).max(10).optional(),
+      scheduled_at: z.iso.datetime({ offset: true }).optional(),
+    }),
+    risk: "risky",
+    describe: (i) => [
+      `${i.scheduled_at ? `Schedule a post for ${i.scheduled_at}` : "Post now"} to ${i.account_ids.length} account${i.account_ids.length === 1 ? "" : "s"}: “${i.text.length > 140 ? `${i.text.slice(0, 140)}…` : i.text}”${i.media?.length ? ` with ${i.media.length} photo/video` : ""}${i.link ? ` and ${i.link}` : ""}`,
+    ],
+    run: async (b, i, fx) => {
+      if (!b.social) throw new Error("Social accounts aren’t available here.");
+      const r = await b.social.post({ text: i.text, link: i.link ?? null, accountIds: i.account_ids, media: i.media ?? [], scheduledAt: i.scheduled_at ?? null });
+      if (r.problems?.length) return { notPosted: r.problems };
+      fx.changed = true;
+      return r;
+    },
+  }),
+
+  tool({
     name: "explain_automation",
     description: "Explain what an automation does, in plain words, with its trigger, conditions and actions.",
     input: z.strictObject({ id: z.string().regex(/^aut_[a-z0-9_]{1,60}$/) }),

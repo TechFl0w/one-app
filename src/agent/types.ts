@@ -30,6 +30,16 @@ export interface OwnerBackend {
   payments?: PaymentsBackend;
   /** Generated server code; missing where it can't run (demo, not configured). */
   functions?: FunctionsBackend;
+  /** Connected social accounts (Google Business Profile, Instagram…); missing where not available. */
+  social?: SocialBackend;
+}
+
+export interface SocialBackend {
+  accounts(): Promise<{ id: string; network: string; name: string; handle: string | null; ok: boolean; error: string | null }[]>;
+  stats(): Promise<{ account: string; network: string; followers: number | null; followersFourWeeksAgo: number | null; last28Days: { label: string; value: number }[]; note: string | null; updated: string | null }[]>;
+  /** Only called after the owner confirmed (it publishes in public). */
+  post(input: { text: string; link?: string | null; accountIds: string[]; media: { path: string; mime: string }[]; scheduledAt?: string | null }): Promise<{ problems?: string[]; status?: string; results?: Record<string, { status: string; url?: string | null; error?: string; note?: string }> }>;
+  recentPosts(limit: number): Promise<{ id: string; text: string; status: string; createdAt: string; scheduledAt: string | null; results: Record<string, { status: string; url?: string | null; error?: string }> }[]>;
 }
 
 export interface FunctionsBackend {

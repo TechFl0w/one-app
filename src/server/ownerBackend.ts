@@ -17,7 +17,7 @@ async function requireManager(supabase: SupabaseClient, businessId: string) {
   const { data: claims } = await getClaims();
   const uid = (claims?.claims.sub as string | undefined) ?? "";
   const { data } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", uid).maybeSingle();
-  if (!data || !["owner", "admin"].includes(data.role)) throw new Error("Only owners and admins can handle payments");
+  if (!data || !["owner", "admin"].includes(data.role)) throw new Error("Only owners and admins can do this");
 }
 
 /**
@@ -86,6 +86,34 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
           },
         }
       : undefined,
+    social: {
+      async accounts() {
+        const { listAccounts } = await import("./social");
+        return (await listAccounts(createAdminClient(), businessId)).map((a) => ({ id: a.id, network: a.provider, name: a.name, handle: a.handle, ok: a.ok, error: a.error }));
+      },
+      async stats() {
+        const { listAccounts, statsFor } = await import("./social");
+        const admin = createAdminClient();
+        const [accounts, stats] = await Promise.all([listAccounts(admin, businessId), statsFor(admin, businessId)]);
+        return accounts.map((a) => {
+          const s = stats.find((x) => x.accountId === a.id);
+          return { account: a.name, network: a.provider, followers: s?.followers ?? null, followersFourWeeksAgo: s?.followersBefore ?? null, last28Days: (s?.metrics ?? []).map((m) => ({ label: m.label, value: m.value })), note: s?.note ?? null, updated: s?.fetchedAt ?? null };
+        });
+      },
+      async post(input) {
+        await manager();
+        const { createPost } = await import("./social");
+        const { data: claims } = await getClaims();
+        const r = await createPost(createAdminClient(), businessId, (claims?.claims.sub as string | undefined) ?? null, { ...input, media: input.media });
+        if (r.problems) return { problems: r.problems };
+        const p = r.post!;
+        return { status: p.status, results: Object.fromEntries(Object.entries(p.results).map(([id, x]) => [id, { status: x.status, url: x.url, error: x.error, note: x.note }])) };
+      },
+      async recentPosts(limit) {
+        const { listPosts } = await import("./social");
+        return (await listPosts(createAdminClient(), businessId, limit)).map((p) => ({ id: p.id, text: p.text.slice(0, 300), status: p.status, createdAt: p.createdAt, scheduledAt: p.scheduledAt, results: Object.fromEntries(Object.entries(p.results).map(([id, x]) => [id, { status: x.status, url: x.url, error: x.error }])) }));
+      },
+    },
     async commitChangeSet(cs, confirmed) {
       try {
         const current = await getCurrentBlueprint(supabase, businessId);

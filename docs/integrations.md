@@ -41,12 +41,32 @@ Owners then connect in Settings › Integrations › Mailchimp: sign in, pick an
   them from Mailchimp. Sync runs right after a save (`after()`) and in the 5-minute job; "Sync now" sends
   everyone (up to 5,000, five at a time). Failures never block a save; they show on the card.
 
-## Guided (no API)
-- **Google Business Profile:** copy the booking link → business.google.com → Edit profile → Booking
-  (or Contact › Appointment links); the review link (Ask for reviews) is `business.reviewUrl`, used by
-  review requests. The owner ticks "I've added it" → `business.listings.google` (a change set).
-- **Instagram & Facebook:** booking link in the bio / "Book now" action button and the page's Book now
-  button; ticks in `business.listings.instagram` / `.facebook`. Messages in the Inbox need Meta app review: later.
+## Social accounts (post + stats)
+Owners connect each network once (OAuth) in Settings › Integrations › Social accounts, then post to any of
+them at once — now or scheduled — on the **Social** page (or ask the owner agent: `social_post`, which always
+waits for their OK) and see followers plus 28-day numbers (Stats tab, `social_stats`).
+- Code: `src/integrations/social/` (one file per network, plain HTTPS, tested with a fake fetch),
+  `src/server/social.ts` (tokens, publishing, stats), routes `/api/integrations/social/<network>/start|callback`.
+- Tables: `social_accounts` (tokens, service role only), `social_posts` (text, media paths, per-account
+  results), `social_stats` (a daily snapshot per account, so follower change can be shown).
+- The 5-minute cron publishes scheduled posts, finishes videos the network was still processing, renews
+  tokens (Instagram before its 60 days, Google/TikTok when expired) and refreshes stats older than 12 h.
+- Photos/videos go to the business's folder in `record-files`; networks get a 24 h signed link
+  (TikTok gets `/api/social/media`, a signed proxy on our domain, because it only pulls from verified domains).
+- Redirect URI for every network: `https://<app>/api/integrations/social/<network>/callback`
+  (`google`, `instagram`, `facebook`, `tiktok`, `linkedin`). A network without its env vars shows "Coming soon".
+
+| Network | Env vars | Platform setup / review needed |
+|---|---|---|
+| Google Business Profile | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (same app as Calendar; `GOOGLE_BUSINESS_PROFILE=off` hides it) | Request Business Profile API access for the Cloud project, enable My Business Account Management, Business Information, Performance, Place Actions and the v4 My Business API; `business.manage` scope on the consent screen (verification). |
+| Instagram | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET` | Meta app with "Instagram API with Instagram Login"; App Review for `instagram_business_content_publish` and `instagram_business_manage_insights`. Professional (business/creator) accounts only. |
+| Facebook Pages | `META_APP_ID`, `META_APP_SECRET` (optional `META_GRAPH_VERSION`) | Facebook Login for Business; App Review + business verification for `pages_manage_posts`, `pages_read_engagement`, `read_insights`. |
+| TikTok | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | Login Kit + Content Posting API (Direct Post) with `video.publish`, `user.info.stats`, `video.list`; verify the app domain (URL prefix `https://<app>/api/social/media`). Until TikTok audits the app, posts are private ("Only me") — the post says so. |
+| LinkedIn | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` (optional `LINKEDIN_VERSION`) | "Sign In with LinkedIn (OpenID)" + "Share on LinkedIn" posts to the owner's profile. Company pages and their stats need the Community Management API (application), then set `LINKEDIN_PAGES=on`. Tokens last 60 days; the card warns a week before. |
+
+What each posts: Google — text (≤1,500) + one photo + a Book/Learn more button; Instagram — photo, carousel
+(≤10) or reel; Facebook — text, link, one photo or a video; TikTok — one video or photos; LinkedIn — text +
+one photo (video later). The composer checks every network's rules while the owner types.
 
 ## One-click
 - **Stripe Connect** (embedded components, networked onboarding for existing Stripe users). Deposits, payment
