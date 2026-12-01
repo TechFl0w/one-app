@@ -62,4 +62,5 @@ editing, grouped automations, private fields, starter icons; one-page website (`
 `/s/<slug>`); Integrations page, calendar feeds, accounting CSV, SMS; test API (docs/testing-api.md).
 
 Still to do: design studio; `<business>.oneapp.site` and custom domains (needs the domain);
-two-way Google/Outlook sync and QuickBooks/Xero sync (need OAuth apps); editing site text in place.
+two-way Google/Outlook sync and QuickBooks/Xero sync (need OAuth apps). Done since: editing site text in place
+(Settings › Website › On the page).
