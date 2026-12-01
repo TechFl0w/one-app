@@ -10,6 +10,8 @@ import { displayTable } from "@/engine/blockData";
 import { recordDefaults } from "@/engine/recordPage";
 import { AddRecordButton } from "./RecordOpener";
 import { CalendarBlock } from "./CalendarBlock";
+import { calendarState } from "@/engine/calendarView";
+import { localToday } from "@/engine/dates";
 import { HeaderBlock } from "./HeaderBlock";
 import { ActivityBlock } from "./ActivityBlock";
 import { DocumentView } from "@/components/documents/DocumentView";
@@ -102,7 +104,9 @@ export async function BlockView({ block, env, fullPage = false }: { block: Block
   const asked = searchable ? blockQuery(searchable, block.id, env.params) : undefined;
   const links = asked?.q ? await matchingLinks(blueprint, store, searchable!, asked.q, { now }).catch(() => []) : [];
   const extra = asked && (asked.q || asked.filters.length) ? { filters: asked.filters, ...(asked.q ? { search: { q: asked.q, links } } : {}) } : undefined;
-  const data = await loadBlockData(block, blueprint, store, { now, recordId: env.recordId, ...(extra ? { extra } : {}) });
+  // A calendar's view (day / week / month) and the stretch shown, from the page address.
+  const calendar = block.type === "calendar" ? calendarState(block, env.params, localToday(now ?? new Date(), blueprint.business.timezone)) : undefined;
+  const data = await loadBlockData(block, blueprint, store, { now, recordId: env.recordId, ...(extra ? { extra } : {}), ...(calendar ? { calendar } : {}) });
 
   switch (data.kind) {
     case "error":
@@ -188,7 +192,7 @@ export async function BlockView({ block, env, fullPage = false }: { block: Block
           {block.type === "list" && <ListBlock {...props} />}
           {block.type === "gallery" && <GalleryBlock {...props} />}
           {block.type === "board" && <BoardBlock {...props} groups={data.groups} />}
-          {block.type === "calendar" && <CalendarBlock {...props} groups={data.groups} now={now} />}
+          {block.type === "calendar" && <CalendarBlock {...props} groups={data.groups} now={now} view={calendar!.view} anchor={calendar!.anchor} />}
         </BlockFrame>
       );
     }

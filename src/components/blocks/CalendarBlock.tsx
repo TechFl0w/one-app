@@ -1,18 +1,22 @@
 import type { Block, Field, Table } from "@/schema/blueprint";
 import type { RecordRow } from "@/schema/records";
 import { calendarField, groupField, recordLabel, type Group, type LinkLabels } from "@/engine/blockData";
-import { addDays, localToday, startOfWeek, zonedParts, isoDate } from "@/engine/dates";
+import { addDays, localToday, zonedParts, isoDate, type LocalDate } from "@/engine/dates";
 import { formatDateTime, type FormatCtx } from "./format";
 import { daysBetween, layoutLanes } from "@/engine/lanes";
 import { OpenRecord } from "./RecordOpener";
+import { calendarPeriod, stepAnchor, type CalendarView } from "@/engine/calendarView";
+import { CalendarNav } from "./CalendarNav";
 
 const HOUR_PX = 56;
 
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 
 /**
- * Day view: one column per group (e.g. per practitioner). Week view: one column per day.
- * options: { view: "day" | "week", startHour, endHour, durationMinutes, durationField, endField }.
+ * Day view: one column per group (e.g. per practitioner). Week view: one column per day. Month
+ * view: the month's weeks as a grid of days. The owner switches view and steps back and forth.
+ * options: { view: "day" | "week" | "month" (the one it opens on), startHour, endHour,
+ * durationMinutes, durationField, endField }.
  * Overlapping events sit side by side; date-only and multi-day jobs fill the all-day row.
  */
 export function CalendarBlock({
@@ -23,6 +27,8 @@ export function CalendarBlock({
   groups,
   ctx,
   now = new Date(),
+  view,
+  anchor,
 }: {
   block: Block;
   table: Table;
@@ -31,9 +37,12 @@ export function CalendarBlock({
   groups?: Group[];
   ctx: FormatCtx;
   now?: Date;
+  view: CalendarView;
+  anchor: LocalDate;
 }) {
   const dateField = calendarField(table, block)!;
-  const week = block.options?.view === "week";
+  const week = view !== "day";
+  const period = calendarPeriod(view, anchor);
   const startHour = num(block.options?.startHour, 8);
   const endHour = Math.max(startHour + 1, num(block.options?.endHour, 20));
   const defaultMinutes = num(block.options?.durationMinutes, 60);
@@ -72,14 +81,13 @@ export function CalendarBlock({
   const laid = (list: typeof timed): Placed[] => layoutLanes(list);
   let columns: { key: string; label: string; items: Placed[]; allDay: AllDay[] }[];
   if (week) {
-    const start = startOfWeek(localToday(now, ctx.timezone));
     columns = Array.from({ length: 7 }, (_, i) => {
-      const d = addDays(start, i);
+      const d = addDays(period.start, i);
       const key = isoDate(d);
       return { key, label: formatDateTime(`${key}T12:00:00Z`, { ...ctx, timezone: "UTC" }, "date"), items: laid(timed.filter((p) => p.day === key)), allDay: allDay.filter((x) => x.day === key) };
     });
   } else {
-    const todayKey0 = isoDate(localToday(now, ctx.timezone));
+    const todayKey0 = isoDate(anchor);
     const today = { timed: timed.filter((p) => p.day === todayKey0), allDay: allDay.filter((x) => x.day === todayKey0) };
     if (gf && groups) {
       const known = new Set(groups.map((g) => g.id));
@@ -90,7 +98,7 @@ export function CalendarBlock({
       const restAll = today.allDay.filter((x) => none(x.r));
       if (rest.length || restAll.length) columns.push({ key: "_none", label: "Unassigned", items: laid(rest), allDay: restAll });
     } else {
-      columns = [{ key: "all", label: formatDateTime(now.toISOString(), ctx, "date"), items: laid(today.timed), allDay: today.allDay }];
+      columns = [{ key: "all", label: formatDateTime(`${todayKey0}T12:00:00Z`, { ...ctx, timezone: "UTC" }, "date"), items: laid(today.timed), allDay: today.allDay }];
     }
   }
   const hasAllDay = columns.some((c) => c.allDay.length);
@@ -102,8 +110,59 @@ export function CalendarBlock({
   const nowTop = ((nowParts.hour - startHour) * 60 + nowParts.minute) / 60 * HOUR_PX;
   const todayKey = isoDate(nowParts);
 
+  const todayLocal = localToday(now, ctx.timezone);
+  const label = periodLabel(view, anchor, ctx.locale);
+  const nav = (
+    <CalendarNav
+      blockId={block.id}
+      view={view}
+      label={label}
+      prev={isoDate(stepAnchor(view, anchor, -1))}
+      next={isoDate(stepAnchor(view, anchor, 1))}
+      today={isoDate(todayLocal)}
+      atToday={isoDate(calendarPeriod(view, todayLocal).start) === isoDate(period.start)}
+    />
+  );
+
+  if (view === "month") {
+    const byDay = new Map<string, { r: RecordRow; label: string }[]>();
+    for (const x of allDay) byDay.set(x.day, [...(byDay.get(x.day) ?? []), { r: x.r, label: x.label }]);
+    for (const p of [...timed].sort((a, b) => a.start - b.start)) byDay.set(p.day, [...(byDay.get(p.day) ?? []), { r: p.r, label: p.time }]);
+    const cells = Array.from({ length: period.days }, (_, i) => addDays(period.start, i));
+    const weekdays = cells.slice(0, 7).map((d) => new Intl.DateTimeFormat(ctx.locale ?? "en-CA", { weekday: "short", timeZone: "UTC" }).format(Date.UTC(d.year, d.month - 1, d.day)));
+    return (
+      <div className="h-full overflow-auto px-4 pb-4">
+        {nav}
+        <div className="grid min-w-[560px] grid-cols-7 border-l border-t border-line-soft">
+          {weekdays.map((w) => (
+            <div key={w} className="border-b border-r border-line-soft px-2 py-1 text-[11px] font-medium text-muted">{w}</div>
+          ))}
+          {cells.map((d) => {
+            const key = isoDate(d);
+            const items = byDay.get(key) ?? [];
+            const other = d.month !== anchor.month;
+            return (
+              <div key={key} className={`min-h-24 border-b border-r border-line-soft p-1 ${other ? "bg-ground/60" : ""}`}>
+                <div className={`num mb-0.5 px-1 text-[11px] ${key === isoDate(todayLocal) ? "inline-block rounded-md bg-accent px-1.5 text-on-accent" : other ? "text-faint" : "text-muted"}`}>{d.day}</div>
+                <div className="space-y-0.5">
+                  {items.slice(0, 3).map(({ r, label: l }) => (
+                    <OpenRecord key={r.id} table={table.id} recordId={r.id} className="block truncate rounded-[4px] border px-1.5 py-px text-[11px] font-medium hover:brightness-95 border-[color-mix(in_srgb,var(--accent)_30%,var(--card))] bg-[color-mix(in_srgb,var(--accent)_10%,var(--card))] text-[color-mix(in_srgb,var(--accent)_70%,var(--ink))]" title={`${l} · ${recordLabel(table, r, labels)}`}>
+                      {recordLabel(table, r, labels)}
+                    </OpenRecord>
+                  ))}
+                  {items.length > 3 && <p className="px-1 text-[11px] text-muted">+<span className="num">{items.length - 3}</span> more</p>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="h-full overflow-auto px-4 pb-4">
+      {nav}
       <div className="flex min-w-max">
         <div className="sticky left-0 z-10 w-14 shrink-0 bg-card pt-8" style={hasAllDay ? { paddingTop: 32 + allDayRows * 26 + 8 } : undefined}>
           {hours.map((h) => (
@@ -152,4 +211,13 @@ export function CalendarBlock({
       </div>
     </div>
   );
+}
+
+/** "Tue, Dec 2", "Dec 1 – 7, 2026", "December 2026". */
+function periodLabel(view: CalendarView, anchor: LocalDate, locale = "en-CA"): string {
+  const at = (d: LocalDate) => Date.UTC(d.year, d.month - 1, d.day, 12);
+  if (view === "month") return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(at(anchor));
+  if (view === "day") return new Intl.DateTimeFormat(locale, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }).format(at(anchor));
+  const { start } = calendarPeriod("week", anchor);
+  return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).formatRange(at(start), at(addDays(start, 6)));
 }

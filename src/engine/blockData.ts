@@ -1,3 +1,4 @@
+import { calendarPeriod, calendarState, daysFrom, type CalendarView } from "./calendarView";
 import { DataSource, isComputedField, type Block, type Blueprint, type Field, type Table } from "@/schema/blueprint";
 import type { RecordFilter, RecordQuery, RecordRow } from "@/schema/records";
 import { loadAllVia, queryWithComputed } from "./computed";
@@ -6,7 +7,7 @@ import { buildAggregate, buildRecordQuery, RecordError, type QueryContext } from
 import type { RecordStore } from "./store";
 import type { AuditRow } from "./auditText";
 import { documentFor, loadDocument, type DocView } from "./documents";
-import { isoDate, localToday, startOfWeek } from "./dates";
+import { isoDate, localToday, type LocalDate } from "./dates";
 import { narrowings } from "./hierarchy";
 
 /** Loads what a block needs to render. Pure apart from the store, so the demo and tests can use it. */
@@ -159,7 +160,7 @@ export async function loadBlockData(
   original: Block,
   blueprint: Blueprint,
   store: RecordStore,
-  ctx: QueryContext & { recordId?: string; extra?: { filters: RecordFilter[]; search?: { q: string; links?: string[] } } } = {},
+  ctx: QueryContext & { recordId?: string; calendar?: { view: CalendarView; anchor: LocalDate }; extra?: { filters: RecordFilter[]; search?: { q: string; links?: string[] } } } = {},
 ): Promise<BlockData> {
   if (original.type === "notes") return { kind: "static" };
   if (original.type === "header") return { kind: "header", stats: await headerStats(blueprint, store, original.options?.stats, ctx) };
@@ -245,17 +246,18 @@ export async function loadBlockData(
         if (block.type === "calendar") {
           const dateField = calendarField(table, block);
           if (!dateField) return { kind: "error", message: `${table.label} has no date field to show on a calendar.` };
-          const week = block.options?.view === "week";
           const endField = table.fields.find((f) => f.id === block.options?.endField && (f.type === "date" || f.type === "datetime"));
-          if (endField) {
-            // Jobs that span days: anything that starts before the period ends and ends after it starts.
-            const tz = ctx.timezone ?? blueprint.business.timezone;
-            const today = localToday(ctx.now ?? new Date(), tz);
-            const from = week ? Math.round((Date.UTC(startOfWeek(today).year, startOfWeek(today).month - 1, startOfWeek(today).day) - Date.UTC(today.year, today.month - 1, today.day)) / 86_400_000) : 0;
-            const to = week ? from + 6 : 0;
-            const tok = (n: number) => (n === 0 ? "@today" : `@today${n > 0 ? "+" : "-"}${Math.abs(n)}d`);
-            filters.push({ field: dateField.id, op: "lt", value: tok(to + 1) }, { field: endField.id, op: "gte", value: tok(from) });
-          } else filters.push({ field: dateField.id, op: "eq", value: week ? "@this_week" : "@today" });
+          // Just the stretch shown (a day, a week, a month's weeks), as days from today.
+          const tz = ctx.timezone ?? blueprint.business.timezone;
+          const today = localToday(ctx.now ?? new Date(), tz);
+          const { view, anchor } = ctx.calendar ?? calendarState(block, undefined, today);
+          const { start, days } = calendarPeriod(view, anchor);
+          const from = daysFrom(today, start);
+          const to = from + days - 1;
+          const tok = (n: number) => (n === 0 ? "@today" : `@today${n > 0 ? "+" : "-"}${Math.abs(n)}d`);
+          // Jobs that span days: anything that starts before the stretch ends and ends after it starts.
+          if (endField) filters.push({ field: dateField.id, op: "lt", value: tok(to + 1) }, { field: endField.id, op: "gte", value: tok(from) });
+          else filters.push({ field: dateField.id, op: "gte", value: tok(from) }, { field: dateField.id, op: "lt", value: tok(to + 1) });
         }
         const gf = groupField(table, block);
         if (block.type === "board" && !gf) return { kind: "error", message: `Pick a status or choice field to group ${table.label} by.` };

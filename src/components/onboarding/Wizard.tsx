@@ -18,7 +18,7 @@ import { SignUpToBuild } from "@/components/auth/SignUpToBuild";
 
 /** The interview's answers, kept in this browser while the owner signs up (so nothing is asked twice). */
 const DRAFT_KEY = "one-onboarding-draft";
-type Draft = { templateId: string; name: string; answers: Answers; known: string[]; about?: string; at: number };
+type Draft = { templateId: string; name: string; answers: Answers; known: string[]; about?: string; hidePages?: string[]; at: number };
 function saveDraft(d: Omit<Draft, "at">) {
   try {
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...d, at: Date.now() }));
@@ -38,7 +38,7 @@ const clearDraft = () => {
   } catch {}
 };
 
-type BuildAction = (input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string }) => Promise<{ error?: string }>;
+type BuildAction = (input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[] }) => Promise<{ error?: string }>;
 
 /**
  * Onboarding interview: kind of business + name → 3 short questions → "Here's what I'll build"
@@ -53,6 +53,8 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   // Answers the owner's own words already gave (the trade, the kind of salon) aren't asked again.
   const [known, setKnown] = useState<string[]>([]);
   const [answers, setAnswers] = useState<Answers>({});
+  // Pages the owner took off the menu on the preview (hidden, can be shown again later).
+  const [hidePages, setHidePages] = useState<string[]>([]);
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -75,6 +77,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
     setAbout(text);
     const g = guessTemplate(text);
     if (g && !picking) {
+      if (g.templateId !== templateId) setHidePages([]);
       setTemplateId(g.templateId);
       setAnswers(g.answers);
       setKnown(Object.keys(g.answers));
@@ -95,16 +98,16 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
     setStep((s) => Math.min(s + 1, lastStep));
   };
 
-  const buildFrom = (d: { templateId: string; name: string; answers: Answers; about?: string }) =>
+  const buildFrom = (d: { templateId: string; name: string; answers: Answers; about?: string; hidePages?: string[] }) =>
     startTransition(async () => {
       if (!build) return;
       // The answers are in memory now; a successful build navigates away before anything after it runs.
       clearDraft();
-      const r = await build({ templateId: d.templateId, name: d.name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers: d.answers, about: d.about });
+      const r = await build({ templateId: d.templateId, name: d.name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers: d.answers, about: d.about, hidePages: d.hidePages });
       // On success build() redirects to the new app; only errors come back.
       if (r?.error) setError(r.error);
     });
-  const submit = () => template && buildFrom({ templateId: template.id, name, answers, about });
+  const submit = () => template && buildFrom({ templateId: template.id, name, answers, about, hidePages });
 
   // Back from sign-up: put the answers back and build without asking anything again.
   useEffect(() => {
@@ -118,6 +121,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
     setAnswers(d.answers);
     setKnown(d.known);
     setAbout(d.about ?? "");
+    setHidePages(d.hidePages ?? []);
     buildFrom(d);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, [resume, build]);
@@ -189,7 +193,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
               <div className="grid gap-2 sm:grid-cols-2">
                 {TEMPLATES.map((t) => (
                   <label key={t.id} className={`cursor-pointer rounded-lg border p-3 ${templateId === t.id ? "border-accent bg-accent-tint" : "border-line hover:bg-ground"}`}>
-                    <input type="radio" name="template" className="sr-only" checked={templateId === t.id} onChange={() => { setTemplateId(t.id); setAnswers({}); setKnown([]); }} />
+                    <input type="radio" name="template" className="sr-only" checked={templateId === t.id} onChange={() => { setTemplateId(t.id); setAnswers({}); setKnown([]); setHidePages([]); }} />
                     <span className={`block text-sm font-semibold ${templateId === t.id ? "text-accent" : ""}`}>{t.label}</span>
                     <span className="mt-1 block text-xs text-muted">{t.description}</span>
                   </label>
@@ -214,6 +218,8 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
           {blank ? <AssistantBuildPreview about={about} /> : preview && (
             <BuildPreview
               built={preview}
+              hidden={hidePages}
+              onHiddenChange={setHidePages}
               switches={switches.map((sq) => ({
                 question: sq,
                 label: resolve(sq.label, answers),
@@ -237,7 +243,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
         ) : (
           <SignUpToBuild
             withClerk={signUp}
-            beforeOpen={() => template && saveDraft({ templateId: template.id, name: name.trim(), answers, known, about })}
+            beforeOpen={() => template && saveDraft({ templateId: template.id, name: name.trim(), answers, known, about, hidePages })}
           />
         )}
       </div>

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createBusiness } from "@/server/blueprints";
 import { createRecord } from "@/server/records";
-import { templateById, type Answers } from "@/templates";
+import { templateById, withHiddenPages, type Answers } from "@/templates";
 import { resolveSeed } from "@/templates/types";
 import { withLearnings } from "@/server/control";
 
@@ -12,7 +12,7 @@ import { withLearnings } from "@/server/control";
  * Onboarding "Build it": builds the template on the server from the answers, then seeds it.
  * "Something else" (blank) starts empty and the assistant builds it from the owner's own words.
  */
-export async function buildBusiness(input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string }): Promise<{ error?: string }> {
+export async function buildBusiness(input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[] }): Promise<{ error?: string }> {
   const name = input.name.trim();
   if (!name || name.length > 80) return { error: "Give your business a name (up to 80 characters)." };
   const template = templateById(input.templateId);
@@ -30,7 +30,9 @@ export async function buildBusiness(input: { templateId: string; name: string; t
   let id: string;
   let next: string;
   try {
-    const built = template.build({ name, timezone }, input.answers ?? {});
+    const made = template.build({ name, timezone }, input.answers ?? {});
+    // Pages the owner took off the menu on the preview.
+    const built = { ...made, blueprint: withHiddenPages(made.blueprint, Array.isArray(input.hidePages) ? input.hidePages.slice(0, 50) : []) };
     // Starts with what owners of this kind of business were found to add (control center approvals).
     const learned = await withLearnings(built.blueprint);
     // The first two days are "setting up": the owner (and their assistant) can reshape the app
