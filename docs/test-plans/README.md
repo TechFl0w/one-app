@@ -12,3 +12,8 @@ The fixed checks (`src/testing/scenarios.ts`) run in CI on every template in mem
 live business with `npm run ai-test` (same env vars; writes `ai-test-report.txt`).
 
 Add a plan: a goal line, then numbered steps saying what to do and what should happen.
+
+**Browser plans** (what MCP tools can't reach: the setup wizard, forms, calendar, Stripe Checkout)
+are for an AI with a browser — Claude in Chrome, computer use or Playwright: hand it the file and
+the app's address. `browser-onboarding.md` covers onboarding, previews, forms, the calendar and
+buying AI credit (Stripe test mode only).
