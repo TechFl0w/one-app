@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { ArrowLeft, Check, Plus, Sparkles, X } from "lucide-react";
 import { TEMPLATES, templateById, type Answers, type Question } from "@/templates";
 import { initialValue, resolve } from "@/templates/types";
@@ -15,14 +14,38 @@ const EXAMPLES = [
   "I make candles and sell online",
 ];
 import { AssistantBuildPreview, BuildPreview } from "./BuildPreview";
+import { SignUpToBuild } from "@/components/auth/SignUpToBuild";
+
+/** The interview's answers, kept in this browser while the owner signs up (so nothing is asked twice). */
+const DRAFT_KEY = "one-onboarding-draft";
+type Draft = { templateId: string; name: string; answers: Answers; known: string[]; about?: string; at: number };
+function saveDraft(d: Omit<Draft, "at">) {
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...d, at: Date.now() }));
+  } catch {}
+}
+function readDraft(): Draft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as Draft | null;
+    return d && Date.now() - d.at < 24 * 3_600_000 && templateById(d.templateId) ? d : null;
+  } catch {
+    return null;
+  }
+}
+const clearDraft = () => {
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch {}
+};
 
 type BuildAction = (input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string }) => Promise<{ error?: string }>;
 
 /**
  * Onboarding interview: kind of business + name → 3 short questions → "Here's what I'll build"
- * → Build it. Without `build` (public demo) the last step points to sign-up instead.
+ * → Build it. Signed out (no `build`), the last step opens sign-up right there; the answers wait in
+ * this browser and, back from sign-up (`resume`), the app builds straight away.
  */
-export function Wizard({ build }: { build?: BuildAction }) {
+export function Wizard({ build, resume = false, signUp = false }: { build?: BuildAction; resume?: boolean; signUp?: boolean }) {
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [about, setAbout] = useState("");
@@ -33,6 +56,9 @@ export function Wizard({ build }: { build?: BuildAction }) {
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const resumed = useRef(false);
+  // While coming back from sign-up there's nothing to ask: show the build happening instead.
+  const [resuming, setResuming] = useState(resume && !!build);
 
   const template = templateId ? templateById(templateId) : undefined;
   // At most three follow-up questions; anything after that starts from its default (changeable later).
@@ -66,14 +92,44 @@ export function Wizard({ build }: { build?: BuildAction }) {
     setStep((s) => Math.min(s + 1, lastStep));
   };
 
-  const submit = () =>
+  const buildFrom = (d: { templateId: string; name: string; answers: Answers; about?: string }) =>
     startTransition(async () => {
-      if (!build || !template) return;
-      const r = await build({ templateId: template.id, name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers, about });
+      if (!build) return;
+      // The answers are in memory now; a successful build navigates away before anything after it runs.
+      clearDraft();
+      const r = await build({ templateId: d.templateId, name: d.name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers: d.answers, about: d.about });
+      // On success build() redirects to the new app; only errors come back.
       if (r?.error) setError(r.error);
     });
+  const submit = () => template && buildFrom({ templateId: template.id, name, answers, about });
+
+  // Back from sign-up: put the answers back and build without asking anything again.
+  useEffect(() => {
+    if (!resume || !build || resumed.current) return;
+    resumed.current = true;
+    const d = readDraft();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- no saved answers: show the interview
+    if (!d) return setResuming(false);
+    setTemplateId(d.templateId);
+    setName(d.name);
+    setAnswers(d.answers);
+    setKnown(d.known);
+    setAbout(d.about ?? "");
+    buildFrom(d);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, [resume, build]);
 
   const q = step >= 1 && step <= questions.length ? questions[step - 1] : null;
+
+  if (resuming && !error) {
+    return (
+      <div className="card w-full max-w-xl p-8 text-center" role="status">
+        <Sparkles className="mx-auto h-6 w-6 animate-pulse text-accent" aria-hidden />
+        <h1 className="mt-3 text-[22px] font-semibold tracking-[-0.02em]">Building {name || "your app"}…</h1>
+        <p className="mt-1 text-sm text-muted">Setting up your pages, fields and sample records. This takes a few seconds.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="card w-full max-w-xl p-5 sm:p-6">
@@ -166,7 +222,10 @@ export function Wizard({ build }: { build?: BuildAction }) {
             <Sparkles className="h-4 w-4" /> {pending ? "Building…" : "Build it"}
           </button>
         ) : (
-          <Link href="/login" className="btn-primary"><Sparkles className="h-4 w-4" /> Sign up to build it</Link>
+          <SignUpToBuild
+            withClerk={signUp}
+            beforeOpen={() => template && saveDraft({ templateId: template.id, name: name.trim(), answers, known, about })}
+          />
         )}
       </div>
     </div>

@@ -45,3 +45,4 @@ next-env.d.ts
 /*.png
 /ai-test-report.txt
 /ai-explore-report.md
+.claude/worktrees/

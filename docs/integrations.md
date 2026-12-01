@@ -23,6 +23,31 @@ they're needed (inside the "what I'll build" checklist), with visible health sta
    `customer.subscription.deleted`. Its signing secret is `STRIPE_WEBHOOK_SECRET`.
 Owners then connect in one step: "Get paid online" right after the app is built, or Settings › Payments.
 
+## Turning Mailchimp on (once, for the platform)
+1. Mailchimp → Profile → Extras → **Registered apps** → Register an app (use the platform's own
+   Mailchimp account). Redirect URI: `https://<app>/api/integrations/mailchimp/callback` — Mailchimp
+   allows one per app, so preview deployments need their own registered app (or test on production).
+2. Vercel env: `MAILCHIMP_CLIENT_ID`, `MAILCHIMP_CLIENT_SECRET`. Without them the card says "Coming soon".
+Owners then connect in Settings › Integrations › Mailchimp: sign in, pick an audience, choose who goes in.
+- Tokens don't expire; the account's data centre comes from `/oauth2/metadata` (`api_endpoint`). Stored in
+  `mailchimp_connections` (service role only), with the chosen audience, mode and last sync / error.
+- **Who goes in:** the clients table (`scheduling.clients`, else the website contact table, else a
+  Clients/Customers table with an email field) — `contactSource` in `src/integrations/mailchimp.ts`.
+  Default "only clients who agreed": a marketing tick box on that table (label like "OK to email offers",
+  "Newsletter", "Marketing"); the card offers to add one. "Everyone with an email" needs the owner to
+  confirm they have permission, and an unticked box still keeps a client out.
+- **How:** `PUT /lists/{id}/members/{md5(lowercase email)}` with `status_if_new: "subscribed"`, so people
+  who unsubscribed stay unsubscribed. Unticking the box unsubscribes them. Deleting a client doesn't remove
+  them from Mailchimp. Sync runs right after a save (`after()`) and in the 5-minute job; "Sync now" sends
+  everyone (up to 5,000, five at a time). Failures never block a save; they show on the card.
+
+## Guided (no API)
+- **Google Business Profile:** copy the booking link → business.google.com → Edit profile → Booking
+  (or Contact › Appointment links); the review link (Ask for reviews) is `business.reviewUrl`, used by
+  review requests. The owner ticks "I've added it" → `business.listings.google` (a change set).
+- **Instagram & Facebook:** booking link in the bio / "Book now" action button and the page's Book now
+  button; ticks in `business.listings.instagram` / `.facebook`. Messages in the Inbox need Meta app review: later.
+
 ## One-click
 - **Stripe Connect** (embedded components, networked onboarding for existing Stripe users). Deposits, payment
   links, recurring rent/memberships, refunds; platform fee possible. Fallback: "use payment links for now".

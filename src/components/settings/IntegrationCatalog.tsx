@@ -10,6 +10,8 @@ export interface CatalogItem {
   text: string;
   /** Built and ready: a link to connect it. Otherwise owners can ask for it. */
   href?: string;
+  /** The button's words when there's a link ("Connect" by default; "Set up" for guided ones). */
+  action?: string;
   requested?: boolean;
 }
 
@@ -38,7 +40,7 @@ export function IntegrationCatalog({ items, request }: { items: CatalogItem[]; r
             </div>
             <p className="flex-1 text-sm text-muted">{i.text}</p>
             {i.href ? (
-              <a href={i.href} className="btn-primary self-start px-3 py-1.5 text-sm">Connect</a>
+              <a href={i.href} className="btn-primary self-start px-3 py-1.5 text-sm">{i.action ?? "Connect"}</a>
             ) : asked.has(i.id) ? (
               <p className="flex items-center gap-1.5 text-[13px] font-medium text-accent"><Check className="h-4 w-4" /> We’ll let you know when it’s ready</p>
             ) : (

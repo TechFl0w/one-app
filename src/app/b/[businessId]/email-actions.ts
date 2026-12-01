@@ -8,6 +8,7 @@ import { ensureEmailSettings, saveEmailSettings, sendEmail } from "@/server/emai
 import { addDomain, checkDomain, removeDomain } from "@/server/emailDomain";
 import { getCurrentBlueprint } from "@/server/blueprints";
 import type { SettingsState } from "@/components/inbox/EmailSettingsForm";
+import { getClaims } from "@/lib/auth";
 
 export async function markInboxRead(businessId: string, id: number) {
   const supabase = await createClient();
@@ -54,7 +55,7 @@ export async function sendTestEmailAction(businessId: string): Promise<SettingsS
 /** Owners and admins only (checked before anything is sent to Resend). */
 async function managerDb(businessId: string) {
   const db = await createClient();
-  const { data: claims } = await db.auth.getClaims();
+  const { data: claims } = await getClaims();
   const { data } = await db.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
   if (!data || !["owner", "admin"].includes(data.role)) throw new Error("Only owners and admins can change email settings.");
   return db;

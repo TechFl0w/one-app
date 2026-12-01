@@ -1,11 +1,14 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { createServerClient } from "@supabase/ssr";
-import { isSupabaseConfigured, supabaseEnv } from "@/lib/supabase/env";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
+import { clerkMiddleware } from "@clerk/nextjs/server";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { isClerkConfigured } from "@/lib/clerkEnv";
 
-const PUBLIC_PATHS = ["/login", "/auth"];
+// Open to signed-out visitors, but still run through Clerk so they can see who is signed in:
+// sign-in pages, onboarding, and the MCP server (it checks its own OAuth / personal tokens).
+const PUBLIC_PATHS = ["/login", "/sign-up", "/start", "/api/mcp", "/api/oauth-metadata", "/.well-known"];
 
-/** Refreshes the Supabase session cookie on every request and sends signed-out users to /login. */
-export async function proxy(request: NextRequest) {
+/** Routes the request: public pages and self-authenticating APIs pass; the rest needs a Clerk session. */
+export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const path = request.nextUrl.pathname;
   // Business websites on their own address: <slug>.<SITE_DOMAIN> (e.g. mila.oneapp.site) shows
   // /s/<slug>; its booking page stays at /book/<slug> on the same host.
@@ -27,50 +30,35 @@ export async function proxy(request: NextRequest) {
     res.cookies.set("demo_type", request.nextUrl.searchParams.get("type")!.replace(/[^a-z_]/g, "").slice(0, 30), { path: "/demo", sameSite: "lax" });
     return res;
   }
-  if (path === "/demo" || path.startsWith("/demo/") || path === "/start" || path.startsWith("/book/") || path.startsWith("/s/") || path.startsWith("/d/") || path === "/paid") return NextResponse.next();
+  if (path === "/demo" || path.startsWith("/demo/") || path.startsWith("/book/") || path.startsWith("/s/") || path.startsWith("/d/") || path === "/paid") return NextResponse.next();
   // Cron routes (CRON_SECRET) and webhooks (signatures) authenticate themselves, not with a session.
   if (path.startsWith("/api/cron/") || path.startsWith("/api/webhooks/") || path.startsWith("/api/hooks/") || path.startsWith("/api/cal/") || path.startsWith("/api/test/") || path === "/api/fn/kit") return NextResponse.next(); // signed or token, no session
   // Sandbox runtime files for generated components (static, public).
   if (path.startsWith("/sandbox/")) return NextResponse.next();
-  // The MCP server checks its own bearer tokens; discovery documents are public.
-  if (path === "/api/mcp" || path.startsWith("/api/mcp/") || path.startsWith("/api/oauth-metadata") || path.startsWith("/.well-known/")) return NextResponse.next();
-  // Supabase falls back to the Site URL (/?code=…) for confirmation links: finish sign-in there too.
-  if (path === "/" && request.nextUrl.searchParams.has("code")) {
-    const to = new URL("/auth/callback", request.url);
-    to.searchParams.set("code", request.nextUrl.searchParams.get("code")!);
-    return NextResponse.redirect(to);
-  }
-  // Without Supabase configured (local dev), only the demo works.
-  if (!isSupabaseConfigured()) {
+  // Without Supabase and Clerk configured (local dev), only the demo works.
+  if (!isSupabaseConfigured() || !isClerkConfigured()) {
     return NextResponse.redirect(new URL("/demo", request.url));
   }
-
-  let response = NextResponse.next({ request });
-  const { url, key } = supabaseEnv();
-  const supabase = createServerClient(url, key, {
-    cookies: {
-      getAll: () => request.cookies.getAll(),
-      setAll: (toSet) => {
-        toSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
-        toSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
-      },
-    },
-  });
-
-  const { data } = await supabase.auth.getClaims();
-  if (!data?.claims && !PUBLIC_PATHS.some((p) => path === p || path.startsWith(`${p}/`))) {
-    if (path.startsWith("/api/")) {
-      return NextResponse.json({ error: { code: "unauthenticated", message: "Sign in first" } }, { status: 401 });
-    }
-    const login = request.nextUrl.clone();
-    login.pathname = "/login";
-    login.search = "";
-    login.searchParams.set("next", path + request.nextUrl.search);
-    return NextResponse.redirect(login);
-  }
-  return response;
+  return withClerk(request, event);
 }
+
+/** Signed-out visitors go to /login (APIs answer 401). Sign-in pages themselves are open. */
+const withClerk = clerkMiddleware(async (auth, request) => {
+  const path = request.nextUrl.pathname;
+  if (PUBLIC_PATHS.some((p) => path === p || path.startsWith(`${p}/`))) return NextResponse.next();
+  const { userId } = await auth();
+  if (userId) return NextResponse.next();
+  // Signed-out visitors to the home page start onboarding rather than a sign-in form.
+  if (path === "/") return NextResponse.redirect(new URL("/start", request.url));
+  if (path.startsWith("/api/")) {
+    return NextResponse.json({ error: { code: "unauthenticated", message: "Sign in first" } }, { status: 401 });
+  }
+  const login = request.nextUrl.clone();
+  login.pathname = "/login";
+  login.search = "";
+  login.searchParams.set("next", path + request.nextUrl.search);
+  return NextResponse.redirect(login);
+});
 
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico|sandbox/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],

@@ -11,9 +11,10 @@ import { createCheckout, cancelSubscription, refundPayment, stripeConfigured } f
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createRecord, deleteRecord, getRecord, listRecords, updateRecord } from "./records";
 import { functionsAvailable, runFunction } from "./functions";
+import { getClaims } from "@/lib/auth";
 
 async function requireManager(supabase: SupabaseClient, businessId: string) {
-  const { data: claims } = await supabase.auth.getClaims();
+  const { data: claims } = await getClaims();
   const uid = (claims?.claims.sub as string | undefined) ?? "";
   const { data } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", uid).maybeSingle();
   if (!data || !["owner", "admin"].includes(data.role)) throw new Error("Only owners and admins can handle payments");

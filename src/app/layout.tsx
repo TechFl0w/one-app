@@ -3,6 +3,7 @@ import { Inter, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { MediaViewerProvider } from "@/components/media/Media";
 import { themeModeScript } from "@/theme/mode";
+import { AuthProvider } from "@/components/auth/AuthProvider";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -20,7 +21,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: themeModeScript }} />
       </head>
       <body className="flex min-h-full flex-col font-sans">
-        <MediaViewerProvider>{children}</MediaViewerProvider>
+        <AuthProvider>
+          <MediaViewerProvider>{children}</MediaViewerProvider>
+        </AuthProvider>
       </body>
     </html>
   );

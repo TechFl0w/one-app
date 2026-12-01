@@ -1,19 +1,19 @@
 import Link from "next/link";
-import { ChevronRight, FileSpreadsheet, LogOut } from "lucide-react";
+import { ChevronRight, FileSpreadsheet } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { aiAllowanceLeft, usageThisMonth } from "@/server/ownerChat";
 import { AI_MODELS, aiModelInfo, resolveAiModel } from "@/agent/models";
-import { signOut } from "@/app/login/actions";
-import { AccountForms, AiModelForm, BusinessForm } from "@/components/settings/SettingsForms";
-import { changeEmail, changePassword, saveAiModel, saveBusiness, saveProfile } from "../settings-actions";
+import { getClaims } from "@/lib/auth";
+import { AccountCard } from "@/components/auth/AccountCard";
+import { AiModelForm, BusinessForm } from "@/components/settings/SettingsForms";
+import { saveAiModel, saveBusiness } from "../settings-actions";
 
 /** Settings: your account, the business, and everything it's connected to. */
 export default async function SettingsPage({ params }: PageProps<"/b/[businessId]/settings">) {
   const { businessId } = await params;
   const { supabase, blueprint } = await getBusinessContext(businessId);
-  const { data } = await supabase.auth.getUser();
-  const user = data.user;
-  const { data: role } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", user?.id ?? "").maybeSingle();
+  const { data } = await getClaims();
+  const { data: role } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", data?.claims.sub ?? "").maybeSingle();
   const manager = role && ["owner", "admin"].includes(role.role);
   const [usage, allowance] = manager ? await Promise.all([usageThisMonth(supabase, businessId), aiAllowanceLeft(supabase, businessId).catch(() => null)]) : [null, null];
   const { data: biz } = manager ? await supabase.from("businesses").select("ai_model").eq("id", businessId).maybeSingle() : { data: null };
@@ -27,9 +27,7 @@ export default async function SettingsPage({ params }: PageProps<"/b/[businessId
 
       <section className="card">
         <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Your account</h2>
-        <div className="p-5">
-          <AccountForms name={(user?.user_metadata?.full_name as string | undefined) ?? ""} email={user?.email ?? ""} saveProfile={saveProfile} changeEmail={changeEmail} changePassword={changePassword} />
-        </div>
+        <AccountCard />
       </section>
 
       {manager && (
@@ -78,9 +76,6 @@ export default async function SettingsPage({ params }: PageProps<"/b/[businessId
         </Link>
       </section>
 
-      <form action={signOut}>
-        <button className="btn-ghost"><LogOut className="h-4 w-4" /> Sign out</button>
-      </form>
     </div>
   );
 }
