@@ -753,6 +753,21 @@ export const SiteSection = z.discriminatedUnion("type", [
   z.strictObject({ ...sectionBase, type: z.literal("banner"), text: z.string().max(300), tone: z.enum(["accent", "amber", "neutral"]).optional() }),
   z.strictObject({ ...sectionBase, type: z.literal("hours") }),
   z.strictObject({ ...sectionBase, type: z.literal("contact"), intro: z.string().max(500).optional() }),
+  /**
+   * Anything the fixed sections can't do: a section (or, with `chrome: "none"`, the whole page) the
+   * assistant wrote as a component, in any look — its own layout, colours and fonts. It runs in the
+   * sandbox like every generated screen, and only sees what the site already shows (useSite()).
+   */
+  z.strictObject({
+    ...sectionBase,
+    type: z.literal("custom"),
+    component: ComponentId,
+    props: z.record(z.string(), z.unknown()).optional(),
+    /** The owner's photos it shows, in order (signed for visitors and handed over as useSite().images). */
+    images: z.array(SiteImage).max(24).optional(),
+    /** Google Fonts families the design uses, beyond the theme's (e.g. "Space Grotesk"). */
+    fonts: z.array(z.string().regex(/^[A-Za-z0-9 ]{2,40}$/)).max(3).optional(),
+  }),
 ]);
 export type SiteSection = z.infer<typeof SiteSection>;
 
@@ -762,6 +777,8 @@ export const Site = z.strictObject({
   title: z.string().max(80).optional(),
   description: z.string().max(200).optional(),
   sections: z.array(SiteSection).max(24),
+  /** One App's top bar and footer around the sections; "none" when a custom section brings its own. */
+  chrome: z.enum(["standard", "none"]).optional(),
   /** Where the contact form's messages go: a record in this table (a lead or client). */
   contact: z
     .strictObject({ table: TableId, name: FieldId, email: FieldId.optional(), phone: FieldId.optional(), message: FieldId.optional() })
@@ -933,6 +950,7 @@ export const Blueprint = BlueprintShape.superRefine((bp, ctx) => {
     bp.site.sections.forEach((sec, i) => {
       if (ids.has(sec.id)) issue(["site", "sections", i, "id"], `duplicate section id ${sec.id}`);
       ids.add(sec.id);
+      if (sec.type === "custom" && !(bp.components ?? []).some((c) => c.id === sec.component)) issue(["site", "sections", i, "component"], `unknown component ${sec.component}`);
     });
   }
 

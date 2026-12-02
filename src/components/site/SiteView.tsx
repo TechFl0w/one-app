@@ -4,7 +4,8 @@ import type { Catalog } from "@/booking/service";
 import { iconFor, initials, moneyFmt } from "@/components/booking/parts";
 import { ContactForm } from "./ContactForm";
 import { EditableText } from "./EditableText";
-import type { SiteTextKey } from "@/engine/site";
+import { siteData, type SiteCode, type SiteTextKey } from "@/engine/site";
+import { SiteFrame } from "./SiteFrame";
 import { marketingConsentField } from "@/integrations/consent";
 
 const DAYS: [keyof WeeklyHours, string][] = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
@@ -18,7 +19,7 @@ const hm = (s: string) => {
  * hours come from the app's own data; booking links to the booking page; the contact form adds
  * a lead. Phones first.
  */
-export function SiteView({ bp, sections, catalog, photos, bookHref, contact, currency, edit }: {
+export function SiteView({ bp, sections, catalog, photos, bookHref, contact, currency, edit, code }: {
   bp: Blueprint;
   sections: SiteSection[];
   catalog: Catalog | null;
@@ -28,7 +29,10 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
   currency: string;
   /** Editing in place (Settings › Website): the owner's words become click-to-type. */
   edit?: (sectionId: string, key: SiteTextKey, value: string) => void;
+  /** Compiled code of the custom sections (siteCode); a section without it isn't shown. */
+  code?: SiteCode;
 }) {
+  const bare = bp.site?.chrome === "none";
   const money = moneyFmt(currency);
   /** The owner's words: plain text on the live site, click-to-type while editing. */
   const words = (id: string, key: SiteTextKey, value: string | undefined, placeholder: string, multiline = false) =>
@@ -46,6 +50,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
 
   return (
     <div className="min-h-screen bg-ground text-ink">
+      {!bare && (
       <nav className="sticky top-0 z-30 border-b border-line bg-ground/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-2.5 px-4 sm:px-6">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-accent text-xs font-semibold text-on-accent">
@@ -63,6 +68,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           </span>
         </div>
       </nav>
+      )}
 
       {sections.map((s) => {
         switch (s.type) {
@@ -242,9 +248,31 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                 <ContactForm action={contact} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} />
               </Section>
             ) : null;
+          case "custom": {
+            const c = code?.[s.component];
+            if (!c) return null;
+            return (
+              <section key={s.id} id={s.id.slice(4)}>
+                <SiteFrame
+                  componentId={s.component}
+                  title={c.label}
+                  compiled={c.compiled}
+                  css={c.css}
+                  props={s.props ?? {}}
+                  site={siteData(bp, catalog, photos, { booking: !!bookHref, contact: !!contact, currency, images: s.images })}
+                  theme={bp.theme}
+                  fonts={s.fonts}
+                  bookHref={bookHref}
+                  contact={contact}
+                  preview={!!edit}
+                />
+              </section>
+            );
+          }
         }
       })}
 
+      {!bare && (
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-6 text-[13px] text-muted sm:px-6">
           <span className="font-semibold text-ink">{b.name}</span>
@@ -253,6 +281,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           <span className="ml-auto text-faint">© <span className="num">{new Date().getFullYear()}</span></span>
         </div>
       </footer>
+      )}
     </div>
   );
 }

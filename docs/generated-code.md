@@ -42,6 +42,25 @@ shown to the owner. Size limits keep bundles small.
   show One App's own confirmation outside the frame.
 - The frame reports its height; the host sizes it. A crash shows an error inside that block only.
 
+## Websites in any look
+
+The public website (`blueprint.site`) has quick fixed sections (hero, services, team…) and
+**custom sections**: `{ type: "custom", component: "cmp_…", props?, images?, fonts? }`, written by the
+assistant with `write_component` + `site: { section, wholePage?, after?, images?, fonts? }`. With
+`wholePage` the component is the whole site and `site.chrome: "none"` hides One App's top bar and
+footer, so a design (e.g. a landing page mockup) is reproduced as it is, not squeezed into templates.
+Website components skip the app's screen rules (exact colours, their own Google Fonts) and use:
+
+- `useSite()`: only what the public site already shows — business details, live services/prices,
+  team, hours, and the section's own photos (signed URLs). No records: they can't read or write data.
+- `sendContact({ name?, email?, phone?, message? })`: the same contact form as the standard site (adds a lead).
+- Links: `#id` scrolls the visitor's page to that element, `#book` opens booking, `tel:`/`mailto:`/`https:` work.
+
+The host is `SiteFrame` (no records bridge; `allow-scripts allow-forms`, CSP `form-action 'none'`,
+images from `https:`). Visitors get only the compiled code of the site's own sections (`siteCode`).
+The self-check pictures it in Settings › Website. Known limit: content inside the frame isn't
+indexed by search engines (title and description are); pre-rendering is a later step.
+
 ## Server sandbox (automations, API connections, webhooks)
 
 - `blueprint.functions[]`: `{ id: "fn_…", label, source, compiled, hosts[], webhook? }`. Saving one is

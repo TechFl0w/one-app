@@ -13,7 +13,8 @@ const DARK = { ground: "#111312", card: "#171a18", line: "#282c29", ink: "#e9eae
 const V = process.env.NEXT_PUBLIC_SANDBOX_VERSION ?? "dev";
 
 /** `css`: the screen's precompiled styles; without it the frame compiles Tailwind in the browser (older screens). */
-export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string, dark = false): string {
+/** `site`: a public website section — it may show photos from https addresses and load its own Google Fonts. */
+export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string, dark = false, site?: { fonts?: string[] }): string {
   // Dark mode keeps the dark palette and only carries the business's accent over (lifted to read on dark).
   const d = dark ? darkThemeVars(theme) : {};
   const base = dark ? DARK : LIGHT;
@@ -29,7 +30,8 @@ export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string, da
     `script-src ${appOrigin}/sandbox/ 'unsafe-eval'`,
     `style-src 'unsafe-inline' ${appOrigin}/sandbox/ https://fonts.googleapis.com`,
     "font-src https://fonts.gstatic.com",
-    `img-src ${appOrigin} data: blob:`,
+    // Website photos are signed storage links; nothing private is in a website frame to leak.
+    `img-src ${appOrigin} data: blob:${site ? " https:" : ""}`,
     "connect-src 'none'",
     "form-action 'none'",
     "base-uri 'none'",
@@ -50,6 +52,7 @@ export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string, da
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="${fonts}">
+${(site?.fonts ?? []).filter((f) => /^[A-Za-z0-9 ]{2,40}$/.test(f)).map((f) => `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${f.replace(/ /g, "+")}:wght@400;500;600;700&display=swap">`).join("\n")}
 ${css === undefined ? legacyStyles : `<link rel="stylesheet" href="${appOrigin}/sandbox/kit.css?v=${V}">\n<style>${css}</style>`}
 <style>
 :root {

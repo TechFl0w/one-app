@@ -17,7 +17,7 @@ const ADD: { type: SiteSection["type"]; label: string; make: (id: string) => Sit
   { type: "hours", label: "Hours & address (live)", make: (id) => ({ id, type: "hours", title: "Visit us" }) },
   { type: "contact", label: "Contact form", make: (id) => ({ id, type: "contact", title: "Get in touch" }) },
 ];
-const NAMES: Record<SiteSection["type"], string> = { hero: "Top banner", services: "Services", team: "Team", about: "About", gallery: "Gallery", reviews: "Reviews", banner: "Banner", hours: "Hours & address", contact: "Contact form" };
+const NAMES: Record<SiteSection["type"], string> = { hero: "Top banner", services: "Services", team: "Team", about: "About", gallery: "Gallery", reviews: "Reviews", banner: "Banner", hours: "Hours & address", contact: "Contact form", custom: "Custom design" };
 
 /**
  * The owner edits their website's words and photos here: section by section, move, remove, add.
@@ -67,6 +67,7 @@ export function SiteEditor({ site, upload, photos }: { site: Site; upload: (name
           {s.type !== "banner" && <input className={field} value={s.title ?? ""} onChange={(e) => set(i, { title: e.target.value })} placeholder="Heading" aria-label="Heading" />}
           {s.type === "hero" && <input className={field} value={s.subtitle ?? ""} onChange={(e) => set(i, { subtitle: e.target.value })} placeholder="One line under the heading" aria-label="Subtitle" />}
           {(s.type === "services" || s.type === "team" || s.type === "contact") && <input className={field} value={s.intro ?? ""} onChange={(e) => set(i, { intro: e.target.value })} placeholder="A short intro (optional)" aria-label="Intro" />}
+          {s.type === "custom" && <p className="text-[13px] text-muted">Built by the assistant to match your design. Ask the assistant to change it — “make the hero darker”, “add a pricing section”.</p>}
           {s.type === "about" && <textarea className={field} rows={5} value={s.text} onChange={(e) => set(i, { text: e.target.value })} placeholder="Your story, what makes you different" aria-label="Text" />}
           {s.type === "banner" && <input className={field} value={s.text} onChange={(e) => set(i, { text: e.target.value })} placeholder="Winter special: 20% off deep cleans in December" aria-label="Banner text" />}
           {(s.type === "hero" || s.type === "about") && (

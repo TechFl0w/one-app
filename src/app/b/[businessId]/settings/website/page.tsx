@@ -3,7 +3,7 @@ import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
 import { ShareBookingLink } from "@/components/booking/ShareBookingLink";
 import Link from "next/link";
-import { defaultSite, siteCurrency, sitePhotoPaths } from "@/engine/site";
+import { defaultSite, siteCode, siteCurrency, sitePhotoPaths } from "@/engine/site";
 import { catalog as loadCatalog } from "@/booking/service";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { forBrowser } from "@/server/clientBlueprint";
@@ -108,7 +108,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
           </nav>
           {view === "page" ? (
             // Keyed on the setup version: after a save elsewhere, the editor starts from what's saved.
-            <SiteLiveEditor key={blueprint.version} bp={forBrowser(blueprint)} site={site} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(blueprint)} />
+            <SiteLiveEditor key={blueprint.version} bp={forBrowser(blueprint)} site={site} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(blueprint)} code={siteCode(blueprint)} />
           ) : (
             <div className="max-w-2xl">
               <SiteEditor key={blueprint.version} site={site} upload={siteImageTarget.bind(null, businessId)} photos={photos} />

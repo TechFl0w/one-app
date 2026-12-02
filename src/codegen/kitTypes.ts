@@ -105,6 +105,30 @@ declare module "@one/kit" {
   /** Books one of those times for a client (found by email/phone or added). Throws if the time was just taken. */
   export function bookTime(service: string, start: string, client: { name: string; email?: string; phone?: string }, practitioner?: string): Promise<{ bookingId: string; state: string }>;
 
+  // ---- Websites (components shown as a section of the public website) ----
+  /**
+   * What the public website shows, live from the app: services and prices, team, opening hours,
+   * the business's details and the photos the owner gave this section (images[i] is a URL for <img>).
+   * Website sections can't read records (visitors aren't signed in).
+   */
+  export function useSite(): {
+    business: { name: string; phone?: string; address?: string; logo?: string; cover?: string };
+    services: { id: string; name: string; description?: string; category?: string; price: number | null; durationMin: number; photo?: string }[];
+    team: { id: string; name: string; photo?: string }[];
+    /** By day ("mon"…"sun"): [{ start: "09:00", end: "17:00" }]; null without opening hours. */
+    hours: Record<string, { start: string; end: string }[]> | null;
+    currency: string;
+    images: string[];
+    /** Online booking is on: <a href="#book"> (or openBooking()) opens the booking page. */
+    booking: boolean;
+    /** The contact form works (sendContact). */
+    contact: boolean;
+  };
+  /** Website contact form: adds the visitor as a lead in the owner's app. Needs an email or phone. Resolves a thank-you text to show; throws with a message to show. */
+  export function sendContact(fields: { name?: string; email?: string; phone?: string; message?: string }): Promise<string>;
+  /** Website: opens the booking page. */
+  export function openBooking(): void;
+
   // ---- UI parts (styled like One App; Tailwind classes also work everywhere) ----
   export function Card(props: { title?: ReactNode; actions?: ReactNode; className?: string; children?: ReactNode; padded?: boolean }): JSX.Element;
   export function Button(props: { variant?: "primary" | "ghost" | "danger" | "link"; size?: "sm" | "md"; type?: "button" | "submit"; disabled?: boolean; onClick?: () => void; className?: string; children?: ReactNode }): JSX.Element;

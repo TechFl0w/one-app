@@ -6,7 +6,7 @@ import { SiteView } from "@/components/site/SiteView";
 import { cssDeclarations, themeFontsHref, themeVars } from "@/theme/theme";
 import { demoBlueprint, demoRecords } from "@/demo/salon";
 import { memoryBackend } from "@/agent/memoryBackend";
-import { defaultSite, siteCurrency, sitePhotoPaths, tagline } from "@/engine/site";
+import { defaultSite, siteCode, siteCurrency, sitePhotoPaths, tagline } from "@/engine/site";
 import { submitContact } from "./actions";
 import type { Blueprint } from "@/schema/blueprint";
 
@@ -49,7 +49,7 @@ export default async function SitePage({ params }: Params) {
       {fonts && <link rel="stylesheet" href={fonts} />}
       {Object.keys(vars).length > 0 && <style>{`:root{${cssDeclarations(vars)}}`}</style>}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
-      <SiteView bp={bp} sections={site.sections} catalog={cat} photos={photos} bookHref={s.bookingOn ? `/book/${slug}` : null} contact={site.contact ? submitContact.bind(null, slug) : null} currency={currency} />
+      <SiteView bp={bp} sections={site.sections} catalog={cat} photos={photos} bookHref={s.bookingOn ? `/book/${slug}` : null} contact={site.contact ? submitContact.bind(null, slug) : null} currency={currency} code={siteCode(bp)} />
     </>
   );
 }

@@ -5,7 +5,7 @@ import { MousePointerClick } from "lucide-react";
 import { useEditOptional } from "@/components/edit/editContext";
 import type { Catalog } from "@/booking/service";
 import type { Blueprint, Site } from "@/schema/blueprint";
-import { publishableSections, setSectionText } from "@/engine/site";
+import { publishableSections, setSectionText, type SiteCode } from "@/engine/site";
 import { SiteView } from "./SiteView";
 
 const noContact = async () => ({ message: "This is a preview — the form works on your live website." });
@@ -14,7 +14,7 @@ const noContact = async () => ({ message: "This is a preview — the form works 
  * The website as visitors see it, with its words click-to-type. Links and the contact form don't
  * go anywhere here; Save publishes the words through the same change set as the section editor.
  */
-export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency }: { bp: Blueprint; site: Site; catalog: Catalog | null; photos: Record<string, string>; bookHref: string | null; currency: string }) {
+export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, code }: { bp: Blueprint; site: Site; catalog: Catalog | null; photos: Record<string, string>; bookHref: string | null; currency: string; code?: SiteCode }) {
   const edit = useEditOptional();
   const [sections, setSections] = useState(site.sections);
   const [dirty, setDirty] = useState(false);
@@ -62,6 +62,7 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency }
           bookHref={bookHref}
           contact={site.contact ? noContact : null}
           currency={currency}
+          code={code}
           edit={(id, key, value) => {
             setSections((x) => setSectionText(x, id, key, value));
             setDirty(true);

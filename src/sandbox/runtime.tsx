@@ -7,7 +7,7 @@ import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
 import { toJpeg } from "html-to-image";
-import type { CallMethod, FrameToHost, HostToFrame, SandboxRecord, SandboxSchema } from "./protocol";
+import type { CallMethod, FrameToHost, HostToFrame, SandboxRecord, SandboxSchema, SiteData } from "./protocol";
 
 const { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } = React;
 
@@ -29,6 +29,7 @@ function call<T>(method: CallMethod, ...args: unknown[]): Promise<T> {
 interface Ctx {
   schema: SandboxSchema;
   props: Record<string, unknown>;
+  site?: SiteData;
 }
 const KitContext = createContext<Ctx>({ schema: { business: { name: "", timezone: "UTC", currency: "CAD" }, tables: [] }, props: {} });
 let currentSchema: SandboxSchema = { business: { name: "", timezone: "UTC", currency: "CAD" }, tables: [] };
@@ -173,6 +174,33 @@ async function openRecordForm(opts: { table: string; recordId?: string; fields?:
   return r;
 }
 const toast = (message: string) => void call("toast", message);
+
+// ---------- kit: websites ----------
+
+const NO_SITE: SiteData = { business: { name: "" }, services: [], team: [], hours: null, currency: "CAD", images: [], booking: false, contact: false };
+/** Website sections: what the public site shows (services, team, hours, photos), live from the app. */
+const useSite = () => useContext(KitContext).site ?? NO_SITE;
+/** Website contact form: adds the visitor as a lead. Resolves the thank-you text; rejects with a message to show. */
+const sendContact = (fields: { name?: string; email?: string; phone?: string; message?: string }) => call<string>("site.contact", fields);
+/** Website: open the booking page. */
+const openBooking = () => void call("site.link", "#book");
+
+/**
+ * Website sections: ordinary links work. "#section" scrolls the visitor's page to the element with
+ * that id (the frame is as tall as its content, so the page scrolls, not the frame); "#book" opens
+ * booking; other addresses (tel:, mailto:, https:) are opened by the host.
+ */
+function siteLinks() {
+  document.addEventListener("click", (e) => {
+    const a = (e.target as Element | null)?.closest?.("a[href]");
+    if (!a || e.defaultPrevented) return;
+    const href = a.getAttribute("href") ?? "";
+    e.preventDefault();
+    if (href === "#book" || !href.startsWith("#")) return void call("site.link", href).catch(() => {});
+    const el = href.length > 1 ? document.getElementById(decodeURIComponent(href.slice(1))) : document.body;
+    if (el) post({ type: "scroll", y: Math.max(0, el.getBoundingClientRect().top + window.scrollY) });
+  });
+}
 function formatMoney(n: number | null | undefined) {
   if (n == null || Number.isNaN(n)) return "—";
   return new Intl.NumberFormat(undefined, { style: "currency", currency: currentSchema.business.currency || "CAD" }).format(n);
@@ -844,6 +872,7 @@ function Board({ table, field, records: rows, renderCard, columns, onCardClick, 
 
 const kit = {
   useRecords, useRecord, useSchema, useProps, records, recordLabel, optionLabel, navigate, openRecord, openRecordForm, toast, plural, formatMoney, formatDate,
+  useSite, sendContact, openBooking,
   uploadFile, useFileUrl, openFile, viewFiles, useFreeTimes, bookTime,
   Card, Button, Badge, Collapsible, Tabs, Input, Textarea, Select, DateTimeInput, RecordForm, Spinner, Empty, Icon, FileImage, FileInput, Gallery, Board,
 };
@@ -924,7 +953,7 @@ window.addEventListener("message", (e: MessageEvent<HostToFrame>) => {
     try {
       const C = load(m.compiled);
       createRoot(root).render(
-        <KitContext.Provider value={{ schema: m.schema, props: m.props }}>
+        <KitContext.Provider value={{ schema: m.schema, props: m.props, site: m.site }}>
           <Boundary>
             <C />
           </Boundary>
@@ -936,6 +965,7 @@ window.addEventListener("message", (e: MessageEvent<HostToFrame>) => {
       post({ type: "crash", message });
     }
     if (m.autoHeight) watchHeight();
+    if (m.site) siteLinks();
   }
 });
 void useCallback;

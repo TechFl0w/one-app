@@ -86,7 +86,7 @@ export interface AgentResponse {
   /** Data or setup changed: the UI should refresh. */
   changed: boolean;
   /** Components to picture and send back for a self-check (in-app chat only). */
-  verify?: { componentId: string; pageId?: string }[];
+  verify?: { componentId: string; pageId?: string; site?: boolean }[];
   /** A multi-step build (e.g. recreating an app from screenshots); the chat continues it automatically. */
   plan?: BuildPlan;
   /** The business ran out of AI allowance: nothing continues by itself. */

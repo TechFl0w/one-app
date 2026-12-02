@@ -1,4 +1,5 @@
 import type { Blueprint, Site, SiteSection } from "@/schema/blueprint";
+import type { SiteData } from "@/sandbox/protocol";
 
 /**
  * The first version of a business's website, made from its own setup: a hero with its name, its
@@ -112,8 +113,79 @@ export function sitePhotoPaths(bp: Blueprint, cat: { services: { photo?: string 
   return [
     bp.business.logo?.path,
     bp.business.cover?.path,
-    ...(bp.site?.sections ?? []).flatMap((x) => ("image" in x && x.image ? [x.image.path] : "images" in x ? x.images.map((i) => i.path) : [])),
+    ...(bp.site?.sections ?? []).flatMap((x) => ("image" in x && x.image ? [x.image.path] : "images" in x && x.images ? x.images.map((i) => i.path) : [])),
     ...(cat?.services.map((x) => x.photo) ?? []),
     ...(cat?.practitioners.map((p) => p.photo) ?? []),
   ];
+}
+
+// ---------- custom sections ----------
+
+/** The compiled code a page needs for its custom sections, by component id. */
+export type SiteCode = Record<string, { compiled: string; css?: string; label: string }>;
+
+/** Only the components the site's custom sections show (never the app's other screens). */
+export function siteCode(bp: Blueprint): SiteCode {
+  const used = new Set((bp.site?.sections ?? []).flatMap((s) => (s.type === "custom" ? [s.component] : [])));
+  return Object.fromEntries((bp.components ?? []).filter((c) => used.has(c.id)).map((c) => [c.id, { compiled: c.compiled, label: c.label, ...(c.css ? { css: c.css } : {}) }]));
+}
+
+/**
+ * What a custom section can see (useSite()): exactly what the standard site shows — business
+ * details, services and prices, team, opening hours — plus its own photos. Never records.
+ */
+export function siteData(
+  bp: Blueprint,
+  cat: { services: { id: string; name: string; description?: string; category?: string; price: number | null; durationMin: number; photo?: string }[]; practitioners: { id: string; name: string; photo?: string }[] } | null,
+  photos: Record<string, string>,
+  o: { booking: boolean; contact: boolean; currency: string; images?: { path: string }[] },
+): SiteData {
+  const b = bp.business;
+  const url = (p?: string) => (p ? photos[p] : undefined);
+  const opt = <K extends string>(k: K, v: string | undefined) => (v ? { [k]: v } : {}) as Partial<Record<K, string>>;
+  const hours = bp.scheduling?.hours;
+  return {
+    business: { name: b.name, ...opt("phone", b.phone), ...opt("address", b.address), ...opt("logo", url(b.logo?.path)), ...opt("cover", url(b.cover?.path)) },
+    services: (cat?.services ?? []).map((x) => ({ id: x.id, name: x.name, price: x.price, durationMin: x.durationMin, ...opt("description", x.description), ...opt("category", x.category), ...opt("photo", url(x.photo)) })),
+    team: (cat?.practitioners ?? []).map((p) => ({ id: p.id, name: p.name, ...opt("photo", url(p.photo)) })),
+    hours: hours ? Object.fromEntries(Object.entries(hours).map(([d, r]) => [d, (r ?? []).map(([start, end]) => ({ start, end }))])) : null,
+    currency: o.currency,
+    images: (o.images ?? []).map((i) => photos[i.path]).filter((u): u is string => !!u),
+    booking: o.booking,
+    contact: o.contact,
+  };
+}
+
+/**
+ * The site with a component shown as a section: `wholePage` makes it the whole website (its own
+ * nav and footer, so One App's are hidden); otherwise it replaces the section with that id, or is
+ * added after `after` (else at the end). A business without a website gets one, made from its setup.
+ */
+export function withSiteSection(
+  bp: Blueprint,
+  component: string,
+  at: { section: string; wholePage?: boolean; after?: string; title?: string; images?: { path: string; name: string }[]; fonts?: string[] },
+  props?: Record<string, unknown>,
+): Site {
+  const site = bp.site ?? defaultSite(bp);
+  const old = site.sections.find((s) => s.id === at.section);
+  const keep = old?.type === "custom" ? old : undefined;
+  const section: SiteSection = {
+    id: at.section,
+    type: "custom",
+    component,
+    ...(at.title ? { title: at.title } : keep?.title ? { title: keep.title } : {}),
+    ...(props ? { props } : keep?.props ? { props: keep.props } : {}),
+    ...(at.images ? { images: at.images } : keep?.images ? { images: keep.images } : {}),
+    ...(at.fonts ? { fonts: at.fonts } : keep?.fonts ? { fonts: keep.fonts } : {}),
+  } as SiteSection;
+  if (at.wholePage) return { ...site, sections: [section], chrome: "none" };
+  const rest = site.sections.filter((s) => s.id !== at.section);
+  let sections: SiteSection[];
+  if (old) sections = site.sections.map((s) => (s.id === at.section ? section : s));
+  else {
+    const i = at.after ? rest.findIndex((s) => s.id === at.after) : -1;
+    sections = i >= 0 ? [...rest.slice(0, i + 1), section, ...rest.slice(i + 1)] : [...rest, section];
+  }
+  return { ...site, sections: sections.slice(0, 24) };
 }
