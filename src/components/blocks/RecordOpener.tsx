@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus } from "lucide-react";
 import { useEdit } from "@/components/edit/EditProvider";
@@ -24,6 +24,8 @@ export function RecordOpenerProvider({ children }: { children: React.ReactNode }
   const router = useRouter();
   const [request, setRequest] = useState<RecordFormRequest | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  // The page reloads its lists after a save; until the new row is on screen the toast says so.
+  const [refreshing, startRefresh] = useTransition();
   if (!sandbox) return <>{children}</>;
   // A record opens its own page (everything about it in one place); small things open a pop-up.
   const opener: Opener = {
@@ -45,11 +47,11 @@ export function RecordOpenerProvider({ children }: { children: React.ReactNode }
             setToast(deleted ? "Deleted" : editing ? "Saved" : "Added");
             setTimeout(() => setToast(null), 3000);
             if (onItsPage) router.back();
-            else router.refresh();
+            else startRefresh(() => router.refresh());
           }
         }}
       />
-      {toast && <p role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-md bg-ink px-4 py-2 text-sm text-ground shadow-pop">{toast}</p>}
+      {toast && <p role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-md bg-ink px-4 py-2 text-sm text-ground shadow-pop">{toast}{refreshing && <span className="opacity-70"> · updating…</span>}</p>}
     </Ctx.Provider>
   );
 }

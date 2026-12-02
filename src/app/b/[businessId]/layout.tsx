@@ -49,8 +49,9 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
   const qrSvg = bookingUrl ? await QRCode.toString(bookingUrl, { type: "svg", margin: 1, color: { dark: "#1f1b14", light: "#ffffff" } }) : "";
   // Things a new business still needs (shown as "Finish setting up" until done).
   const takesMoney = blueprint.documents?.some((d) => d.kind === "invoice") || !!blueprint.scheduling?.deposit;
-  const account = takesMoney ? await getAccount(supabase, businessId).catch(() => null) : null;
-  const todo = [takesMoney && !account?.chargesEnabled, !blueprint.site && !blueprint.scheduling].filter(Boolean).length;
+  // undefined: couldn't be read just now — then it isn't counted, so the badge doesn't jump around.
+  const account = takesMoney ? await getAccount(supabase, businessId).catch(() => undefined) : null;
+  const todo = [takesMoney && account !== undefined && !account?.chargesEnabled, !blueprint.site && !blueprint.scheduling].filter(Boolean).length;
   const { transcript } = userId ? await loadConversation(supabase, businessId, userId).catch(() => ({ transcript: [] })) : { transcript: [] };
   return (
     <AppShell

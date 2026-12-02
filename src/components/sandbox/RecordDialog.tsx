@@ -285,11 +285,28 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
   };
 
   if (!values) return error ? <p className="text-sm text-red-700">{error}</p> : <p className="text-sm text-muted">Loading…</p>;
+  // Asked right under the field being removed, so it is in view.
+  const removeAsk = askRemove && (
+        <div className="rounded-md border border-line bg-ground px-3 py-2.5 mt-2 text-sm" role="alertdialog" aria-label={`Remove ${askRemove.label}`}>
+          {blocked ? (
+            <p><b className="font-semibold">{askRemove.label}</b> can’t be removed: {blocked.charAt(0).toLowerCase() + blocked.slice(1)}</p>
+          ) : (
+            <p>
+              Remove <b className="font-semibold">{askRemove.label}</b> from {t.label.toLowerCase()}? It goes from this form, the {singular(t.label).toLowerCase()} page and lists.
+              What’s already filled in is kept, so you can bring it back with Undo in Activity.
+            </p>
+          )}
+          <div className="mt-2 flex gap-2">
+            {!blocked && <button type="button" className="btn bg-bad text-on-accent hover:opacity-90" disabled={removeBusy} onClick={() => void removeField(askRemove)}>{removeBusy ? "Removing…" : "Remove"}</button>}
+            <button type="button" className="btn-ghost" onClick={() => setAskRemove(null)}>{blocked ? "OK" : "Keep it"}</button>
+          </div>
+        </div>
+  );
   return (
     // Two columns on wider screens; long text, photos, opening hours and multi-choices get a full row.
     <form action={submit} className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
       {shown.map((f) => (
-        <div key={f.id} className={fullRow(f) || shown.length < 4 ? "sm:col-span-2" : undefined}>
+        <div key={f.id} className={fullRow(f) || shown.length < 4 || askRemove?.id === f.id ? "sm:col-span-2" : undefined}>
           {f.type === "checkbox" ? (
             <div className="flex items-center justify-between gap-2">
               <label className="flex items-center gap-2 text-sm font-medium">
@@ -334,6 +351,7 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
               )}
             </>
           )}
+          {askRemove?.id === f.id && removeAsk}
         </div>
       ))}
       <div className="flex flex-wrap items-start gap-x-5 gap-y-2 sm:col-span-2">
@@ -344,22 +362,6 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
           </button>
         )}
       </div>
-      {askRemove && (
-        <div className="rounded-md border border-line bg-ground px-3 py-2.5 text-sm sm:col-span-2" role="alertdialog" aria-label={`Remove ${askRemove.label}`}>
-          {blocked ? (
-            <p><b className="font-semibold">{askRemove.label}</b> can’t be removed: {blocked.charAt(0).toLowerCase() + blocked.slice(1)}</p>
-          ) : (
-            <p>
-              Remove <b className="font-semibold">{askRemove.label}</b> from {t.label.toLowerCase()}? It goes from this form, the {singular(t.label).toLowerCase()} page and lists.
-              What’s already filled in is kept, so you can bring it back with Undo in Activity.
-            </p>
-          )}
-          <div className="mt-2 flex gap-2">
-            {!blocked && <button type="button" className="btn bg-bad text-on-accent hover:opacity-90" disabled={removeBusy} onClick={() => void removeField(askRemove)}>{removeBusy ? "Removing…" : "Remove"}</button>}
-            <button type="button" className="btn-ghost" onClick={() => setAskRemove(null)}>{blocked ? "OK" : "Keep it"}</button>
-          </div>
-        </div>
-      )}
       {error && <p className="sm:col-span-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       {confirmAmount === "asking" && (
         <p className="sm:col-span-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -373,7 +375,8 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
           <button type="button" className="font-medium underline" onClick={() => void remove()}>Yes, delete</button>
         </p>
       )}
-      <div className="flex items-center justify-end gap-2 pt-1 sm:col-span-2">
+      {/* Always in view at the bottom of the dialog, however long the form. */}
+      <div className="sticky -bottom-4 -mx-5 -mb-4 flex items-center justify-end gap-2 border-t border-line bg-card px-5 py-3 sm:col-span-2">
         {editing && (
           <button type="button" className="mr-auto text-sm font-medium text-red-700 hover:underline" disabled={deleting === "busy"} onClick={() => setDeleting("asking")}>
             {deleting === "busy" ? "Deleting…" : "Delete"}
