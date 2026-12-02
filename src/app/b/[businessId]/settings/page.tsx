@@ -5,8 +5,8 @@ import { aiAllowanceLeft, usageThisMonth } from "@/server/ownerChat";
 import { AI_MODELS, aiModelInfo, resolveAiModel } from "@/agent/models";
 import { getClaims } from "@/lib/auth";
 import { AccountCard } from "@/components/auth/AccountCard";
-import { AiModelForm, BusinessForm } from "@/components/settings/SettingsForms";
-import { buyAiCredit, saveAiModel, saveBusiness } from "../settings-actions";
+import { AiModelForm, BusinessForm, DeleteBusinessForm } from "@/components/settings/SettingsForms";
+import { buyAiCredit, deleteBusiness, saveAiModel, saveBusiness } from "../settings-actions";
 import { CREDIT_PACKS, creditFromReturn, creditPrice, creditsForSale } from "@/server/aiCredit";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -108,6 +108,15 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
           <ChevronRight className="h-4 w-4 text-faint" />
         </Link>
       </section>
+
+      {role?.role === "owner" && (
+        <section className="card">
+          <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Delete business</h2>
+          <div className="p-5">
+            <DeleteBusinessForm name={blueprint.business.name} remove={deleteBusiness.bind(null, businessId)} />
+          </div>
+        </section>
+      )}
 
     </div>
   );
