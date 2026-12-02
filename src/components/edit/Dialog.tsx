@@ -37,11 +37,12 @@ export function Dialog({
       className={`bg-card p-0 text-ink shadow-pop backdrop:bg-black/40 ${
         side
           ? "m-0 ml-auto h-full max-h-none w-full max-w-lg border-l border-line"
-          : `m-auto w-[calc(100%-2rem)] ${size === "sm" ? "max-w-md" : size === "lg" ? "max-w-3xl" : "max-w-xl"} rounded-[12px] border border-line`
+          : `m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] ${size === "sm" ? "max-w-md" : size === "lg" ? "max-w-3xl" : "max-w-xl"} rounded-[12px] border border-line`
       }`}
     >
       {open && (
-        <div className="flex h-full flex-col">
+        // Header stays put and only the body scrolls, so a form's buttons can stay in view.
+        <div className={`flex flex-col ${side ? "h-full" : "max-h-[calc(100dvh-2rem)]"}`}>
           <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
             <h2 className="text-[15px] font-semibold">{title}</h2>
             <button type="button" onClick={onClose} className="-mr-1.5 rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" aria-label="Close">

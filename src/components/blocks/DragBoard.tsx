@@ -168,7 +168,7 @@ export function DragBoard({
             <div
               key={g.id ?? "_none"}
               data-board-column={g.id ?? "_none"}
-              className={`flex w-[17rem] shrink-0 flex-col rounded-lg border border-line-soft p-1.5 transition-shadow ${over ? "ring-2 ring-offset-2 ring-offset-card" : ""}`}
+              className={`flex min-w-[13rem] max-w-[22rem] flex-1 basis-0 flex-col rounded-lg border border-line-soft p-1.5 transition-shadow ${over ? "ring-2 ring-offset-2 ring-offset-card" : ""}`}
               style={{ background: soft(g.color ?? "", "0A"), ["--column" as string]: g.color ?? "var(--line)", ...(over ? { ["--tw-ring-color" as string]: g.color ?? "var(--accent)" } : {}) }}
             >
               <div className="mb-1 flex items-center gap-2 px-2 py-2">
@@ -193,8 +193,8 @@ export function DragBoard({
           );
         })}
         {edit && !locked && (
-          <button type="button" onClick={() => setEditing(true)} className="flex w-44 shrink-0 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-line text-sm font-medium text-muted hover:border-accent hover:text-accent">
-            <Plus className="h-5 w-5" /> Add or edit columns
+          <button type="button" onClick={() => setEditing(true)} title="Add or edit columns" aria-label="Add or edit columns" className="flex w-10 shrink-0 items-center justify-center rounded-lg border border-dashed border-line text-muted hover:border-accent hover:text-accent">
+            <Plus className="h-4 w-4" />
           </button>
         )}
       </div>

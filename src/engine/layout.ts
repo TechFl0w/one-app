@@ -105,6 +105,9 @@ export function withoutAddForms<T extends { id: string; type: string; x: number;
 
 /** The table a page adds to with its "+ New …" button: its add form's, else its main list's. */
 export function pageAddTable(blocks: { type: string; source?: { table: string; filters?: { value?: unknown }[] } }[]): string | undefined {
+  // A page with a greeting header shows the header's own New buttons (its `add` option), so
+  // taking one off there takes it off the page; no second button is made up from a list.
+  if (blocks.some((b) => b.type === "header")) return undefined;
   const form = blocks.find((b) => b.type === "form" && b.source);
   if (form) return form.source!.table;
   const list = blocks.find((b) => ["table", "list", "gallery", "board", "calendar"].includes(b.type) && b.source && !(b.source.filters ?? []).some((f) => f.value === "@record"));
