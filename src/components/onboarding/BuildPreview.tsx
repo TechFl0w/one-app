@@ -134,7 +134,7 @@ export function AssistantBuildPreview({ about }: { about: string }) {
         <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><Sparkles className="h-3.5 w-3.5 text-accent" /> The assistant builds it from this</h2>
         <ol className="list-decimal space-y-1 pl-5 text-sm">
           <li>Plans the pages and lists you need.</li>
-          <li>Builds them one by one — you watch each step in the chat.</li>
+          <li>Builds them, in the chat, and tells you what it made — keep it or undo it.</li>
           <li>Adds what you named, so nothing starts empty.</li>
         </ol>
         <p className="mt-2 text-xs text-muted">Takes a minute or two. Anything it makes can be changed or undone.</p>

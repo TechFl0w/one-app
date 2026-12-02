@@ -104,9 +104,13 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
         if (pick) {
           if (pick.templateId !== templateId) setHidePages([]);
           tid = pick.templateId;
+          // What the words plainly say (their list of projects, "hair salon") stays, and the
+          // model's reading adds to it: an answer it leaves out never undoes one we already had.
+          const kw = guessTemplate(words);
+          const merged = { ...(kw?.templateId === pick.templateId ? kw.answers : {}), ...pick.answers };
           setTemplateId(pick.templateId);
-          setAnswers(pick.answers);
-          setKnown(Object.keys(pick.answers));
+          setAnswers(merged);
+          setKnown(Object.keys(merged));
           if (pick.name && !nm.trim()) setName((nm = pick.name));
         }
       }
@@ -169,14 +173,17 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
             <ArrowLeft className="h-4 w-4" />
           </button>
         )}
+        {/* How many steps depends on the app picked, so the count shows once that's settled. */}
         <div className="flex flex-1 gap-1.5" aria-hidden>
-          {Array.from({ length: lastStep + 1 }, (_, i) => (
+          {Array.from({ length: step === 0 ? 1 : lastStep + 1 }, (_, i) => (
             <span key={i} className={`h-1 flex-1 rounded-full ${i <= step ? "bg-accent" : "bg-line"}`} />
           ))}
         </div>
-        <span className="num text-xs text-muted">
-          {step + 1} / {lastStep + 1}
-        </span>
+        {step > 0 && (
+          <span className="num text-xs text-muted">
+            {step + 1} / {lastStep + 1}
+          </span>
+        )}
       </div>
 
       {step === 0 && (
@@ -216,7 +223,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
               <div className="grid gap-2 sm:grid-cols-2">
                 {TEMPLATES.map((t) => (
                   <label key={t.id} className={`cursor-pointer rounded-lg border p-3 ${templateId === t.id ? "border-accent bg-accent-tint" : "border-line hover:bg-ground"}`}>
-                    <input type="radio" name="template" className="sr-only" checked={templateId === t.id} onChange={() => { setTemplateId(t.id); setAnswers({}); setKnown([]); setHidePages([]); }} />
+                    <input type="radio" name="template" className="sr-only" checked={templateId === t.id} onChange={() => { setTemplateId(t.id); setAnswers({}); setKnown([]); setHidePages([]); setPicking(true); }} />
                     <span className={`block text-sm font-semibold ${templateId === t.id ? "text-accent" : ""}`}>{t.label}</span>
                     <span className="mt-1 block text-xs text-muted">{t.description}</span>
                   </label>
