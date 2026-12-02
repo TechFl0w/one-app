@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Blueprint } from "@/schema/blueprint";
 import { menuOrder } from "@/engine/editing";
-import { localToday, isoDate } from "@/engine/dates";
+import { localLabel } from "@/engine/dates";
 import { KIT_DTS } from "@/codegen/kitTypes";
 import { checkStandards } from "@/codegen/standards";
 import { checkDataRules } from "@/engine/dataRules";
@@ -164,7 +164,9 @@ export const OWNER_SYSTEM = `${CHAT_INTRO}\n${buildGuide({ renderCheck: true })}
 /** Compact, id-annotated summary of the setup for the model. */
 export function setupSummary(bp: Blueprint, now = new Date(), booking?: { url: string; enabled: boolean } | null, connections?: Connections | null): string {
   const lines: string[] = [];
-  lines.push(`Business: ${bp.business.name} (${bp.business.type}), timezone ${bp.business.timezone}, today is ${isoDate(localToday(now, bp.business.timezone))}.`);
+  // Money without its own currency is in the business's (the screens show it the same way).
+  const currency = bp.business.currency ?? process.env.DEFAULT_CURRENCY ?? "CAD";
+  lines.push(`Business: ${bp.business.name} (${bp.business.type}), timezone ${bp.business.timezone}, currency ${currency}, now ${localLabel(now.toISOString(), bp.business.timezone)} local time. Date-times in records are UTC; tell the owner the local time from each record's _local (what their calendar shows), never convert yourself.`);
   lines.push("", "Tables:");
   for (const t of bp.tables) {
     lines.push(`- ${t.id} "${t.label}"${t.primaryField ? ` (title field ${t.primaryField})` : ""}`);

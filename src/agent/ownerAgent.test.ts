@@ -233,7 +233,8 @@ describe("tool definitions and setup summary", () => {
 
   it("summarizes the setup with ids, options and links", () => {
     const s = setupSummary(demoBlueprint, new Date("2026-11-24T20:00:00Z"));
-    expect(s).toContain("today is 2026-11-24");
+    expect(s).toContain("now 2026-11-24 ");
+    expect(s).toContain("currency CAD");
     expect(s).toContain('fld_status "Status" status options: opt_requested="Requested"');
     expect(s).toContain('fld_client "Client" link required → tbl_clients');
     expect(s).toContain('pg_settings "Settings" (hidden)');
@@ -413,5 +414,15 @@ describe("connection status", () => {
     expect(connectionsFrom(on, { chargesEnabled: false }, { phone: "+16045550199", status: "registering" })).toEqual({ stripe: "unfinished", messaging: "sms_only" });
     expect(connectionsFrom(on, { chargesEnabled: true }, { phone: "+16045550199", status: "online" })).toEqual({ stripe: "connected", messaging: "whatsapp" });
     expect(connectionsFrom({ stripe: false, twilio: false }, { chargesEnabled: true }, null)).toEqual({ stripe: "unavailable", messaging: "unavailable" });
+  });
+});
+
+describe("times the assistant reads", () => {
+  it("every date-time comes with its local time, as the calendar shows it", async () => {
+    const { withLocalTimes } = await import("./ownerTools");
+    const bp = { business: { timezone: "America/Vancouver" }, tables: [{ id: "tbl_b", fields: [{ id: "fld_start", type: "datetime" }, { id: "fld_day", type: "date" }] }] };
+    const r = withLocalTimes(bp, "tbl_b", { id: "1", fld_start: "2026-12-01T17:00:00Z", fld_day: "2026-12-01" });
+    expect(r._local).toEqual({ fld_start: expect.stringMatching(/^2026-12-01 \d\d:00 \(UTC−0[78]:00\)$/) });
+    expect(withLocalTimes(bp, "tbl_b", { id: "2", fld_day: "2026-12-01" })).not.toHaveProperty("_local");
   });
 });

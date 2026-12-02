@@ -1,6 +1,20 @@
 import { readable } from "@/automations/check";
 import { singular } from "@/lib/words";
 import { localLabel } from "@/engine/dates";
+
+/**
+ * Date-times are stored in UTC; the model is bad at converting them (DST, offsets), so each one
+ * also comes as the business's local wall-clock time under `_local` — what the calendar shows.
+ */
+export function withLocalTimes<T extends Record<string, unknown>>(bp: { business: { timezone: string }; tables: { id: string; fields: { id: string; type: string }[] }[] }, tableId: string, row: T): T & { _local?: Record<string, string> } {
+  const fields = bp.tables.find((t) => t.id === tableId)?.fields.filter((f) => f.type === "datetime") ?? [];
+  const local: Record<string, string> = {};
+  for (const f of fields) {
+    const v = row[f.id];
+    if (typeof v === "string" && !Number.isNaN(Date.parse(v))) local[f.id] = localLabel(v, bp.business.timezone);
+  }
+  return Object.keys(local).length ? { ...row, _local: local } : row;
+}
 import { z } from "zod";
 import type Anthropic from "@anthropic-ai/sdk";
 import { FieldId, TableId, type Blueprint } from "@/schema/blueprint";
@@ -93,8 +107,9 @@ export const OWNER_TOOLS: OwnerTool[] = [
     risk: "read",
     run: async (b, i) => {
       const { records, total } = await b.query({ table: i.table, filters: i.filters ?? [], sort: i.sort ?? [], limit: i.limit ?? 25 });
-      const hidden = sensitiveFields(await b.blueprint(), i.table);
-      return { total, records: records.map((r) => ({ id: r.id, ...redact(r.data, hidden) })) };
+      const bp = await b.blueprint();
+      const hidden = sensitiveFields(bp, i.table);
+      return { total, records: records.map((r) => withLocalTimes(bp, i.table, { id: r.id, ...redact(r.data, hidden) })) };
     },
   }),
 
@@ -105,8 +120,9 @@ export const OWNER_TOOLS: OwnerTool[] = [
     risk: "read",
     run: async (b, i) => {
       const r = await b.getRecord(i.table, i.id);
-      const data = i.reveal ? r.data : redact(r.data, sensitiveFields(await b.blueprint(), i.table));
-      return { id: r.id, ...data, _created_at: r.createdAt, _updated_at: r.updatedAt };
+      const bp = await b.blueprint();
+      const data = i.reveal ? r.data : redact(r.data, sensitiveFields(bp, i.table));
+      return withLocalTimes(bp, i.table, { id: r.id, ...data, _created_at: r.createdAt, _updated_at: r.updatedAt });
     },
   }),
 

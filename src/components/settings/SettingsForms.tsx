@@ -17,7 +17,9 @@ export function BusinessForm({ business, save }: { business: { name: string; tim
   const [r, action, pending] = useActionState(save, {});
   const [tz, setTz] = useState(business.timezone);
   const [cur, setCur] = useState(business.currency ?? "CAD");
-  const zones = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [business.timezone];
+  // The browser's list leaves out "UTC" (and may lack an older zone name): the saved one is always offered.
+  const listed = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  const zones = listed.includes(business.timezone) ? listed : [business.timezone, ...listed];
   const currencyName = (c: string) => {
     try {
       return new Intl.DisplayNames(undefined, { type: "currency" }).of(c) ?? c;

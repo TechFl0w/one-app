@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 
 /**
- * The bit of markdown assistant replies use: paragraphs, bullet and numbered lists, **bold**,
+ * The bit of markdown assistant replies use: paragraphs, bullet and numbered lists, tables, **bold**,
  * *italic*, `code` and [links](https://…). Built as React elements, never as HTML, so a reply
  * can't inject markup. WhatsApp/Telegram can later render the same text their own way.
  */
@@ -9,7 +9,11 @@ export function Markdown({ text, className = "", ...rest }: { text: string; clas
   return <div {...rest} className={`space-y-2 ${className}`}>{blocks(text)}</div>;
 }
 
-type Block = { kind: "p"; lines: string[] } | { kind: "ul" | "ol"; items: string[] } | { kind: "h"; text: string };
+type Block = { kind: "p"; lines: string[] } | { kind: "ul" | "ol"; items: string[] } | { kind: "h"; text: string } | { kind: "table"; rows: string[][] };
+
+/** "| a | b |" → ["a", "b"]; null for lines that aren't table rows. */
+const cells = (line: string) => (/^\s*\|.*\|\s*$/.test(line) ? line.trim().slice(1, -1).split("|").map((c) => c.trim()) : null);
+const isRule = (row: string[]) => row.length > 0 && row.every((c) => /^:?-{2,}:?$/.test(c));
 
 function parse(text: string): Block[] {
   const out: Block[] = [];
@@ -18,8 +22,15 @@ function parse(text: string): Block[] {
     const bullet = /^\s*[-*•]\s+(.*)$/.exec(line);
     const num = /^\s*\d+[.)]\s+(.*)$/.exec(line);
     const head = /^#{1,4}\s+(.*)$/.exec(line);
+    const row = cells(line);
     const last = out.at(-1);
     if (!line.trim()) out.push({ kind: "p", lines: [] });
+    else if (row) {
+      // The |---|---| line under the header is only markup.
+      if (last?.kind === "table") {
+        if (!isRule(row)) last.rows.push(row);
+      } else if (!isRule(row)) out.push({ kind: "table", rows: [row] });
+    }
     else if (head) out.push({ kind: "h", text: head[1] });
     else if (bullet) {
       if (last?.kind === "ul") last.items.push(bullet[1]);
@@ -37,6 +48,23 @@ function parse(text: string): Block[] {
 function blocks(text: string): ReactNode[] {
   return parse(text).map((b, i) => {
     if (b.kind === "h") return <p key={i} className="font-semibold">{inline(b.text)}</p>;
+    if (b.kind === "table") {
+      const [head, ...body] = b.rows;
+      return (
+        <div key={i} className="overflow-x-auto rounded-md border border-line">
+          <table className="w-full text-left text-[0.92em]">
+            <thead className="bg-ground">
+              <tr>{head.map((c, j) => <th key={j} className="border-b border-line px-2 py-1 font-semibold">{inline(c)}</th>)}</tr>
+            </thead>
+            <tbody>
+              {body.map((r, j) => (
+                <tr key={j} className="border-b border-line-soft last:border-0">{r.map((c, k) => <td key={k} className="px-2 py-1 align-top">{inline(c)}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
     if (b.kind === "p") return <p key={i}>{b.lines.map((l, j) => <Fragment key={j}>{j > 0 && <br />}{inline(l)}</Fragment>)}</p>;
     const List = b.kind === "ul" ? "ul" : "ol";
     return (
