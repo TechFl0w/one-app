@@ -16,4 +16,7 @@ Add a plan: a goal line, then numbered steps saying what to do and what should h
 **Browser plans** (what MCP tools can't reach: the setup wizard, forms, calendar, Stripe Checkout)
 are for an AI with a browser — Claude in Chrome, computer use or Playwright: hand it the file and
 the app's address. `browser-onboarding.md` covers onboarding, previews, forms, the calendar and
-buying AI credit (Stripe test mode only).
+buying AI credit (Stripe test mode only). `browser-full.md` is the whole app, in 20 sections you can
+run one at a time: sign-in, every template, records, boards and calendars, edit mode, the assistant,
+automations, online booking, quotes and invoices, payments, website, inbox, connections, import,
+activity, settings and dark/phone sweeps, the public demo, keeping businesses apart, and cleanup.

@@ -55,6 +55,8 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
   const activeId = pathname.match(/\/p\/([^/]+)/)?.[1] ?? (recordTable ? listPageFor(blueprint, recordTable)?.id : undefined);
   // The theme can move the menu to a top bar, or hide it behind a menu button.
   const menu = blueprint.theme?.menu ?? "side";
+  // In a real app (not the demo) the business name opens: other businesses, and a new one.
+  const canSwitch = basePath.startsWith("/b/");
 
   const nav = (
     <>
@@ -63,14 +65,14 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
           type="button"
           className="flex w-full items-center gap-2.5 rounded-md px-1.5 py-1.5 text-left hover:bg-ink/[0.04] disabled:hover:bg-transparent"
           onClick={() => setSwitching((s) => !s)}
-          disabled={businesses.length < 2}
+          disabled={!canSwitch}
           aria-expanded={switching}
         >
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent text-xs font-semibold text-on-accent">
             {businessName.slice(0, 1).toUpperCase()}
           </span>
           <span className="min-w-0 flex-1 truncate font-semibold">{businessName}</span>
-          {businesses.length > 1 && <ChevronsUpDown className="h-4 w-4 text-muted" aria-hidden />}
+          {canSwitch && <ChevronsUpDown className="h-4 w-4 text-muted" aria-hidden />}
         </button>
         {switching && (
           <ul className="card absolute inset-x-0 top-full z-20 mt-1 p-1.5">
@@ -81,6 +83,11 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
                 </Link>
               </li>
             ))}
+            <li className="mt-1 border-t border-line-soft pt-1">
+              <Link href="/?new=1" className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-accent hover:bg-ground">
+                <Plus className="h-3.5 w-3.5" aria-hidden /> New business
+              </Link>
+            </li>
           </ul>
         )}
       </div>

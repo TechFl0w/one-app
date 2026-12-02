@@ -76,3 +76,32 @@ export function AiModelForm({ current, models, save }: { current: string; models
     </form>
   );
 }
+
+/** Deleting the business: hidden behind a button, then the owner types its name to confirm. */
+export function DeleteBusinessForm({ name, remove }: { name: string; remove: Action }) {
+  const [r, action, pending] = useActionState(remove, {});
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  if (!open)
+    return (
+      <button type="button" className="btn-ghost border border-line text-bad" onClick={() => setOpen(true)}>
+        Delete this business…
+      </button>
+    );
+  return (
+    <form action={action} className="grid gap-3">
+      <p className="text-sm">
+        This deletes <b className="font-semibold">{name}</b> and everything in it — records, pages, files and history — for everyone. It can’t be undone.
+      </p>
+      <label className="block">
+        <span className="label">Type the business name to confirm</span>
+        <input name="confirm" className="input" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" placeholder={name} />
+      </label>
+      {r.message && <p className={`text-sm ${r.ok ? "text-accent" : "text-bad"}`} role="status">{r.message}</p>}
+      <div className="flex gap-2">
+        <button className="btn bg-bad text-on-accent hover:opacity-90" disabled={pending || typed.trim() !== name.trim()}>{pending ? "Deleting…" : "Delete forever"}</button>
+        <button type="button" className="btn-ghost" onClick={() => { setOpen(false); setTyped(""); }}>Keep it</button>
+      </div>
+    </form>
+  );
+}

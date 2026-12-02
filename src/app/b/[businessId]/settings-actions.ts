@@ -8,6 +8,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getClaims } from "@/lib/auth";
 import { creditCheckout } from "@/server/aiCredit";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export type FormResult = { ok?: boolean; message?: string };
 const fail = (e: unknown): FormResult => ({ ok: false, message: e instanceof Error ? e.message : "Couldn’t save." });
@@ -37,6 +38,33 @@ export async function saveBusiness(businessId: string, _prev: FormResult, form: 
   } catch (e) {
     return fail(e);
   }
+}
+
+/**
+ * Deletes the business and everything in it (owners only; RLS checks). The owner types the name
+ * to confirm. Refused while something would keep charging afterwards: recurring charges still
+ * running, or a WhatsApp/text number (stop those first).
+ */
+export async function deleteBusiness(businessId: string, _prev: FormResult, form: FormData): Promise<FormResult> {
+  try {
+    const supabase = await createClient();
+    const bp = await getCurrentBlueprint(supabase, businessId);
+    if (String(form.get("confirm") ?? "").trim() !== bp.business.name.trim()) return { ok: false, message: `Type “${bp.business.name}” exactly to confirm.` };
+    const admin = createAdminClient("public");
+    const [subs, lines, twilio] = await Promise.all([
+      admin.from("payments").select("id", { count: "exact", head: true }).eq("business_id", businessId).eq("kind", "subscription").is("parent_id", null).in("subscription_status", ["active", "past_due"]),
+      admin.from("whatsapp_lines").select("business_id", { count: "exact", head: true }).eq("business_id", businessId),
+      admin.from("twilio_subaccounts").select("business_id", { count: "exact", head: true }).eq("business_id", businessId),
+    ]);
+    if (subs.count) return { ok: false, message: "Stop its recurring charges first (Settings → Payments), so nobody keeps being charged." };
+    if (lines.count || twilio.count) return { ok: false, message: "Remove its WhatsApp & texts number first (Settings → WhatsApp & texts), so it stops costing money." };
+    const { data, error } = await supabase.from("businesses").delete().eq("id", businessId).select("id");
+    if (error) throw new Error(error.message);
+    if (!data?.length) return { ok: false, message: "Only the owner can delete the business." };
+  } catch (e) {
+    return fail(e);
+  }
+  redirect("/");
 }
 
 /** Buy more AI credit (owners and admins): off to Stripe Checkout, back to Settings when paid. */
