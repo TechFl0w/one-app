@@ -10,7 +10,8 @@ import { forBrowser } from "@/server/clientBlueprint";
 import { SiteLiveEditor } from "@/components/site/SiteLiveEditor";
 import { SiteEditor } from "@/components/site/SiteEditor";
 import { signPhotos } from "@/server/site";
-import { siteImageTarget } from "./actions";
+import { saveSiteSnapshot, siteImageTarget } from "./actions";
+import { staleSnapshots } from "@/server/siteSnapshots";
 
 // Its own address (<slug>.oneapp.site) once SITE_DOMAIN is set up, else a path on the app.
 const siteUrl = (slug: string) => (process.env.SITE_DOMAIN ? `https://${slug}.${process.env.SITE_DOMAIN}` : `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}/s/${slug}`);
@@ -25,6 +26,8 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const site = blueprint.site;
   const cat = site && blueprint.scheduling ? await loadCatalog(blueprint, supabaseOwnerBackend(supabase, businessId)).catch(() => null) : null;
   const photos = site ? await signPhotos(businessId, sitePhotoPaths(blueprint, cat)) : {};
+  // Custom sections whose static copy (for search engines) is missing or old: the preview saves a new one.
+  const stale = page && site ? await staleSnapshots(supabase, businessId, blueprint) : {};
   const base = `/b/${businessId}/settings/website`;
   const tab = (active: boolean) => `-mb-px border-b-2 px-1 pb-2 text-sm font-medium ${active ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`;
 
@@ -108,7 +111,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
           </nav>
           {view === "page" ? (
             // Keyed on the setup version: after a save elsewhere, the editor starts from what's saved.
-            <SiteLiveEditor key={blueprint.version} bp={forBrowser(blueprint)} site={site} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(blueprint)} code={siteCode(blueprint)} />
+            <SiteLiveEditor key={blueprint.version} bp={forBrowser(blueprint)} site={site} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(blueprint)} code={siteCode(blueprint)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} />
           ) : (
             <div className="max-w-2xl">
               <SiteEditor key={blueprint.version} site={site} upload={siteImageTarget.bind(null, businessId)} photos={photos} />

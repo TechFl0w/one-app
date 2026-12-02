@@ -19,7 +19,7 @@ const hm = (s: string) => {
  * hours come from the app's own data; booking links to the booking page; the contact form adds
  * a lead. Phones first.
  */
-export function SiteView({ bp, sections, catalog, photos, bookHref, contact, currency, edit, code }: {
+export function SiteView({ bp, sections, catalog, photos, bookHref, contact, currency, edit, code, snapshots, capture }: {
   bp: Blueprint;
   sections: SiteSection[];
   catalog: Catalog | null;
@@ -31,8 +31,14 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
   edit?: (sectionId: string, key: SiteTextKey, value: string) => void;
   /** Compiled code of the custom sections (siteCode); a section without it isn't shown. */
   code?: SiteCode;
+  /** Saved static HTML of custom sections (public site): crawlable, shown until the live section runs. */
+  snapshots?: Record<string, string>;
+  /** Editor: sections whose snapshot is missing or old, and how to save a new one. */
+  capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> };
 }) {
   const bare = bp.site?.chrome === "none";
+  // One custom section without One App's bar and footer is the whole website: it scrolls itself.
+  const fullPage = bare && sections.length === 1 && sections[0].type === "custom";
   const money = moneyFmt(currency);
   /** The owner's words: plain text on the live site, click-to-type while editing. */
   const words = (id: string, key: SiteTextKey, value: string | undefined, placeholder: string, multiline = false) =>
@@ -265,6 +271,10 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                   bookHref={bookHref}
                   contact={contact}
                   preview={!!edit}
+                  fullPage={fullPage}
+                  snapshot={snapshots?.[s.id]}
+                  photos={photos}
+                  capture={capture?.keys[s.id] ? (html) => void capture.save(s.id, capture.keys[s.id], html) : undefined}
                 />
               </section>
             );

@@ -14,7 +14,7 @@ const noContact = async () => ({ message: "This is a preview — the form works 
  * The website as visitors see it, with its words click-to-type. Links and the contact form don't
  * go anywhere here; Save publishes the words through the same change set as the section editor.
  */
-export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, code }: { bp: Blueprint; site: Site; catalog: Catalog | null; photos: Record<string, string>; bookHref: string | null; currency: string; code?: SiteCode }) {
+export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, code, capture }: { bp: Blueprint; site: Site; catalog: Catalog | null; photos: Record<string, string>; bookHref: string | null; currency: string; code?: SiteCode; capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> } }) {
   const edit = useEditOptional();
   const [sections, setSections] = useState(site.sections);
   const [dirty, setDirty] = useState(false);
@@ -63,6 +63,7 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
           contact={site.contact ? noContact : null}
           currency={currency}
           code={code}
+          capture={capture}
           edit={(id, key, value) => {
             setSections((x) => setSectionText(x, id, key, value));
             setDirty(true);

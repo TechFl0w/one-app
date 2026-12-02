@@ -58,8 +58,18 @@ Website components skip the app's screen rules (exact colours, their own Google 
 
 The host is `SiteFrame` (no records bridge; `allow-scripts allow-forms`, CSP `form-action 'none'`,
 images from `https:`). Visitors get only the compiled code of the site's own sections (`siteCode`).
-The self-check pictures it in Settings › Website. Known limit: content inside the frame isn't
-indexed by search engines (title and description are); pre-rendering is a later step.
+The self-check pictures it in Settings › Website.
+
+- **Full page:** a whole-page site (`chrome: "none"`, one custom section) is a full-screen frame that
+  is the visitor's scrolling window, so sticky headers and `#anchor` links work inside it.
+- **Search engines and first paint:** whenever Settings › Website shows a section whose saved copy
+  is missing or old, the preview asks the frame for its rendered HTML and saves it
+  (`saveSiteSnapshot` → `site_snapshots`). The server sanitizes it (`engine/siteSanitize.ts`: no
+  scripts, style elements, frames, handlers or `javascript:`), and keeps it only for the section's
+  current version (`key` = hash of code, CSS, props, photos, fonts). Photos are stored by path and
+  re-signed when served. The public page renders it as real HTML in a declarative shadow root
+  (styles isolated) with the section's CSS; the live frame covers it once running, and it stays as
+  the fallback if the section fails.
 
 ## Server sandbox (automations, API connections, webhooks)
 

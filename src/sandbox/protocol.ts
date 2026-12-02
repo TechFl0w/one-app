@@ -16,11 +16,13 @@ export interface SandboxRecord {
 
 export type HostToFrame =
   /** `site`: a public website section (useSite(), links and #anchors work; no records). */
-  | { type: "init"; compiled: string; props: Record<string, unknown>; schema: SandboxSchema; autoHeight: boolean; site?: SiteData }
+  | { type: "init"; compiled: string; props: Record<string, unknown>; schema: SandboxSchema; autoHeight: boolean; site?: SiteData; fullPage?: boolean }
   | { type: "result"; id: number; ok: true; value: unknown }
   | { type: "result"; id: number; ok: false; error: string }
   /** Asks the frame for a picture of what it shows (the assistant's self-check). */
-  | { type: "capture"; id: number };
+  | { type: "capture"; id: number }
+  /** Website sections: asks for the rendered HTML (saved, sanitized, as the section's static snapshot). */
+  | { type: "snapshot"; id: number };
 
 export type CallMethod = "records.list" | "records.get" | "records.create" | "records.update" | "records.remove" | "navigate" | "toast" | "form.open" | "files.upload" | "files.read" | "files.open" | "files.view" | "record.open" | "bookings.freeTimes" | "bookings.book" | "site.contact" | "site.link";
 
@@ -59,11 +61,12 @@ export interface SandboxFile {
 export type FrameToHost =
   | { type: "ready" }
   | { type: "resize"; height: number }
-  /** Website sections: scroll the visitor's page to this point of the frame (an #anchor link). */
+  /** Website sections: scroll the visitor's page to this point of the frame (an #anchor link; full pages scroll themselves). */
   | { type: "scroll"; y: number }
   | { type: "call"; id: number; method: CallMethod; args: unknown[] }
   | { type: "crash"; message: string }
-  | { type: "captured"; id: number; dataUrl: string | null };
+  | { type: "captured"; id: number; dataUrl: string | null }
+  | { type: "snapshotted"; id: number; html: string };
 
 /** What the host lets a frame do. Implementations run as the signed-in user (or the demo); failures come back as data (typed codes). */
 export interface SandboxBridge {

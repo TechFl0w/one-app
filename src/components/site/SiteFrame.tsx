@@ -5,6 +5,7 @@ import type { FrameToHost, HostToFrame, SandboxSchema, SiteData } from "@/sandbo
 import type { Theme } from "@/schema/blueprint";
 import { sandboxSrcdoc } from "@/components/sandbox/srcdoc";
 import { registerCapture } from "@/components/sandbox/captureRegistry";
+import { tokenizePhotos } from "@/engine/siteSnapshot";
 
 type ContactAction = (prev: { ok?: boolean; message?: string }, form: FormData) => Promise<{ ok?: boolean; message?: string }>;
 const noop = () => () => {};
@@ -23,8 +24,14 @@ function scroller(el: HTMLElement | null): HTMLElement | null {
  * One custom section of the public website, in the same sandbox as generated screens. Unlike an
  * app screen it gets no records bridge at all: only what the site already shows (`site`), the
  * contact form, and links. `preview` (the owner's editor) keeps links from leaving the page.
+ *
+ * `fullPage`: the section is the whole website, so the frame is the visitor's scrolling window
+ * (full screen) and sticky headers inside it work. `snapshot`: the saved static HTML, rendered
+ * underneath as real page content (search engines, first paint, and a fallback if the live
+ * section fails); the live frame covers it once it's running. `capture`: in the editor, the
+ * rendered HTML is handed over to be saved as the new snapshot.
  */
-export function SiteFrame({ componentId, title, compiled, css, props, site, theme, fonts, bookHref, contact, preview }: {
+export function SiteFrame({ componentId, title, compiled, css, props, site, theme, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos }: {
   componentId: string;
   title: string;
   compiled: string;
@@ -36,7 +43,16 @@ export function SiteFrame({ componentId, title, compiled, css, props, site, them
   bookHref: string | null;
   contact: ContactAction | null;
   preview?: boolean;
+  fullPage?: boolean;
+  snapshot?: string;
+  capture?: (html: string) => void;
+  /** Signed photo links shown in the section (so a snapshot stores paths, not expiring links). */
+  photos?: Record<string, string>;
 }) {
+  // Full screen only on the live site; the editor shows a full page in a scrolling box of its own.
+  const screen = fullPage && !preview;
+  const scrollsItself = !!fullPage;
+  const [live, setLive] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const origin = useSyncExternalStore(noop, () => window.location.origin, () => null);
   const [height, setHeight] = useState<number | null>(null);
@@ -46,17 +62,40 @@ export function SiteFrame({ componentId, title, compiled, css, props, site, them
   const themeKey = JSON.stringify(theme ?? null);
   const srcDoc = useMemo(() => (origin ? sandboxSrcdoc(origin, JSON.parse(themeKey) ?? undefined, css, false, { fonts: fontKey ? fontKey.split("|") : [] }) : undefined), [origin, themeKey, css, fontKey]);
   const schema: SandboxSchema = useMemo(() => ({ business: { name: site.business.name, timezone: "UTC", currency: site.currency }, tables: [] }), [site.business.name, site.currency]);
-  const init = useRef<HostToFrame>({ type: "init", compiled, props, schema, autoHeight: true, site });
+  const init = useRef<HostToFrame>({ type: "init", compiled, props, schema, autoHeight: !scrollsItself, site, fullPage: scrollsItself });
   useEffect(() => {
-    init.current = { type: "init", compiled, props, schema, autoHeight: true, site };
-  }, [compiled, props, schema, site]);
+    init.current = { type: "init", compiled, props, schema, autoHeight: !scrollsItself, site, fullPage: scrollsItself };
+  }, [compiled, props, schema, site, scrollsItself]);
+  const snaps = useRef(new Map<number, (html: string | null) => void>());
+  const captureRef = useRef(capture);
+  const photosRef = useRef(photos);
+  useEffect(() => {
+    captureRef.current = capture;
+    photosRef.current = photos;
+  }, [capture, photos]);
 
   useEffect(() => {
     const send = (m: HostToFrame) => frame.current?.contentWindow?.postMessage(m, "*");
     const onMessage = async (e: MessageEvent<FrameToHost>) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return;
       const m = e.data;
-      if (m?.type === "ready") return send(init.current);
+      if (m?.type === "ready") {
+        send(init.current);
+        // Shown once it has had a moment to render; until then the snapshot (if any) shows.
+        setTimeout(() => setLive(true), 250);
+        if (captureRef.current)
+          setTimeout(() => {
+            const id = -Date.now();
+            snaps.current.set(id, (html) => html && captureRef.current?.(tokenizePhotos(html, photosRef.current ?? {})));
+            send({ type: "snapshot", id });
+          }, 2500);
+        return;
+      }
+      if (m?.type === "snapshotted") {
+        const done = snaps.current.get(m.id);
+        snaps.current.delete(m.id);
+        return done?.(typeof m.html === "string" ? m.html : null);
+      }
       if (m?.type === "resize") return setHeight(Math.min(Math.max(m.height, 40), 40_000));
       if (m?.type === "crash") {
         crashRef.current = String(m.message).slice(0, 300);
@@ -127,12 +166,29 @@ export function SiteFrame({ componentId, title, compiled, css, props, site, them
     }));
   }, [componentId, srcDoc]);
 
-  // A broken section disappears for visitors; the owner's preview says what went wrong.
-  if (crash && !preview) return null;
+  // A full-page site on screen: the page underneath (the snapshot) mustn't scroll behind it.
+  const shown = live && !crash;
+  useEffect(() => {
+    if (!screen || !shown) return;
+    const html = document.documentElement;
+    const before = html.style.overflow;
+    html.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = before;
+    };
+  }, [screen, shown]);
+
+  const frameStyle: React.CSSProperties = screen
+    ? { position: "fixed", inset: 0, width: "100%", height: "100dvh", zIndex: 40 }
+    : scrollsItself
+      ? { height: "70vh" }
+      : { position: snapshot ? "absolute" : undefined, top: 0, left: 0, height: height ?? 480 };
   return (
-    <>
-      {crash && <p role="alert" className="mx-auto my-4 max-w-3xl rounded-md border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-700">This section couldn’t load: {crash}</p>}
-      {srcDoc && (
+    <div style={{ position: "relative", ...(!screen && !scrollsItself && snapshot && shown && height ? { height, overflow: "hidden" } : {}) }}>
+      {crash && preview && <p role="alert" className="mx-auto my-4 max-w-3xl rounded-md border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-700">This section couldn’t load: {crash}</p>}
+      {/* Real HTML for search engines and first paint; covered (not hidden) once the live section runs. */}
+      {snapshot && !preview && <div suppressHydrationWarning dangerouslySetInnerHTML={{ __html: snapshot }} />}
+      {srcDoc && !(crash && !preview) && (
         <iframe
           ref={frame}
           title={title}
@@ -140,9 +196,15 @@ export function SiteFrame({ componentId, title, compiled, css, props, site, them
           sandbox="allow-scripts allow-forms"
           srcDoc={srcDoc}
           className="block w-full border-0"
-          style={{ height: height ?? 480, display: crash ? "none" : undefined }}
+          style={{
+            ...frameStyle,
+            // Until it runs, the snapshot underneath is what visitors see and use.
+            ...(snapshot && !preview && !shown ? { opacity: 0, pointerEvents: "none" } : {}),
+            ...(crash ? { display: "none" } : {}),
+            background: "var(--ground)",
+          }}
         />
       )}
-    </>
+    </div>
   );
 }

@@ -190,7 +190,7 @@ const openBooking = () => void call("site.link", "#book");
  * that id (the frame is as tall as its content, so the page scrolls, not the frame); "#book" opens
  * booking; other addresses (tel:, mailto:, https:) are opened by the host.
  */
-function siteLinks() {
+function siteLinks(fullPage: boolean) {
   document.addEventListener("click", (e) => {
     const a = (e.target as Element | null)?.closest?.("a[href]");
     if (!a || e.defaultPrevented) return;
@@ -198,7 +198,10 @@ function siteLinks() {
     e.preventDefault();
     if (href === "#book" || !href.startsWith("#")) return void call("site.link", href).catch(() => {});
     const el = href.length > 1 ? document.getElementById(decodeURIComponent(href.slice(1))) : document.body;
-    if (el) post({ type: "scroll", y: Math.max(0, el.getBoundingClientRect().top + window.scrollY) });
+    if (!el) return;
+    // A whole-page site is its own scrolling window (so sticky headers work): scroll here.
+    if (fullPage) el.scrollIntoView({ behavior: "smooth", block: "start" });
+    else post({ type: "scroll", y: Math.max(0, el.getBoundingClientRect().top + window.scrollY) });
   });
 }
 function formatMoney(n: number | null | undefined) {
@@ -947,6 +950,9 @@ window.addEventListener("message", (e: MessageEvent<HostToFrame>) => {
     toJpeg(root, { quality: 0.82, backgroundColor: getComputedStyle(document.body).backgroundColor === "rgba(0, 0, 0, 0)" ? "#ffffff" : undefined, skipFonts: true, pixelRatio: 1, cacheBust: false })
       .then((dataUrl) => post({ type: "captured", id: m.id, dataUrl }))
       .catch(() => post({ type: "captured", id: m.id, dataUrl: null }));
+  } else if (m?.type === "snapshot") {
+    // The section as HTML for search engines and first paint (the host sanitizes it on the server).
+    post({ type: "snapshotted", id: m.id, html: document.getElementById("root")!.innerHTML.slice(0, 600_000) });
   } else if (m?.type === "init") {
     currentSchema = m.schema;
     const root = document.getElementById("root")!;
@@ -965,7 +971,7 @@ window.addEventListener("message", (e: MessageEvent<HostToFrame>) => {
       post({ type: "crash", message });
     }
     if (m.autoHeight) watchHeight();
-    if (m.site) siteLinks();
+    if (m.site) siteLinks(!!m.fullPage);
   }
 });
 void useCallback;
