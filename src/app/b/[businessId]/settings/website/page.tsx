@@ -10,7 +10,8 @@ import { forBrowser } from "@/server/clientBlueprint";
 import { SiteLiveEditor } from "@/components/site/SiteLiveEditor";
 import { SiteEditor } from "@/components/site/SiteEditor";
 import { signPhotos } from "@/server/site";
-import { saveSiteSnapshot, siteImageTarget } from "./actions";
+import { saveSiteSnapshot, saveTracking, siteImageTarget } from "./actions";
+import { TrackingSettings } from "@/components/site/TrackingSettings";
 import { staleSnapshots } from "@/server/siteSnapshots";
 import { siteStats } from "@/server/siteStats";
 import { LandingPages } from "@/components/site/LandingPages";
@@ -23,7 +24,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const { businessId } = await params;
   // Words are edited on the page itself by default; "Sections" adds, moves and removes parts, and changes photos.
   const sp = await searchParams;
-  const view = sp.view === "sections" ? "sections" : sp.view === "landing" ? "landing" : "page";
+  const view = sp.view === "sections" ? "sections" : sp.view === "landing" ? "landing" : sp.view === "tracking" ? "tracking" : "page";
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const page = await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null);
   const site = blueprint.site;
@@ -116,8 +117,9 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
             <Link href={q("page")} className={tab(view === "page")} aria-current={view === "page" ? "page" : undefined}>On the page</Link>
             <Link href={q("sections")} className={tab(view === "sections")} aria-current={view === "sections" ? "page" : undefined}>Sections</Link>
             <Link href={`${base}?view=landing`} className={tab(view === "landing")} aria-current={view === "landing" ? "page" : undefined}>Landing pages{site.pages?.length ? <span className="num ml-1.5 text-faint">{site.pages.length}</span> : null}</Link>
+            <Link href={`${base}?view=tracking`} className={tab(view === "tracking")} aria-current={view === "tracking" ? "page" : undefined}>Ads & tracking{site.tracking ? <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent align-middle" aria-label="on" /> : null}</Link>
           </nav>
-          {view !== "landing" && (site.pages?.length ?? 0) > 0 && (
+          {(view === "page" || view === "sections") && (site.pages?.length ?? 0) > 0 && (
             // Which page is being edited: the home page or one of the landing pages.
             <div className="mb-4 flex flex-wrap items-center gap-1.5 text-sm">
               <span className="mr-1 text-muted">Editing</span>
@@ -132,7 +134,9 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
               {editing && <a className="ml-auto text-[13px] text-accent underline" href={`${siteUrl(page.slug)}/${editing.slug}`} target="_blank" rel="noopener noreferrer">Open /{editing.slug}</a>}
             </div>
           )}
-          {view === "landing" ? (
+          {view === "tracking" ? (
+            <TrackingSettings key={blueprint.version} tracking={site.tracking} action={saveTracking.bind(null, businessId)} />
+          ) : view === "landing" ? (
             <LandingPages bp={forBrowser(blueprint)} siteUrl={siteUrl(page.slug)} editBase={base} stats={stats} photos={photos} upload={siteImageTarget.bind(null, businessId)} />
           ) : view === "page" ? (
             // Keyed on the setup version and page: after a save elsewhere, the editor starts from what's saved.

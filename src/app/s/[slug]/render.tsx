@@ -4,6 +4,7 @@ import { publicSite, signPhotos } from "@/server/site";
 import { catalog as loadCatalog } from "@/booking/service";
 import { SiteView } from "@/components/site/SiteView";
 import { VisitCounter } from "@/components/site/VisitCounter";
+import { SiteTracking } from "@/components/site/SiteTracking";
 import { cssDeclarations, themeFontsHref, themeVars } from "@/theme/theme";
 import { demoBlueprint, demoRecords } from "@/demo/salon";
 import { memoryBackend } from "@/agent/memoryBackend";
@@ -104,6 +105,7 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
         snapshots={snapshots}
         {...(page ? { chrome: ended ? "standard" : (page.chrome ?? "standard"), pageId: page.id, homeHref: `/s/${slug}` } : {})}
       />
+      {!s.demo && <SiteTracking tracking={site.tracking} />}
       <VisitCounter pageId={page?.id ?? "home"} count={countVisit.bind(null, slug)} />
     </>
   );

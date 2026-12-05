@@ -86,6 +86,18 @@ Visits (counted by the visitor's browser, once per session) and leads per page p
 is read (`offerState`), never stored. Pages can be duplicated (new slug and section ids, no end date)
 and the share dialog has a QR code for flyers (tagged `utm_source=flyer`).
 
+### Ad tracking
+
+`site.tracking`: `{ metaPixel?, googleTag?, googleAdsConversion?, tiktokPixel?, askConsent? }` — ids only,
+each checked against its platform's exact format, so nothing else can reach the page's scripts. Set in
+Settings › Website › Ads & tracking (or by the assistant with `setSite`). `SiteTracking` loads the
+platforms' scripts on the website, its landing pages and the booking page (never in the editor or the
+demo) and sends a page view; `track("lead")` after a contact form (built-in or a custom section's
+`sendContact`) and `track("booking")` after a booking (or a paid deposit) send Lead / generate_lead /
+Lead and Schedule / book_appointment / Schedule, plus the Google Ads conversion. No visitor details are
+sent. With `askConsent` (on unless turned off) nothing loads until the visitor accepts; the choice is
+kept in their browser. Mapping: `src/engine/tracking.ts` (tested).
+
 ## Server sandbox (automations, API connections, webhooks)
 
 - `blueprint.functions[]`: `{ id: "fn_…", label, source, compiled, hosts[], webhook? }`. Saving one is

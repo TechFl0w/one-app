@@ -797,6 +797,24 @@ export const SitePage = z.strictObject({
 });
 export type SitePage = z.infer<typeof SitePage>;
 
+/**
+ * Ad and analytics tags on the public website and booking page (docs/generated-code.md › Ad tracking).
+ * Only ids, each in its platform's exact format, so nothing but an id ever reaches the page's scripts.
+ */
+export const SiteTracking = z.strictObject({
+  /** Meta (Facebook / Instagram) Pixel id. */
+  metaPixel: z.string().regex(/^\d{6,20}$/, "A Meta Pixel id is a number (Events Manager › Data sources)").optional(),
+  /** Google tag: Analytics (G-…), Ads (AW-…) or a tag (GT-…). */
+  googleTag: z.string().regex(/^(G|AW|GT)-[A-Z0-9]{4,20}$/, "A Google tag looks like G-XXXXXXX or AW-1234567890").optional(),
+  /** A Google Ads conversion for leads and bookings: "AW-1234567890/AbCdEf". */
+  googleAdsConversion: z.string().regex(/^AW-\d{6,15}\/[A-Za-z0-9_-]{4,40}$/, "A Google Ads conversion looks like AW-1234567890/AbC-D_efG").optional(),
+  /** TikTok Pixel id. */
+  tiktokPixel: z.string().regex(/^[A-Z0-9]{10,30}$/, "A TikTok Pixel id is letters and numbers, like C4ABCDEF1234567890").optional(),
+  /** Ask visitors before any tag loads (needed in the EU, UK and elsewhere); on unless turned off. */
+  askConsent: z.boolean().optional(),
+});
+export type SiteTracking = z.infer<typeof SiteTracking>;
+
 export const Site = z.strictObject({
   enabled: z.boolean(),
   /** For search engines and link previews. */
@@ -809,6 +827,8 @@ export const Site = z.strictObject({
   image: SiteImage.optional(),
   /** Landing pages for offers, campaigns and ads. */
   pages: z.array(SitePage).max(50).optional(),
+  /** Ad pixels and analytics (Meta, Google, TikTok): page views, leads and bookings. */
+  tracking: SiteTracking.optional(),
   /** Where the contact form's messages go: a record in this table (a lead or client). */
   contact: z
     .strictObject({ table: TableId, name: FieldId, email: FieldId.optional(), phone: FieldId.optional(), message: FieldId.optional() })

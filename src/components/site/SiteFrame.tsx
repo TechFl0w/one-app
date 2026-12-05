@@ -6,7 +6,7 @@ import type { Theme } from "@/schema/blueprint";
 import { sandboxSrcdoc } from "@/components/sandbox/srcdoc";
 import { registerCapture } from "@/components/sandbox/captureRegistry";
 import { tokenizePhotos } from "@/engine/siteSnapshot";
-import { utmFromLocation } from "./visit";
+import { track, utmFromLocation } from "./visit";
 
 type ContactAction = (prev: { ok?: boolean; message?: string }, form: FormData) => Promise<{ ok?: boolean; message?: string }>;
 const noop = () => () => {};
@@ -133,6 +133,7 @@ export function SiteFrame({ componentId, title, compiled, css, props, site, them
           for (const [k, v] of Object.entries(utmFromLocation())) if (v) form.set(k, v);
           const r = await contact({}, form);
           if (!r.ok) throw new Error(r.message ?? "Something went wrong. Please try again.");
+          if (!preview) track("lead");
           value = r.message ?? "Thanks — we’ll be in touch.";
         } else if (m.method === "site.link") {
           const href = text(a[0], 2000);

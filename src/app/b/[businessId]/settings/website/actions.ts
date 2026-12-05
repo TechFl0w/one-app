@@ -37,3 +37,30 @@ export async function saveSiteSnapshot(businessId: string, sectionId: string, ke
   const { error } = await supabase.from("site_snapshots").upsert({ business_id: businessId, section_id: sectionId, key, html: clean, updated_at: new Date().toISOString() });
   return { ok: !error };
 }
+
+/** Settings › Website › Ads & tracking: the Meta, Google and TikTok ids, and whether visitors are asked first. */
+export async function saveTracking(businessId: string, _prev: { ok?: boolean; message?: string }, form: FormData): Promise<{ ok?: boolean; message?: string }> {
+  const { parseTracking } = await import("@/engine/tracking");
+  const str = (k: string) => String(form.get(k) ?? "").slice(0, 100);
+  const parsed = parseTracking({ metaPixel: str("metaPixel"), googleTag: str("googleTag"), googleAdsConversion: str("googleAdsConversion"), tiktokPixel: str("tiktokPixel"), askConsent: form.get("askConsent") === "on" });
+  if ("error" in parsed) return { message: parsed.error };
+  const supabase = await createClient();
+  const { data: claims } = await getClaims();
+  const { data: m } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
+  if (!m || !["owner", "admin"].includes(m.role)) return { message: "Only owners and admins can change the website." };
+  const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
+  const bp = await getCurrentBlueprint(supabase, businessId);
+  if (!bp.site) return { message: "Make the website first." };
+  const { tracking: _old, ...rest } = bp.site;
+  void _old;
+  const site = parsed.tracking ? { ...rest, tracking: parsed.tracking } : rest;
+  if (JSON.stringify(site) === JSON.stringify(bp.site)) return { ok: true, message: "Saved." };
+  try {
+    await commitChangeSet(supabase, businessId, { baseVersion: bp.version, source: "ui", summary: "Ad tracking", ops: [{ op: "setSite", site }] });
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t save." };
+  }
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+  return { ok: true, message: "Saved. The tags start on your next visit to the website." };
+}
