@@ -12,6 +12,8 @@ import { SiteEditor } from "@/components/site/SiteEditor";
 import { signPhotos } from "@/server/site";
 import { saveSiteSnapshot, siteImageTarget } from "./actions";
 import { staleSnapshots } from "@/server/siteSnapshots";
+import { siteStats } from "@/server/siteStats";
+import { LandingPages } from "@/components/site/LandingPages";
 
 // Its own address (<slug>.oneapp.site) once SITE_DOMAIN is set up, else a path on the app.
 const siteUrl = (slug: string) => (process.env.SITE_DOMAIN ? `https://${slug}.${process.env.SITE_DOMAIN}` : `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}/s/${slug}`);
@@ -20,7 +22,8 @@ const siteUrl = (slug: string) => (process.env.SITE_DOMAIN ? `https://${slug}.${
 export default async function WebsiteSettingsPage({ params, searchParams }: { params: Promise<{ businessId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { businessId } = await params;
   // Words are edited on the page itself by default; "Sections" adds, moves and removes parts, and changes photos.
-  const view = (await searchParams).view === "sections" ? "sections" : "page";
+  const sp = await searchParams;
+  const view = sp.view === "sections" ? "sections" : sp.view === "landing" ? "landing" : "page";
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const page = await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null);
   const site = blueprint.site;
@@ -29,6 +32,10 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   // Custom sections whose static copy (for search engines) is missing or old: the preview saves a new one.
   const stale = page && site ? await staleSnapshots(supabase, businessId, blueprint) : {};
   const base = `/b/${businessId}/settings/website`;
+  // Which page the editors show: the home page, or a landing page (?page=lp_…).
+  const editing = typeof sp.page === "string" ? site?.pages?.find((p) => p.id === sp.page) : undefined;
+  const q = (v: string) => `${base}?view=${v}${editing ? `&page=${editing.id}` : ""}`;
+  const stats = page && site && view === "landing" ? await siteStats(supabase, businessId).catch(() => ({})) : {};
   const tab = (active: boolean) => `-mb-px border-b-2 px-1 pb-2 text-sm font-medium ${active ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`;
 
   async function save(form: FormData) {
@@ -106,15 +113,33 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
       {page && site && (
         <section className="mt-6">
           <nav className="mb-4 flex gap-5 border-b border-line" aria-label="Edit the website">
-            <Link href={base} className={tab(view === "page")} aria-current={view === "page" ? "page" : undefined}>On the page</Link>
-            <Link href={`${base}?view=sections`} className={tab(view === "sections")} aria-current={view === "sections" ? "page" : undefined}>Sections</Link>
+            <Link href={q("page")} className={tab(view === "page")} aria-current={view === "page" ? "page" : undefined}>On the page</Link>
+            <Link href={q("sections")} className={tab(view === "sections")} aria-current={view === "sections" ? "page" : undefined}>Sections</Link>
+            <Link href={`${base}?view=landing`} className={tab(view === "landing")} aria-current={view === "landing" ? "page" : undefined}>Landing pages{site.pages?.length ? <span className="num ml-1.5 text-faint">{site.pages.length}</span> : null}</Link>
           </nav>
-          {view === "page" ? (
-            // Keyed on the setup version: after a save elsewhere, the editor starts from what's saved.
-            <SiteLiveEditor key={blueprint.version} bp={forBrowser(blueprint)} site={site} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(blueprint)} code={siteCode(blueprint)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} />
+          {view !== "landing" && (site.pages?.length ?? 0) > 0 && (
+            // Which page is being edited: the home page or one of the landing pages.
+            <div className="mb-4 flex flex-wrap items-center gap-1.5 text-sm">
+              <span className="mr-1 text-muted">Editing</span>
+              {[{ id: "", title: "Home page" }, ...site.pages!].map((p) => {
+                const on = (editing?.id ?? "") === p.id;
+                return (
+                  <Link key={p.id || "home"} href={`${base}?view=${view}${p.id ? `&page=${p.id}` : ""}`} aria-current={on ? "page" : undefined} className={`rounded-md border px-2.5 py-1 ${on ? "border-accent bg-accent-tint text-ink" : "border-line text-muted hover:text-ink"}`}>
+                    {p.title}
+                  </Link>
+                );
+              })}
+              {editing && <a className="ml-auto text-[13px] text-accent underline" href={`${siteUrl(page.slug)}/${editing.slug}`} target="_blank" rel="noopener noreferrer">Open /{editing.slug}</a>}
+            </div>
+          )}
+          {view === "landing" ? (
+            <LandingPages bp={forBrowser(blueprint)} siteUrl={siteUrl(page.slug)} editBase={base} stats={stats} photos={photos} upload={siteImageTarget.bind(null, businessId)} />
+          ) : view === "page" ? (
+            // Keyed on the setup version and page: after a save elsewhere, the editor starts from what's saved.
+            <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} page={editing} bp={forBrowser(blueprint)} site={site} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(blueprint)} code={siteCode(blueprint, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} />
           ) : (
             <div className="max-w-2xl">
-              <SiteEditor key={blueprint.version} site={site} upload={siteImageTarget.bind(null, businessId)} photos={photos} />
+              <SiteEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} page={editing} site={site} upload={siteImageTarget.bind(null, businessId)} photos={photos} />
             </div>
           )}
         </section>

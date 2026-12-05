@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2 } from "lucide-react";
 import { useEditOptional } from "@/components/edit/editContext";
-import type { Site, SiteSection } from "@/schema/blueprint";
+import type { Site, SitePage, SiteSection } from "@/schema/blueprint";
 import { publishableSections } from "@/engine/site";
 
 type Img = { path: string; name: string };
@@ -23,9 +23,9 @@ const NAMES: Record<SiteSection["type"], string> = { hero: "Top banner", service
  * The owner edits their website's words and photos here: section by section, move, remove, add.
  * Live sections (services, team, hours) only take a title — their content comes from the app.
  */
-export function SiteEditor({ site, upload, photos }: { site: Site; upload: (name: string, size: number, mime: string) => Promise<{ path: string; url: string } | { error: string }>; photos: Record<string, string> }) {
+export function SiteEditor({ site, upload, photos, page }: { /** A landing page instead of the home page. */ page?: SitePage; site: Site; upload: (name: string, size: number, mime: string) => Promise<{ path: string; url: string } | { error: string }>; photos: Record<string, string> }) {
   const edit = useEditOptional();
-  const [sections, setSections] = useState<SiteSection[]>(site.sections);
+  const [sections, setSections] = useState<SiteSection[]>(page?.sections ?? site.sections);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState("");
@@ -46,11 +46,15 @@ export function SiteEditor({ site, upload, photos }: { site: Site; upload: (name
     setMsg(null);
     // Empty quotes and banners are left out rather than published blank.
     const clean = publishableSections(sections);
-    const err = await edit.applyNow([{ op: "setSite", site: { ...site, sections: clean } }], "Update the website");
+    const err = page
+      ? await edit.applyNow([{ op: "putSitePage", page: { ...page, sections: clean } }], `Update ${page.title}`)
+      : await edit.applyNow([{ op: "setSite", site: { ...site, sections: clean } }], "Update the website");
     setBusy(false);
     setMsg(err ? { text: err, bad: true } : { text: "Saved — your website is updated." });
   };
-  const newId = (type: string) => { let n = 1; while (sections.some((s) => s.id === `sec_${type}_${n}`)) n++; return `sec_${type}_${n}`; };
+  // Section ids are unique across the whole site, so a landing page's new sections carry its id.
+  const taken = new Set([...site.sections, ...(site.pages ?? []).flatMap((p) => p.sections), ...sections].map((s) => s.id));
+  const newId = (type: string) => { const pre = page ? `sec_${page.id.slice(3, 24)}_${type}` : `sec_${type}`; let n = 1; while (taken.has(`${pre}_${n}`)) n++; return `${pre}_${n}`; };
   const field = "input py-2";
   return (
     <div className="space-y-3">

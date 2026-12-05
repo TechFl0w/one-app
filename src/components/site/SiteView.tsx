@@ -19,7 +19,7 @@ const hm = (s: string) => {
  * hours come from the app's own data; booking links to the booking page; the contact form adds
  * a lead. Phones first.
  */
-export function SiteView({ bp, sections, catalog, photos, bookHref, contact, currency, edit, code, snapshots, capture }: {
+export function SiteView({ bp, sections, catalog, photos, bookHref, contact, currency, edit, code, snapshots, capture, chrome, pageId, homeHref }: {
   bp: Blueprint;
   sections: SiteSection[];
   catalog: Catalog | null;
@@ -35,8 +35,14 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
   snapshots?: Record<string, string>;
   /** Editor: sections whose snapshot is missing or old, and how to save a new one. */
   capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> };
+  /** The page's own top bar and footer setting (landing pages); default: the home page's. */
+  chrome?: "standard" | "none";
+  /** A landing page's id: its forms tell the lead where they came from. */
+  pageId?: string;
+  /** Landing pages: the business name in the top bar links to the home page. */
+  homeHref?: string;
 }) {
-  const bare = bp.site?.chrome === "none";
+  const bare = (chrome ?? bp.site?.chrome) === "none";
   // One custom section without One App's bar and footer is the whole website: it scrolls itself.
   const fullPage = bare && sections.length === 1 && sections[0].type === "custom";
   const money = moneyFmt(currency);
@@ -67,7 +73,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
               initials(b.name)
             )}
           </span>
-          <span className="truncate text-[15px] font-semibold tracking-[-0.01em]">{b.name}</span>
+          {homeHref ? <a href={homeHref} className="truncate text-[15px] font-semibold tracking-[-0.01em]">{b.name}</a> : <span className="truncate text-[15px] font-semibold tracking-[-0.01em]">{b.name}</span>}
           <span className="ml-auto flex items-center gap-2">
             {phoneHref && <a href={phoneHref} className="num hidden rounded-md px-2.5 py-1.5 text-[13px] text-muted hover:bg-ink/[0.04] hover:text-ink sm:inline-flex">{b.phone}</a>}
             {bookHref ? <a href={bookHref} className="btn-primary py-1.5">Book</a> : contact ? <a href="#contact" className="btn-primary py-1.5">Contact</a> : null}
@@ -251,7 +257,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           case "contact":
             return contact ? (
               <Section key={s.id} id="contact" title={edit ? words(s.id, "title", s.title ?? "Get in touch", "Title") : (s.title ?? "Get in touch")} intro={edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro}>
-                <ContactForm action={contact} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} />
+                <ContactForm action={contact} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} pageId={pageId} />
               </Section>
             ) : null;
           case "custom": {
@@ -274,6 +280,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                   fullPage={fullPage}
                   snapshot={snapshots?.[s.id]}
                   photos={photos}
+                  pageId={pageId}
                   capture={capture?.keys[s.id] ? (html) => void capture.save(s.id, capture.keys[s.id], html) : undefined}
                 />
               </section>

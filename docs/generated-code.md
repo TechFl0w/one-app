@@ -71,6 +71,17 @@ The self-check pictures it in Settings › Website.
   (styles isolated) with the section's CSS; the live frame covers it once running, and it stays as
   the fallback if the section fails.
 
+### Landing pages
+
+`site.pages[]`: `{ id: "lp_…", slug, title, description?, image?, sections, chrome?, noindex? }`, at
+`/s/<site>/<slug>` (or `<site>.oneapp.site/<slug>`). Ops `putSitePage` / `removeSitePage` (safe,
+undoable); `write_component` with `site.page` designs one (a new page is made). Section ids are unique
+across the whole site. Each page has its own title, link-preview text and picture (`/s/<site>/og?page=…`
+redirects to a freshly signed photo, because social apps fetch it whenever they like). Forms send the
+page and the visitor's `utm_*` tags; the lead gets them in a "Source"-like field or under its message.
+Visits (counted by the visitor's browser, once per session) and leads per page per day are in
+`site_page_stats`; Settings › Website › Landing pages shows the last 30 days and copies tagged links.
+
 ## Server sandbox (automations, API connections, webhooks)
 
 - `blueprint.functions[]`: `{ id: "fn_…", label, source, compiled, hosts[], webhook? }`. Saving one is

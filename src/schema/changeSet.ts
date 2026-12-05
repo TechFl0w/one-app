@@ -11,6 +11,8 @@ import {
   DocumentId,
   RecurringCharge,
   Site,
+  SitePage,
+  SitePageId,
   FunctionId,
   ServerFunction,
   Theme,
@@ -68,6 +70,9 @@ export const Operation = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("removeRecurring"), recurringId: z.string() }),
   /** Replace the public website (sections, contact form); null removes it. */
   z.strictObject({ op: z.literal("setSite"), site: Site.nullable() }),
+  /** Adds or replaces one landing page (matched by id); the website must exist. */
+  z.strictObject({ op: z.literal("putSitePage"), page: SitePage }),
+  z.strictObject({ op: z.literal("removeSitePage"), pageId: SitePageId }),
   /** The live count next to the page in the menu; null removes it. */
   z.strictObject({ op: z.literal("setPageBadge"), pageId: PageId, badge: Page.shape.badge.unwrap().nullable() }),
   /** Full menu order: every page id, in the new order. */
@@ -144,6 +149,8 @@ export const OP_RISK: Record<OpName, "safe" | "risky"> = {
   setPageIcon: "safe",
   setPageBadge: "safe",
   setSite: "safe",
+  putSitePage: "safe",
+  removeSitePage: "safe",
   setDocument: "safe",
   removeDocument: "risky",
   setRecurring: "risky",

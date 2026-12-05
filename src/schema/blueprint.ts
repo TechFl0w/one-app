@@ -771,6 +771,30 @@ export const SiteSection = z.discriminatedUnion("type", [
 ]);
 export type SiteSection = z.infer<typeof SiteSection>;
 
+/** Addresses a landing page can't take (they're the site's own routes). */
+export const RESERVED_PAGE_SLUGS = ["og", "book", "api", "s", "demo", "admin", "login", "sitemap", "robots"];
+export const SitePageId = z.string().regex(/^lp_[a-z0-9_]{1,40}$/);
+
+/**
+ * A landing page: its own address on the website (/s/<site>/<slug>) for one offer, campaign or
+ * ad. Same sections as the home page (custom ones for any design); its own title, description and
+ * share picture, which social apps show when the link is posted.
+ */
+export const SitePage = z.strictObject({
+  id: SitePageId,
+  slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/, "lowercase letters, numbers and dashes"),
+  /** The page's name in Settings, the browser tab and link previews. */
+  title: z.string().min(1).max(80),
+  description: z.string().max(200).optional(),
+  /** The picture link previews show (Instagram, Facebook, WhatsApp, LinkedIn, X). */
+  image: SiteImage.optional(),
+  sections: z.array(SiteSection).max(24),
+  chrome: z.enum(["standard", "none"]).optional(),
+  /** Keep it out of search engines (ad-only pages, short offers). */
+  noindex: z.boolean().optional(),
+});
+export type SitePage = z.infer<typeof SitePage>;
+
 export const Site = z.strictObject({
   enabled: z.boolean(),
   /** For search engines and link previews. */
@@ -779,6 +803,10 @@ export const Site = z.strictObject({
   sections: z.array(SiteSection).max(24),
   /** One App's top bar and footer around the sections; "none" when a custom section brings its own. */
   chrome: z.enum(["standard", "none"]).optional(),
+  /** The home page's link-preview picture. */
+  image: SiteImage.optional(),
+  /** Landing pages for offers, campaigns and ads. */
+  pages: z.array(SitePage).max(50).optional(),
   /** Where the contact form's messages go: a record in this table (a lead or client). */
   contact: z
     .strictObject({ table: TableId, name: FieldId, email: FieldId.optional(), phone: FieldId.optional(), message: FieldId.optional() })
@@ -946,11 +974,24 @@ export const Blueprint = BlueprintShape.superRefine((bp, ctx) => {
     else for (const k of ["name", "email", "phone", "message"] as const) if (c[k] && !fieldsOf(c.table).has(c[k]!)) issue(["site", "contact", k], `unknown field ${c[k]} on ${c.table}`);
   }
   if (bp.site) {
+    // Section ids are unique across the whole site (a section's saved snapshot is found by its id).
     const ids = new Set<string>();
-    bp.site.sections.forEach((sec, i) => {
-      if (ids.has(sec.id)) issue(["site", "sections", i, "id"], `duplicate section id ${sec.id}`);
-      ids.add(sec.id);
-      if (sec.type === "custom" && !(bp.components ?? []).some((c) => c.id === sec.component)) issue(["site", "sections", i, "component"], `unknown component ${sec.component}`);
+    const checkSections = (sections: SiteSection[], at: (string | number)[]) =>
+      sections.forEach((sec, i) => {
+        if (ids.has(sec.id)) issue([...at, i, "id"], `duplicate section id ${sec.id}`);
+        ids.add(sec.id);
+        if (sec.type === "custom" && !(bp.components ?? []).some((c) => c.id === sec.component)) issue([...at, i, "component"], `unknown component ${sec.component}`);
+      });
+    checkSections(bp.site.sections, ["site", "sections"]);
+    const pageIds = new Set<string>();
+    const slugs = new Set<string>();
+    (bp.site.pages ?? []).forEach((pg, pi) => {
+      if (pageIds.has(pg.id)) issue(["site", "pages", pi, "id"], `duplicate landing page id ${pg.id}`);
+      pageIds.add(pg.id);
+      if (slugs.has(pg.slug)) issue(["site", "pages", pi, "slug"], `another landing page already uses /${pg.slug}`);
+      if (RESERVED_PAGE_SLUGS.includes(pg.slug)) issue(["site", "pages", pi, "slug"], `/${pg.slug} is reserved`);
+      slugs.add(pg.slug);
+      checkSections(pg.sections, ["site", "pages", pi, "sections"]);
     });
   }
 

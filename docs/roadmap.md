@@ -64,4 +64,6 @@ editing, grouped automations, private fields, starter icons; one-page website (`
 
 Still to do: design studio; `<business>.oneapp.site` and custom domains (needs the domain);
 two-way Google/Outlook sync and QuickBooks/Xero sync (need OAuth apps). Done since: editing site text in place
-(Settings › Website › On the page).
+(Settings › Website › On the page); websites in any look (custom sections from a design, crawlable
+snapshots); landing pages for offers, posts and ads (`site.pages`, `/s/<slug>/<page>`, link previews,
+leads tagged with page and UTM, visits and leads per page in Settings › Website › Landing pages).

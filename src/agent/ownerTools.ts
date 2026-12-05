@@ -28,7 +28,7 @@ import type { BuildPlan, OwnerBackend, PendingAction } from "./types";
 import { recordUpdateIsRisky } from "@/engine/risk";
 import { availableSlots, bookSlot } from "@/booking/service";
 import { overlapFixOps } from "@/engine/editing";
-import { withSiteSection } from "@/engine/site";
+import { defaultSite, withLandingSection, withSiteSection } from "@/engine/site";
 import { applyChangeSet } from "@/engine/changeSet";
 import { compileComponent, compileFunction } from "@/codegen/compile";
 import { checkDataRules } from "@/engine/dataRules";
@@ -51,7 +51,7 @@ export interface ToolEffects {
   changed?: boolean;
   preview?: { summary: string; ops: OpPreview[]; undo: UndoToken };
   /** Components written this turn: the browser sends back a picture so the assistant can check them. */
-  verify?: { componentId: string; pageId?: string; site?: boolean }[];
+  verify?: { componentId: string; pageId?: string; site?: boolean; sitePage?: string }[];
   /** The current multi-step build plan (the chat keeps going until every step is done). */
   plan?: BuildPlan;
 }
@@ -260,6 +260,10 @@ export const OWNER_TOOLS: OwnerTool[] = [
           title: z.string().max(120).optional(),
           images: z.array(z.strictObject({ path: z.string().min(1).max(500), name: z.string().max(255) })).max(24).optional().describe("The owner's uploaded photos it shows (useSite().images, same order)"),
           fonts: z.array(z.string().regex(/^[A-Za-z0-9 ]{2,40}$/)).max(3).optional().describe("Google Fonts families the design uses, e.g. [\"Space Grotesk\"]"),
+          page: z.string().regex(/^lp_[a-z0-9_]{1,40}$/).optional().describe("A landing page (lp_…) instead of the home page; a new one is made with slug and pageTitle"),
+          slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/).optional().describe("New landing page's address: /s/<site>/<slug>"),
+          pageTitle: z.string().min(1).max(80).optional().describe("Landing page title (browser tab, link previews)"),
+          description: z.string().max(200).optional().describe("Landing page's link-preview text"),
         })
         .optional()
         .describe("Show it on the public website instead of in the app"),
@@ -290,6 +294,9 @@ export const OWNER_TOOLS: OwnerTool[] = [
       } else if (i.newPage) {
         const order = Math.max(-1, ...bp.pages.map((p) => p.menuOrder)) + 1;
         ops.push({ op: "addPage", page: { id: i.newPage.id, label: i.newPage.label, ...(i.newPage.icon ? { icon: i.newPage.icon } : {}), menuOrder: order, hidden: false, layout: { columns: GRID_COLUMNS, blocks: [block(0, 0, GRID_COLUMNS, 8)] } } });
+      } else if (i.site?.page) {
+        if (!bp.site) ops.push({ op: "setSite", site: defaultSite(bp) });
+        ops.push({ op: "putSitePage", page: withLandingSection(bp, i.id, { ...i.site, page: i.site.page }, i.props) });
       } else if (i.site) {
         ops.push({ op: "setSite", site: withSiteSection(bp, i.id, i.site, i.props) });
       } else if (i.page) {
@@ -307,10 +314,12 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops: tidy });
       fx.changed = true;
       fx.preview = { summary: i.summary, ops: p.ok ? p.ops : [], undo: r.undo };
-      const onSite = !!i.site || (!i.newPage && !i.page && !!bp.site?.sections.some((x) => x.type === "custom" && x.component === i.id));
-      const shownOn = onSite ? undefined : (i.newPage?.id ?? i.page ?? bp.pages.find((pg) => pg.layout.blocks.some((x) => x.type === "custom" && x.options?.component === i.id))?.id);
-      (fx.verify ??= []).push({ componentId: i.id, ...(shownOn ? { pageId: shownOn } : {}), ...(onSite ? { site: true } : {}) });
-      return { applied: i.summary, component: i.id, ...(i.newPage ? { page: i.newPage.id } : i.page ? { page: i.page, block: blockId } : i.site ? { website: i.site.section } : {}), ...(rules.warnings.length ? { fix_next: rules.warnings } : {}) };
+      // Where it shows on the website (home page, or a landing page), for the self-check.
+      const sitePage = i.site ? (i.site.page ?? "home") : !i.newPage && !i.page ? (bp.site?.sections.some((x) => x.type === "custom" && x.component === i.id) ? "home" : bp.site?.pages?.find((p) => p.sections.some((x) => x.type === "custom" && x.component === i.id))?.id) : undefined;
+      const shownOn = sitePage ? undefined : (i.newPage?.id ?? i.page ?? bp.pages.find((pg) => pg.layout.blocks.some((x) => x.type === "custom" && x.options?.component === i.id))?.id);
+      (fx.verify ??= []).push({ componentId: i.id, ...(shownOn ? { pageId: shownOn } : {}), ...(sitePage ? { site: true, ...(sitePage !== "home" ? { sitePage } : {}) } : {}) });
+      const landing = i.site?.page ? ops.find((o) => o.op === "putSitePage") : undefined;
+      return { applied: i.summary, component: i.id, ...(i.newPage ? { page: i.newPage.id } : i.page ? { page: i.page, block: blockId } : i.site ? { website: i.site.section, ...(landing && landing.op === "putSitePage" ? { landing_page: `/s/<site>/${landing.page.slug}` } : {}) } : {}), ...(rules.warnings.length ? { fix_next: rules.warnings } : {}) };
     },
   }),
 

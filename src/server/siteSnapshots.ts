@@ -3,12 +3,13 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Blueprint } from "@/schema/blueprint";
 import { resolvePhotos, snapshotInput } from "@/engine/siteSnapshot";
+import { allSiteSections } from "@/engine/site";
 import { snapshotMarkup } from "@/components/sandbox/srcdoc";
 
 /** The current key of every custom section: a saved snapshot is only served while it matches. */
 export function snapshotKeys(bp: Blueprint): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const s of bp.site?.sections ?? []) {
+  for (const s of allSiteSections(bp.site)) {
     if (s.type !== "custom") continue;
     const c = bp.components?.find((x) => x.id === s.component);
     out[s.id] = createHash("sha256").update(snapshotInput(s, c)).digest("hex");
@@ -30,7 +31,7 @@ export async function siteSnapshots(db: SupabaseClient, businessId: string, bp: 
   const out: Record<string, string> = {};
   for (const r of rows) {
     if (keys[r.section_id] !== r.key) continue;
-    const s = bp.site!.sections.find((x) => x.id === r.section_id);
+    const s = allSiteSections(bp.site).find((x) => x.id === r.section_id);
     const c = s?.type === "custom" ? bp.components?.find((x) => x.id === s.component) : undefined;
     out[r.section_id] = snapshotMarkup(resolvePhotos(r.html, photos), bp.theme, c?.css);
   }

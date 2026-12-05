@@ -3,6 +3,8 @@
 import { publicSite } from "@/server/site";
 import { RecordError } from "@/engine/records";
 import { optInValues } from "@/integrations/consent";
+import { leadSource, sourceField } from "@/engine/site";
+import { countSiteEvent } from "@/server/siteStats";
 
 /** The website's contact form: adds the person to the business (a lead or client record). */
 export async function submitContact(slug: string, _prev: { ok?: boolean; message?: string }, form: FormData): Promise<{ ok?: boolean; message?: string }> {
@@ -21,12 +23,31 @@ export async function submitContact(slug: string, _prev: { ok?: boolean; message
   const values: Record<string, unknown> = { [c.name]: name };
   if (c.email && email) values[c.email] = email;
   if (c.phone && phone) values[c.phone] = phone;
-  if (c.message && message) values[c.message] = message;
+  // Where the lead came from: the landing page and the ad or post's tags, in a "Source" field or the message.
+  const pageId = String(form.get("page") ?? "");
+  const page = s.blueprint.site?.pages?.find((p) => p.id === pageId) ?? null;
+  const utm = (k: string) => String(form.get(`utm_${k}`) ?? "").slice(0, 100);
+  const via = leadSource(page, { source: utm("source"), medium: utm("medium"), campaign: utm("campaign") });
+  const sourceTo = sourceField(s.blueprint);
+  if (via && sourceTo) values[sourceTo] = via;
+  if (c.message && (message || (via && !sourceTo))) values[c.message] = via && !sourceTo ? `${message}${message ? "\n\n" : ""}(via ${via})` : message;
   Object.assign(values, optInValues(s.blueprint.tables.find((t) => t.id === c.table), form.get("opt_in") === "true"));
   try {
     await s.backend.createRecord(c.table, values);
+    await countSiteEvent(s.businessId, page?.id ?? "home", "lead").catch(() => {});
     return { ok: true, message: `Thanks, ${name.split(" ")[0]} — ${s.blueprint.business.name} will get back to you soon.` };
   } catch (e) {
     return { message: e instanceof RecordError ? e.message : "Something went wrong. Please try again." };
   }
+}
+
+/**
+ * A visit to the website or one of its landing pages, sent by the visitor's browser once the page
+ * shows (so crawlers and link previews aren't counted).
+ */
+export async function countVisit(slug: string, pageId: string): Promise<void> {
+  if (slug === "demo") return;
+  const s = await publicSite(slug);
+  if (!s || (pageId !== "home" && !s.blueprint.site?.pages?.some((p) => p.id === pageId))) return;
+  await countSiteEvent(s.businessId, pageId, "view").catch(() => {});
 }

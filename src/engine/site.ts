@@ -1,4 +1,4 @@
-import type { Blueprint, Site, SiteSection } from "@/schema/blueprint";
+import { RESERVED_PAGE_SLUGS, type Blueprint, type Site, type SitePage, type SiteSection } from "@/schema/blueprint";
 import type { SiteData } from "@/sandbox/protocol";
 
 /**
@@ -113,7 +113,9 @@ export function sitePhotoPaths(bp: Blueprint, cat: { services: { photo?: string 
   return [
     bp.business.logo?.path,
     bp.business.cover?.path,
-    ...(bp.site?.sections ?? []).flatMap((x) => ("image" in x && x.image ? [x.image.path] : "images" in x && x.images ? x.images.map((i) => i.path) : [])),
+    bp.site?.image?.path,
+    ...(bp.site?.pages ?? []).map((p) => p.image?.path),
+    ...allSiteSections(bp.site).flatMap((x) => ("image" in x && x.image ? [x.image.path] : "images" in x && x.images ? x.images.map((i) => i.path) : [])),
     ...(cat?.services.map((x) => x.photo) ?? []),
     ...(cat?.practitioners.map((p) => p.photo) ?? []),
   ];
@@ -124,9 +126,14 @@ export function sitePhotoPaths(bp: Blueprint, cat: { services: { photo?: string 
 /** The compiled code a page needs for its custom sections, by component id. */
 export type SiteCode = Record<string, { compiled: string; css?: string; label: string }>;
 
-/** Only the components the site's custom sections show (never the app's other screens). */
-export function siteCode(bp: Blueprint): SiteCode {
-  const used = new Set((bp.site?.sections ?? []).flatMap((s) => (s.type === "custom" ? [s.component] : [])));
+/** Every section of the website: the home page's, then each landing page's. */
+export function allSiteSections(site: Site | undefined): SiteSection[] {
+  return [...(site?.sections ?? []), ...(site?.pages ?? []).flatMap((p) => p.sections)];
+}
+
+/** Only the components these sections show (default: the home page's), never the app's other screens. */
+export function siteCode(bp: Blueprint, sections: SiteSection[] = bp.site?.sections ?? []): SiteCode {
+  const used = new Set(sections.flatMap((s) => (s.type === "custom" ? [s.component] : [])));
   return Object.fromEntries((bp.components ?? []).filter((c) => used.has(c.id)).map((c) => [c.id, { compiled: c.compiled, label: c.label, ...(c.css ? { css: c.css } : {}) }]));
 }
 
@@ -156,19 +163,24 @@ export function siteData(
   };
 }
 
-/**
- * The site with a component shown as a section: `wholePage` makes it the whole website (its own
- * nav and footer, so One App's are hidden); otherwise it replaces the section with that id, or is
- * added after `after` (else at the end). A business without a website gets one, made from its setup.
- */
-export function withSiteSection(
-  bp: Blueprint,
-  component: string,
-  at: { section: string; wholePage?: boolean; after?: string; title?: string; images?: { path: string; name: string }[]; fonts?: string[] },
-  props?: Record<string, unknown>,
-): Site {
-  const site = bp.site ?? defaultSite(bp);
-  const old = site.sections.find((s) => s.id === at.section);
+/** Where a custom section goes: the home page, or a landing page (made if it doesn't exist yet). */
+export type SiteSectionTarget = {
+  section: string;
+  wholePage?: boolean;
+  after?: string;
+  title?: string;
+  images?: { path: string; name: string }[];
+  fonts?: string[];
+  /** A landing page (lp_…); a new one also needs slug and pageTitle. */
+  page?: string;
+  slug?: string;
+  pageTitle?: string;
+  description?: string;
+};
+
+/** Places a section among others: replaces the one with that id, or goes after `after` (else at the end). */
+function placeSection<T extends { sections: SiteSection[]; chrome?: "standard" | "none" }>(holder: T, component: string, at: SiteSectionTarget, props?: Record<string, unknown>): T {
+  const old = holder.sections.find((s) => s.id === at.section);
   const keep = old?.type === "custom" ? old : undefined;
   const section: SiteSection = {
     id: at.section,
@@ -179,13 +191,91 @@ export function withSiteSection(
     ...(at.images ? { images: at.images } : keep?.images ? { images: keep.images } : {}),
     ...(at.fonts ? { fonts: at.fonts } : keep?.fonts ? { fonts: keep.fonts } : {}),
   } as SiteSection;
-  if (at.wholePage) return { ...site, sections: [section], chrome: "none" };
-  const rest = site.sections.filter((s) => s.id !== at.section);
+  if (at.wholePage) return { ...holder, sections: [section], chrome: "none" };
+  const rest = holder.sections.filter((s) => s.id !== at.section);
   let sections: SiteSection[];
-  if (old) sections = site.sections.map((s) => (s.id === at.section ? section : s));
+  if (old) sections = holder.sections.map((s) => (s.id === at.section ? section : s));
   else {
     const i = at.after ? rest.findIndex((s) => s.id === at.after) : -1;
     sections = i >= 0 ? [...rest.slice(0, i + 1), section, ...rest.slice(i + 1)] : [...rest, section];
   }
-  return { ...site, sections: sections.slice(0, 24) };
+  return { ...holder, sections: sections.slice(0, 24) };
+}
+
+/**
+ * The home page with a component shown as a section: `wholePage` makes it the whole page (its own
+ * nav and footer, so One App's are hidden); otherwise it replaces the section with that id, or is
+ * added after `after` (else at the end). A business without a website gets one, made from its setup.
+ */
+export function withSiteSection(bp: Blueprint, component: string, at: SiteSectionTarget, props?: Record<string, unknown>): Site {
+  return placeSection(bp.site ?? defaultSite(bp), component, at, props);
+}
+
+/** The same on a landing page; a page that doesn't exist yet is made (it needs a slug and a title). */
+export function withLandingSection(bp: Blueprint, component: string, at: SiteSectionTarget & { page: string }, props?: Record<string, unknown>): SitePage {
+  const existing = bp.site?.pages?.find((p) => p.id === at.page);
+  const base: SitePage = existing ?? {
+    id: at.page,
+    slug: at.slug ?? landingSlug(at.pageTitle ?? at.page.slice(3), bp),
+    title: at.pageTitle ?? "Landing page",
+    ...(at.description ? { description: at.description } : {}),
+    sections: [],
+  };
+  const page = placeSection(base, component, at, props);
+  return { ...page, ...(at.pageTitle ? { title: at.pageTitle } : {}), ...(at.description ? { description: at.description } : {}), ...(at.slug && !existing ? { slug: at.slug } : {}) };
+}
+
+// ---------- landing pages ----------
+
+/** A free address for a new landing page, from its title ("Winter sale!" → "winter-sale"). */
+export function landingSlug(title: string, bp: Blueprint): string {
+  const base = title.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "offer";
+  const taken = new Set([...(bp.site?.pages ?? []).map((p) => p.slug), ...RESERVED_PAGE_SLUGS]);
+  let slug = base;
+  for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+  return slug;
+}
+
+/** A free lp_… id for a new landing page. */
+export function landingId(slug: string, bp: Blueprint): string {
+  const base = `lp_${slug.replace(/-/g, "_").slice(0, 34)}`;
+  const taken = new Set((bp.site?.pages ?? []).map((p) => p.id));
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}_${n}`;
+  return id;
+}
+
+/**
+ * A first version of a landing page for one offer: a top banner with the offer and one action
+ * (book, or the contact form), the live services when booking is on, and the contact form. The
+ * owner (or the assistant) designs it from there.
+ */
+export function newLandingPage(bp: Blueprint, o: { title: string; offer?: string; slug?: string }): SitePage {
+  const slug = o.slug || landingSlug(o.title, bp);
+  const id = landingId(slug, bp);
+  const n = id.slice(3);
+  const booking = !!bp.scheduling;
+  const contact = !!(bp.site?.contact ?? contactTarget(bp));
+  const sections: SiteSection[] = [
+    { id: `sec_${n}_hero`.slice(0, 44), type: "hero", title: o.title.slice(0, 120), ...(o.offer ? { subtitle: o.offer.slice(0, 300) } : {}), ...(booking ? { cta: "book" as const } : contact ? { cta: "contact" as const } : {}) },
+    ...(booking ? [{ id: `sec_${n}_services`.slice(0, 44), type: "services" as const, title: "Book now" }] : []),
+    ...(contact ? [{ id: `sec_${n}_contact`.slice(0, 44), type: "contact" as const, title: booking ? "Questions? Get in touch" : "Claim this offer", intro: booking ? undefined : "Leave your details and we’ll get back to you." }] : []),
+  ];
+  return { id, slug, title: o.title.slice(0, 80), ...(o.offer ? { description: o.offer.slice(0, 200) } : {}), sections };
+}
+
+/**
+ * Where a lead came from, for the lead's record: the landing page and the ad or post's UTM tags
+ * ("Winter sale page · instagram / story / dec-promo"). Empty for the home page without tags.
+ */
+export function leadSource(page: { title: string } | null, utm: { source?: string; medium?: string; campaign?: string }): string {
+  const tags = [utm.source, utm.medium, utm.campaign].map((x) => (x ?? "").replace(/[^\w .:@-]/g, "").trim().slice(0, 60)).filter(Boolean);
+  return [page ? `${page.title} page` : tags.length ? "Website" : "", tags.join(" / ")].filter(Boolean).join(" · ").slice(0, 200);
+}
+
+/** The contact table's field for where a lead came from ("Source", "Campaign", "How did you hear…"), if it has one. */
+export function sourceField(bp: Blueprint): string | undefined {
+  const c = bp.site?.contact;
+  const t = c ? bp.tables.find((x) => x.id === c.table) : undefined;
+  return t?.fields.find((f) => (f.type === "text" || f.type === "long_text") && /source|campaign|channel|hear|referr/i.test(f.label))?.id;
 }

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { Blueprint } from "@/schema/blueprint";
 import { demoBlueprint } from "@/demo/salon";
 import { TEMPLATES } from "@/templates";
-import { defaultSite, publishableSections, setSectionText, siteCode, siteData, withSiteSection } from "./site";
-import { applyChangeSet } from "./changeSet";
+import { allSiteSections, defaultSite, landingSlug, leadSource, newLandingPage, publishableSections, setSectionText, siteCode, siteData, sitePhotoPaths, withLandingSection, withSiteSection } from "./site";
+import { applyChangeSet, undoChangeSet } from "./changeSet";
 
 describe("default website", () => {
   it("a salon gets booking, services, team, hours and a contact form that adds clients", () => {
@@ -104,5 +104,59 @@ describe("custom website sections (any design)", () => {
     expect(d.images).toEqual(["https://x/a"]);
     expect(d.hours?.mon?.[0]).toMatchObject({ start: expect.any(String), end: expect.any(String) });
     expect(d).toMatchObject({ booking: true, contact: true, currency: "CAD" });
+  });
+});
+
+describe("landing pages (offers, posts and ads)", () => {
+  const bp = { ...demoBlueprint, site: defaultSite(demoBlueprint) };
+  const put = (b: typeof bp, page: ReturnType<typeof newLandingPage>) => applyChangeSet(b, { baseVersion: b.version, source: "ui", ops: [{ op: "putSitePage", page }] });
+
+  it("a new one is made for one offer: headline, booking, contact form; its own address", () => {
+    const page = newLandingPage(bp, { title: "Winter sale: 20% off gel nails!", offer: "Book before Dec 31." });
+    expect(page).toMatchObject({ id: "lp_winter_sale_20_off_gel_nails", slug: "winter-sale-20-off-gel-nails", title: "Winter sale: 20% off gel nails!", description: "Book before Dec 31." });
+    expect(page.sections.map((x) => x.type)).toEqual(["hero", "services", "contact"]);
+    expect(page.sections[0]).toMatchObject({ cta: "book", subtitle: "Book before Dec 31." });
+    const r = put(bp, page);
+    expect(Blueprint.parse(r.blueprint).site?.pages).toHaveLength(1);
+    // Undo takes it away again.
+    const undone = undoChangeSet(r.blueprint, r.inverse);
+    expect(undone.blueprint.site?.pages).toBeUndefined();
+  });
+
+  it("addresses never clash, and reserved ones are skipped", () => {
+    const first = newLandingPage(bp, { title: "Spring offer" });
+    const b2 = put(bp, first).blueprint as typeof bp;
+    expect(landingSlug("Spring offer", b2)).toBe("spring-offer-2");
+    expect(newLandingPage(b2, { title: "Spring offer" }).id).toBe("lp_spring_offer_2");
+    expect(landingSlug("OG", bp)).toBe("og-2");
+    expect(landingSlug("Café crème ☕", bp)).toBe("cafe-creme");
+  });
+
+  it("the website checks addresses and section ids across all its pages", () => {
+    const a = newLandingPage(bp, { title: "Offer A" });
+    const b2 = put(bp, a).blueprint as typeof bp;
+    expect(() => put(b2, { ...newLandingPage(b2, { title: "Offer B" }), slug: a.slug })).toThrow(/already uses \/offer-a/);
+    expect(() => put(bp, { ...a, slug: "book" })).toThrow(/reserved/);
+    expect(() => put(bp, { ...a, sections: [{ id: "sec_hero", type: "hero", title: "x" }] })).toThrow(/already exis/);
+    expect(() => applyChangeSet(demoBlueprint, { baseVersion: demoBlueprint.version, source: "ui", ops: [{ op: "putSitePage", page: a }] })).toThrow(/Make the website first/);
+  });
+
+  it("a design can be the whole landing page, and the site's photos and code include it", () => {
+    const comp = { id: "cmp_offer", label: "Offer", source: "x", compiled: "y" };
+    const page = withLandingSection({ ...bp, components: [comp] }, "cmp_offer", { page: "lp_xmas", slug: "xmas", pageTitle: "Christmas gift cards", section: "sec_xmas_page", wholePage: true, images: [{ path: "b/1/x.jpg", name: "x.jpg" }] });
+    expect(page).toMatchObject({ id: "lp_xmas", slug: "xmas", title: "Christmas gift cards", chrome: "none", sections: [{ type: "custom", component: "cmp_offer" }] });
+    const b2 = { ...bp, components: [comp], site: { ...bp.site, pages: [page] } };
+    expect(Blueprint.parse(b2).site?.pages?.[0].id).toBe("lp_xmas");
+    expect(allSiteSections(b2.site).map((x) => x.id)).toContain("sec_xmas_page");
+    expect(sitePhotoPaths(b2, null)).toContain("b/1/x.jpg");
+    expect(Object.keys(siteCode(b2, page.sections))).toEqual(["cmp_offer"]);
+    expect(siteCode(b2)).toEqual({}); // the home page doesn't ship the landing page's code
+  });
+
+  it("leads say which page and which post or ad they came from", () => {
+    expect(leadSource({ title: "Winter sale" }, { source: "instagram", medium: "social", campaign: "winter-sale" })).toBe("Winter sale page · instagram / social / winter-sale");
+    expect(leadSource(null, { source: "google", campaign: "brand" })).toBe("Website · google / brand");
+    expect(leadSource(null, {})).toBe("");
+    expect(leadSource({ title: "X" }, { source: "<script>" })).toBe("X page · script");
   });
 });

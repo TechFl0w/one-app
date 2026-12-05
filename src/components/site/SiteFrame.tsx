@@ -6,6 +6,7 @@ import type { Theme } from "@/schema/blueprint";
 import { sandboxSrcdoc } from "@/components/sandbox/srcdoc";
 import { registerCapture } from "@/components/sandbox/captureRegistry";
 import { tokenizePhotos } from "@/engine/siteSnapshot";
+import { utmFromLocation } from "./visit";
 
 type ContactAction = (prev: { ok?: boolean; message?: string }, form: FormData) => Promise<{ ok?: boolean; message?: string }>;
 const noop = () => () => {};
@@ -31,7 +32,7 @@ function scroller(el: HTMLElement | null): HTMLElement | null {
  * section fails); the live frame covers it once it's running. `capture`: in the editor, the
  * rendered HTML is handed over to be saved as the new snapshot.
  */
-export function SiteFrame({ componentId, title, compiled, css, props, site, theme, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos }: {
+export function SiteFrame({ componentId, title, compiled, css, props, site, theme, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos, pageId }: {
   componentId: string;
   title: string;
   compiled: string;
@@ -48,6 +49,8 @@ export function SiteFrame({ componentId, title, compiled, css, props, site, them
   capture?: (html: string) => void;
   /** Signed photo links shown in the section (so a snapshot stores paths, not expiring links). */
   photos?: Record<string, string>;
+  /** The landing page it's on (leads show where they came from). */
+  pageId?: string;
 }) {
   // Full screen only on the live site; the editor shows a full page in a scrolling box of its own.
   const screen = fullPage && !preview;
@@ -126,6 +129,8 @@ export function SiteFrame({ componentId, title, compiled, css, props, site, them
           form.set("email", email);
           form.set("phone", phone);
           form.set("message", text(f.message, 2000));
+          if (pageId) form.set("page", pageId);
+          for (const [k, v] of Object.entries(utmFromLocation())) if (v) form.set(k, v);
           const r = await contact({}, form);
           if (!r.ok) throw new Error(r.message ?? "Something went wrong. Please try again.");
           value = r.message ?? "Thanks — we’ll be in touch.";
@@ -147,7 +152,7 @@ export function SiteFrame({ componentId, title, compiled, css, props, site, them
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [contact, bookHref, preview]);
+  }, [contact, bookHref, preview, pageId]);
 
   // The assistant's self-check pictures the section the same way it pictures app screens.
   const captures = useRef(new Map<number, (url: string | null) => void>());
