@@ -33,4 +33,5 @@ E. Space & equipment rental — chair/booth, desks, studios, courts, equipment, 
 F. Hospitality slots — escape rooms, tours (restaurants: low priority)
 
 ## Not in v1
-Owner WhatsApp line, in-person card readers, template marketplace, custom code steps, long-term two-way sync.
+Owner WhatsApp line, in-person card readers, long-term two-way sync with competitor tools.
+Planned after v1: shareable packs and a public gallery (docs/connect-anything.md).

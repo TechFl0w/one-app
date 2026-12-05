@@ -64,6 +64,7 @@ Owners then connect in Settings › Integrations › Mailchimp: sign in, pick an
   restricted, require yearly CASA assessment.
 
 ## Long tail
+Anything not listed here: the owner asks for it in chat and the AI builds it (docs/connect-anything.md).
 Integration service (Nango / Composio / Pipedream Connect) for Etsy, Shopify, QuickBooks, Square, etc.,
 plus generic webhook in/out. Every connector is described once (auth, triggers, actions, fields) and used by the
 automation builder, the agents and the MCP server alike.

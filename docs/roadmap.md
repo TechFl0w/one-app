@@ -17,6 +17,16 @@ for it at the moment it's needed ("Connect Stripe so Sarah can pay this invoice 
     "Send me news and offers" tick on the booking page and contact form (when the table has a marketing box).
     Next: Instagram/Facebook messages in the Inbox (needs Meta app review).
 
+## Next — Connect anything, learn, share (docs/connect-anything.md)
+31. **Connect X in chat** — described connectors in `connections[]`, key form and test inside the chat,
+    `external_ids` so syncs update instead of duplicating. First targets: a key-based API and a webhook.
+32. **OAuth broker** — sign-in button in the chat, tokens in Vault, added by the sandbox firewall;
+    QuickBooks and Xero first (finishes 28), then an integration service for the long tail.
+33. **Recipes** — kept connectors become candidates; control center promotes, versions and fixes them;
+    the agent uses a recipe before writing new code.
+34. **Packs** — export a slice of a blueprint, install with table mapping and preview, share by link.
+35. **Gallery** — public packs, reviewed, ranked by installs kept and health per business type.
+
 ## Phase 0 — Foundation
 1. Next.js + TypeScript + Supabase project, auth, `businesses` + `memberships`, RLS policies.
 2. zod schemas for the blueprint (`src/schema/`) + `blueprints` / `blueprint_history` tables.
