@@ -13,15 +13,8 @@ const DARK = { ground: "#111312", card: "#171a18", line: "#282c29", ink: "#e9eae
 const V = process.env.NEXT_PUBLIC_SANDBOX_VERSION ?? "dev";
 
 /** `css`: the screen's precompiled styles; without it the frame compiles Tailwind in the browser (older screens). */
-export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string, dark = false): string {
-  // Dark mode keeps the dark palette and only carries the business's accent over (lifted to read on dark).
-  const d = dark ? darkThemeVars(theme) : {};
-  const base = dark ? DARK : LIGHT;
-  const c = dark
-    ? { ...base, ...(d["--accent"] ? { accent: d["--accent"], accentHover: d["--accent-hover"], accentTint: d["--accent-tint"], onAccent: d["--on-accent"] } : {}) }
-    : { ...base, ...theme?.colors };
-  const font = theme?.font ?? BUILT_IN_FONT;
-  const heading = theme?.headingFont ?? font;
+/** `site`: a public website section — it may show photos from https addresses and load its own Google Fonts. */
+export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string, dark = false, site?: { fonts?: string[] }): string {
   const fonts = themeFontsHref({ font: theme?.font, headingFont: theme?.headingFont }) ?? "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap";
   const csp = [
     "default-src 'none'",
@@ -29,7 +22,8 @@ export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string, da
     `script-src ${appOrigin}/sandbox/ 'unsafe-eval'`,
     `style-src 'unsafe-inline' ${appOrigin}/sandbox/ https://fonts.googleapis.com`,
     "font-src https://fonts.gstatic.com",
-    `img-src ${appOrigin} data: blob:`,
+    // Website photos are signed storage links; nothing private is in a website frame to leak.
+    `img-src ${appOrigin} data: blob:${site ? " https:" : ""}`,
     "connect-src 'none'",
     "form-action 'none'",
     "base-uri 'none'",
@@ -50,17 +44,40 @@ export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string, da
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="${fonts}">
+${(site?.fonts ?? []).filter((f) => /^[A-Za-z0-9 ]{2,40}$/.test(f)).map((f) => `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${f.replace(/ /g, "+")}:wght@400;500;600;700&display=swap">`).join("\n")}
 ${css === undefined ? legacyStyles : `<link rel="stylesheet" href="${appOrigin}/sandbox/kit.css?v=${V}">\n<style>${css}</style>`}
 <style>
-:root {
+${baseCss(theme, dark, ":root", "html, body")}
+html { color-scheme: ${dark ? "dark" : "light"}; }
+</style>
+</head><body><div id="root"></div><script src="${appOrigin}/sandbox/runtime.js?v=${V}"></script></body></html>`;
+}
+
+/** The frame's tokens and base text styles, for its document (:root) or a shadow root (:host). */
+function baseCss(theme: Theme | undefined, dark: boolean, scope: string, body: string): string {
+  // Dark mode keeps the dark palette and only carries the business's accent over (lifted to read on dark).
+  const d = dark ? darkThemeVars(theme) : {};
+  const base = dark ? DARK : LIGHT;
+  const c = dark
+    ? { ...base, ...(d["--accent"] ? { accent: d["--accent"], accentHover: d["--accent-hover"], accentTint: d["--accent-tint"], onAccent: d["--on-accent"] } : {}) }
+    : { ...base, ...theme?.colors };
+  const font = theme?.font ?? BUILT_IN_FONT;
+  const heading = theme?.headingFont ?? font;
+  return `${scope} {
   --one-ground: ${c.ground}; --one-card: ${c.card}; --one-line: ${c.line}; --one-ink: ${c.ink}; --one-muted: ${c.muted}; --one-faint: ${base.faint};
   --one-accent: ${c.accent}; --one-accent-hover: ${c.accentHover}; --one-accent-tint: ${c.accentTint}; --one-on-accent: ${c.onAccent};
   --one-font: "${font}", ui-sans-serif, system-ui, sans-serif; --one-heading: "${heading}", ui-serif, Georgia, serif;
   --card-radius: ${theme?.radius ?? 8}px; --button-radius: ${theme?.squareButtons ? Math.min(theme.radius ?? 6, 12) : 6}px;
 }
 h1, h2, h3 { font-family: "${heading}", ui-sans-serif, system-ui, sans-serif; }
-html { color-scheme: ${dark ? "dark" : "light"}; }
-html, body { margin: 0; background: transparent; color: var(--one-ink); font-family: var(--one-font); -webkit-font-smoothing: antialiased; }
-</style>
-</head><body><div id="root"></div><script src="${appOrigin}/sandbox/runtime.js?v=${V}"></script></body></html>`;
+${body} { display: block; margin: 0; background: transparent; color: var(--one-ink); font-family: var(--one-font); -webkit-font-smoothing: antialiased; }`;
+}
+
+/**
+ * A website section's saved snapshot as real HTML on the public page: a declarative shadow root
+ * (styles can't leak either way) with the section's own CSS. `html` is already sanitized on the
+ * server (sanitizeSnapshot). Search engines read it; visitors see it until the live section loads.
+ */
+export function snapshotMarkup(html: string, theme: Theme | undefined, css: string | undefined): string {
+  return `<template shadowrootmode="open"><link rel="stylesheet" href="/sandbox/kit.css?v=${V}"><style>${(css ?? "").replace(/</g, "\\3c ")}</style><style>${baseCss(theme, false, ":host", ":host")}</style><div id="root">${html}</div></template>`;
 }

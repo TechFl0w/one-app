@@ -1,13 +1,21 @@
 "use client";
 
 import { useActionState } from "react";
+import { track, utmFromLocation } from "./visit";
 import { Send } from "lucide-react";
 
 type State = { ok?: boolean; message?: string };
 
 /** The website's contact form; a message becomes a lead or client in the owner's app. */
-export function ContactForm({ action, optIn }: { action: (prev: State, form: FormData) => Promise<State>; /** Offer "Send me news and offers" (the contact table has a marketing tick box). */ optIn?: string }) {
-  const [state, submit, pending] = useActionState(action, {});
+export function ContactForm({ action, optIn, pageId }: { action: (prev: State, form: FormData) => Promise<State>; /** Offer "Send me news and offers" (the contact table has a marketing tick box). */ optIn?: string; /** The landing page it's on, so the lead shows where it came from. */ pageId?: string }) {
+  // The landing page and the ad or post's tags (from the address) go along with the message.
+  const [state, submit, pending] = useActionState(async (prev: State, form: FormData) => {
+    if (pageId) form.set("page", pageId);
+    for (const [k, v] of Object.entries(utmFromLocation())) if (v) form.set(k, v);
+    const r = await action(prev, form);
+    if (r.ok) track("lead"); // the site's ad pixels count a lead
+    return r;
+  }, {});
   if (state.ok) return <p className="card max-w-xl p-5 text-[15px] font-medium text-accent">{state.message}</p>;
   return (
     <form action={submit} className="card grid max-w-xl gap-4 p-5 sm:grid-cols-2">

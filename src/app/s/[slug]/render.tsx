@@ -1,0 +1,112 @@
+import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { publicSite, signPhotos } from "@/server/site";
+import { catalog as loadCatalog } from "@/booking/service";
+import { SiteView } from "@/components/site/SiteView";
+import { VisitCounter } from "@/components/site/VisitCounter";
+import { SiteTracking } from "@/components/site/SiteTracking";
+import { cssDeclarations, themeFontsHref, themeVars } from "@/theme/theme";
+import { demoBlueprint, demoRecords } from "@/demo/salon";
+import { memoryBackend } from "@/agent/memoryBackend";
+import { defaultSite, newLandingPage, offerState, siteCode, siteCurrency, sitePhotoPaths, tagline } from "@/engine/site";
+import { countVisit, submitContact } from "./actions";
+import { siteSnapshots } from "@/server/siteSnapshots";
+import { createAdminClient } from "@/lib/supabase/admin";
+import type { Blueprint, SiteSection } from "@/schema/blueprint";
+
+/** The site's data; /s/demo is the sample salon's site, made from its setup (nothing is saved). */
+export async function loadSite(slug: string) {
+  if (slug === "demo") {
+    const base: Blueprint = { ...demoBlueprint, business: { ...demoBlueprint.business, address: "2150 Main St, Vancouver, BC", phone: "604-555-0100" } };
+    const site = defaultSite(base);
+    // A sample landing page, so /s/demo/<page> shows what one looks like.
+    const offer = newLandingPage({ ...base, site }, { title: "New client offer: 20% off your first visit", offer: "Book any service this month and save 20%. Mention this page when you arrive.", slug: "new-client-offer" });
+    // …and one whose offer is over, to show what visitors see after the end date.
+    const ended = { ...newLandingPage({ ...base, site: { ...site, pages: [offer] } }, { title: "Summer pedicure special", offer: "Pedicures $35 all August.", slug: "summer-special" }), endsOn: "2026-08-31" };
+    const bp: Blueprint = { ...base, site: { ...site, pages: [offer, ended] } };
+    return { blueprint: bp, businessId: "", slug, bookingOn: true, backend: memoryBackend({ blueprint: bp, records: demoRecords() }).backend, demo: true };
+  }
+  const s = await publicSite(slug);
+  return s ? { ...s, demo: false } : null;
+}
+
+type Loaded = NonNullable<Awaited<ReturnType<typeof loadSite>>>;
+const pageOf = (s: Loaded, pageSlug?: string) => (pageSlug ? (s.blueprint.site?.pages?.find((p) => p.slug === pageSlug) ?? null) : null);
+const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+
+/** Title, description and the link preview (Instagram, Facebook, WhatsApp, LinkedIn, X) of the home page or a landing page. */
+export async function siteMetadata(slug: string, pageSlug?: string): Promise<Metadata> {
+  const s = await loadSite(slug);
+  if (!s?.blueprint.site) return {};
+  const bp = s.blueprint;
+  const b = bp.business;
+  const page = pageOf(s, pageSlug);
+  if (pageSlug && !page) return {};
+  const title = page ? page.title : (bp.site!.title ?? b.name);
+  const description = page?.description ?? bp.site!.description ?? `${b.name}: ${tagline(bp)}`;
+  const hasImage = !!(page?.image ?? bp.site!.image ?? b.cover);
+  // Photo links are signed for an hour; the preview asks this address, which always signs a fresh one.
+  const image = hasImage && appUrl() ? `${appUrl()}/s/${slug}/og${page ? `?page=${page.id}` : ""}` : undefined;
+  const url = appUrl() ? `${appUrl()}/s/${slug}${page ? `/${page.slug}` : ""}` : undefined;
+  const ended = page && offerState(page, b.timezone).state === "ended";
+  return {
+    title: page ? `${ended ? "Offer ended" : page.title} · ${b.name}` : title,
+    description,
+    ...(page?.noindex || ended ? { robots: { index: false, follow: false } } : {}),
+    ...(url ? { alternates: { canonical: url } } : {}),
+    openGraph: { title, description, siteName: b.name, type: "website", ...(url ? { url } : {}), ...(image ? { images: [{ url: image, width: 1200, height: 630 }] } : {}) },
+    twitter: { card: image ? "summary_large_image" : "summary", title, description, ...(image ? { images: [image] } : {}) },
+  };
+}
+
+/** The home page (no pageSlug) or one landing page of a business's public website. */
+export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?: string }) {
+  const s = await loadSite(slug);
+  if (!s?.blueprint.site) notFound();
+  const bp = s.blueprint;
+  const site = bp.site!;
+  const page = pageOf(s, pageSlug);
+  if (pageSlug && !page) notFound();
+  // After its end date an offer page says so (worked out on every visit), so old posts and ads don't promise it.
+  const ended = page && offerState(page, bp.business.timezone).state === "ended";
+  const endedSections: SiteSection[] = [
+    { id: "sec_offer_ended", type: "hero", title: "This offer has ended", subtitle: `Thanks for stopping by — ${page?.title ?? "this offer"} is over. Here’s what ${bp.business.name} has on now.`, ...(s.bookingOn ? { cta: "book" as const } : site.contact ? { cta: "contact" as const } : {}) },
+    ...(s.bookingOn ? [{ id: "sec_offer_ended_services", type: "services" as const, title: "Book now" }] : []),
+    ...(site.contact ? [{ id: "sec_offer_ended_contact", type: "contact" as const, title: "Get in touch" }] : []),
+  ];
+  const sections = ended ? endedSections : page ? page.sections : site.sections;
+  const cat = bp.scheduling ? await loadCatalog(bp, s.backend).catch(() => null) : null;
+  const photos = s.demo ? {} : await signPhotos(s.businessId, sitePhotoPaths(bp, cat));
+  const currency = siteCurrency(bp);
+  // Custom sections as real HTML (search engines, first paint); the live sections load over them.
+  const snapshots = s.demo ? {} : await siteSnapshots(createAdminClient("public"), s.businessId, bp, photos);
+  // Fonts a custom section's design uses, for its snapshot (shadow roots use the page's fonts).
+  const sectionFonts = [...new Set(sections.flatMap((x) => (x.type === "custom" ? (x.fonts ?? []) : [])))].filter((f) => /^[A-Za-z0-9 ]{2,40}$/.test(f));
+  const theme = bp.theme;
+  const vars = themeVars(theme);
+  const fonts = themeFontsHref(theme);
+  // Search engines: the business, its address and phone, as structured data.
+  const ld = { "@context": "https://schema.org", "@type": "LocalBusiness", name: bp.business.name, ...(bp.business.address ? { address: bp.business.address } : {}), ...(bp.business.phone ? { telephone: bp.business.phone } : {}) };
+  return (
+    <>
+      {fonts && <link rel="stylesheet" href={fonts} />}
+      {sectionFonts.map((f) => <link key={f} rel="stylesheet" href={`https://fonts.googleapis.com/css2?family=${f.replace(/ /g, "+")}:wght@400;500;600;700&display=swap`} />)}
+      {Object.keys(vars).length > 0 && <style>{`:root{${cssDeclarations(vars)}}`}</style>}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
+      <SiteView
+        bp={bp}
+        sections={sections}
+        catalog={cat}
+        photos={photos}
+        bookHref={s.bookingOn ? `/book/${slug}` : null}
+        contact={site.contact ? submitContact.bind(null, slug) : null}
+        currency={currency}
+        code={siteCode(bp, sections)}
+        snapshots={snapshots}
+        {...(page ? { chrome: ended ? "standard" : (page.chrome ?? "standard"), pageId: page.id, homeHref: `/s/${slug}` } : {})}
+      />
+      {!s.demo && <SiteTracking tracking={site.tracking} />}
+      <VisitCounter pageId={page?.id ?? "home"} count={countVisit.bind(null, slug)} />
+    </>
+  );
+}
