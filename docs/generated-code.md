@@ -73,7 +73,7 @@ The self-check pictures it in Settings › Website.
 
 ### Landing pages
 
-`site.pages[]`: `{ id: "lp_…", slug, title, description?, image?, sections, chrome?, noindex? }`, at
+`site.pages[]`: `{ id: "lp_…", slug, title, description?, image?, sections, chrome?, noindex?, endsOn? }`, at
 `/s/<site>/<slug>` (or `<site>.oneapp.site/<slug>`). Ops `putSitePage` / `removeSitePage` (safe,
 undoable); `write_component` with `site.page` designs one (a new page is made). Section ids are unique
 across the whole site. Each page has its own title, link-preview text and picture (`/s/<site>/og?page=…`
@@ -81,6 +81,10 @@ redirects to a freshly signed photo, because social apps fetch it whenever they 
 page and the visitor's `utm_*` tags; the lead gets them in a "Source"-like field or under its message.
 Visits (counted by the visitor's browser, once per session) and leads per page per day are in
 `site_page_stats`; Settings › Website › Landing pages shows the last 30 days and copies tagged links.
+`endsOn` (a date) ends an offer: from the day after, in the business's timezone, the page shows an
+"offer has ended" view with links home and to booking, and isn't indexed. It's computed when the page
+is read (`offerState`), never stored. Pages can be duplicated (new slug and section ids, no end date)
+and the share dialog has a QR code for flyers (tagged `utm_source=flyer`).
 
 ## Server sandbox (automations, API connections, webhooks)
 

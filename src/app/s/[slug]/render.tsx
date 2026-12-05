@@ -7,11 +7,11 @@ import { VisitCounter } from "@/components/site/VisitCounter";
 import { cssDeclarations, themeFontsHref, themeVars } from "@/theme/theme";
 import { demoBlueprint, demoRecords } from "@/demo/salon";
 import { memoryBackend } from "@/agent/memoryBackend";
-import { defaultSite, newLandingPage, siteCode, siteCurrency, sitePhotoPaths, tagline } from "@/engine/site";
+import { defaultSite, newLandingPage, offerState, siteCode, siteCurrency, sitePhotoPaths, tagline } from "@/engine/site";
 import { countVisit, submitContact } from "./actions";
 import { siteSnapshots } from "@/server/siteSnapshots";
 import { createAdminClient } from "@/lib/supabase/admin";
-import type { Blueprint } from "@/schema/blueprint";
+import type { Blueprint, SiteSection } from "@/schema/blueprint";
 
 /** The site's data; /s/demo is the sample salon's site, made from its setup (nothing is saved). */
 export async function loadSite(slug: string) {
@@ -20,7 +20,9 @@ export async function loadSite(slug: string) {
     const site = defaultSite(base);
     // A sample landing page, so /s/demo/<page> shows what one looks like.
     const offer = newLandingPage({ ...base, site }, { title: "New client offer: 20% off your first visit", offer: "Book any service this month and save 20%. Mention this page when you arrive.", slug: "new-client-offer" });
-    const bp: Blueprint = { ...base, site: { ...site, pages: [offer] } };
+    // …and one whose offer is over, to show what visitors see after the end date.
+    const ended = { ...newLandingPage({ ...base, site: { ...site, pages: [offer] } }, { title: "Summer pedicure special", offer: "Pedicures $35 all August.", slug: "summer-special" }), endsOn: "2026-08-31" };
+    const bp: Blueprint = { ...base, site: { ...site, pages: [offer, ended] } };
     return { blueprint: bp, businessId: "", slug, bookingOn: true, backend: memoryBackend({ blueprint: bp, records: demoRecords() }).backend, demo: true };
   }
   const s = await publicSite(slug);
@@ -45,10 +47,11 @@ export async function siteMetadata(slug: string, pageSlug?: string): Promise<Met
   // Photo links are signed for an hour; the preview asks this address, which always signs a fresh one.
   const image = hasImage && appUrl() ? `${appUrl()}/s/${slug}/og${page ? `?page=${page.id}` : ""}` : undefined;
   const url = appUrl() ? `${appUrl()}/s/${slug}${page ? `/${page.slug}` : ""}` : undefined;
+  const ended = page && offerState(page, b.timezone).state === "ended";
   return {
-    title: page ? `${page.title} · ${b.name}` : title,
+    title: page ? `${ended ? "Offer ended" : page.title} · ${b.name}` : title,
     description,
-    ...(page?.noindex ? { robots: { index: false, follow: false } } : {}),
+    ...(page?.noindex || ended ? { robots: { index: false, follow: false } } : {}),
     ...(url ? { alternates: { canonical: url } } : {}),
     openGraph: { title, description, siteName: b.name, type: "website", ...(url ? { url } : {}), ...(image ? { images: [{ url: image, width: 1200, height: 630 }] } : {}) },
     twitter: { card: image ? "summary_large_image" : "summary", title, description, ...(image ? { images: [image] } : {}) },
@@ -63,7 +66,14 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
   const site = bp.site!;
   const page = pageOf(s, pageSlug);
   if (pageSlug && !page) notFound();
-  const sections = page ? page.sections : site.sections;
+  // After its end date an offer page says so (worked out on every visit), so old posts and ads don't promise it.
+  const ended = page && offerState(page, bp.business.timezone).state === "ended";
+  const endedSections: SiteSection[] = [
+    { id: "sec_offer_ended", type: "hero", title: "This offer has ended", subtitle: `Thanks for stopping by — ${page?.title ?? "this offer"} is over. Here’s what ${bp.business.name} has on now.`, ...(s.bookingOn ? { cta: "book" as const } : site.contact ? { cta: "contact" as const } : {}) },
+    ...(s.bookingOn ? [{ id: "sec_offer_ended_services", type: "services" as const, title: "Book now" }] : []),
+    ...(site.contact ? [{ id: "sec_offer_ended_contact", type: "contact" as const, title: "Get in touch" }] : []),
+  ];
+  const sections = ended ? endedSections : page ? page.sections : site.sections;
   const cat = bp.scheduling ? await loadCatalog(bp, s.backend).catch(() => null) : null;
   const photos = s.demo ? {} : await signPhotos(s.businessId, sitePhotoPaths(bp, cat));
   const currency = siteCurrency(bp);
@@ -92,7 +102,7 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
         currency={currency}
         code={siteCode(bp, sections)}
         snapshots={snapshots}
-        {...(page ? { chrome: page.chrome ?? "standard", pageId: page.id, homeHref: `/s/${slug}` } : {})}
+        {...(page ? { chrome: ended ? "standard" : (page.chrome ?? "standard"), pageId: page.id, homeHref: `/s/${slug}` } : {})}
       />
       <VisitCounter pageId={page?.id ?? "home"} count={countVisit.bind(null, slug)} />
     </>

@@ -792,6 +792,8 @@ export const SitePage = z.strictObject({
   chrome: z.enum(["standard", "none"]).optional(),
   /** Keep it out of search engines (ad-only pages, short offers). */
   noindex: z.boolean().optional(),
+  /** Last day of the offer (business's date). After it, visitors see that it has ended, not the offer. */
+  endsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 export type SitePage = z.infer<typeof SitePage>;
 

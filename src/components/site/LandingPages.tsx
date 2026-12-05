@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, ImagePlus, Megaphone, Pencil, Plus, Search, Share2, Trash2 } from "lucide-react";
+import QRCode from "qrcode";
+import { Copy, Download, ExternalLink, ImagePlus, Megaphone, Pencil, Plus, Search, Share2, Trash2 } from "lucide-react";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { useEditOptional } from "@/components/edit/editContext";
 import { Dialog } from "@/components/edit/Dialog";
 import { CopyButton } from "@/components/booking/ShareBookingLink";
-import { landingSlug, newLandingPage } from "@/engine/site";
+import { duplicateLandingPage, landingSlug, newLandingPage, offerState } from "@/engine/site";
 import { RESERVED_PAGE_SLUGS, type Blueprint, type SitePage } from "@/schema/blueprint";
 
 type Stats = Record<string, { views: number; leads: number }>;
@@ -82,7 +84,10 @@ export function LandingPages({ bp, siteUrl, editBase, stats, photos, upload }: {
                 <tr key={p.id} className="border-b border-line-soft last:border-0 hover:bg-ground/60">
                   <td className="px-4 py-2.5">
                     <Link href={`${editBase}?page=${p.id}`} className="font-medium hover:underline">{p.title}</Link>
-                    <span className="block truncate text-xs text-muted">/{p.slug}{p.noindex ? " · hidden from search" : ""}</span>
+                    <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                      <span className="truncate">/{p.slug}{p.noindex ? " · hidden from search" : ""}</span>
+                      <OfferBadge page={p} tz={bp.business.timezone} />
+                    </span>
                   </td>
                   <td className="num px-3 py-2.5 text-right">{s.views}</td>
                   <td className="num px-3 py-2.5 text-right">{s.leads}</td>
@@ -92,6 +97,19 @@ export function LandingPages({ bp, siteUrl, editBase, stats, photos, upload }: {
                       <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => setShare(p)}><Share2 className="h-3.5 w-3.5" /> Share</button>
                       <a className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${p.title}`}><ExternalLink className="h-4 w-4" /></a>
                       <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" onClick={() => setOpen({ page: p })} aria-label={`Settings for ${p.title}`}><Pencil className="h-4 w-4" /></button>
+                      <button
+                        type="button"
+                        className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink"
+                        aria-label={`Duplicate ${p.title}`}
+                        title="Duplicate (for the next campaign or a variant)"
+                        onClick={async () => {
+                          const copy = duplicateLandingPage(bp, p);
+                          const err = await edit.applyNow([{ op: "putSitePage", page: copy }], `Duplicate landing page ${p.title}`);
+                          setMsg(err ?? `Made a copy at /${copy.slug}.`);
+                        }}
+                      >
+                        <Copy className="h-4 w-4" />
+                      </button>
                       <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-bad" onClick={() => setRemoving(p)} aria-label={`Delete ${p.title}`}><Trash2 className="h-4 w-4" /></button>
                     </span>
                   </td>
@@ -120,6 +138,7 @@ export function LandingPages({ bp, siteUrl, editBase, stats, photos, upload }: {
             <p className="text-[13px] text-muted">Use a different link for each place you share it, so you can see which one brings visits and leads.</p>
             <Row label="Plain link" text={`${siteUrl}/${share.slug}`} />
             {CHANNELS.map((c) => <Row key={c.source + c.medium} label={c.label} text={tagged(`${siteUrl}/${share.slug}`, share.slug, c)} />)}
+            <QrCode url={tagged(`${siteUrl}/${share.slug}`, share.slug, { source: "flyer", medium: "print" })} name={share.slug} />
           </div>
         )}
       </Dialog>
@@ -145,6 +164,39 @@ export function LandingPages({ bp, siteUrl, editBase, stats, photos, upload }: {
           </div>
         )}
       </Dialog>
+    </div>
+  );
+}
+
+/** "Ends in 3 days" / "Ended" next to a page with an end date (worked out from today, never stored). */
+function OfferBadge({ page, tz }: { page: SitePage; tz: string }) {
+  const o = offerState(page, tz);
+  if (!page.endsOn) return null;
+  if (o.state === "ended") return <span className="rounded bg-ink/[0.06] px-1.5 text-xs font-medium text-muted">Ended</span>;
+  const soon = (o.daysLeft ?? 99) <= 3;
+  return <span className={`rounded px-1.5 text-xs font-medium ${soon ? "bg-red-50 text-red-700" : "bg-accent-tint text-accent"}`}>{o.daysLeft === 0 ? "Ends today" : `Ends in ${o.daysLeft} day${o.daysLeft === 1 ? "" : "s"}`}</span>;
+}
+
+/** A QR code of the flyer link, to download for posters, flyers and the counter. */
+function QrCode({ url, name }: { url: string; name: string }) {
+  const [png, setPng] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    QRCode.toDataURL(url, { width: 1024, margin: 2, color: { dark: "#1f1b14", light: "#ffffff" } }).then((d) => live && setPng(d)).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  if (!png) return null;
+  return (
+    <div className="flex items-center gap-3 border-t border-line pt-3">
+      {/* eslint-disable-next-line @next/next/no-img-element -- generated data URL */}
+      <img src={png} alt={`QR code for /${name}`} className="h-24 w-24 rounded-md border border-line" />
+      <div className="text-[13px] text-muted">
+        <p className="font-medium text-ink">QR code for flyers and posters</p>
+        <p>Scans count as “flyer” visits.</p>
+        <a href={png} download={`${name}-qr.png`} className="btn-ghost mt-2 px-3 py-1.5 text-sm"><Download className="h-4 w-4" /> Download</a>
+      </div>
     </div>
   );
 }
@@ -185,8 +237,9 @@ function PageDialog({ bp, page, photos, upload, onClose, onSaved }: { bp: Bluepr
     setImage({ path: t.path, name: f.name.slice(0, 255) });
     setPreview(URL.createObjectURL(f));
   };
-  const submit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const endsOn = String(new FormData(e.currentTarget).get("endsOn") ?? "").slice(0, 10);
     if (!title.trim() || !/^[a-z0-9][a-z0-9-]{0,59}$/.test(autoSlug) || taken) return;
     setBusy(true);
     setErr(null);
@@ -195,6 +248,8 @@ function PageDialog({ bp, page, photos, upload, onClose, onSaved }: { bp: Bluepr
     if (!offer.trim()) delete next.description;
     if (!image) delete next.image;
     if (!noindex) delete next.noindex;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) next.endsOn = endsOn;
+    else delete next.endsOn;
     const failed = await edit.applyNow([{ op: "putSitePage", page: next }], page ? `Update landing page ${next.title}` : `Add landing page ${next.title}`);
     setBusy(false);
     if (failed) return setErr(failed);
@@ -238,6 +293,11 @@ function PageDialog({ bp, page, photos, upload, onClose, onSaved }: { bp: Bluepr
             {preview && <button type="button" className="text-xs text-muted hover:text-ink" onClick={() => { setImage(undefined); setPreview(undefined); }}>Remove</button>}
           </div>
           <p className="mt-1 text-xs text-muted">Wide photos work best (1200 × 630). Without one, your cover photo is used.</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="lp-ends">Offer ends <span className="font-normal text-muted">(optional)</span></label>
+          <div className="max-w-[220px]"><DatePicker id="lp-ends" name="endsOn" defaultValue={page?.endsOn ?? ""} /></div>
+          <p className="mt-1 text-xs text-muted">After this day the page says the offer has ended, so old posts and ads don’t promise it.</p>
         </div>
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" checked={noindex} onChange={(e) => setNoindex(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />

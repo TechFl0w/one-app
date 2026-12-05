@@ -1,3 +1,4 @@
+import { isoDate, localToday } from "@/engine/dates";
 import { RESERVED_PAGE_SLUGS, type Blueprint, type Site, type SitePage, type SiteSection } from "@/schema/blueprint";
 import type { SiteData } from "@/sandbox/protocol";
 
@@ -278,4 +279,34 @@ export function sourceField(bp: Blueprint): string | undefined {
   const c = bp.site?.contact;
   const t = c ? bp.tables.find((x) => x.id === c.table) : undefined;
   return t?.fields.find((f) => (f.type === "text" || f.type === "long_text") && /source|campaign|channel|hear|referr/i.test(f.label))?.id;
+}
+
+/**
+ * Whether a landing page's offer is over: worked out from its end date and the business's today
+ * whenever it's shown (never stored), so an ended offer can't keep running in an ad.
+ */
+export function offerState(page: { endsOn?: string }, tz: string, now = new Date()): { state: "open" | "ended"; daysLeft?: number } {
+  if (!page.endsOn) return { state: "open" };
+  const today = isoDate(localToday(now, tz));
+  if (today > page.endsOn) return { state: "ended" };
+  const days = Math.round((Date.parse(`${page.endsOn}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  return { state: "open", daysLeft: days };
+}
+
+/** A copy of a landing page for the next campaign or a variant: new id, address and section ids. */
+export function duplicateLandingPage(bp: Blueprint, page: SitePage): SitePage {
+  const slug = landingSlug(`${page.slug}-copy`, bp);
+  const id = landingId(slug, bp);
+  const taken = new Set(allSiteSections(bp.site).map((x) => x.id));
+  const n = id.slice(3, 24);
+  const sections = page.sections.map((sec, i) => {
+    const kind = sec.id.replace(/^sec_/, "").split("_").pop() || sec.type;
+    let sid = `sec_${n}_${kind}`.slice(0, 44);
+    for (let k = 2; taken.has(sid); k++) sid = `sec_${n}_${i}_${k}`.slice(0, 44);
+    taken.add(sid);
+    return { ...structuredClone(sec), id: sid };
+  });
+  const copy: SitePage = { ...structuredClone(page), id, slug, title: `${page.title} (copy)`.slice(0, 80), sections };
+  delete copy.endsOn;
+  return copy;
 }

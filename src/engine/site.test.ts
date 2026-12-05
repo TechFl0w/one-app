@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Blueprint } from "@/schema/blueprint";
 import { demoBlueprint } from "@/demo/salon";
 import { TEMPLATES } from "@/templates";
-import { allSiteSections, defaultSite, landingSlug, leadSource, newLandingPage, publishableSections, setSectionText, siteCode, siteData, sitePhotoPaths, withLandingSection, withSiteSection } from "./site";
+import { allSiteSections, defaultSite, duplicateLandingPage, landingSlug, offerState, leadSource, newLandingPage, publishableSections, setSectionText, siteCode, siteData, sitePhotoPaths, withLandingSection, withSiteSection } from "./site";
 import { applyChangeSet, undoChangeSet } from "./changeSet";
 
 describe("default website", () => {
@@ -158,5 +158,33 @@ describe("landing pages (offers, posts and ads)", () => {
     expect(leadSource(null, { source: "google", campaign: "brand" })).toBe("Website · google / brand");
     expect(leadSource(null, {})).toBe("");
     expect(leadSource({ title: "X" }, { source: "<script>" })).toBe("X page · script");
+  });
+});
+
+describe("landing page offers that end, and copies for the next campaign", () => {
+  const bp = { ...demoBlueprint, site: defaultSite(demoBlueprint) };
+  it("an offer ends after its last day in the business's time zone, worked out on every visit", () => {
+    const page = { endsOn: "2026-12-31" };
+    const tz = "America/Vancouver";
+    expect(offerState(page, tz, new Date("2026-12-28T20:00:00Z"))).toEqual({ state: "open", daysLeft: 3 });
+    expect(offerState(page, tz, new Date("2026-12-31T20:00:00Z"))).toEqual({ state: "open", daysLeft: 0 });
+    // 3am UTC on Jan 1 is still Dec 31 in Vancouver: not over yet.
+    expect(offerState(page, tz, new Date("2027-01-01T03:00:00Z")).state).toBe("open");
+    expect(offerState(page, tz, new Date("2027-01-01T09:00:00Z")).state).toBe("ended");
+    expect(offerState({}, tz).state).toBe("open");
+  });
+
+  it("a copy gets its own address and section ids, and no end date", () => {
+    const page = { ...newLandingPage(bp, { title: "Spring offer" }), endsOn: "2026-04-30" };
+    const b2 = { ...bp, site: { ...bp.site, pages: [page] } };
+    const copy = duplicateLandingPage(b2, page);
+    expect(copy).toMatchObject({ slug: "spring-offer-copy", title: "Spring offer (copy)" });
+    expect(copy.endsOn).toBeUndefined();
+    expect(copy.sections.map((x) => x.type)).toEqual(page.sections.map((x) => x.type));
+    const r = applyChangeSet(b2, { baseVersion: b2.version, source: "ui", ops: [{ op: "putSitePage", page: copy }] });
+    expect(Blueprint.parse(r.blueprint).site?.pages).toHaveLength(2);
+    // A copy of the copy still fits.
+    const b3 = r.blueprint as typeof b2;
+    expect(() => applyChangeSet(b3, { baseVersion: b3.version, source: "ui", ops: [{ op: "putSitePage", page: duplicateLandingPage(b3, page) }] })).not.toThrow();
   });
 });
