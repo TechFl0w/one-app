@@ -24,7 +24,7 @@ import { previewChangeSet, type OpPreview } from "@/engine/changeSet";
 import { recordLabel } from "@/engine/blockData";
 import { makeInvoiceFromQuote, invoiceWork } from "@/engine/documents";
 import type { UndoToken } from "@/engine/commit";
-import type { BuildPlan, OwnerBackend, PendingAction } from "./types";
+import type { BuildPlan, KeyRequest, OwnerBackend, PendingAction } from "./types";
 import { recordUpdateIsRisky } from "@/engine/risk";
 import { availableSlots, bookSlot } from "@/booking/service";
 import { overlapFixOps } from "@/engine/editing";
@@ -35,7 +35,7 @@ import { describeCondition, describeStep, describeTrigger, planStep } from "@/au
 import { checkReferences } from "@/codegen/references";
 import { checkStandards } from "@/codegen/standards";
 import { compileStyles } from "@/codegen/styles";
-import { ComponentId, FunctionId, GRID_COLUMNS, Host, Label, PageId } from "@/schema/blueprint";
+import { ComponentId, ConnectionId, Connector, FunctionId, GRID_COLUMNS, Host, Label, PageId } from "@/schema/blueprint";
 import type { Operation as Op } from "@/schema/changeSet";
 
 /**
@@ -53,6 +53,8 @@ export interface ToolEffects {
   verify?: { componentId: string; pageId?: string }[];
   /** The current multi-step build plan (the chat keeps going until every step is done). */
   plan?: BuildPlan;
+  /** A connected app needs an API key from the owner (shown as a form in the chat). */
+  keyRequest?: KeyRequest;
 }
 
 export interface OwnerTool<I = unknown> {
@@ -338,6 +340,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
       source: z.string().min(1).max(60_000).describe("Complete TS module; default export async function run(ctx: RunContext). Import only from '@one/server'; fetch is built in."),
       hosts: z.array(Host).max(20).describe("Every outside host it calls, e.g. api.goshippo.com"),
       webhook: z.boolean().optional(),
+      connector: ConnectionId.optional().describe("The connected app (connect_app) this code talks to, so the owner sees it under that app"),
     }),
     // Compile first: errors go straight back to the model instead of to the owner.
     risk: (i) => {
@@ -354,10 +357,44 @@ export const OWNER_TOOLS: OwnerTool[] = [
       if (!c.ok) throw new Error(c.errors.join("\n"));
       const bp = await b.blueprint();
       const ops: Op[] = [{ op: "putFunction", fn: { id: i.id, label: i.label, source: i.source, compiled: c.compiled, hosts: i.hosts, ...(i.webhook ? { webhook: true } : {}) } }];
+      if (i.connector) {
+        const app = bp.connectors?.find((x) => x.id === i.connector);
+        if (!app) throw new Error(`No connected app ${i.connector} — call connect_app first`);
+        if (!app.functions.includes(i.id)) ops.push({ op: "putConnector", connector: { ...app, functions: [...app.functions, i.id] } });
+      }
       const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary: `Server code: ${i.label}`, ops }, true);
       if (!r.ok) throw new Error(r.error);
       fx.changed = true;
       return { saved: i.id };
+    },
+  }),
+
+  tool({
+    name: "connect_app",
+    description:
+      "Start (or update) a connection to another app the owner uses: accounting, shop, drone, machinery, any service with an API. Call it first, before writing its code. " +
+      "It registers the app under Settings › Integrations and, for auth kind api_key, shows the owner a secure key form in the chat (the key goes straight to encrypted storage and is only ever sent to auth.host; you never see it). " +
+      "Then write its code with write_function (connector: this id, hosts include auth.host, header value secret(auth.secret)), test it with test_function, and add tables/automations with change_setup. " +
+      "Webhook apps: auth kind webhook and a write_function with webhook: true. Public data: kind none.",
+    input: z.strictObject({
+      connector: Connector.omit({ functions: true }).describe("id con_<app>, label as the owner knows it, app slug, docs URL you read, auth, tables it fills, does: what comes in / goes out in plain words"),
+      ask_again: z.boolean().optional().describe("Show the key form again (the saved key was wrong or expired)"),
+    }),
+    risk: "safe",
+    run: async (b, i, fx) => {
+      const bp = await b.blueprint();
+      const old = bp.connectors?.find((x) => x.id === i.connector.id);
+      const connector = { ...i.connector, functions: old?.functions ?? [] };
+      const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary: `Connect ${connector.label}`, ops: [{ op: "putConnector", connector }] }, false);
+      if (!r.ok) throw new Error(r.error);
+      fx.changed = true;
+      const auth = connector.auth;
+      if (auth.kind !== "api_key") return { saved: connector.id };
+      if (!b.functions) return { saved: connector.id, key: "Keys can’t be saved here (demo); describe what the owner would do." };
+      const has = (await b.functions.apiKeys()).some((k) => k.name === auth.secret);
+      if (has && !i.ask_again) return { saved: connector.id, key: `already saved as ${auth.secret}` };
+      fx.keyRequest = { connectorId: connector.id, label: connector.label, host: auth.host, ...(auth.howTo ? { howTo: auth.howTo } : {}) };
+      return { saved: connector.id, key: "The owner now sees a key form in the chat. Tell them in one line where to find the key; you'll get a message once it's saved. Write the code meanwhile." };
     },
   }),
 

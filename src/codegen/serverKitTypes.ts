@@ -15,6 +15,11 @@ declare module "@one/server" {
     get(table: string, id: string): Promise<RecordRow>;
     create(table: string, data: RecordData): Promise<RecordRow>;
     update(table: string, id: string, data: RecordData): Promise<RecordRow>;
+    /**
+     * For syncing from another app: updates the record whose \`match.field\` equals \`match.value\`
+     * (e.g. a "QuickBooks id" field), or creates it with that value. Never makes duplicates.
+     */
+    upsert(table: string, match: { field: string; value: string | number }, data: RecordData): Promise<RecordRow & { created: boolean }>;
   };
 
   /**

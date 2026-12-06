@@ -18,8 +18,8 @@ for it at the moment it's needed ("Connect Stripe so Sarah can pay this invoice 
     Next: Instagram/Facebook messages in the Inbox (needs Meta app review).
 
 ## Next — Connect anything, learn, share (docs/connect-anything.md)
-31. **Connect X in chat** — described connectors in `connections[]`, key form and test inside the chat,
-    `external_ids` so syncs update instead of duplicating. First targets: a key-based API and a webhook.
+31. **Connect X in chat** — done: `connectors[]`, `connect_app`, key form in the chat, web docs reading,
+    `records.upsert`, health on Settings › Integrations. Next: alerts when a connected app breaks.
 32. **OAuth broker** — sign-in button in the chat, tokens in Vault, added by the sandbox firewall;
     QuickBooks and Xero first (finishes 28), then an integration service for the long tail.
 33. **Recipes** — kept connectors become candidates; control center promotes, versions and fixes them;

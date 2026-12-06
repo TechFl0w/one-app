@@ -49,6 +49,20 @@ export async function POST(req: Request) {
       case "records.update":
         value = view(await updateRecord(admin, businessId, str(a[0]), str(a[1]), obj(a[2])));
         break;
+      case "records.upsert": {
+        const table = str(a[0]);
+        const match = obj(a[1]);
+        const field = str(match.field);
+        const key = match.value;
+        if ((typeof key !== "string" && typeof key !== "number") || String(key) === "" || String(key).length > 200) throw new Error("Invalid match value");
+        const found = await listRecords(admin, businessId, RecordQuery.parse({ table, filters: [{ field, op: "eq", value: key }], limit: 2 }));
+        if (found.total > 1) throw new Error(`More than one record has ${field} = ${key}`);
+        const data = { ...obj(a[2]), [field]: key };
+        value = found.records[0]
+          ? { ...view(await updateRecord(admin, businessId, table, found.records[0].id, data)), created: false }
+          : { ...view(await createRecord(admin, businessId, table, data)), created: true };
+        break;
+      }
       default:
         return NextResponse.json({ error: "Not allowed" }, { status: 400 });
     }

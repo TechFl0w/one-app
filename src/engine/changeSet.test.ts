@@ -302,3 +302,27 @@ describe("fewer, plainer approvals", () => {
     expect(later.ok && later.requiresConfirmation).toBe(true);
   });
 });
+
+describe("connected apps", () => {
+  const fn = { id: "fn_qb_pull", label: "Bring in payments", source: "export default async function run() {}", compiled: "exports.default = async () => {}", hosts: ["quickbooks.api.intuit.com"] };
+  const connector = { id: "con_quickbooks", label: "QuickBooks", app: "quickbooks", auth: { kind: "api_key" as const, secret: "QUICKBOOKS", host: "quickbooks.api.intuit.com", header: "Authorization", prefix: "Bearer " }, functions: ["fn_qb_pull"] };
+
+  it("adds a connection with its code, undoes it, and only knows functions that exist", () => {
+    const bp = salonBlueprint();
+    const applied = applyChangeSet(bp, cs(bp, { op: "putFunction", fn }, { op: "putConnector", connector }), { confirmed: true });
+    expect(applied.blueprint.connectors).toEqual([connector]);
+    expect(previewChangeSet(bp, cs(bp, { op: "putConnector", connector: { ...connector, functions: [] } }))).toMatchObject({ ok: true, requiresConfirmation: false });
+    const undone = undoChangeSet(applied.blueprint, applied.inverse, { confirmed: true }).blueprint;
+    expect(undone.connectors).toBeUndefined();
+    expect(undone.functions).toBeUndefined();
+    expect(() => applyChangeSet(bp, cs(bp, { op: "putConnector", connector }), { confirmed: true })).toThrow(/unknown function fn_qb_pull/);
+  });
+
+  it("keeps code a connection uses, and disconnects (undoably)", () => {
+    const bp = applyChangeSet(salonBlueprint(), cs(salonBlueprint(), { op: "putFunction", fn }, { op: "putConnector", connector }), { confirmed: true }).blueprint;
+    expect(() => applyChangeSet(bp, cs(bp, { op: "removeFunction", functionId: "fn_qb_pull" }), { confirmed: true })).toThrow(/connected app QuickBooks/);
+    const gone = applyChangeSet(bp, cs(bp, { op: "removeConnector", connectorId: "con_quickbooks" }), { confirmed: false });
+    expect(gone.blueprint.connectors).toBeUndefined();
+    expect(undoChangeSet(gone.blueprint, gone.inverse, { confirmed: true }).blueprint.connectors).toEqual([connector]);
+  });
+});

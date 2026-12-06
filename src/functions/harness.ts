@@ -22,6 +22,7 @@ module.exports = {
     get: (t, id) => call("records.get", [t, id]),
     create: (t, d) => call("records.create", [t, d]),
     update: (t, id, d) => call("records.update", [t, id, d]),
+    upsert: (t, m, d) => call("records.upsert", [t, m, d]),
   },
   secret: (name) => ${JSON.stringify(SECRET_PREFIX)} + String(name),
   log: (...a) => { logs.push(a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" ").slice(0, 2000)); },

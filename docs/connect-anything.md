@@ -37,23 +37,31 @@ What X has decides the shape, never the chat text:
 | Only exports (CSV, Excel, shapefile) | an import mapping + "forward the export to your inbox address" |
 | Nothing (a machine with no cloud) | say so; offer manual entry or a forms-based log. Never pretend. |
 
-### Connector in the blueprint
+### Connector in the blueprint (built)
 
-`connections[]` grows from a provider enum into a described connector (data, versioned, undoable):
+`blueprint.connectors[]` (`Connector` in `src/schema/blueprint.ts`), next to the built-in `connections[]`:
 
 ```jsonc
-{ "id": "con_quickbooks", "label": "QuickBooks", "app": "quickbooks",
-  "recipe": "rcp_quickbooks@4",          // where it came from, if a recipe
-  "auth": { "kind": "oauth", "provider": "quickbooks" },  // or api_key {secret}, webhook, file, none
-  "hosts": ["quickbooks.api.intuit.com"],
-  "functions": ["fn_qb_push_invoice", "fn_qb_pull_payments"],
-  "maps": [{ "table": "tbl_invoices", "remote": "Invoice", "fields": { "fld_total": "TotalAmt" } }],
-  "status": "connected" }
+{ "id": "con_flighthub", "label": "DJI FlightHub", "app": "dji_flighthub",
+  "docs": "https://developer.dji.com/…",           // what the assistant read
+  "auth": { "kind": "api_key", "secret": "DJI", "host": "api.dji.com", "header": "X-Api-Key",
+            "prefix": "", "howTo": "FlightHub 2 › Settings › Organization › API key." },  // or webhook / none
+  "functions": ["fn_dji_flights"], "tables": ["tbl_flights"],
+  "does": ["New flights come in every hour"] }
 ```
 
-Records that came from outside keep their remote id (`external_ids`: connector, remote id, last seen) so
-syncs update instead of duplicating, and the data rules hold: synced values are facts from X, summaries
-are still derived.
+- Ops `putConnector` / `removeConnector` (safe, undoable). Its functions must exist, and a function a
+  connector uses can't be removed.
+- Owner tool `connect_app` registers it first; `write_function` with `connector` links the code in the
+  same change set. When the key isn't saved, the reply carries `keyRequest` and the chat shows a key
+  form. `saveConnectorKey` takes name, host and header from the blueprint (not the browser) and stores
+  the value in Vault; the model never sees it. The chat then tells the assistant to carry on and test.
+- The owner agent has Anthropic's web search and web fetch, to read the app's API docs.
+- Kit `records.upsert(table, { field, value }, data)` updates by the app's own id or creates, so syncs
+  never duplicate. The app's id is an ordinary field.
+- Settings › Integrations shows each connected app: missing key, unfinished, last sync failed, or
+  working (`src/integrations/connectors.ts`).
+- Not yet: OAuth-only apps (§2), recipes (§3), packs (§4), daily alerts for a broken connected app.
 
 ## 2. Access without owner set-up
 

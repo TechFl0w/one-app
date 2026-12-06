@@ -91,4 +91,15 @@ export interface AgentResponse {
   plan?: BuildPlan;
   /** The business ran out of AI allowance: nothing continues by itself. */
   allowanceUsed?: boolean;
+  /** A connected app needs the owner's API key: the chat shows a key form (the value never reaches the model). */
+  keyRequest?: KeyRequest;
+}
+
+export interface KeyRequest {
+  connectorId: string;
+  /** The app's name, e.g. "QuickBooks". */
+  label: string;
+  /** Where the key is only ever sent. */
+  host: string;
+  howTo?: string;
 }

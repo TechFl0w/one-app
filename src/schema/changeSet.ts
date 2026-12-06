@@ -7,6 +7,8 @@ import {
   BusinessInfo,
   Component,
   ComponentId,
+  ConnectionId,
+  Connector,
   DocumentDef,
   DocumentId,
   RecurringCharge,
@@ -103,6 +105,10 @@ export const Operation = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("putFunction"), fn: ServerFunction }),
   z.strictObject({ op: z.literal("removeFunction"), functionId: FunctionId }),
 
+  /** Add or replace a connected app (its functions are added separately, with confirmation). */
+  z.strictObject({ op: z.literal("putConnector"), connector: Connector }),
+  z.strictObject({ op: z.literal("removeConnector"), connectorId: ConnectionId }),
+
   /** Restore a whole layout override exactly (used by undo of removeLayoutOverride). */
   z.strictObject({
     op: z.literal("setLayoutOverride"),
@@ -167,4 +173,6 @@ export const OP_RISK: Record<OpName, "safe" | "risky"> = {
   setTheme: "safe",
   putFunction: "risky",
   removeFunction: "risky",
+  putConnector: "safe",
+  removeConnector: "safe",
 };

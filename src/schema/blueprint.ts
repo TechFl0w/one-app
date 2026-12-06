@@ -613,6 +613,47 @@ export const ServerFunction = z.strictObject({
 export type ServerFunction = z.infer<typeof ServerFunction>;
 
 /**
+ * An outside app the business connected by asking ("connect QuickBooks"): which server functions
+ * talk to it, how it signs in, and what it fills. Data like the rest of the blueprint, so it's
+ * versioned and undoable, and Settings › Integrations shows its health (docs/connect-anything.md).
+ */
+export const SecretName = z.string().regex(/^[A-Z][A-Z0-9_]{0,39}$/);
+export const ConnectorAuth = z.discriminatedUnion("kind", [
+  /** A key the owner pastes into the chat's key form; only ever sent to `host`. */
+  z.strictObject({
+    kind: z.literal("api_key"),
+    secret: SecretName,
+    host: Host,
+    header: z.string().regex(/^[A-Za-z0-9-]{1,40}$/),
+    /** Put before the key, e.g. "Bearer " (empty for none). */
+    prefix: z.string().max(20),
+    /** Where the owner finds the key, in a sentence or two. */
+    howTo: z.string().trim().max(400).optional(),
+  }),
+  /** The app calls us: a webhook function whose address the owner pastes into the app. */
+  z.strictObject({ kind: z.literal("webhook") }),
+  /** Public data, no sign-in. */
+  z.strictObject({ kind: z.literal("none") }),
+]);
+export type ConnectorAuth = z.infer<typeof ConnectorAuth>;
+
+export const Connector = z.strictObject({
+  id: ConnectionId,
+  label: Label,
+  /** The app, as a short slug ("quickbooks", "dji_flighthub"). Same app = same recipe later. */
+  app: z.string().regex(/^[a-z0-9_]{1,40}$/),
+  /** The API documentation the connector was built from. */
+  docs: z.url({ protocol: /^https$/ }).max(500).optional(),
+  auth: ConnectorAuth,
+  functions: z.array(FunctionId).max(20),
+  /** Tables it fills or reads, for "what uses it". */
+  tables: z.array(TableId).max(20).optional(),
+  /** Plain-language lines: what comes in and what goes out ("New QuickBooks payments come in every hour"). */
+  does: z.array(z.string().trim().min(1).max(160)).max(10).optional(),
+});
+export type Connector = z.infer<typeof Connector>;
+
+/**
  * A document customers receive: a quote (scope of work they accept online) or an invoice (they
  * pay online). It maps onto ordinary tables — the document's own record, its lines, its
  * customer — so totals, statuses and history stay plain data (docs/documents.md).
@@ -780,6 +821,7 @@ const BlueprintShape = z.strictObject({
   scheduling: Scheduling.optional(),
   components: z.array(Component).max(200).optional(),
   functions: z.array(ServerFunction).max(100).optional(),
+  connectors: z.array(Connector).max(30).optional(),
   theme: Theme.optional(),
   documents: z.array(DocumentDef).max(20).optional(),
   recurring: z.array(RecurringCharge).max(20).optional(),
@@ -989,6 +1031,15 @@ export const Blueprint = BlueprintShape.superRefine((bp, ctx) => {
   });
 
   bp.connections.forEach((c, ci) => claim(c.id, ["connections", ci, "id"]));
+  (bp.connectors ?? []).forEach((c, ci) => {
+    claim(c.id, ["connectors", ci, "id"]);
+    c.functions.forEach((f, i) => {
+      if (!functions.has(f)) issue(["connectors", ci, "functions", i], `unknown function ${f}`);
+    });
+    (c.tables ?? []).forEach((t, i) => {
+      if (!tables.has(t)) issue(["connectors", ci, "tables", i], `unknown table ${t}`);
+    });
+  });
 
   if (bp.scheduling) checkScheduling(bp.scheduling, tables, issue);
 });

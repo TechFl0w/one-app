@@ -540,9 +540,29 @@ function applyOp(bp: Blueprint, op: Operation): Operation[] {
       if (i < 0) throw new ChangeSetError("not_found", `Function ${op.functionId} not found`);
       const user = bp.automations.find((a) => a.actions.some((x) => x.type === "run_function" && x.function === op.functionId));
       if (user) throw new ChangeSetError("invalid", `Function ${op.functionId} is still used by automation ${user.label}`);
+      const app = (bp.connectors ?? []).find((c) => c.functions.includes(op.functionId));
+      if (app) throw new ChangeSetError("invalid", `Function ${op.functionId} is still used by connected app ${app.label}`);
       const [fn] = bp.functions!.splice(i, 1);
       if (!bp.functions!.length) delete bp.functions;
       return [{ op: "putFunction", fn }];
+    }
+    case "putConnector": {
+      bp.connectors ??= [];
+      const i = bp.connectors.findIndex((c) => c.id === op.connector.id);
+      if (i >= 0) {
+        const old = bp.connectors[i];
+        bp.connectors[i] = structuredClone(op.connector);
+        return [{ op: "putConnector", connector: old }];
+      }
+      bp.connectors.push(structuredClone(op.connector));
+      return [{ op: "removeConnector", connectorId: op.connector.id }];
+    }
+    case "removeConnector": {
+      const i = (bp.connectors ?? []).findIndex((c) => c.id === op.connectorId);
+      if (i < 0) throw new ChangeSetError("not_found", `Connected app ${op.connectorId} not found`);
+      const [c] = bp.connectors!.splice(i, 1);
+      if (!bp.connectors!.length) delete bp.connectors;
+      return [{ op: "putConnector", connector: c }];
     }
     case "toggleAutomation": {
       const a = automationOf(bp, op.automationId);
@@ -673,6 +693,10 @@ function describe(bp: Blueprint, op: Operation): string {
     }
     case "removeFunction":
       return `Remove background task ${labelOrId(bp.functions ?? [], op.functionId)}`;
+    case "putConnector":
+      return `${(bp.connectors ?? []).some((c) => c.id === op.connector.id) ? "Update the connection to" : "Connect"} ${q(op.connector.label)}`;
+    case "removeConnector":
+      return `Disconnect ${labelOrId(bp.connectors ?? [], op.connectorId)}`;
   }
 }
 

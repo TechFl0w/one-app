@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
-import { Bot, CalendarDays, CreditCard, FileSpreadsheet, Globe, Mail, MessageCircle, MessageSquare, type Plug } from "lucide-react";
+import { Bot, CalendarDays, CreditCard, FileSpreadsheet, Globe, Mail, MessageCircle, MessageSquare, Plug as PlugIcon, Sparkles, type Plug } from "lucide-react";
+import { connectorHealth, type RunSummary } from "@/integrations/connectors";
 import { getBusinessContext } from "@/server/context";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAccount, stripeConfigured } from "@/server/payments";
@@ -204,6 +205,25 @@ export default async function IntegrationsPage({ params, searchParams }: { param
     },
   ];
 
+  // Apps connected by asking the assistant (docs/connect-anything.md).
+  const connectors = bp.connectors ?? [];
+  if (connectors.length) {
+    const fnIds = connectors.flatMap((c) => c.functions);
+    const [{ data: keyRows }, { data: runRows }] = await Promise.all([
+      supabase.rpc("business_secret_names", { bid: businessId }),
+      fnIds.length
+        ? supabase.from("function_runs").select("function_id, status, error, started_at").eq("business_id", businessId).in("function_id", fnIds).order("started_at", { ascending: false }).limit(100)
+        : Promise.resolve({ data: [] as { function_id: string; status: RunSummary["status"]; error: string | null; started_at: string }[] }),
+    ]);
+    const savedKeys = new Set(((keyRows ?? []) as { name: string }[]).map((k) => k.name));
+    const runs: RunSummary[] = (runRows ?? []).map((r) => ({ functionId: r.function_id, status: r.status, error: r.error, startedAt: r.started_at }));
+    for (const c of connectors) {
+      const h = connectorHealth(c, { savedKeys, runs });
+      const tables = (c.tables ?? []).map((t) => bp.tables.find((x) => x.id === t)?.label).filter((x): x is string => !!x);
+      cards.push({ icon: PlugIcon, title: c.label, health: h.health, text: [h.text, ...(c.does ?? [])].join(" "), uses: tables, href: `${base}/settings/code`, action: "Activity" });
+    }
+  }
+
   // Everything that's broken and needs the owner, at the top, so nobody has to scan the cards.
   const attention = [
     ...cards.filter((c) => c.health === "attention").map((c) => ({ name: c.title.split(" — ")[0], href: c.href ?? "#" })),
@@ -225,6 +245,10 @@ export default async function IntegrationsPage({ params, searchParams }: { param
           </ul>
         </div>
       )}
+      <div className="mb-5 flex items-start gap-3 rounded-lg border border-line bg-card px-4 py-3">
+        <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+        <p className="text-[13px] text-muted"><span className="font-semibold text-ink">Connect any app by asking.</span> Tell the assistant “connect my QuickBooks” or “bring in my drone flights”. It reads the app’s documentation, sets up what you need and asks for a key right in the chat.</p>
+      </div>
       <h2 className="mb-3 text-[15px] font-semibold">Your connections</h2>
 
       <div className="grid gap-3">

@@ -48,7 +48,7 @@ describe("owner agent", () => {
     expect(req.cache_control).toEqual({ type: "ephemeral" });
     expect(JSON.stringify(req.messages[0].content)).toContain('blk_cal calendar \\"Today’s calendar\\" from tbl_bookings');
     expect(req.tools!.map((t) => (t as Anthropic.Beta.BetaTool).name)).toEqual([
-      "query_records", "get_record", "create_record", "update_record", "delete_record", "change_setup", "write_component", "plan_build", "read_component", "write_function", "read_function", "list_api_keys", "test_function", "create_invoice_from_quote", "invoice_work", "find_free_times", "book_appointment", "create_payment_link", "list_payments", "refund_payment", "cancel_recurring_charge", "explain_automation",
+      "query_records", "get_record", "create_record", "update_record", "delete_record", "change_setup", "write_component", "plan_build", "read_component", "write_function", "connect_app", "read_function", "list_api_keys", "test_function", "create_invoice_from_quote", "invoice_work", "find_free_times", "book_appointment", "create_payment_link", "list_payments", "refund_payment", "cancel_recurring_charge", "explain_automation", "web_search", "web_fetch",
     ]);
     expect(JSON.stringify(req.messages[0].content)).toContain('looking at page \\"Today\\" (pg_today)');
     expect(r.usage).toMatchObject({ model: "claude-opus-5-5" });
@@ -310,6 +310,39 @@ describe("writing server code", () => {
     expect(done.ok).toBe(true);
     expect(state.blueprint.functions?.[0]).toMatchObject({ id: "fn_shippo", hosts: ["api.goshippo.com"], source: good });
     expect(setupSummary(state.blueprint)).toContain('fn_shippo "Create shipping labels" hosts: api.goshippo.com');
+  });
+
+  it("connects an app: registers it, asks for the key in the chat, links its code, and never sees the key", async () => {
+    const { backend, state } = setup();
+    let keys: { name: string; host: string; header: string }[] = [];
+    backend.functions = { apiKeys: async () => keys, test: async () => ({ ok: true, value: null, logs: [] }) };
+    const connector = {
+      id: "con_flighthub", label: "DJI FlightHub", app: "dji_flighthub", docs: "https://developer.dji.com/doc/cloud-api-tutorial/en/",
+      auth: { kind: "api_key", secret: "DJI", host: "api.dji.com", header: "X-Api-Key", prefix: "", howTo: "FlightHub 2 › Settings › Organization › API key." },
+      does: ["New flights come in every hour"],
+    };
+    const { model } = scripted(
+      call("connect_app", { connector }, "t1"),
+      call("write_function", { id: "fn_dji_flights", label: "Bring in DJI flights", source: good, hosts: ["api.dji.com"], connector: "con_flighthub" }, "t2"),
+      say("Paste your FlightHub key above and confirm the sync."),
+    );
+    const r = await runOwnerTurn({ backend, history: [], message: "connect my DJI drones", model, newId: () => "act_dji" });
+    expect(state.blueprint.connectors?.[0]).toMatchObject({ id: "con_flighthub", functions: [] });
+    expect(r.response.keyRequest).toEqual({ connectorId: "con_flighthub", label: "DJI FlightHub", host: "api.dji.com", howTo: "FlightHub 2 › Settings › Organization › API key." });
+    expect(r.pending[0].tool).toBe("write_function");
+
+    await runConfirmedAction(backend, r.pending[0]);
+    expect(state.blueprint.connectors?.[0].functions).toEqual(["fn_dji_flights"]);
+    expect(setupSummary(state.blueprint)).toContain('con_flighthub "DJI FlightHub" (dji_flighthub) auth: api_key DJI@api.dji.com; code: fn_dji_flights');
+
+    // Once the key is saved, connecting again doesn't ask again (unless the key was wrong).
+    keys = [{ name: "DJI", host: "api.dji.com", header: "X-Api-Key" }];
+    const again = scripted(call("connect_app", { connector }, "t3"), say("Already connected."));
+    const r2 = await runOwnerTurn({ backend, history: [], message: "connect DJI", model: again.model });
+    expect(r2.response.keyRequest).toBeUndefined();
+    expect(state.blueprint.connectors?.[0].functions).toEqual(["fn_dji_flights"]);
+    const ask = scripted(call("connect_app", { connector, ask_again: true }, "t4"), say("Paste the new key."));
+    expect((await runOwnerTurn({ backend, history: [], message: "the key changed", model: ask.model })).response.keyRequest?.connectorId).toBe("con_flighthub");
   });
 });
 

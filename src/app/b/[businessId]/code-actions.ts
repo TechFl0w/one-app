@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getClaims } from "@/lib/auth";
+import { getCurrentBlueprint } from "@/server/blueprints";
 
 async function requireManager(businessId: string) {
   const supabase = await createClient();
@@ -43,4 +44,27 @@ export async function removeApiKey(businessId: string, name: string) {
   await requireManager(businessId);
   await createAdminClient().from("business_secrets").delete().eq("business_id", businessId).eq("name", name);
   revalidatePath(`/b/${businessId}/settings/code`);
+}
+
+/**
+ * Saves the key a connected app asked for in the chat. Name, host and header come from the app's
+ * entry in the setup, not from the browser, so the key only ever goes where the connection says.
+ */
+export async function saveConnectorKey(businessId: string, connectorId: string, value: string): Promise<KeyState> {
+  try {
+    await requireManager(businessId);
+    const key = value.trim();
+    if (!key) return { ok: false, message: "Paste the key." };
+    if (key.length > 4000) return { ok: false, message: "That’s too long for a key." };
+    const bp = await getCurrentBlueprint(createAdminClient(), businessId);
+    const app = bp.connectors?.find((c) => c.id === connectorId);
+    if (!app || app.auth.kind !== "api_key") return { ok: false, message: "This connection doesn’t need a key any more." };
+    const { secret, host, header, prefix } = app.auth;
+    const { error } = await createAdminClient().rpc("set_business_secret", { bid: businessId, p_name: secret, p_host: host, p_header: header, p_prefix: prefix, p_value: key });
+    if (error) return { ok: false, message: error.message };
+    revalidatePath(`/b/${businessId}/settings/integrations`);
+    return { ok: true, message: `Saved. It’s only sent to ${host}.` };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Couldn’t save." };
+  }
 }

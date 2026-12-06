@@ -2,9 +2,10 @@
 
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowUp, Check, ImagePlus, Sparkles, X } from "lucide-react";
+import { ArrowUp, Check, ImagePlus, KeyRound, Sparkles, X } from "lucide-react";
 import type { ChatImage } from "@/agent/ownerAgent";
-import type { BuildPlan } from "@/agent/types";
+import type { BuildPlan, KeyRequest } from "@/agent/types";
+import { saveConnectorKey } from "@/app/b/[businessId]/code-actions";
 import { Markdown } from "./Markdown";
 import { captureComponent } from "@/components/sandbox/captureRegistry";
 import type { ChatItem } from "@/agent/transcript";
@@ -293,7 +294,7 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
           </div>
         )}
         {transcript.map((m) => (
-          <ChatBubble key={m.id} item={m} busy={busy} onAction={(a) => act(m, a)} />
+          <ChatBubble key={m.id} item={m} busy={busy} onAction={(a) => act(m, a)} businessId={mode.kind === "server" ? mode.businessId : null} onKeySaved={(k) => deliver(`[The owner saved the key for ${k.label} (${k.connectorId}). Carry on: test the connection and finish setting it up.]`, [], `Key for ${k.label} saved`)} />
         ))}
         {busy && <p className="text-[13px] text-faint" role="status">Thinking…</p>}
         {error && <p className="rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-800" role="alert">{error}</p>}
@@ -361,7 +362,7 @@ const RESOLVED_LABEL: Record<NonNullable<ChatItem["resolved"]>, string> = {
   failed: "Didn’t work",
 };
 
-function ChatBubble({ item: m, busy, onAction }: { item: ChatItem; busy: boolean; onAction: (a: "keep" | "undo" | "confirm" | "cancel") => void }) {
+function ChatBubble({ item: m, busy, onAction, businessId, onKeySaved }: { item: ChatItem; busy: boolean; onAction: (a: "keep" | "undo" | "confirm" | "cancel") => void; businessId: string | null; onKeySaved: (k: KeyRequest) => void }) {
   if (m.role === "owner") {
     return <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-lg bg-accent-tint px-3 py-2 text-sm text-ink">{m.text}</p>;
   }
@@ -384,6 +385,7 @@ function ChatBubble({ item: m, busy, onAction }: { item: ChatItem; busy: boolean
           )}
         </div>
       )}
+      {r?.keyRequest && <KeyCard request={r.keyRequest} businessId={businessId} busy={busy} onSaved={onKeySaved} />}
       {r?.confirm && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
           <p className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold text-amber-900"><span aria-hidden className="h-1.5 w-1.5 rounded-[2px] bg-warn" />Needs your OK</p>
@@ -402,10 +404,43 @@ function ChatBubble({ item: m, busy, onAction }: { item: ChatItem; busy: boolean
   );
 }
 
-function Resolved({ value }: { value: NonNullable<ChatItem["resolved"]> }) {
+/**
+ * The key a connected app needs. It goes straight from this form to encrypted storage (server
+ * action), never into the conversation, so the assistant never sees it.
+ */
+function KeyCard({ request: k, businessId, busy, onSaved }: { request: KeyRequest; businessId: string | null; busy: boolean; onSaved: (k: KeyRequest) => void }) {
+  const [value, setValue] = useState("");
+  const [state, setState] = useState<{ ok?: boolean; message?: string }>({});
+  const [saving, startSaving] = useTransition();
+  const save = () =>
+    startSaving(async () => {
+      if (!businessId) return setState({ ok: false, message: "Keys can’t be saved in the demo." });
+      const r = await saveConnectorKey(businessId, k.connectorId, value);
+      setState(r);
+      if (r.ok) {
+        setValue("");
+        onSaved(k);
+      }
+    });
+  return (
+    <div className="rounded-lg border border-line bg-card p-3 text-sm">
+      <p className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold"><KeyRound className="h-3.5 w-3.5 text-accent" />{k.label} key</p>
+      {k.howTo && <p className="mb-2 text-[13px] text-muted">{k.howTo}</p>}
+      {state.ok ? <Resolved value="confirmed" label={state.message} /> : (
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); save(); }}>
+          <input className="input flex-1 text-[13px]" type="password" autoComplete="off" spellCheck={false} placeholder="Paste the key" aria-label={`${k.label} key`} value={value} onChange={(e) => setValue(e.target.value)} />
+          <button type="submit" className="btn-primary px-3 py-1 text-[13px]" disabled={busy || saving || !value.trim()}>Save</button>
+        </form>
+      )}
+      {!state.ok && <p className={`mt-1.5 text-xs ${state.ok === false ? "text-bad" : "text-faint"}`}>{state.message ?? `Stored encrypted and only sent to ${k.host}. The assistant never sees it.`}</p>}
+    </div>
+  );
+}
+
+function Resolved({ value, label }: { value: NonNullable<ChatItem["resolved"]>; label?: string }) {
   return (
     <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
-      <Check className="h-3.5 w-3.5" /> {RESOLVED_LABEL[value]}
+      <Check className="h-3.5 w-3.5" /> {label ?? RESOLVED_LABEL[value]}
     </p>
   );
 }
