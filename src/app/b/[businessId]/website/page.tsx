@@ -88,6 +88,9 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
     </form>
   );
 
+  // The page being looked at: its own address in the header (a landing page's, not the home page's).
+  const liveUrl = urls ? (editing ? urls.landing(editing.slug) : urls.home) : null;
+
   return (
     <div className="mx-auto max-w-[1400px]">
       <div className="mb-5 flex flex-wrap items-start gap-x-6 gap-y-3">
@@ -101,20 +104,20 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
               </span>
             )}
           </div>
-          {site && urls ? (
-            <a className="mt-1 block truncate text-sm text-muted underline decoration-line underline-offset-2 hover:text-ink" href={urls.home} target="_blank" rel="noopener noreferrer">
-              {urls.home.replace(/^https?:\/\//, "")}
+          {site && liveUrl ? (
+            <a className="mt-1 block truncate text-sm text-muted underline decoration-line underline-offset-2 hover:text-ink" href={liveUrl} target="_blank" rel="noopener noreferrer">
+              {liveUrl.replace(/^https?:\/\//, "")}
             </a>
           ) : (
             <p className="mt-1 max-w-2xl text-sm text-muted">Your main website, made from your app: services and prices, team, opening hours, booking and a contact form. Change a price in the app and it changes on the site.</p>
           )}
         </div>
-        {page && site && urls && (
+        {page && site && liveUrl && (
           <form action={save} className="flex flex-wrap items-center gap-2">
-            <CopyButton text={urls.home} label="Copy link" />
-            <a className="btn-ghost px-3 py-2" href={urls.home} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" /> Open</a>
+            <CopyButton key={liveUrl} text={liveUrl} label="Copy link" />
+            <a className="btn-ghost px-3 py-2" href={liveUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" /> Open</a>
             {site.enabled ? (
-              <button className="btn-ghost px-3 py-2" name="intent" value="unpublish" title="Only you can see it until you publish it again">Hide</button>
+              <button className="btn-ghost px-3 py-2" name="intent" value="unpublish" title="Hides the whole website, landing pages too, until you publish it again">Hide</button>
             ) : (
               <button className="btn-primary px-3 py-2" name="intent" value="publish">Publish</button>
             )}
@@ -147,7 +150,6 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                   </Link>
                 );
               })}
-              {editing && <a className="ml-auto text-[13px] text-accent underline" href={urls!.landing(editing.slug)} target="_blank" rel="noopener noreferrer">Open /{editing.slug}</a>}
             </div>
           )}
           {view === "details" ? (
