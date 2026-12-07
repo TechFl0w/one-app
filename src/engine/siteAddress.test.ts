@@ -64,12 +64,17 @@ describe("domains", () => {
 });
 
 describe("sitePath", () => {
+  it("shows a landing-only domain's one landing page at its front", () => {
+    expect(sitePath("landing", "van-chiro", "/", "https://app/s/van-chiro", { landingHome: "headache" })).toEqual({ rewrite: "/s/van-chiro/headache" });
+    // Several pages and the main site elsewhere: the website, on the owner's domain (no redirect to One App).
+    expect(sitePath("landing", "van-chiro", "/", "https://app/s/van-chiro", { root: false })).toEqual({ rewrite: "/s/van-chiro" });
+  });
   it("serves the website and its pages", () => {
     expect(sitePath("home", "van-chiro", "/", "https://vanchiro.com")).toEqual({ rewrite: "/s/van-chiro" });
     expect(sitePath("home", "van-chiro", "/headaches", "https://vanchiro.com")).toEqual({ rewrite: "/s/van-chiro/headaches" });
   });
   it("sends the bare landing subdomain to the website", () => {
-    expect(sitePath("landing", "van-chiro", "/", "https://vanchiro.com")).toEqual({ redirect: "https://vanchiro.com" });
+    expect(sitePath("landing", "van-chiro", "/", "https://vanchiro.com", { root: true })).toEqual({ redirect: "https://vanchiro.com" });
     expect(sitePath("landing", "van-chiro", "/headaches", "https://vanchiro.com")).toEqual({ rewrite: "/s/van-chiro/headaches" });
   });
 });
