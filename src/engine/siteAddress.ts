@@ -1,16 +1,17 @@
 /**
  * Where a business's website and landing pages live:
  * - on the owner's own domain once it's connected and working: the website at example.com (and
- *   www.example.com), landing pages on one subdomain, go.example.com/<page>;
+ *   www.example.com), landing pages on one subdomain, go.example.com/<page> — or on the domain
+ *   itself (landing ""), e.g. offers.example.com/<page> when the main site lives elsewhere;
  * - else on One App's site domain (SITE_DOMAIN): <slug>.oneapp.site and <slug>.oneapp.site/<page>;
  * - else on the app itself: <app>/s/<slug> and <app>/s/<slug>/<page>.
  * Pure: the server passes in the environment and the business's domain settings.
  */
 
 export interface SiteDomain {
-  /** The owner's domain, without www: "vanchiro.com". */
+  /** The owner's domain, without www: "vanchiro.com" (or a subdomain of it: "headaches.vanchiro.com"). */
   domain: string;
-  /** The landing pages' subdomain label: "go" → go.vanchiro.com. */
+  /** The landing pages' subdomain label: "go" → go.vanchiro.com; "" → on the domain itself. */
   landing: string;
   /** Also serve the main website on the domain itself (off when their site lives elsewhere). */
   root: boolean;
@@ -36,14 +37,47 @@ export function siteUrls(slug: string, env: SiteEnv, custom?: SiteDomain | null)
   const shared = env.siteDomain ? `https://${slug}.${env.siteDomain}` : `${trim(env.appUrl)}/s/${slug}`;
   if (custom?.verified) {
     const home = custom.root ? `https://${custom.domain}` : shared;
-    return { home, landing: (p) => `https://${custom.landing}.${custom.domain}/${p}` };
+    return { home, landing: (p) => `https://${landingHost(custom)}/${p}` };
   }
   return { home: shared, landing: (p) => `${shared}/${p}` };
 }
 
-/** The hosts a connected domain needs: the website's (unless off) and the landing pages'. */
+/** Where landing pages are served: go.example.com, or the domain itself. */
+export const landingHost = (d: Pick<SiteDomain, "domain" | "landing">) => (d.landing ? `${d.landing}.${d.domain}` : d.domain);
+
+/**
+ * The hosts a connected domain needs: the website's (unless off; www only for a top-level domain)
+ * and the landing pages' (none extra when they share the website's host).
+ */
 export function domainHosts(d: Pick<SiteDomain, "domain" | "landing" | "root">): { host: string; kind: "home" | "landing" }[] {
-  return [...(d.root ? [{ host: d.domain, kind: "home" as const }, { host: `www.${d.domain}`, kind: "home" as const }] : []), { host: `${d.landing}.${d.domain}`, kind: "landing" as const }];
+  const home = d.root ? [{ host: d.domain, kind: "home" as const }, ...(guessApex(d.domain) === d.domain ? [{ host: `www.${d.domain}`, kind: "home" as const }] : [])] : [];
+  if (d.root && !d.landing) return home;
+  return [...home, { host: landingHost(d), kind: "landing" as const }];
+}
+
+// Two-part endings people register under (vanchiro.co.uk): the domain is the three last labels.
+const SECOND_LEVEL = /\.(co|com|org|net|ac|gov|ltd|plc|me|edu)\.[a-z]{2}$/;
+
+/** The registered domain a host belongs to (where its DNS is managed): "go.headaches.vanchiro.com" → "vanchiro.com". */
+export function guessApex(host: string): string {
+  const parts = host.split(".");
+  const n = SECOND_LEVEL.test(host) ? 3 : 2;
+  return parts.slice(-n).join(".");
+}
+
+/**
+ * The DNS record a host needs at the owner's domain provider: the registered domain itself gets an
+ * A record on "@"; anything under it a CNAME named for its part before the domain ("go.headaches").
+ */
+export function pointingRecord(host: string, apex: string = guessApex(host), target = { ip: "76.76.21.21", cname: "cname.vercel-dns.com" }): { type: string; name: string; value: string } {
+  if (host === apex) return { type: "A", name: "@", value: target.ip };
+  return { type: "CNAME", name: recordName(host, apex), value: target.cname };
+}
+
+/** A record's name as DNS providers want it: relative to the registered domain ("@" for itself). */
+export function recordName(host: string, apex: string): string {
+  if (host === apex) return "@";
+  return host.endsWith(`.${apex}`) ? host.slice(0, -apex.length - 1) : host;
 }
 
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/;
@@ -55,9 +89,10 @@ export function cleanSiteDomain(input: string): string | null {
   return DOMAIN.test(d) && d.length <= 200 ? d : null;
 }
 
-/** "Go", " offers " → "go", "offers"; null when it can't be a subdomain label. */
+/** "Go", " offers " → "go", "offers"; "" (on the domain itself); null when it can't be a subdomain label. */
 export function cleanLandingLabel(input: string): string | null {
   const l = input.trim().toLowerCase();
+  if (!l) return "";
   return LABEL.test(l) && l !== "www" ? l : null;
 }
 

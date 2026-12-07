@@ -8,7 +8,8 @@ type State = { ok?: boolean; message?: string };
 
 /**
  * Website › Domain: the owner's own domain. The website on example.com (and www), landing pages
- * on go.example.com/<page>. Until every record works, links keep using the One App address.
+ * on go.example.com/<page> — or only landing pages, on a subdomain of a site that lives elsewhere
+ * (offers.example.com/<page>). Until every record works, links keep using the One App address.
  */
 export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { state: SiteDomainState | null; oneAppUrl: string; connect: (prev: State, form: FormData) => Promise<State>; disconnect: () => Promise<void> }) {
   const [res, submit, pending] = useActionState(connect, {});
@@ -21,26 +22,28 @@ export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { 
         <div className="border-b border-line px-4 py-3">
           <h2 className="text-sm font-semibold">Your own domain</h2>
           <p className="mt-0.5 text-[13px] text-muted">
-            Until you connect one, your website is at <span className="num text-ink">{oneAppUrl.replace(/^https?:\/\//, "")}</span> and landing pages under it. With your domain, your website is at <span className="num text-ink">yourdomain.com</span> and each landing page at <span className="num text-ink">go.yourdomain.com/page</span>.
+            Until you connect one, your website is at <span className="num text-ink">{oneAppUrl.replace(/^https?:\/\//, "")}</span> and landing pages under it. With your domain, your website is at <span className="num text-ink">yourdomain.com</span> and each landing page at <span className="num text-ink">go.yourdomain.com/page</span>. Website on Wix or Squarespace? Use a subdomain (like <span className="num text-ink">offers.yourdomain.com</span>), turn off the main website below and leave “Landing pages on” empty.
           </p>
         </div>
         <div className="grid gap-4 p-5 sm:grid-cols-[1fr_10rem]">
           <div>
             <label className="label" htmlFor="d-domain">Domain</label>
             <input id="d-domain" name="domain" className="input num" defaultValue={state?.domain ?? ""} placeholder="vanchiro.com" autoComplete="off" spellCheck={false} required />
+            <p className="mt-1 text-[12px] text-faint">Your domain, or a subdomain of it (offers.vanchiro.com).</p>
           </div>
           <div>
             <label className="label" htmlFor="d-landing">Landing pages on</label>
             <div className="flex items-center gap-1">
-              <input id="d-landing" name="landing" className="input num" defaultValue={state?.landing ?? "go"} autoComplete="off" spellCheck={false} />
+              <input id="d-landing" name="landing" className="input num" defaultValue={state ? state.landing : "go"} placeholder="(none)" autoComplete="off" spellCheck={false} />
               <span className="num shrink-0 text-sm text-muted">.{state?.domain ?? "domain"}</span>
             </div>
+            <p className="mt-1 text-[12px] text-faint">Empty: on the domain itself.</p>
           </div>
           <label className="flex items-start gap-2 text-sm sm:col-span-2">
             <input type="checkbox" name="root" defaultChecked={state?.root ?? true} className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />
             <span>
               Put my main website on this domain too
-              <span className="block text-[12px] text-faint">Turn off if your website lives somewhere else (Squarespace, Wix…): then only the landing pages use your domain.</span>
+              <span className="block text-[12px] text-faint">Turn off if your website lives somewhere else (Squarespace, Wix…): then only the landing pages use your domain, and no records for your main site are asked for.</span>
             </span>
           </label>
           {res.message && <p role={res.ok ? "status" : "alert"} className={`rounded-md px-3 py-2 text-sm sm:col-span-2 ${res.ok ? "bg-accent-tint text-accent" : "bg-bad/10 text-bad"}`}>{res.message}</p>}
@@ -92,7 +95,7 @@ export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { 
             </div>
           )}
           {!state.automatic && (
-            <p className="border-t border-line px-4 py-3 text-[13px] text-muted">This server can’t check domains by itself yet, so ask support to switch it on after you add the records.</p>
+            <p className="border-t border-line px-4 py-3 text-[13px] text-muted">This address isn’t switched on at One App’s hosting yet, so it shows a “not found” page even with the right records. Ask support to switch on {state.hosts.map((h) => h.host).join(", ")} after you add the records.</p>
           )}
         </section>
       )}
