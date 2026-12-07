@@ -74,6 +74,13 @@ describe("validateRecordInput", () => {
     expect(fieldErrors(() => validateRecordInput(table, { fld_title: null }, "update"))).toEqual(["fld_title"]);
   });
 
+  it("starts a new record at its first stage unless one is given", () => {
+    expect(validateRecordInput(table, { fld_title: "Website lead" }, "create")).toEqual({ fld_title: "Website lead", fld_status: "opt_new" });
+    expect(validateRecordInput(table, { fld_title: "x", fld_status: "opt_done" }, "create").fld_status).toBe("opt_done");
+    expect(validateRecordInput(table, { fld_title: "x", fld_status: null }, "create").fld_status).toBeNull();
+    expect(validateRecordInput(table, { fld_qty: 1 }, "update")).toEqual({ fld_qty: 1 });
+  });
+
   it("treats null and empty string as clearing a field", () => {
     expect(validateRecordInput(table, { fld_qty: null, fld_notes: "" }, "update")).toEqual({ fld_qty: null, fld_notes: null });
   });

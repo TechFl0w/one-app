@@ -13,5 +13,6 @@ export function notificationHref(basePath: string, link: NotificationLink): stri
   if (safe(link.tableId) && safe(link.recordId)) return `${basePath}/r/${link.tableId}/${link.recordId}`;
   if (link.page === "settings") return `${basePath}/settings`;
   if (link.page === "integrations") return `${basePath}/settings/integrations`;
+  if (link.page === "website") return `${basePath}/website`;
   return null;
 }
