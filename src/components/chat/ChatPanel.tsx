@@ -14,6 +14,7 @@ import { undoChangeSet } from "@/engine/changeSet";
 import { useEdit, type EditMode } from "@/components/edit/EditProvider";
 import { resolveConfirmation, resolvePreview, sendOwnerMessage } from "@/app/b/[businessId]/chat-actions";
 import { confirmDemoActions, sendDemoMessage } from "@/app/demo/chat-actions";
+import { ASK_ASSISTANT, type AskAssistant } from "./askAssistant";
 
 const SUGGESTIONS = ["What’s booked today?", "Add an “Allergies” field to Clients", "Make the calendar on this page bigger"];
 
@@ -230,6 +231,22 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
     else continuePlan();
   }, [transcript, busy]);
 
+
+  // Another screen hands over a message (the website editor's comments): send it, or queue it in the box while busy.
+  const onAsk = useEffectEvent((e: Event) => {
+    const ask = (e as CustomEvent<AskAssistant>).detail;
+    if (!ask?.message) return;
+    e.preventDefault();
+    setOpen(true);
+    if (busy) return setDraft(ask.message);
+    round.current = 0;
+    deliver(ask.message, [], ask.shown ?? ask.message);
+  });
+  useEffect(() => {
+    const on = (e: Event) => onAsk(e);
+    window.addEventListener(ASK_ASSISTANT, on);
+    return () => window.removeEventListener(ASK_ASSISTANT, on);
+  }, []);
 
   // Right after onboarding with "Something else": the owner's own description builds the app.
   // The ?build= text is taken off the address first, so a reload never starts it twice.

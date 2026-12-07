@@ -82,7 +82,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                 Published (anyone with the link can see it)
               </label>
               <p className="rounded-md border border-line-soft bg-ground px-3 py-2 text-[13px] text-muted">
-                Click the words on the page below to change them, use Sections for photos and parts, or ask the assistant — “make the hero photo the grooming table”, “add a winter special banner”.
+                Click the words on the page below to change them, use Sections for photos and parts, or ask the assistant — “make the hero photo the grooming table”, “add a winter special banner”. Comment lets you click anything on the page and say what to change there.
               </p>
             </>
           ) : (

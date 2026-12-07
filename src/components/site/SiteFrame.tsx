@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { FrameToHost, HostToFrame, SandboxSchema, SiteData } from "@/sandbox/protocol";
+import type { FrameToHost, HostToFrame, PickedElement, SandboxSchema, SiteData } from "@/sandbox/protocol";
 import type { Theme } from "@/schema/blueprint";
 import { sandboxSrcdoc } from "@/components/sandbox/srcdoc";
 import { registerCapture } from "@/components/sandbox/captureRegistry";
@@ -32,7 +32,7 @@ function scroller(el: HTMLElement | null): HTMLElement | null {
  * section fails); the live frame covers it once it's running. `capture`: in the editor, the
  * rendered HTML is handed over to be saved as the new snapshot.
  */
-export function SiteFrame({ componentId, title, compiled, css, props, site, theme, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos, pageId }: {
+export function SiteFrame({ componentId, title, compiled, css, props, site, theme, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos, pageId, pick }: {
   componentId: string;
   title: string;
   compiled: string;
@@ -51,6 +51,8 @@ export function SiteFrame({ componentId, title, compiled, css, props, site, them
   photos?: Record<string, string>;
   /** The landing page it's on (leads show where they came from). */
   pageId?: string;
+  /** Editor, comment mode: clicks pick an element (reported with page coordinates) instead of acting. */
+  pick?: (picked: PickedElement & { clientX: number; clientY: number }) => void;
 }) {
   // Full screen only on the live site; the editor shows a full page in a scrolling box of its own.
   const screen = fullPage && !preview;
@@ -72,10 +74,17 @@ export function SiteFrame({ componentId, title, compiled, css, props, site, them
   const snaps = useRef(new Map<number, (html: string | null) => void>());
   const captureRef = useRef(capture);
   const photosRef = useRef(photos);
+  const pickRef = useRef(pick);
   useEffect(() => {
     captureRef.current = capture;
     photosRef.current = photos;
-  }, [capture, photos]);
+    pickRef.current = pick;
+  }, [capture, photos, pick]);
+  // Comment mode follows the editor; sent again whenever the frame (re)starts.
+  const picking = !!pick;
+  useEffect(() => {
+    frame.current?.contentWindow?.postMessage({ type: "pick", on: picking } satisfies HostToFrame, "*");
+  }, [picking]);
 
   useEffect(() => {
     const send = (m: HostToFrame) => frame.current?.contentWindow?.postMessage(m, "*");
@@ -84,6 +93,7 @@ export function SiteFrame({ componentId, title, compiled, css, props, site, them
       const m = e.data;
       if (m?.type === "ready") {
         send(init.current);
+        if (pickRef.current) send({ type: "pick", on: true });
         // Shown once it has had a moment to render; until then the snapshot (if any) shows.
         setTimeout(() => setLive(true), 250);
         if (captureRef.current)
@@ -98,6 +108,12 @@ export function SiteFrame({ componentId, title, compiled, css, props, site, them
         const done = snaps.current.get(m.id);
         snaps.current.delete(m.id);
         return done?.(typeof m.html === "string" ? m.html : null);
+      }
+      if (m?.type === "picked") {
+        const t = m.target;
+        if (!pickRef.current || !t || typeof t.x !== "number" || typeof t.y !== "number") return;
+        const r = frame.current.getBoundingClientRect();
+        return pickRef.current({ tag: String(t.tag).slice(0, 20), text: String(t.text ?? "").slice(0, 160), path: String(t.path ?? "").slice(0, 300), x: t.x, y: t.y, clientX: r.left + t.x, clientY: r.top + t.y });
       }
       if (m?.type === "resize") return setHeight(Math.min(Math.max(m.height, 40), 40_000));
       if (m?.type === "crash") {

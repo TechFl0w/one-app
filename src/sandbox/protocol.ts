@@ -22,7 +22,9 @@ export type HostToFrame =
   /** Asks the frame for a picture of what it shows (the assistant's self-check). */
   | { type: "capture"; id: number }
   /** Website sections: asks for the rendered HTML (saved, sanitized, as the section's static snapshot). */
-  | { type: "snapshot"; id: number };
+  | { type: "snapshot"; id: number }
+  /** Website editor: comment mode on/off — the frame highlights what's under the pointer and reports a click as `picked`. */
+  | { type: "pick"; on: boolean };
 
 export type CallMethod = "records.list" | "records.get" | "records.create" | "records.update" | "records.remove" | "navigate" | "toast" | "form.open" | "files.upload" | "files.read" | "files.open" | "files.view" | "record.open" | "bookings.freeTimes" | "bookings.book" | "site.contact" | "site.link";
 
@@ -66,7 +68,21 @@ export type FrameToHost =
   | { type: "call"; id: number; method: CallMethod; args: unknown[] }
   | { type: "crash"; message: string }
   | { type: "captured"; id: number; dataUrl: string | null }
-  | { type: "snapshotted"; id: number; html: string };
+  | { type: "snapshotted"; id: number; html: string }
+  | { type: "picked"; target: PickedElement };
+
+/** What the owner clicked in comment mode: enough for the assistant to find it in the component's source. */
+export interface PickedElement {
+  /** Tag name, lower case ("h2", "button", "img"). */
+  tag: string;
+  /** Its visible text (or an image's alt), trimmed. */
+  text: string;
+  /** A short CSS path from the component's root, e.g. "section.hero > div > h2:nth-of-type(1)". */
+  path: string;
+  /** Where the click was, in the frame's viewport. */
+  x: number;
+  y: number;
+}
 
 /** What the host lets a frame do. Implementations run as the signed-in user (or the demo); failures come back as data (typed codes). */
 export interface SandboxBridge {
