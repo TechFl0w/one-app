@@ -64,3 +64,36 @@ export async function saveTracking(businessId: string, _prev: { ok?: boolean; me
   revalidatePath(`/b/${businessId}`, "layout");
   return { ok: true, message: "Saved. The tags start on your next visit to the website." };
 }
+
+export type DomainResult = { ok?: boolean; message?: string };
+
+async function ownerDb(businessId: string) {
+  const supabase = await createClient();
+  const { data: claims } = await getClaims();
+  const { data: m } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
+  return m && ["owner", "admin"].includes(m.role) ? supabase : null;
+}
+
+/** Connects the owner's domain (website on it unless they keep their site elsewhere; landing pages on a subdomain). */
+export async function connectDomain(businessId: string, _prev: DomainResult, form: FormData): Promise<DomainResult> {
+  const db = await ownerDb(businessId);
+  if (!db) return { message: "Only owners and admins can connect a domain." };
+  const { connectSiteDomain } = await import("@/server/siteDomain");
+  try {
+    await connectSiteDomain(db, businessId, { domain: String(form.get("domain") ?? ""), landing: String(form.get("landing") ?? "go"), root: form.get("root") === "on" });
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t connect the domain." };
+  }
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+  return { ok: true, message: "Saved. Add the records below at your domain provider." };
+}
+
+export async function disconnectDomain(businessId: string): Promise<void> {
+  const db = await ownerDb(businessId);
+  if (!db) return;
+  const { disconnectSiteDomain } = await import("@/server/siteDomain");
+  await disconnectSiteDomain(db, businessId);
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+}

@@ -18,6 +18,8 @@ export interface OwnerBackend {
   learnings?(): Promise<string>;
   /** The public booking page (full URL, on/off); null when bookings aren't set up or the caller can't see it. */
   bookingPage?(): Promise<{ url: string; enabled: boolean } | null>;
+  /** The live addresses of the website and its landing pages (the owner's domain once connected); null when unknown. */
+  siteLinks?(): Promise<{ home: string; landing: (pageSlug: string) => string } | null>;
   /** Which outside services are connected, so the assistant asks for one exactly when it's needed. */
   connections?(): Promise<Connections>;
   query(q: RecordQuery): Promise<{ records: RecordRow[]; total: number }>;

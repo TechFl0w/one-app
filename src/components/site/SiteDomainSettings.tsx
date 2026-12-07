@@ -1,0 +1,101 @@
+"use client";
+
+import { useActionState } from "react";
+import { CheckCircle2, CircleDashed } from "lucide-react";
+import type { SiteDomainState } from "@/server/siteDomain";
+
+type State = { ok?: boolean; message?: string };
+
+/**
+ * Website › Domain: the owner's own domain. The website on example.com (and www), landing pages
+ * on go.example.com/<page>. Until every record works, links keep using the One App address.
+ */
+export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { state: SiteDomainState | null; oneAppUrl: string; connect: (prev: State, form: FormData) => Promise<State>; disconnect: () => Promise<void> }) {
+  const [res, submit, pending] = useActionState(connect, {});
+  const missing = state?.hosts.flatMap((h) => h.records) ?? [];
+  // The same record can be asked for by two hosts (a TXT check): list it once.
+  const records = [...new Map(missing.map((r) => [`${r.type}|${r.name}|${r.value}`, r])).values()];
+  return (
+    <div className="grid max-w-2xl gap-4">
+      <form action={submit} className="card">
+        <div className="border-b border-line px-4 py-3">
+          <h2 className="text-sm font-semibold">Your own domain</h2>
+          <p className="mt-0.5 text-[13px] text-muted">
+            Until you connect one, your website is at <span className="num text-ink">{oneAppUrl.replace(/^https?:\/\//, "")}</span> and landing pages under it. With your domain, your website is at <span className="num text-ink">yourdomain.com</span> and each landing page at <span className="num text-ink">go.yourdomain.com/page</span>.
+          </p>
+        </div>
+        <div className="grid gap-4 p-5 sm:grid-cols-[1fr_10rem]">
+          <div>
+            <label className="label" htmlFor="d-domain">Domain</label>
+            <input id="d-domain" name="domain" className="input num" defaultValue={state?.domain ?? ""} placeholder="vanchiro.com" autoComplete="off" spellCheck={false} required />
+          </div>
+          <div>
+            <label className="label" htmlFor="d-landing">Landing pages on</label>
+            <div className="flex items-center gap-1">
+              <input id="d-landing" name="landing" className="input num" defaultValue={state?.landing ?? "go"} autoComplete="off" spellCheck={false} />
+              <span className="num shrink-0 text-sm text-muted">.{state?.domain ?? "domain"}</span>
+            </div>
+          </div>
+          <label className="flex items-start gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" name="root" defaultChecked={state?.root ?? true} className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />
+            <span>
+              Put my main website on this domain too
+              <span className="block text-[12px] text-faint">Turn off if your website lives somewhere else (Squarespace, Wix…): then only the landing pages use your domain.</span>
+            </span>
+          </label>
+          {res.message && <p role={res.ok ? "status" : "alert"} className={`rounded-md px-3 py-2 text-sm sm:col-span-2 ${res.ok ? "bg-accent-tint text-accent" : "bg-bad/10 text-bad"}`}>{res.message}</p>}
+        </div>
+        <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
+          {state && (
+            <button type="button" className="btn-ghost" onClick={() => confirm(`Disconnect ${state.domain}? Links go back to the One App address.`) && disconnect()}>
+              Disconnect
+            </button>
+          )}
+          <button className="btn-primary" disabled={pending}>{pending ? "Saving…" : state ? "Save" : "Connect domain"}</button>
+        </div>
+      </form>
+
+      {state && (
+        <section className="card">
+          <div className="flex items-center justify-between border-b border-line px-4 py-3">
+            <h2 className="text-sm font-semibold">Status</h2>
+            <span className={`rounded px-2 py-0.5 text-xs font-medium ${state.verified ? "bg-accent-tint text-accent" : "bg-warn/10 text-warn"}`}>{state.verified ? "Live" : "Waiting for DNS"}</span>
+          </div>
+          <ul className="divide-y divide-line-soft">
+            {state.hosts.map((h) => (
+              <li key={h.host} className="flex items-center gap-2.5 px-4 py-2.5 text-sm">
+                {h.ok ? <CheckCircle2 className="h-4 w-4 text-accent" aria-label="Working" /> : <CircleDashed className="h-4 w-4 text-faint" aria-label="Not yet" />}
+                <span className="num">{h.host}</span>
+                <span className="ml-auto text-[13px] text-muted">{h.kind === "home" ? "Website" : "Landing pages"}</span>
+              </li>
+            ))}
+          </ul>
+          {!state.verified && records.length > 0 && (
+            <div className="border-t border-line p-4">
+              <p className="mb-2 text-[13px] text-muted">Add these at your domain provider (GoDaddy, Namecheap, Cloudflare…), then come back to this tab — it checks again each time. DNS can take up to an hour.</p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[13px]">
+                  <thead className="text-faint">
+                    <tr><th className="py-1 pr-4 font-medium">Type</th><th className="py-1 pr-4 font-medium">Name</th><th className="py-1 font-medium">Value</th></tr>
+                  </thead>
+                  <tbody className="num">
+                    {records.map((r) => (
+                      <tr key={`${r.type}|${r.name}|${r.value}`} className="border-t border-line-soft">
+                        <td className="py-1.5 pr-4">{r.type}</td>
+                        <td className="py-1.5 pr-4">{r.name}</td>
+                        <td className="break-all py-1.5">{r.value}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+          {!state.automatic && (
+            <p className="border-t border-line px-4 py-3 text-[13px] text-muted">This server can’t check domains by itself yet, so ask support to switch it on after you add the records.</p>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

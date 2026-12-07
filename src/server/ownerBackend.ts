@@ -41,6 +41,11 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
       const page = await ensureBookingPage(supabase, businessId, bp.business.name).catch(() => null);
       return page ? { url: bookingPageUrl(page.slug), enabled: page.enabled } : null;
     },
+    siteLinks: async () => {
+      // Imported here: siteDomain.ts → site.ts imports this file.
+      const { siteUrlsFor } = await import("./siteDomain");
+      return siteUrlsFor(supabase, businessId);
+    },
     connections: async () => {
       // Imported here: whatsapp.ts imports this file.
       const { getLine, whatsappConfigured } = await import("./whatsapp");

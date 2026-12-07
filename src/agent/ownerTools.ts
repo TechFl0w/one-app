@@ -73,6 +73,18 @@ export interface OwnerTool<I = unknown> {
   report?: (result: unknown) => string | null;
 }
 
+/** The live links of landing pages a change made or updated, for the owner (and whether they're live yet). */
+async function landingLinks(b: OwnerBackend, after: Blueprint, ops: Op[]): Promise<Record<string, unknown>> {
+  const pages = ops.flatMap((o) => (o.op === "putSitePage" ? [o.page] : []));
+  if (!pages.length) return {};
+  const links = b.siteLinks ? await b.siteLinks().catch(() => null) : null;
+  return {
+    landing_pages: pages.map((p) => ({ id: p.id, title: p.title, link: links ? links.landing(p.slug) : `/s/<site>/${p.slug}` })),
+    ...(after.site?.enabled ? {} : { not_live_yet: "The website is switched off, so landing pages aren't public: ask the owner whether to publish it (setSite enabled: true), or they switch it on under Website." }),
+    tell_owner: "Give the owner each live link (also under Landing pages in the menu, with visits, leads and tagged links per channel).",
+  };
+}
+
 const tool = <I>(t: OwnerTool<I>) => t as unknown as OwnerTool<unknown>;
 
 /** The assistant's layout changes never leave blocks on top of each other: covered blocks move down. */
@@ -222,6 +234,8 @@ export const OWNER_TOOLS: OwnerTool[] = [
     },
     run: async (b, i, fx, { confirmed }) => {
       const bp = await b.blueprint();
+      // A landing page needs the website it hangs off: make a first version when there's none.
+      if (!bp.site && i.ops.some((o) => o.op === "putSitePage") && !i.ops.some((o) => o.op === "setSite")) i = { ...i, ops: [{ op: "setSite", site: defaultSite(bp) }, ...i.ops] };
       i = { ...i, ops: withoutOverlaps(bp, i.ops) };
       const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary: i.summary, ops: i.ops }, confirmed);
       if (!r.ok) throw new Error(r.error);
@@ -230,7 +244,8 @@ export const OWNER_TOOLS: OwnerTool[] = [
       fx.preview = { summary: i.summary, ops: p.ok ? p.ops : [], undo: r.undo };
       // Data rules (docs/data-rules.md): drifting statuses, sends that don't re-check who they're for.
       const checks = checkDataRules(r.blueprint);
-      return { applied: r.summary, version: r.blueprint.version, ...(checks.length ? { fix_these_next: checks.slice(0, 5) } : {}) };
+      const landing = await landingLinks(b, r.blueprint, i.ops);
+      return { applied: r.summary, version: r.blueprint.version, ...landing, ...(checks.length ? { fix_these_next: checks.slice(0, 5) } : {}) };
     },
   }),
 
@@ -275,6 +290,9 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const bp = await b.blueprint();
       const unknown = checkReferences(i.source, bp, i.newPage ? [i.newPage.id] : []);
       if (unknown.length) throw new Error(`The component refers to things that don't exist — fix these and call write_component again:\n${unknown.join("\n")}`);
+      // Landing pages are public (a live link); an app page nobody outside can open is never one.
+      if (i.newPage && /\blanding\b/i.test(`${i.newPage.label} ${i.newPage.id}`))
+        throw new Error("A landing page is public: build it with site { page: \"lp_…\", slug, pageTitle, section, wholePage: true } (or change_setup putSitePage), not as an app page — then give the owner its live link.");
       // Website sections follow the design they copy, not the app's screen rules, and never see records.
       if (i.site && /\b(useRecords|useRecord|records\.|openRecordForm|openRecord|RecordForm|useFreeTimes|bookTime)\b/.test(i.source))
         throw new Error("Website sections can't read or change records (visitors aren't signed in). Use useSite() for services, team, hours and photos, sendContact for forms and <a href=\"#book\"> for booking — then call write_component again.");
@@ -318,8 +336,8 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const sitePage = i.site ? (i.site.page ?? "home") : !i.newPage && !i.page ? (bp.site?.sections.some((x) => x.type === "custom" && x.component === i.id) ? "home" : bp.site?.pages?.find((p) => p.sections.some((x) => x.type === "custom" && x.component === i.id))?.id) : undefined;
       const shownOn = sitePage ? undefined : (i.newPage?.id ?? i.page ?? bp.pages.find((pg) => pg.layout.blocks.some((x) => x.type === "custom" && x.options?.component === i.id))?.id);
       (fx.verify ??= []).push({ componentId: i.id, ...(shownOn ? { pageId: shownOn } : {}), ...(sitePage ? { site: true, ...(sitePage !== "home" ? { sitePage } : {}) } : {}) });
-      const landing = i.site?.page ? ops.find((o) => o.op === "putSitePage") : undefined;
-      return { applied: i.summary, component: i.id, ...(i.newPage ? { page: i.newPage.id } : i.page ? { page: i.page, block: blockId } : i.site ? { website: i.site.section, ...(landing && landing.op === "putSitePage" ? { landing_page: `/s/<site>/${landing.page.slug}` } : {}) } : {}), ...(rules.warnings.length ? { fix_next: rules.warnings } : {}) };
+      const landing = i.site?.page ? await landingLinks(b, r.blueprint, ops) : {};
+      return { applied: i.summary, component: i.id, ...(i.newPage ? { page: i.newPage.id } : i.page ? { page: i.page, block: blockId } : i.site ? { website: i.site.section, ...landing } : {}), ...(rules.warnings.length ? { fix_next: rules.warnings } : {}) };
     },
   }),
 

@@ -13,6 +13,8 @@ import { countVisit, submitContact } from "./actions";
 import { siteSnapshots } from "@/server/siteSnapshots";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Blueprint, SiteSection } from "@/schema/blueprint";
+import { headers } from "next/headers";
+import { siteUrls } from "@/engine/siteAddress";
 
 /** The site's data; /s/demo is the sample salon's site, made from its setup (nothing is saved). */
 export async function loadSite(slug: string) {
@@ -24,7 +26,7 @@ export async function loadSite(slug: string) {
     // …and one whose offer is over, to show what visitors see after the end date.
     const ended = { ...newLandingPage({ ...base, site: { ...site, pages: [offer] } }, { title: "Summer pedicure special", offer: "Pedicures $35 all August.", slug: "summer-special" }), endsOn: "2026-08-31" };
     const bp: Blueprint = { ...base, site: { ...site, pages: [offer, ended] } };
-    return { blueprint: bp, businessId: "", slug, bookingOn: true, backend: memoryBackend({ blueprint: bp, records: demoRecords() }).backend, demo: true };
+    return { blueprint: bp, businessId: "", slug, bookingOn: true, urls: siteUrls(slug, { appUrl: appUrl() }), backend: memoryBackend({ blueprint: bp, records: demoRecords() }).backend, demo: true };
   }
   const s = await publicSite(slug);
   return s ? { ...s, demo: false } : null;
@@ -33,6 +35,18 @@ export async function loadSite(slug: string) {
 type Loaded = NonNullable<Awaited<ReturnType<typeof loadSite>>>;
 const pageOf = (s: Loaded, pageSlug?: string) => (pageSlug ? (s.blueprint.site?.pages?.find((p) => p.slug === pageSlug) ?? null) : null);
 const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+
+/** True when the visitor is on the site's own address (its own domain or <slug>.SITE_DOMAIN), not /s/<slug> on the app. */
+async function onSiteHost(): Promise<boolean> {
+  const host = ((await headers()).get("host") ?? "").toLowerCase().split(":")[0];
+  const sd = process.env.SITE_DOMAIN?.toLowerCase();
+  if (sd && host.endsWith(`.${sd}`)) return true;
+  let app = "";
+  try {
+    app = new URL(appUrl()).hostname;
+  } catch {}
+  return !!host && host !== app && host !== "localhost" && !host.endsWith(".vercel.app") && !/^[0-9.]+$/.test(host);
+}
 
 /** Title, description and the link preview (Instagram, Facebook, WhatsApp, LinkedIn, X) of the home page or a landing page. */
 export async function siteMetadata(slug: string, pageSlug?: string): Promise<Metadata> {
@@ -47,14 +61,14 @@ export async function siteMetadata(slug: string, pageSlug?: string): Promise<Met
   const hasImage = !!(page?.image ?? bp.site!.image ?? b.cover);
   // Photo links are signed for an hour; the preview asks this address, which always signs a fresh one.
   const image = hasImage && appUrl() ? `${appUrl()}/s/${slug}/og${page ? `?page=${page.id}` : ""}` : undefined;
-  const url = appUrl() ? `${appUrl()}/s/${slug}${page ? `/${page.slug}` : ""}` : undefined;
+  const url = page ? s.urls.landing(page.slug) : s.urls.home;
   const ended = page && offerState(page, b.timezone).state === "ended";
   return {
     title: page ? `${ended ? "Offer ended" : page.title} · ${b.name}` : title,
     description,
     ...(page?.noindex || ended ? { robots: { index: false, follow: false } } : {}),
-    ...(url ? { alternates: { canonical: url } } : {}),
-    openGraph: { title, description, siteName: b.name, type: "website", ...(url ? { url } : {}), ...(image ? { images: [{ url: image, width: 1200, height: 630 }] } : {}) },
+    ...(/^https?:/.test(url) ? { alternates: { canonical: url } } : {}),
+    openGraph: { title, description, siteName: b.name, type: "website", ...(/^https?:/.test(url) ? { url } : {}), ...(image ? { images: [{ url: image, width: 1200, height: 630 }] } : {}) },
     twitter: { card: image ? "summary_large_image" : "summary", title, description, ...(image ? { images: [image] } : {}) },
   };
 }
@@ -103,7 +117,7 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
         currency={currency}
         code={siteCode(bp, sections)}
         snapshots={snapshots}
-        {...(page ? { chrome: ended ? "standard" : (page.chrome ?? "standard"), pageId: page.id, homeHref: `/s/${slug}` } : {})}
+        {...(page ? { chrome: ended ? "standard" : (page.chrome ?? "standard"), pageId: page.id, homeHref: (await onSiteHost()) ? s.urls.home : `/s/${slug}` } : {})}
       />
       {!s.demo && <SiteTracking tracking={site.tracking} />}
       <VisitCounter pageId={page?.id ?? "home"} count={countVisit.bind(null, slug)} />

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bell, History, Inbox, Plug, Settings, ShieldCheck, Zap } from "lucide-react";
+import { Bell, Globe, History, Inbox, Megaphone, Plug, Settings, ShieldCheck, Zap } from "lucide-react";
 import { getAccount } from "@/server/payments";
 import QRCode from "qrcode";
 import { AppShell } from "@/components/shell/AppShell";
@@ -101,6 +101,13 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
             </Link>
           )}
           {bookingUrl && <ShareBooking url={bookingUrl} qrSvg={qrSvg} business={blueprint.business.name} />}
+          <Link href={`/b/${businessId}/website`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
+            <Globe className="h-4 w-4" /> Website
+          </Link>
+          <Link href={`/b/${businessId}/landing-pages`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
+            <Megaphone className="h-4 w-4" /> Landing pages
+            {(blueprint.site?.pages?.length ?? 0) > 0 && <span className="ml-auto num text-[11px] text-faint">{blueprint.site!.pages!.length}</span>}
+          </Link>
           <Link href={`/b/${businessId}/automations`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
             <Zap className="h-4 w-4" /> Automations
           </Link>

@@ -3,6 +3,7 @@ import { Blueprint } from "@/schema/blueprint";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { supabaseOwnerBackend } from "./ownerBackend";
 import { FILES_BUCKET, isBusinessFilePath } from "@/lib/files";
+import { urlsFor } from "./siteDomain";
 
 /**
  * The public website at /s/<slug> (the same slug as the booking page). Uses the service role
@@ -11,12 +12,12 @@ import { FILES_BUCKET, isBusinessFilePath } from "@/lib/files";
 export async function publicSite(slug: string) {
   if (!/^[a-z0-9][a-z0-9-]{2,39}$/.test(slug)) return null;
   const admin = createAdminClient("public");
-  const { data } = await admin.from("booking_pages").select("business_id, slug, enabled").eq("slug", slug).maybeSingle();
+  const { data } = await admin.from("booking_pages").select("business_id, slug, enabled, site_domain, site_domain_landing, site_domain_root, site_domain_status").eq("slug", slug).maybeSingle();
   if (!data) return null;
   const { data: bp } = await admin.from("current_blueprints").select("json").eq("business_id", data.business_id).maybeSingle();
   const parsed = bp ? Blueprint.safeParse(bp.json) : null;
   if (!parsed?.success || !parsed.data.site?.enabled) return null;
-  return { blueprint: parsed.data, businessId: data.business_id as string, slug, bookingOn: !!data.enabled && !!parsed.data.scheduling, backend: supabaseOwnerBackend(admin, data.business_id as string) };
+  return { blueprint: parsed.data, businessId: data.business_id as string, slug, bookingOn: !!data.enabled && !!parsed.data.scheduling, urls: urlsFor(data), backend: supabaseOwnerBackend(admin, data.business_id as string) };
 }
 
 /** Signed links for the site's photos (only files of this business). */

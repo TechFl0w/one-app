@@ -191,7 +191,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
       title: "Website",
       health: bp.site?.enabled ? "on" : "off",
       text: bp.site?.enabled ? "Your website is live, with booking and a contact form." : "A website made from your app, in one click.",
-      href: `${base}/settings/website`,
+      href: `${base}/website`,
       action: bp.site ? "Manage" : "Make it",
     },
     {

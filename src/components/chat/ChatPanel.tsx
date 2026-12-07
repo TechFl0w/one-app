@@ -190,7 +190,7 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
   // Self-check of the component just written; if it can't be pictured, the build simply moves on.
   const selfCheck = useEffectEvent(async (target: { componentId: string; pageId?: string; site?: boolean; sitePage?: string }) => {
     // Website sections are pictured in Settings › Website, which shows the site (or the landing page) as visitors see it.
-    if (target.site) router.push(`${basePath}/settings/website${target.sitePage ? `?page=${target.sitePage}` : ""}`);
+    if (target.site) router.push(`${basePath}/website${target.sitePage ? `?page=${target.sitePage}` : ""}`);
     else if (target.pageId && target.pageId !== pageId) router.push(`${basePath}/p/${target.pageId}`);
     const shot = await captureComponent(target.componentId);
     if (!shot) return continuePlan();

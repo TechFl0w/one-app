@@ -71,7 +71,7 @@ export default async function WelcomePage({ params }: { params: Promise<{ busine
       ) : (
         <Step n={2} done={!!bp.site} icon={Globe} title="Get a website">
           {bp.site && page ? (
-            <p className="text-sm text-muted">Your website is ready. <Link className="font-medium text-accent hover:underline" href={`${base}/settings/website`}>Edit it or share the link</Link>.</p>
+            <p className="text-sm text-muted">Your website is ready. <Link className="font-medium text-accent hover:underline" href={`${base}/website`}>Edit it or share the link</Link>.</p>
           ) : (
             <form action={makeSite}>
               <p className="mb-3 text-sm text-muted">A one-page website made from your app — what you do, your prices, and a form that sends enquiries straight here.</p>
