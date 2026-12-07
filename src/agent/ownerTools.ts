@@ -28,7 +28,7 @@ import type { BuildPlan, OwnerBackend, PendingAction } from "./types";
 import { recordUpdateIsRisky } from "@/engine/risk";
 import { availableSlots, bookSlot } from "@/booking/service";
 import { overlapFixOps } from "@/engine/editing";
-import { defaultSite, withLandingSection, withSiteSection } from "@/engine/site";
+import { allSiteSections, defaultSite, withLandingSection, withSiteSection } from "@/engine/site";
 import { applyChangeSet } from "@/engine/changeSet";
 import { compileComponent, compileFunction } from "@/codegen/compile";
 import { checkDataRules } from "@/engine/dataRules";
@@ -86,6 +86,19 @@ async function landingLinks(b: OwnerBackend, after: Blueprint, ops: Op[]): Promi
 }
 
 const tool = <I>(t: OwnerTool<I>) => t as unknown as OwnerTool<unknown>;
+
+/** edit_component: exact find-and-replace edits on a component's source, in order; each `find` must match exactly once. */
+export function applySourceEdits(source: string, edits: { find: string; replace: string }[]): string {
+  let out = source;
+  edits.forEach((e, n) => {
+    const at = out.indexOf(e.find);
+    if (at < 0) throw new Error(`Edit ${n + 1}: its find text isn't in the source (read_component and copy it exactly). Nothing was changed.`);
+    if (out.indexOf(e.find, at + 1) >= 0) throw new Error(`Edit ${n + 1}: its find text appears more than once — include more surrounding code. Nothing was changed.`);
+    out = out.slice(0, at) + e.replace + out.slice(at + e.find.length);
+  });
+  if (out.length > 60_000) throw new Error("The edited component is over 60,000 characters. Nothing was changed.");
+  return out;
+}
 
 /** The assistant's layout changes never leave blocks on top of each other: covered blocks move down. */
 function withoutOverlaps(bp: Blueprint, ops: Op[]): Op[] {
@@ -293,10 +306,12 @@ export const OWNER_TOOLS: OwnerTool[] = [
       // Landing pages are public (a live link); an app page nobody outside can open is never one.
       if (i.newPage && /\blanding\b/i.test(`${i.newPage.label} ${i.newPage.id}`))
         throw new Error("A landing page is public: build it with site { page: \"lp_…\", slug, pageTitle, section, wholePage: true } (or change_setup putSitePage), not as an app page — then give the owner its live link.");
-      // Website sections follow the design they copy, not the app's screen rules, and never see records.
-      if (i.site && /\b(useRecords|useRecord|records\.|openRecordForm|openRecord|RecordForm|useFreeTimes|bookTime)\b/.test(i.source))
+      // Website sections follow the design they copy, not the app's screen rules, and never see records
+      // (also when only the code of a section already on the site changes).
+      const onSite = !!i.site || allSiteSections(bp.site).some((x) => x.type === "custom" && x.component === i.id);
+      if (onSite && /\b(useRecords|useRecord|records\.|openRecordForm|openRecord|RecordForm|useFreeTimes|bookTime)\b/.test(i.source))
         throw new Error("Website sections can't read or change records (visitors aren't signed in). Use useSite() for services, team, hours and photos, sendContact for forms and <a href=\"#book\"> for booking — then call write_component again.");
-      const rules = i.site ? { errors: [] as string[], warnings: [] as string[] } : checkStandards(i.source, bp, { inlineForm: i.inlineForm });
+      const rules = onSite ? { errors: [] as string[], warnings: [] as string[] } : checkStandards(i.source, bp, { inlineForm: i.inlineForm });
       if (rules.errors.length) throw new Error(`The component breaks the app rules — fix these and call write_component again:\n${rules.errors.join("\n")}`);
       const css = await compileStyles(i.source);
       const ops: Op[] = [{ op: "putComponent", component: { id: i.id, label: i.label, source: i.source, compiled: compiled.compiled, ...(css ? { css } : {}) } }];
@@ -367,6 +382,27 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const c = (await b.blueprint()).components?.find((x) => x.id === i.id);
       if (!c) throw new Error(`No component ${i.id}`);
       return { id: c.id, label: c.label, source: c.source };
+    },
+  }),
+
+  tool({
+    name: "edit_component",
+    description:
+      "Change part of an existing custom component (a website header, one button, a colour) without resending the whole source: exact find-and-replace edits, applied in order. " +
+      "Each `find` must appear exactly once in the current source (read_component first; include enough surrounding code to make it unique). " +
+      "The result is compiled and checked like write_component, and stays where it is shown.",
+    input: z.strictObject({
+      id: ComponentId,
+      edits: z.array(z.strictObject({ find: z.string().min(1).max(20_000), replace: z.string().max(30_000) })).min(1).max(30),
+      summary: z.string().min(1).max(300).describe("One short sentence for the owner describing the change."),
+    }),
+    risk: "safe",
+    run: async (b, i, fx, opts) => {
+      const c = (await b.blueprint()).components?.find((x) => x.id === i.id);
+      if (!c) throw new Error(`No component ${i.id}`);
+      const source = applySourceEdits(c.source, i.edits);
+      const write = OWNER_TOOLS.find((t) => t.name === "write_component")!;
+      return write.run(b, { id: c.id, label: c.label, source, summary: i.summary }, fx, opts);
     },
   }),
 

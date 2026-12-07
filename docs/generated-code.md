@@ -49,6 +49,9 @@ The public website (`blueprint.site`) has quick fixed sections (hero, services, 
 assistant with `write_component` + `site: { section, wholePage?, after?, images?, fonts? }`. With
 `wholePage` the component is the whole site and `site.chrome: "none"` hides One App's top bar and
 footer, so a design (e.g. a landing page mockup) is reproduced as it is, not squeezed into templates.
+To change one part (the owner's comment on the header, a button), the assistant uses `edit_component`
+(exact find/replace edits, compiled and checked like `write_component`) instead of rewriting the
+page; `read_component` returns the whole source (up to 60,000 characters), never a cut-off one.
 Website components skip the app's screen rules (exact colours, their own Google Fonts) and use:
 
 - `useSite()`: only what the public site already shows — business details, live services/prices,
