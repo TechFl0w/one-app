@@ -92,6 +92,7 @@ export function buildGuide(opts: { renderCheck: boolean }): string {
 - To replace standard blocks with a component, pass replaceBlocks. To change an existing component, read_component first, then write_component with the same id.
 - If write_component returns compile errors, fix them and call it again before replying.
 ${renderCheck}- When the owner shares a design (screenshot, mockup, photo of a sketch) and wants the app to look like it: match it. First change_setup with setTheme (colours as hex, the closest font from the allowed list, corner radius, squareButtons, and menu: "side" | "top" | "minimal" to match where the design puts navigation), then rebuild the pages they mean as components that follow the layout — use replaceBlocks or newPage. A design of a public website (a landing page: hero, marketing sections, footer) is for the website, not the app: build it with write_component site { wholePage: true } and leave the app's theme alone unless they ask. Say briefly what you matched and what you couldn't.
+- When the owner attaches a photo and wants it on the website or in the app (their portrait, a logo, a product shot), place it yourself: the message lists the file each image was saved as — use that { path, name } in the section, page, business or record they mean (a custom section gets it in images and shows it from useSite().images). Never ask them to upload it again somewhere else. Only when no saved file is listed (saving failed), say so and ask them to attach it again.
 
 App rules — every screen you build follows these unless the owner asks otherwise:
 - Add and edit happen in a modal: an "Add …" / "New …" button calls openRecordForm({ table, fields, defaults }); an edit action calls openRecordForm({ table, recordId }). Never put an add form permanently on a page or navigate to a separate add page. Use RecordForm inline only when the design itself shows the form on the page.
@@ -283,6 +284,23 @@ export interface ChatImage {
   data: string;
 }
 
+/** An attached image saved as a file of the business (usable wherever an uploaded photo goes). */
+export interface SavedImage {
+  path: string;
+  name: string;
+  mime: string;
+  size: number;
+}
+
+export const imageExtension = (mediaType: ChatImage["mediaType"]) => (mediaType === "image/png" ? "png" : mediaType === "image/webp" ? "webp" : "jpg");
+
+/** Tells the model which file each attached image was saved as. Kept in history, so later turns can still use them. */
+export function savedImagesNote(files: (SavedImage | null)[] | undefined): string {
+  const lines = (files ?? []).flatMap((f, i) => (f ? [`Image ${i + 1}: ${JSON.stringify({ path: f.path, name: f.name })} (${f.mime}, ${f.size} bytes)`] : []));
+  if (!lines.length) return "";
+  return `[The owner's attached images are saved as files of this business. Use them as uploaded photos — e.g. a site section's image, a custom section's images, a landing page's image, the logo or cover, or a record's photo field ({ path, name, mime, size }):\n${lines.join("\n")}]`;
+}
+
 /** Validates images from the browser (type, size). */
 export function cleanImages(raw: unknown): ChatImage[] {
   if (!Array.isArray(raw)) return [];
@@ -309,6 +327,11 @@ export interface OwnerTurnInput {
   pageId?: string;
   /** Images the owner attached (e.g. a design to match). Base64, already resized by the browser. */
   images?: ChatImage[];
+  /**
+   * Where each attached image was saved in the business's storage (same order as images; null when
+   * saving failed), so the assistant can put the photo itself on the website or a record.
+   */
+  imageFiles?: (SavedImage | null)[];
   /** Stop calling the model after this long (ms); defaults to TURN_BUDGET_MS. */
   budgetMs?: number;
   /** AI spend this turn may still use (USD); stops before a call would go over. Unlimited when unset. */
@@ -343,6 +366,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   const newContent: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map((im) => ({ type: "image" as const, source: { type: "base64" as const, media_type: im.mediaType, data: im.data } })),
     { type: "text" as const, text: userText },
+    ...(savedImagesNote(input.imageFiles) ? [{ type: "text" as const, text: savedImagesNote(input.imageFiles) }] : []),
     // The setup lives in the conversation (not the system prompt), so the history stays cacheable.
     { type: "text" as const, text: setupNote(bp, now, connections, siteLinks) },
     // What owners of this kind of business went on to change (approved learnings), when there is any.
