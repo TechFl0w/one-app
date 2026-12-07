@@ -30,7 +30,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     if (site) {
       if (path.startsWith("/book/") || path.startsWith("/_next/") || path.startsWith("/api/")) return NextResponse.next();
       const home = site.root ? `https://${site.domain}` : `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}/s/${site.slug}`;
-      const to = sitePath(site.kind, site.slug, path, home);
+      const to = sitePath(site.kind, site.slug, path, home, { landingHome: site.landing_home, root: site.root });
       if ("redirect" in to) return NextResponse.redirect(to.redirect);
       const url = request.nextUrl.clone();
       url.pathname = to.rewrite;
@@ -67,7 +67,7 @@ function isAppHost(host: string, siteDomain?: string): boolean {
   }
 }
 
-type HostSite = { slug: string; kind: "home" | "landing"; domain: string; root: boolean };
+type HostSite = { slug: string; kind: "home" | "landing"; domain: string; root: boolean; landing_home?: string | null };
 const hostCache = new Map<string, { at: number; site: HostSite | null }>();
 
 /** Which business site a custom domain belongs to (cached for a minute per server instance). */

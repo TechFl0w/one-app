@@ -98,9 +98,15 @@ export function cleanLandingLabel(input: string): string | null {
 
 /**
  * Where a request to a site host goes inside the app (proxy rewrites). `kind` comes from the
- * host lookup: "home" serves the website, "landing" serves landing pages (its "/" goes to the website).
+ * host lookup: "home" serves the website, "landing" serves landing pages. A landing host's own
+ * front page shows its only landing page (`landingHome`); with several, the main website when it's
+ * on the owner's domain, else the website right there (visitors never land on a One App address).
  */
-export function sitePath(kind: "home" | "landing", slug: string, path: string, homeUrl: string): { rewrite: string } | { redirect: string } {
-  if (kind === "landing" && (path === "/" || path === "")) return { redirect: homeUrl };
-  return { rewrite: path === "/" || path === "" ? `/s/${slug}` : `/s/${slug}${path}` };
+export function sitePath(kind: "home" | "landing", slug: string, path: string, homeUrl: string, opts: { landingHome?: string | null; root?: boolean } = {}): { rewrite: string } | { redirect: string } {
+  const front = path === "/" || path === "";
+  if (kind === "landing" && front) {
+    if (opts.landingHome) return { rewrite: `/s/${slug}/${opts.landingHome}` };
+    if (opts.root) return { redirect: homeUrl };
+  }
+  return { rewrite: front ? `/s/${slug}` : `/s/${slug}${path}` };
 }
