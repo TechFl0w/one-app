@@ -334,6 +334,22 @@ describe("designs in the chat", () => {
     expect(stored).toContain("[The owner attached an image here.]");
   });
 
+  it("tells the model where attached photos were saved, so it can place them on the website", async () => {
+    const { withoutImages } = await import("./ownerAgent");
+    const { backend, state } = setup();
+    const file = { path: "biz_1/chat/0b6c/photo-1.jpg", name: "photo-1.jpg" };
+    const { model, requests } = scripted(
+      call("change_setup", { summary: "Add your photo to About", ops: [{ op: "setSite", site: { enabled: true, sections: [{ id: "sec_about", type: "about", text: "Hi", image: file }] } }] }),
+      say("Your photo is next to your story now."),
+    );
+    const r = await runOwnerTurn({ backend, history: [], message: "put my photo on the site", images: [{ mediaType: "image/jpeg", data: "QUJD" }], imageFiles: [{ ...file, mime: "image/jpeg", size: 3 }], model });
+    const first = JSON.stringify(requests[0].messages[0].content);
+    expect(first).toContain(file.path);
+    expect(state.blueprint.site?.sections[0]).toMatchObject({ type: "about", image: file });
+    // Later turns ("put it next to …") can still use the file.
+    expect(JSON.stringify(withoutImages(r.history))).toContain(file.path);
+  });
+
   it("rejects odd attachments", async () => {
     const { cleanImages } = await import("./ownerAgent");
     expect(cleanImages([{ mediaType: "image/gif", data: "QUJD" }, { mediaType: "image/png", data: "not base64!" }, { mediaType: "image/png", data: "QUJD" }, 5])).toEqual([{ mediaType: "image/png", data: "QUJD" }]);

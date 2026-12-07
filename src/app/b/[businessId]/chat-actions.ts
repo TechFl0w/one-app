@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { cleanImages, runConfirmedAction, runOwnerTurn, withoutImages } from "@/agent/ownerAgent";
+import { cleanImages, imageExtension, runConfirmedAction, runOwnerTurn, withoutImages, type ChatImage, type SavedImage } from "@/agent/ownerAgent";
+import { FILES_BUCKET, filePathFor } from "@/lib/files";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasModelCredentials, markResolved, MISSING_KEY_TEXT, newItem, withNote } from "@/agent/chatFlow";
 import type { ChatItem } from "@/agent/transcript";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
@@ -29,6 +31,26 @@ const fail = (e: unknown): ChatResult => {
   return { ok: false, error: e instanceof Error ? e.message : "Something went wrong." };
 };
 
+/**
+ * Saves the images attached to a chat message in the business's storage folder, so the assistant
+ * can put them on the website or a record. Storage policies check membership; a failed save is null.
+ */
+async function saveChatImages(supabase: SupabaseClient, businessId: string, images: ChatImage[]): Promise<(SavedImage | null)[]> {
+  return Promise.all(
+    images.map(async (im, i) => {
+      const name = `photo-${i + 1}.${imageExtension(im.mediaType)}`;
+      const path = filePathFor(businessId, "chat", name);
+      const bytes = Buffer.from(im.data, "base64");
+      const { error } = await supabase.storage.from(FILES_BUCKET).upload(path, bytes, { contentType: im.mediaType });
+      if (error) {
+        console.error("chat image upload:", error.message);
+        return null;
+      }
+      return { path, name, mime: im.mediaType, size: bytes.length };
+    }),
+  );
+}
+
 export async function sendOwnerMessage(businessId: string, pageId: string | undefined, text: string, rawImages?: unknown, shown?: string): Promise<ChatResult> {
   const images = cleanImages(rawImages);
   const message = text.trim().slice(0, 4000) || (images.length ? "Here’s a design — make the app look like this." : "");
@@ -52,7 +74,8 @@ export async function sendOwnerMessage(businessId: string, pageId: string | unde
       return { ok: true, transcript, changed: false };
     }
     const { data: biz } = await supabase.from("businesses").select("ai_model").eq("id", businessId).maybeSingle();
-    const turn = await runOwnerTurn({ backend, history: historyForNextTurn(convo.history), message, pageId, images, modelId: biz?.ai_model, spendLimitUsd: allowance.left });
+    const imageFiles = images.length ? await saveChatImages(supabase, businessId, images) : undefined;
+    const turn = await runOwnerTurn({ backend, history: historyForNextTurn(convo.history), message, pageId, images, imageFiles, modelId: biz?.ai_model, spendLimitUsd: allowance.left });
     await logUsage(supabase, businessId, turn.usage);
     // Notifications are written by the server only (service role).
     await Promise.resolve()
