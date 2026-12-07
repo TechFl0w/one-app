@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanLandingLabel, cleanSiteDomain, domainHosts, sitePath, siteUrls } from "./siteAddress";
+import { cleanLandingLabel, cleanSiteDomain, domainHosts, guessApex, pointingRecord, sitePath, siteUrls } from "./siteAddress";
 
 const env = { appUrl: "https://app.oneapp.com/" };
 const custom = { domain: "vanchiro.com", landing: "go", root: true, verified: true };
@@ -35,11 +35,30 @@ describe("domains", () => {
     expect(domainHosts(custom).map((h) => h.host)).toEqual(["vanchiro.com", "www.vanchiro.com", "go.vanchiro.com"]);
     expect(domainHosts({ ...custom, root: false })).toEqual([{ host: "go.vanchiro.com", kind: "landing" }]);
   });
+  it("puts landing pages on a subdomain of a site that lives elsewhere (Wix)", () => {
+    const d = { domain: "headaches.vanchiro.com", landing: "", root: false, verified: true };
+    expect(domainHosts(d)).toEqual([{ host: "headaches.vanchiro.com", kind: "landing" }]);
+    expect(siteUrls("van-chiro", env, d).landing("quiz")).toBe("https://headaches.vanchiro.com/quiz");
+    // Not www.headaches… nor go.headaches…
+    expect(domainHosts({ ...d, landing: "go", root: true }).map((h) => h.host)).toEqual(["headaches.vanchiro.com", "go.headaches.vanchiro.com"]);
+  });
+  it("serves landing pages next to the website when they share the domain", () => {
+    expect(domainHosts({ ...custom, landing: "" }).map((h) => h.host)).toEqual(["vanchiro.com", "www.vanchiro.com"]);
+    expect(siteUrls("van-chiro", env, { ...custom, landing: "" }).landing("x")).toBe("https://vanchiro.com/x");
+  });
+  it("asks for records named from the registered domain", () => {
+    expect(guessApex("go.headaches.vanchiro.com")).toBe("vanchiro.com");
+    expect(guessApex("offers.vanchiro.co.uk")).toBe("vanchiro.co.uk");
+    expect(pointingRecord("vanchiro.com")).toEqual({ type: "A", name: "@", value: "76.76.21.21" });
+    expect(pointingRecord("headaches.vanchiro.com")).toEqual({ type: "CNAME", name: "headaches", value: "cname.vercel-dns.com" });
+    expect(pointingRecord("go.headaches.vanchiro.com")).toEqual({ type: "CNAME", name: "go.headaches", value: "cname.vercel-dns.com" });
+  });
   it("cleans what owners type", () => {
     expect(cleanSiteDomain(" https://www.VanChiro.com/about ")).toBe("vanchiro.com");
     expect(cleanSiteDomain("not a domain")).toBeNull();
     expect(cleanLandingLabel(" Offers ")).toBe("offers");
     expect(cleanLandingLabel("www")).toBeNull();
+    expect(cleanLandingLabel("  ")).toBe("");
     expect(cleanLandingLabel("a.b")).toBeNull();
   });
 });

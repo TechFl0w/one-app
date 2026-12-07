@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { cleanLandingLabel, cleanSiteDomain, domainHosts, siteUrls, type SiteDomain, type SiteUrls } from "@/engine/siteAddress";
+import { cleanLandingLabel, cleanSiteDomain, domainHosts, guessApex, pointingRecord, recordName, siteUrls, type SiteDomain, type SiteUrls } from "@/engine/siteAddress";
 
 /**
  * The owner's own domain for the website and landing pages. Each host (example.com, www, go.)
@@ -66,18 +66,18 @@ const vercel = () => {
   };
 };
 
-// Vercel's standard targets; the domain's own config call gives the current recommendation when it can.
-const APEX_IP = "76.76.21.21";
-const CNAME = "cname.vercel-dns.com";
-
-async function hostState(call: ReturnType<typeof vercel>, domain: string, h: { host: string; kind: "home" | "landing" }): Promise<HostState> {
-  const name = h.host === domain ? "@" : h.host.slice(0, -domain.length - 1);
-  const apex = h.host === domain;
-  const pointing = apex ? { type: "A", name, value: APEX_IP } : { type: "CNAME", name, value: CNAME };
-  if (!call) return { ...h, ok: false, records: [pointing] };
+/**
+ * One host's status and missing records. Record names are relative to the registered domain (where
+ * the owner manages DNS), so a subdomain like headaches.example.com gets a CNAME named "headaches",
+ * never an A record on "@" (which would move their main site).
+ */
+async function hostState(call: ReturnType<typeof vercel>, h: { host: string; kind: "home" | "landing" }): Promise<HostState> {
+  if (!call) return { ...h, ok: false, records: [pointingRecord(h.host)] };
   const [p, c] = await Promise.all([call("GET", `/v9/projects/{project}/domains/${h.host}`), call("GET", `/v6/domains/${h.host}/config`)]);
+  const apex = typeof p.json.apexName === "string" && p.json.apexName ? p.json.apexName : guessApex(h.host);
+  const pointing = pointingRecord(h.host, apex);
   const verification = Array.isArray(p.json.verification) ? (p.json.verification as { type: string; domain: string; value: string }[]) : [];
-  const txt = verification.map((v) => ({ type: v.type, name: v.domain === domain ? "@" : v.domain.endsWith(`.${domain}`) ? v.domain.slice(0, -domain.length - 1) : v.domain, value: v.value }));
+  const txt = verification.map((v) => ({ type: v.type, name: recordName(v.domain, apex), value: v.value }));
   const verified = p.ok && p.json.verified === true;
   const misconfigured = !c.ok || c.json.misconfigured !== false;
   return { ...h, ok: verified && !misconfigured, records: [...(misconfigured ? [pointing] : []), ...(verified ? [] : txt)] };
@@ -89,7 +89,7 @@ export async function siteDomainState(db: SupabaseClient, businessId: string): P
   const d = row && toDomain(row);
   if (!row || !d) return null;
   const call = vercel();
-  const hosts = await Promise.all(domainHosts(d).map((h) => hostState(call, d.domain, h).catch(() => ({ ...h, ok: false, records: [] }))));
+  const hosts = await Promise.all(domainHosts(d).map((h) => hostState(call, h).catch(() => ({ ...h, ok: false, records: [] }))));
   const verified = !!call && hosts.every((h) => h.ok);
   if (call && verified !== d.verified) await db.from("booking_pages").update({ site_domain_status: verified ? "verified" : "pending" }).eq("business_id", businessId);
   return { ...d, verified: call ? verified : d.verified, hosts, automatic: !!call };
@@ -99,7 +99,7 @@ export async function siteDomainState(db: SupabaseClient, businessId: string): P
 export async function connectSiteDomain(db: SupabaseClient, businessId: string, input: { domain: string; landing: string; root: boolean }): Promise<void> {
   const domain = cleanSiteDomain(input.domain);
   if (!domain) throw new Error("That doesn’t look like a domain — something like vanchiro.com");
-  const landing = cleanLandingLabel(input.landing || "go");
+  const landing = cleanLandingLabel(input.landing ?? "");
   if (!landing) throw new Error("The landing pages’ subdomain can use letters, numbers and dashes — like go or offers");
   const old = await load(db, businessId);
   if (!old) throw new Error("Only owners and admins can connect a domain");
