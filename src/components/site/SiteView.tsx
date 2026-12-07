@@ -4,7 +4,8 @@ import type { Catalog } from "@/booking/service";
 import { iconFor, initials, moneyFmt } from "@/components/booking/parts";
 import { ContactForm } from "./ContactForm";
 import { EditableText } from "./EditableText";
-import type { SiteTextKey } from "@/engine/site";
+import { siteData, type SiteCode, type SiteTextKey } from "@/engine/site";
+import { SiteFrame } from "./SiteFrame";
 import { marketingConsentField } from "@/integrations/consent";
 
 const DAYS: [keyof WeeklyHours, string][] = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
@@ -18,7 +19,7 @@ const hm = (s: string) => {
  * hours come from the app's own data; booking links to the booking page; the contact form adds
  * a lead. Phones first.
  */
-export function SiteView({ bp, sections, catalog, photos, bookHref, contact, currency, edit }: {
+export function SiteView({ bp, sections, catalog, photos, bookHref, contact, currency, edit, code, snapshots, capture, chrome, pageId, homeHref }: {
   bp: Blueprint;
   sections: SiteSection[];
   catalog: Catalog | null;
@@ -28,7 +29,22 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
   currency: string;
   /** Editing in place (Settings › Website): the owner's words become click-to-type. */
   edit?: (sectionId: string, key: SiteTextKey, value: string) => void;
+  /** Compiled code of the custom sections (siteCode); a section without it isn't shown. */
+  code?: SiteCode;
+  /** Saved static HTML of custom sections (public site): crawlable, shown until the live section runs. */
+  snapshots?: Record<string, string>;
+  /** Editor: sections whose snapshot is missing or old, and how to save a new one. */
+  capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> };
+  /** The page's own top bar and footer setting (landing pages); default: the home page's. */
+  chrome?: "standard" | "none";
+  /** A landing page's id: its forms tell the lead where they came from. */
+  pageId?: string;
+  /** Landing pages: the business name in the top bar links to the home page. */
+  homeHref?: string;
 }) {
+  const bare = (chrome ?? bp.site?.chrome) === "none";
+  // One custom section without One App's bar and footer is the whole website: it scrolls itself.
+  const fullPage = bare && sections.length === 1 && sections[0].type === "custom";
   const money = moneyFmt(currency);
   /** The owner's words: plain text on the live site, click-to-type while editing. */
   const words = (id: string, key: SiteTextKey, value: string | undefined, placeholder: string, multiline = false) =>
@@ -46,6 +62,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
 
   return (
     <div className="min-h-screen bg-ground text-ink">
+      {!bare && (
       <nav className="sticky top-0 z-30 border-b border-line bg-ground/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-2.5 px-4 sm:px-6">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-accent text-xs font-semibold text-on-accent">
@@ -56,13 +73,14 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
               initials(b.name)
             )}
           </span>
-          <span className="truncate text-[15px] font-semibold tracking-[-0.01em]">{b.name}</span>
+          {homeHref ? <a href={homeHref} className="truncate text-[15px] font-semibold tracking-[-0.01em]">{b.name}</a> : <span className="truncate text-[15px] font-semibold tracking-[-0.01em]">{b.name}</span>}
           <span className="ml-auto flex items-center gap-2">
             {phoneHref && <a href={phoneHref} className="num hidden rounded-md px-2.5 py-1.5 text-[13px] text-muted hover:bg-ink/[0.04] hover:text-ink sm:inline-flex">{b.phone}</a>}
             {bookHref ? <a href={bookHref} className="btn-primary py-1.5">Book</a> : contact ? <a href="#contact" className="btn-primary py-1.5">Contact</a> : null}
           </span>
         </div>
       </nav>
+      )}
 
       {sections.map((s) => {
         switch (s.type) {
@@ -239,12 +257,39 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           case "contact":
             return contact ? (
               <Section key={s.id} id="contact" title={edit ? words(s.id, "title", s.title ?? "Get in touch", "Title") : (s.title ?? "Get in touch")} intro={edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro}>
-                <ContactForm action={contact} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} />
+                <ContactForm action={contact} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} pageId={pageId} />
               </Section>
             ) : null;
+          case "custom": {
+            const c = code?.[s.component];
+            if (!c) return null;
+            return (
+              <section key={s.id} id={s.id.slice(4)}>
+                <SiteFrame
+                  componentId={s.component}
+                  title={c.label}
+                  compiled={c.compiled}
+                  css={c.css}
+                  props={s.props ?? {}}
+                  site={siteData(bp, catalog, photos, { booking: !!bookHref, contact: !!contact, currency, images: s.images })}
+                  theme={bp.theme}
+                  fonts={s.fonts}
+                  bookHref={bookHref}
+                  contact={contact}
+                  preview={!!edit}
+                  fullPage={fullPage}
+                  snapshot={snapshots?.[s.id]}
+                  photos={photos}
+                  pageId={pageId}
+                  capture={capture?.keys[s.id] ? (html) => void capture.save(s.id, capture.keys[s.id], html) : undefined}
+                />
+              </section>
+            );
+          }
         }
       })}
 
+      {!bare && (
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-6 text-[13px] text-muted sm:px-6">
           <span className="font-semibold text-ink">{b.name}</span>
@@ -253,6 +298,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           <span className="ml-auto text-faint">© <span className="num">{new Date().getFullYear()}</span></span>
         </div>
       </footer>
+      )}
     </div>
   );
 }

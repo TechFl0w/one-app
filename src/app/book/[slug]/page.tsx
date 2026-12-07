@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { BookingFlow, type Shop } from "@/components/booking/BookingFlow";
+import { SiteTracking } from "@/components/site/SiteTracking";
 import { loadCatalog } from "./actions";
 import { publicBooking } from "@/server/bookingPage";
 import { demoBlueprint } from "@/demo/salon";
@@ -55,6 +56,8 @@ export default async function BookPage({ params, searchParams }: PageProps<"/boo
     <main className="flex flex-1 justify-center">
       {fonts && <link rel="stylesheet" href={fonts} />}
       {Object.keys(vars).length > 0 && <style>{`:root{${cssDeclarations(vars)}}`}</style>}
+      {/* The website's ad pixels follow visitors from an ad to their booking. */}
+      {real && bp.site?.enabled && <SiteTracking tracking={bp.site.tracking} />}
       <BookingFlow slug={slug} catalog={catalog} shop={shop} currency={currency ?? bp.business.currency ?? "CAD"} returned={returned} />
     </main>
   );

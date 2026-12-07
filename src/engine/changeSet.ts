@@ -518,6 +518,23 @@ function applyOp(bp: Blueprint, op: Operation): Operation[] {
       else delete bp.site;
       return [{ op: "setSite", site: old }];
     }
+    case "putSitePage": {
+      if (!bp.site) throw new ChangeSetError("invalid", "Make the website first");
+      const pages = (bp.site.pages ??= []);
+      const i = pages.findIndex((x) => x.id === op.page.id);
+      const old = i >= 0 ? pages[i] : null;
+      if (i >= 0) pages[i] = structuredClone(op.page);
+      else pages.push(structuredClone(op.page));
+      return [old ? { op: "putSitePage", page: old } : { op: "removeSitePage", pageId: op.page.id }];
+    }
+    case "removeSitePage": {
+      const pages = bp.site?.pages ?? [];
+      const i = pages.findIndex((x) => x.id === op.pageId);
+      if (i < 0) throw new ChangeSetError("not_found", `Landing page ${op.pageId} not found`);
+      const [page] = pages.splice(i, 1);
+      if (!pages.length) delete bp.site!.pages;
+      return [{ op: "putSitePage", page }];
+    }
     case "setTheme": {
       const old = bp.theme ?? null;
       if (op.theme) bp.theme = structuredClone(op.theme);
@@ -665,6 +682,10 @@ function describe(bp: Blueprint, op: Operation): string {
       return `Remove screen ${labelOrId(bp.components ?? [], op.componentId)}`;
     case "setSite":
       return op.site ? (op.site.enabled ? "Update the website" : "Update the website (not published)") : "Remove the website";
+    case "putSitePage":
+      return (bp.site?.pages ?? []).some((x) => x.id === op.page.id) ? `Update landing page ${q(op.page.title)}` : `Add landing page ${q(op.page.title)} (/${op.page.slug})`;
+    case "removeSitePage":
+      return `Remove landing page ${q(bp.site?.pages?.find((x) => x.id === op.pageId)?.title ?? op.pageId)}`;
     case "setTheme":
       return op.theme ? "Change the look (colours, fonts, shape)" : "Go back to the standard look";
     case "putFunction": {

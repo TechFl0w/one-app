@@ -42,6 +42,62 @@ shown to the owner. Size limits keep bundles small.
   show One App's own confirmation outside the frame.
 - The frame reports its height; the host sizes it. A crash shows an error inside that block only.
 
+## Websites in any look
+
+The public website (`blueprint.site`) has quick fixed sections (hero, services, team…) and
+**custom sections**: `{ type: "custom", component: "cmp_…", props?, images?, fonts? }`, written by the
+assistant with `write_component` + `site: { section, wholePage?, after?, images?, fonts? }`. With
+`wholePage` the component is the whole site and `site.chrome: "none"` hides One App's top bar and
+footer, so a design (e.g. a landing page mockup) is reproduced as it is, not squeezed into templates.
+Website components skip the app's screen rules (exact colours, their own Google Fonts) and use:
+
+- `useSite()`: only what the public site already shows — business details, live services/prices,
+  team, hours, and the section's own photos (signed URLs). No records: they can't read or write data.
+- `sendContact({ name?, email?, phone?, message? })`: the same contact form as the standard site (adds a lead).
+- Links: `#id` scrolls the visitor's page to that element, `#book` opens booking, `tel:`/`mailto:`/`https:` work.
+
+The host is `SiteFrame` (no records bridge; `allow-scripts allow-forms`, CSP `form-action 'none'`,
+images from `https:`). Visitors get only the compiled code of the site's own sections (`siteCode`).
+The self-check pictures it in Settings › Website.
+
+- **Full page:** a whole-page site (`chrome: "none"`, one custom section) is a full-screen frame that
+  is the visitor's scrolling window, so sticky headers and `#anchor` links work inside it.
+- **Search engines and first paint:** whenever Settings › Website shows a section whose saved copy
+  is missing or old, the preview asks the frame for its rendered HTML and saves it
+  (`saveSiteSnapshot` → `site_snapshots`). The server sanitizes it (`engine/siteSanitize.ts`: no
+  scripts, style elements, frames, handlers or `javascript:`), and keeps it only for the section's
+  current version (`key` = hash of code, CSS, props, photos, fonts). Photos are stored by path and
+  re-signed when served. The public page renders it as real HTML in a declarative shadow root
+  (styles isolated) with the section's CSS; the live frame covers it once running, and it stays as
+  the fallback if the section fails.
+
+### Landing pages
+
+`site.pages[]`: `{ id: "lp_…", slug, title, description?, image?, sections, chrome?, noindex?, endsOn? }`, at
+`/s/<site>/<slug>` (or `<site>.oneapp.site/<slug>`). Ops `putSitePage` / `removeSitePage` (safe,
+undoable); `write_component` with `site.page` designs one (a new page is made). Section ids are unique
+across the whole site. Each page has its own title, link-preview text and picture (`/s/<site>/og?page=…`
+redirects to a freshly signed photo, because social apps fetch it whenever they like). Forms send the
+page and the visitor's `utm_*` tags; the lead gets them in a "Source"-like field or under its message.
+Visits (counted by the visitor's browser, once per session) and leads per page per day are in
+`site_page_stats`; Settings › Website › Landing pages shows the last 30 days and copies tagged links.
+`endsOn` (a date) ends an offer: from the day after, in the business's timezone, the page shows an
+"offer has ended" view with links home and to booking, and isn't indexed. It's computed when the page
+is read (`offerState`), never stored. Pages can be duplicated (new slug and section ids, no end date)
+and the share dialog has a QR code for flyers (tagged `utm_source=flyer`).
+
+### Ad tracking
+
+`site.tracking`: `{ metaPixel?, googleTag?, googleAdsConversion?, tiktokPixel?, askConsent? }` — ids only,
+each checked against its platform's exact format, so nothing else can reach the page's scripts. Set in
+Settings › Website › Ads & tracking (or by the assistant with `setSite`). `SiteTracking` loads the
+platforms' scripts on the website, its landing pages and the booking page (never in the editor or the
+demo) and sends a page view; `track("lead")` after a contact form (built-in or a custom section's
+`sendContact`) and `track("booking")` after a booking (or a paid deposit) send Lead / generate_lead /
+Lead and Schedule / book_appointment / Schedule, plus the Google Ads conversion. No visitor details are
+sent. With `askConsent` (on unless turned off) nothing loads until the visitor accepts; the choice is
+kept in their browser. Mapping: `src/engine/tracking.ts` (tested).
+
 ## Server sandbox (automations, API connections, webhooks)
 
 - `blueprint.functions[]`: `{ id: "fn_…", label, source, compiled, hosts[], webhook? }`. Saving one is

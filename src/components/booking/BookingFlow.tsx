@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ArrowLeft, CalendarCheck, CalendarPlus, Check, ChevronLeft, ChevronRight, Clock, Loader2, MapPin, Phone, User } from "lucide-react";
 import type { Catalog, CatalogField, CatalogService } from "@/booking/service";
 import type { WeeklyHours } from "@/schema/blueprint";
 import { loadAvailability, requirementUploadTarget, submitBooking } from "@/app/book/[slug]/actions";
+import { track } from "@/components/site/visit";
 import { fmt, googleCalendarLink, icsLink, iconFor, initials, moneyFmt } from "./parts";
 
 type Slot = { start: string; end: string; practitionerId: string };
@@ -42,6 +43,18 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [day, setDay] = useState<string | null>(null);
   const [slot, setSlot] = useState<Slot | null>(null);
+  // Back from paying the deposit: that booking counts for the ad pixels (once, not on every reload).
+  useEffect(() => {
+    if (returned !== "paid") return;
+    try {
+      const key = `one-booked:${window.location.search}`;
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch {
+      // No storage: count it.
+    }
+    track("booking");
+  }, [returned]);
   const [done, setDone] = useState<{ confirmed: boolean; demo: boolean; manage?: string; end: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, startLoading] = useTransition();
@@ -128,6 +141,7 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
         return;
       }
       setDone({ confirmed: r.confirmed, demo: r.demo, manage: r.manage, end: r.end });
+      track("booking"); // the business's ad pixels count a booking
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
