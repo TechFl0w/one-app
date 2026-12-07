@@ -252,6 +252,29 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
     return () => clearTimeout(t);
   }, []);
 
+  // A screenshot pasted while the chat is open goes to the chat even when the cursor isn't in
+  // its message box (it used to be dropped silently) — unless another field on the page has focus.
+  const addFilesRef = useRef(addFiles);
+  useEffect(() => {
+    addFilesRef.current = addFiles;
+  });
+  useEffect(() => {
+    if (!open) return;
+    const onPaste = (e: ClipboardEvent) => {
+      if (!e.clipboardData || e.defaultPrevented) return;
+      const el = document.activeElement as HTMLElement | null;
+      const inPanel = !!el?.closest('[aria-label="Assistant"]');
+      const editing = !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+      if (editing && !inPanel) return;
+      const files = fromClipboard(e.clipboardData);
+      if (!files.length) return;
+      e.preventDefault();
+      void addFilesRef.current(files);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [open]);
+
   if (!open) {
     return (
       <button
@@ -316,13 +339,6 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
       )}
       <form
         className="flex items-end gap-2 border-t border-line p-3"
-        onPaste={(e) => {
-          const files = fromClipboard(e.clipboardData);
-          if (files.length) {
-            e.preventDefault();
-            void addFiles(files);
-          }
-        }}
         onSubmit={(e) => {
           e.preventDefault();
           send(draft);

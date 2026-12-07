@@ -5,6 +5,7 @@ import { RecordError } from "@/engine/records";
 import { optInValues } from "@/integrations/consent";
 import { leadSource, sourceField } from "@/engine/site";
 import { countSiteEvent } from "@/server/siteStats";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 /** The website's contact form: adds the person to the business (a lead or client record). */
 export async function submitContact(slug: string, _prev: { ok?: boolean; message?: string }, form: FormData): Promise<{ ok?: boolean; message?: string }> {
@@ -37,7 +38,21 @@ export async function submitContact(slug: string, _prev: { ok?: boolean; message
     await countSiteEvent(s.businessId, page?.id ?? "home", "lead").catch(() => {});
     return { ok: true, message: `Thanks, ${name.split(" ")[0]} — ${s.blueprint.business.name} will get back to you soon.` };
   } catch (e) {
-    return { message: e instanceof RecordError ? e.message : "Something went wrong. Please try again." };
+    // The owner's setup can need a field the form doesn't ask for: a visitor can't fix that, so
+    // they get a plain message (and it's logged) rather than "Stage is required".
+    console.error("website contact form:", e instanceof RecordError ? e.message : e);
+    // …and the owner hears about it (once a day), since this is a lost lead.
+    if (e instanceof RecordError) {
+      const day = new Date().toISOString().slice(0, 10);
+      await Promise.resolve()
+        .then(() => createAdminClient("public").from("notifications")
+        .upsert(
+          { business_id: s.businessId, key: `site_contact_failed:${day}:${(email || phone).slice(0, 60)}`, message: `Your website couldn’t save an enquiry from ${name}: ${e.message}. Ask the assistant to fix the form, and contact them at ${email || phone}.`, link: { page: "website" } },
+          { onConflict: "business_id,key", ignoreDuplicates: true },
+        ))
+        .then(({ error }) => error && console.error("contact failure notice:", error.message), (err) => console.error("contact failure notice:", err));
+    }
+    return { message: "Sorry — this form couldn’t be sent just now. Please call or email us instead." };
   }
 }
 
