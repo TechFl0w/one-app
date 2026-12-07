@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { CheckCircle2, CircleDashed } from "lucide-react";
 import type { SiteDomainState } from "@/server/siteDomain";
+import { cleanSiteDomain, guessApex } from "@/engine/siteAddress";
 
 type State = { ok?: boolean; message?: string };
 
@@ -13,6 +14,11 @@ type State = { ok?: boolean; message?: string };
  */
 export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { state: SiteDomainState | null; oneAppUrl: string; connect: (prev: State, form: FormData) => Promise<State>; disconnect: () => Promise<void> }) {
   const [res, submit, pending] = useActionState(connect, {});
+  const [domain, setDomain] = useState(state?.domain ?? "");
+  const [root, setRoot] = useState(state?.root ?? true);
+  const clean = cleanSiteDomain(domain);
+  // A subdomain without the main website is only for landing pages: they go on it directly (the server does the same).
+  const onlyLanding = !!clean && !root && guessApex(clean) !== clean;
   const missing = state?.hosts.flatMap((h) => h.records) ?? [];
   // The same record can be asked for by two hosts (a TXT check): list it once.
   const records = [...new Map(missing.map((r) => [`${r.type}|${r.name}|${r.value}`, r])).values()];
@@ -22,25 +28,32 @@ export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { 
         <div className="border-b border-line px-4 py-3">
           <h2 className="text-sm font-semibold">Your own domain</h2>
           <p className="mt-0.5 text-[13px] text-muted">
-            Until you connect one, your website is at <span className="num text-ink">{oneAppUrl.replace(/^https?:\/\//, "")}</span> and landing pages under it. With your domain, your website is at <span className="num text-ink">yourdomain.com</span> and each landing page at <span className="num text-ink">go.yourdomain.com/page</span>. Website on Wix or Squarespace? Use a subdomain (like <span className="num text-ink">offers.yourdomain.com</span>), turn off the main website below and leave “Landing pages on” empty.
+            Until you connect one, your website is at <span className="num text-ink">{oneAppUrl.replace(/^https?:\/\//, "")}</span> and landing pages under it. With your domain, your website is at <span className="num text-ink">yourdomain.com</span> and each landing page at <span className="num text-ink">go.yourdomain.com/page</span>. Website on Wix or Squarespace? Enter a subdomain (like <span className="num text-ink">offers.yourdomain.com</span>) and turn off the main website below.
           </p>
         </div>
         <div className="grid gap-4 p-5 sm:grid-cols-[1fr_10rem]">
           <div>
             <label className="label" htmlFor="d-domain">Domain</label>
-            <input id="d-domain" name="domain" className="input num" defaultValue={state?.domain ?? ""} placeholder="vanchiro.com" autoComplete="off" spellCheck={false} required />
+            <input id="d-domain" name="domain" className="input num" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="vanchiro.com" autoComplete="off" spellCheck={false} required />
             <p className="mt-1 text-[12px] text-faint">Your domain, or a subdomain of it (offers.vanchiro.com).</p>
           </div>
-          <div>
-            <label className="label" htmlFor="d-landing">Landing pages on</label>
-            <div className="flex items-center gap-1">
-              <input id="d-landing" name="landing" className="input num" defaultValue={state ? state.landing : "go"} placeholder="(none)" autoComplete="off" spellCheck={false} />
-              <span className="num shrink-0 text-sm text-muted">.{state?.domain ?? "domain"}</span>
+          {onlyLanding ? (
+            <div>
+              <p className="label">Landing pages on</p>
+              <p className="num py-2 text-sm">{clean}/page</p>
             </div>
-            <p className="mt-1 text-[12px] text-faint">Empty: on the domain itself.</p>
-          </div>
+          ) : (
+            <div>
+              <label className="label" htmlFor="d-landing">Landing pages on</label>
+              <div className="flex items-center gap-1">
+                <input id="d-landing" name="landing" className="input num" defaultValue={state ? state.landing : "go"} placeholder="(none)" autoComplete="off" spellCheck={false} />
+                <span className="num shrink-0 text-sm text-muted">.{clean ?? "domain"}</span>
+              </div>
+              <p className="mt-1 text-[12px] text-faint">Empty: on the domain itself.</p>
+            </div>
+          )}
           <label className="flex items-start gap-2 text-sm sm:col-span-2">
-            <input type="checkbox" name="root" defaultChecked={state?.root ?? true} className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />
+            <input type="checkbox" name="root" checked={root} onChange={(e) => setRoot(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />
             <span>
               Put my main website on this domain too
               <span className="block text-[12px] text-faint">Turn off if your website lives somewhere else (Squarespace, Wix…): then only the landing pages use your domain, and no records for your main site are asked for.</span>

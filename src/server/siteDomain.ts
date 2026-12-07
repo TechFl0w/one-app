@@ -99,8 +99,11 @@ export async function siteDomainState(db: SupabaseClient, businessId: string): P
 export async function connectSiteDomain(db: SupabaseClient, businessId: string, input: { domain: string; landing: string; root: boolean }): Promise<void> {
   const domain = cleanSiteDomain(input.domain);
   if (!domain) throw new Error("That doesn’t look like a domain — something like vanchiro.com");
-  const landing = cleanLandingLabel(input.landing ?? "");
-  if (!landing) throw new Error("The landing pages’ subdomain can use letters, numbers and dashes — like go or offers");
+  // A subdomain without the main website (it lives on Wix, Squarespace…) is only for landing
+  // pages: they go on it directly (offers.example.com/<page>), never on go.offers.example.com.
+  const landing = !input.root && guessApex(domain) !== domain ? "" : cleanLandingLabel(input.landing ?? "");
+  // "" is valid (on the domain itself); only null means the label can't be used.
+  if (landing === null) throw new Error("The landing pages’ subdomain can use letters, numbers and dashes — like go or offers");
   const old = await load(db, businessId);
   if (!old) throw new Error("Only owners and admins can connect a domain");
   const call = vercel();
