@@ -203,7 +203,7 @@ export function SiteFrame({ componentId, title, compiled, css, props, site, them
   const frameStyle: React.CSSProperties = screen
     ? { position: "fixed", inset: 0, width: "100%", height: "100dvh", zIndex: 40 }
     : scrollsItself
-      ? { height: "70vh" }
+      ? { height: "calc(100dvh - 13rem)", minHeight: 420 }
       : { position: snapshot ? "absolute" : undefined, top: 0, left: 0, height: height ?? 480 };
   return (
     <div style={{ position: "relative", ...(!screen && !scrollsItself && snapshot && shown && height ? { height, overflow: "hidden" } : {}) }}>

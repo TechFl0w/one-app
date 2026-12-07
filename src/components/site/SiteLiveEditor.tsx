@@ -152,7 +152,7 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
       )}
       {/* A preview: links stay put, so a stray click doesn't leave the editor. */}
       <div
-        className="max-h-[75vh] overflow-y-auto"
+        className="max-h-[calc(100dvh-13rem)] min-h-[420px] overflow-y-auto"
         onClickCapture={(e) => {
           if (commenting) return pickHere(e);
           if ((e.target as HTMLElement).closest("a")) e.preventDefault();

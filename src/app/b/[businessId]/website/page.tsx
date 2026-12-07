@@ -1,7 +1,8 @@
 import { revalidatePath } from "next/cache";
 import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
-import { ShareBookingLink } from "@/components/booking/ShareBookingLink";
+import { CopyButton } from "@/components/booking/ShareBookingLink";
+import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { defaultSite, siteCode, siteCurrency, sitePhotoPaths } from "@/engine/site";
 import { catalog as loadCatalog } from "@/booking/service";
@@ -17,12 +18,12 @@ import { oneAppUrls, siteDomainState, siteUrlsFor } from "@/server/siteDomain";
 import { SiteDomainSettings } from "@/components/site/SiteDomainSettings";
 import { connectDomain, disconnectDomain } from "./actions";
 
-/** The business's public website: make it, publish it, share it; address and phone for it. */
+/** The business's public website: make it, publish or hide it, share its link, edit it; address and phone for it. */
 export default async function WebsiteSettingsPage({ params, searchParams }: { params: Promise<{ businessId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { businessId } = await params;
   // Words are edited on the page itself by default; "Sections" adds, moves and removes parts, and changes photos.
   const sp = await searchParams;
-  const view = sp.view === "sections" ? "sections" : sp.view === "domain" ? "domain" : sp.view === "tracking" ? "tracking" : "page";
+  const view = sp.view === "sections" ? "sections" : sp.view === "domain" ? "domain" : sp.view === "tracking" ? "tracking" : sp.view === "details" ? "details" : "page";
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const page = await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null);
   const site = blueprint.site;
@@ -46,77 +47,91 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
     const db = await createClient();
     const bp = await getCurrentBlueprint(db, businessId);
     const intent = String(form.get("intent") ?? "save");
+    const ops = [];
+    // The header's Publish / Hide button changes only that.
+    if (intent === "publish" || intent === "unpublish") {
+      const enabled = intent === "publish";
+      if (bp.site && bp.site.enabled !== enabled)
+        await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: enabled ? "Publish the website" : "Hide the website", ops: [{ op: "setSite", site: { ...bp.site, enabled } }] });
+      return revalidatePath(`/b/${businessId}`, "layout");
+    }
     const address = String(form.get("address") ?? "").trim().slice(0, 300);
     const phone = String(form.get("phone") ?? "").trim().slice(0, 40);
-    const ops = [];
     if (address !== (bp.business.address ?? "") || phone !== (bp.business.phone ?? "")) {
       ops.push({ op: "updateBusiness" as const, business: { ...(address ? { address } : {}), ...(phone ? { phone } : {}) } });
     }
-    if (intent === "make") ops.push({ op: "setSite" as const, site: defaultSite({ ...bp, business: { ...bp.business, ...(address ? { address } : {}), ...(phone ? { phone } : {}) } }) });
-    else if (bp.site) {
-      const enabled = form.get("enabled") === "on";
-      if (enabled !== bp.site.enabled) ops.push({ op: "setSite" as const, site: { ...bp.site, enabled } });
-    }
-    if (ops.length) await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: intent === "make" ? "Make the website" : "Website settings", ops });
+    if (intent === "make" && !bp.site) ops.push({ op: "setSite" as const, site: defaultSite({ ...bp, business: { ...bp.business, ...(address ? { address } : {}), ...(phone ? { phone } : {}) } }) });
+    if (ops.length) await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: intent === "make" ? "Make the website" : "Website address and phone", ops });
     revalidatePath(`/b/${businessId}`, "layout");
   }
 
+  // Address and phone (shown on the site); also the first step before there's a website.
+  const details = (
+    <form action={save} className="card max-w-2xl">
+      <div className="space-y-4 p-5">
+        {!site && <p className="text-sm">You don’t have a website yet. We’ll make the first version from your setup — you can change everything after.</p>}
+        <p className="text-[13px] text-muted">Shown on your website, with directions and a tap-to-call button.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label className="label" htmlFor="address">Address</label>
+            <input id="address" name="address" className="input" defaultValue={blueprint.business.address ?? ""} placeholder="2150 Main St, Vancouver, BC" />
+          </div>
+          <div>
+            <label className="label" htmlFor="phone">Phone</label>
+            <input id="phone" name="phone" type="tel" className="input num" defaultValue={blueprint.business.phone ?? ""} />
+          </div>
+        </div>
+      </div>
+      <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
+        {site ? <button className="btn-primary" name="intent" value="save">Save</button> : <button className="btn-primary" name="intent" value="make">Make my website</button>}
+      </div>
+    </form>
+  );
+
   return (
-    <div className="mx-auto max-w-5xl">
-      <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Website</h1>
-      <p className="mb-5 mt-1 max-w-2xl text-sm text-muted">Your main website, made from your app: services and prices, team, opening hours, booking and a contact form. Change a price in the app and it changes on the site.</p>
-      {!page ? (
-        <div className="max-w-2xl rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">Only owners and admins can change the website.</div>
-      ) : (
-        <form action={save} className="card max-w-2xl">
-          <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Publishing & details</h2>
-          <div className="space-y-4 p-5">
-          {site ? (
-            <>
-              <div>
-                <p className="label">Your website</p>
-                <ShareBookingLink url={urls!.home} />
-              </div>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="enabled" defaultChecked={site.enabled} className="h-4 w-4 accent-[var(--accent)]" />
-                Published (anyone with the link can see it)
-              </label>
-              <p className="rounded-md border border-line-soft bg-ground px-3 py-2 text-[13px] text-muted">
-                Click the words on the page below to change them, use Sections for photos and parts, or ask the assistant — “make the hero photo the grooming table”, “add a winter special banner”. Comment lets you click anything on the page and say what to change there.
-              </p>
-            </>
-          ) : (
-            <p className="text-sm">You don’t have a website yet. We’ll make the first version from your setup — you can change everything after.</p>
-          )}
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <label className="label" htmlFor="address">Address</label>
-              <input id="address" name="address" className="input" defaultValue={blueprint.business.address ?? ""} placeholder="2150 Main St, Vancouver, BC" />
-            </div>
-            <div>
-              <label className="label" htmlFor="phone">Phone</label>
-              <input id="phone" name="phone" type="tel" className="input num" defaultValue={blueprint.business.phone ?? ""} />
-            </div>
-          </div>
-          </div>
-          <div className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
-            {site ? (
-              <>
-                <a className="btn-ghost" href={urls!.home} target="_blank" rel="noopener noreferrer">Open the website</a>
-                <button className="btn-primary" name="intent" value="save">Save</button>
-              </>
-            ) : (
-              <button className="btn-primary" name="intent" value="make">Make my website</button>
+    <div className="mx-auto max-w-[1400px]">
+      <div className="mb-5 flex flex-wrap items-start gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Website</h1>
+            {site && (
+              <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium ${site.enabled ? "bg-accent-tint text-accent" : "bg-ink/[0.06] text-muted"}`}>
+                <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${site.enabled ? "bg-accent" : "bg-faint"}`} />
+                {site.enabled ? "Live" : "Hidden"}
+              </span>
             )}
           </div>
-        </form>
-      )}
-      {page && site && (
-        <section className="mt-6">
-          <nav className="mb-4 flex gap-5 border-b border-line" aria-label="Edit the website">
+          {site && urls ? (
+            <a className="mt-1 block truncate text-sm text-muted underline decoration-line underline-offset-2 hover:text-ink" href={urls.home} target="_blank" rel="noopener noreferrer">
+              {urls.home.replace(/^https?:\/\//, "")}
+            </a>
+          ) : (
+            <p className="mt-1 max-w-2xl text-sm text-muted">Your main website, made from your app: services and prices, team, opening hours, booking and a contact form. Change a price in the app and it changes on the site.</p>
+          )}
+        </div>
+        {page && site && urls && (
+          <form action={save} className="flex flex-wrap items-center gap-2">
+            <CopyButton text={urls.home} label="Copy link" />
+            <a className="btn-ghost px-3 py-2" href={urls.home} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" /> Open</a>
+            {site.enabled ? (
+              <button className="btn-ghost px-3 py-2" name="intent" value="unpublish" title="Only you can see it until you publish it again">Hide</button>
+            ) : (
+              <button className="btn-primary px-3 py-2" name="intent" value="publish">Publish</button>
+            )}
+          </form>
+        )}
+      </div>
+      {!page ? (
+        <div className="max-w-2xl rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">Only owners and admins can change the website.</div>
+      ) : !site ? (
+        details
+      ) : (
+        <section>
+          <nav className="mb-4 flex gap-5 overflow-x-auto border-b border-line" aria-label="Edit the website">
             <Link href={q("page")} className={tab(view === "page")} aria-current={view === "page" ? "page" : undefined}>On the page</Link>
             <Link href={q("sections")} className={tab(view === "sections")} aria-current={view === "sections" ? "page" : undefined}>Sections</Link>
             <Link href={`/b/${businessId}/landing-pages`} className={tab(false)}>Landing pages{site.pages?.length ? <span className="num ml-1.5 text-faint">{site.pages.length}</span> : null}</Link>
+            <Link href={`${base}?view=details`} className={tab(view === "details")} aria-current={view === "details" ? "page" : undefined}>Address & phone</Link>
             <Link href={`${base}?view=domain`} className={tab(view === "domain")} aria-current={view === "domain" ? "page" : undefined}>Domain</Link>
             <Link href={`${base}?view=tracking`} className={tab(view === "tracking")} aria-current={view === "tracking" ? "page" : undefined}>Ads & tracking{site.tracking ? <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent align-middle" aria-label="on" /> : null}</Link>
           </nav>
@@ -135,7 +150,9 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
               {editing && <a className="ml-auto text-[13px] text-accent underline" href={urls!.landing(editing.slug)} target="_blank" rel="noopener noreferrer">Open /{editing.slug}</a>}
             </div>
           )}
-          {view === "tracking" ? (
+          {view === "details" ? (
+            details
+          ) : view === "tracking" ? (
             <TrackingSettings key={blueprint.version} tracking={site.tracking} action={saveTracking.bind(null, businessId)} />
           ) : view === "domain" ? (
             <SiteDomainSettings state={domain} oneAppUrl={oneAppUrls(page.slug).home} connect={connectDomain.bind(null, businessId)} disconnect={disconnectDomain.bind(null, businessId)} />
