@@ -31,7 +31,8 @@ for it at the moment it's needed ("Connect Stripe so Sarah can pay this invoice 
 
 ## Phase 2 — AI builder & owner chat (in-app)
 9. Owner agent with typed tools over blueprint + records; structured responses (text/preview/buttons/confirm).
-10. Chat panel on every page, page-aware; preview → Keep/Undo.
+10. Chat panel on every page, page-aware; preview → Keep/Undo. Separate chats per topic (New chat, a
+    searchable list, rename, delete); each chat has its own model history.
 11. Onboarding interview + 3 templates: nail salon (bookings), chair rental, maker shop (orders).
 12. Risky-action confirmations + audit log.
 
@@ -64,7 +65,8 @@ editing, grouped automations, private fields, starter icons; one-page website (`
 
 Still to do: design studio; `<business>.oneapp.site` (needs the domain);
 two-way Google/Outlook sync and QuickBooks/Xero sync (need OAuth apps). Done since: editing site text in place
-(Settings › Website › On the page); websites in any look (custom sections from a design, crawlable
+(Settings › Website › On the page), and commenting on it — click anything, also inside custom sections, pin a
+comment, send them all to the assistant with the section id, element and CSS path; websites in any look (custom sections from a design, crawlable
 snapshots); landing pages for offers, posts and ads (`site.pages`, `/s/<slug>/<page>`, link previews,
 leads tagged with page and UTM). Website and Landing pages are their own menu items; the owner's own
 domain (Website › Domain): website on example.com + www, landing pages on go.example.com/<page>, hosts

@@ -34,6 +34,8 @@ const MAX_STEPS = 16;
 /** Stop before the server action’s limit (300s); a build plan carries on in the next turn. */
 const TURN_BUDGET_MS = 230_000;
 const MAX_RESULT_CHARS = 12_000;
+const MAX_SOURCE_RESULT_CHARS = 64_000;
+const SOURCE_TOOLS = new Set(["read_component", "read_function"]);
 
 export type Message = Anthropic.Beta.BetaMessageParam;
 export type ModelCall = (params: Anthropic.Beta.MessageCreateParamsNonStreaming) => Promise<Anthropic.Beta.BetaMessage>;
@@ -89,7 +91,7 @@ export function buildGuide(opts: { renderCheck: boolean }): string {
 - When the owner asks to change how a page looks or flows ("make it better", "all on one screen", "less boxy"), rebuild the page as ONE full-width component (replaceBlocks with all its blocks, w 12) rather than tweaking block positions.
 - Lay out with flex/grid and responsive classes (sm:, md:, lg:) so it works on phones too.
 - Read and write data only through the kit with table and field ids from the current setup. Deleting goes through records.remove (the owner confirms in the app).
-- To replace standard blocks with a component, pass replaceBlocks. To change an existing component, read_component first, then write_component with the same id.
+- To replace standard blocks with a component, pass replaceBlocks. To change an existing component, read_component first. For a change to one part (a header, a button, colours, copy) use edit_component with exact find/replace edits — the rest stays exactly as it is; rewrite it with write_component (same id) only when most of it changes.
 - If write_component returns compile errors, fix them and call it again before replying.
 ${renderCheck}- When the owner shares a design (screenshot, mockup, photo of a sketch) and wants the app to look like it: match it. First change_setup with setTheme (colours as hex, the closest font from the allowed list, corner radius, squareButtons, and menu: "side" | "top" | "minimal" to match where the design puts navigation), then rebuild the pages they mean as components that follow the layout — use replaceBlocks or newPage. A design of a public website (a landing page: hero, marketing sections, footer) is for the website, not the app: build it with write_component site { wholePage: true } and leave the app's theme alone unless they ask. Say briefly what you matched and what you couldn't.
 - When the owner attaches a photo and wants it on the website or in the app (their portrait, a logo, a product shot), place it yourself: the message lists the file each image was saved as — use that { path, name } in the section, page, business or record they mean (a custom section gets it in images and shows it from useSite().images). Never ask them to upload it again somewhere else. Only when no saved file is listed (saving failed), say so and ask them to attach it again.
@@ -488,7 +490,9 @@ async function runTool(
 ): Promise<Anthropic.Beta.BetaToolResultBlockParam> {
   const result = (content: unknown, isError = false): Anthropic.Beta.BetaToolResultBlockParam => {
     let s = typeof content === "string" ? content : JSON.stringify(content);
-    if (s.length > MAX_RESULT_CHARS) s = `${s.slice(0, MAX_RESULT_CHARS)}… (truncated; ask for fewer rows)`;
+    // Source code comes back whole (components can be up to 60,000 characters): a cut-off source can't be edited safely.
+    const max = SOURCE_TOOLS.has(call.name) ? MAX_SOURCE_RESULT_CHARS : MAX_RESULT_CHARS;
+    if (s.length > max) s = `${s.slice(0, max)}… (truncated; ask for fewer rows)`;
     return { type: "tool_result", tool_use_id: call.id, content: s, ...(isError ? { is_error: true } : {}) };
   };
 

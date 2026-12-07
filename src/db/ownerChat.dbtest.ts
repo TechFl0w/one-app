@@ -36,6 +36,13 @@ describe.skipIf(!testDbUrl)("owner chat RLS", () => {
     });
   });
 
+  it("an owner can keep several chats", async () => {
+    await t.as(owner, async (c) => {
+      await c.query("insert into public.owner_conversations (business_id, title) values ($1, 'Content ideas'), ($1, 'Spring landing page')", [biz]);
+      expect((await c.query("select title from public.owner_conversations where title is not null order by title")).rows.map((r) => r.title)).toEqual(["Content ideas", "Spring landing page"]);
+    });
+  });
+
   it("other members — even admins — can't read someone else's chat", async () => {
     for (const uid of [admin, staff, stranger]) {
       await t.as(uid, async (c) => {

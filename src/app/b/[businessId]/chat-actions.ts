@@ -9,14 +9,15 @@ import { hasModelCredentials, markResolved, MISSING_KEY_TEXT, newItem, withNote 
 import type { ChatItem } from "@/agent/transcript";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { ALLOWANCE_USED_TEXT } from "@/agent/models";
-import { aiAllowanceLeft, warnIfAllowanceLow, historyForNextTurn, loadConversation, logUsage, loadPending, resolvePending, savePending, saveConversation } from "@/server/ownerChat";
+import { aiAllowanceLeft, warnIfAllowanceLow, historyForNextTurn, loadConversation, logUsage, loadPending, resolvePending, savePending, saveConversation, listConversations, deleteConversation, renameConversation, type ChatSummary } from "@/server/ownerChat";
 import { undoBlueprintChange } from "./actions";
 import { getClaims } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /** Chat panel server actions for a real business. The caller is the signed-in user (RLS). */
 
-export type ChatResult = { ok: true; transcript: ChatItem[]; changed: boolean } | { ok: false; error: string };
+/** `chatId`: the chat this happened in (a new chat gets its id with its first message). */
+export type ChatResult = { ok: true; chatId: string | null; transcript: ChatItem[]; changed: boolean } | { ok: false; error: string };
 
 async function session(businessId: string) {
   const supabase = await createClient({ source: "ai" });
@@ -26,7 +27,7 @@ async function session(businessId: string) {
   return { supabase, userId, backend: supabaseOwnerBackend(supabase, businessId) };
 }
 
-const fail = (e: unknown): ChatResult => {
+const fail = (e: unknown): { ok: false; error: string } => {
   console.error(e);
   return { ok: false, error: e instanceof Error ? e.message : "Something went wrong." };
 };
@@ -51,27 +52,27 @@ async function saveChatImages(supabase: SupabaseClient, businessId: string, imag
   );
 }
 
-export async function sendOwnerMessage(businessId: string, pageId: string | undefined, text: string, rawImages?: unknown, shown?: string): Promise<ChatResult> {
+export async function sendOwnerMessage(businessId: string, chatId: string | null, pageId: string | undefined, text: string, rawImages?: unknown, shown?: string): Promise<ChatResult> {
   const images = cleanImages(rawImages);
   const message = text.trim().slice(0, 4000) || (images.length ? "Here’s a design — make the app look like this." : "");
   if (!message) return { ok: false, error: "Type a message first." };
   try {
     const { supabase, userId, backend } = await session(businessId);
-    const convo = await loadConversation(supabase, businessId, userId);
+    const convo = chatId ? await loadConversation(supabase, businessId, userId, chatId) : { id: null, history: [], transcript: [] as ChatItem[] };
     // `shown`: what the chat displays for this message (e.g. "Checking how it looks…" for the self-check).
     const display = shown ? shown.slice(0, 200) : images.length ? `${message}\n[${images.length} image${images.length > 1 ? "s" : ""} attached]` : message;
     const transcript = [...convo.transcript, newItem("owner", display)];
     if (!hasModelCredentials()) {
       transcript.push(newItem("assistant", MISSING_KEY_TEXT));
-      await saveConversation(supabase, businessId, userId, convo.history, transcript);
-      return { ok: true, transcript, changed: false };
+      const id = await saveConversation(supabase, businessId, userId, convo.id, convo.history, transcript);
+      return { ok: true, chatId: id, transcript, changed: false };
     }
     // Each business gets a free AI allowance (enough to build its app); past it, the assistant stops.
     const allowance = await aiAllowanceLeft(supabase, businessId);
     if (allowance.left < 0.05) {
       transcript.push(newItem("assistant", ALLOWANCE_USED_TEXT, { response: { text: ALLOWANCE_USED_TEXT, changed: false, allowanceUsed: true } }));
-      await saveConversation(supabase, businessId, userId, convo.history, transcript);
-      return { ok: true, transcript, changed: false };
+      const id = await saveConversation(supabase, businessId, userId, convo.id, convo.history, transcript);
+      return { ok: true, chatId: id, transcript, changed: false };
     }
     const { data: biz } = await supabase.from("businesses").select("ai_model").eq("id", businessId).maybeSingle();
     const imageFiles = images.length ? await saveChatImages(supabase, businessId, images) : undefined;
@@ -83,19 +84,19 @@ export async function sendOwnerMessage(businessId: string, pageId: string | unde
       .catch((e) => console.error("low AI credit warning:", e));
     await savePending(supabase, businessId, turn.pending);
     transcript.push(newItem("assistant", turn.response.text, { response: turn.response }));
-    await saveConversation(supabase, businessId, userId, withoutImages(turn.history), transcript);
+    const id = await saveConversation(supabase, businessId, userId, convo.id, withoutImages(turn.history), transcript);
     if (turn.response.changed) revalidatePath(`/b/${businessId}`, "layout");
-    return { ok: true, transcript, changed: turn.response.changed };
+    return { ok: true, chatId: id, transcript, changed: turn.response.changed };
   } catch (e) {
     return fail(e);
   }
 }
 
 /** Confirm or cancel the risky actions attached to a chat message. Runs them in code, not via the model. */
-export async function resolveConfirmation(businessId: string, itemId: string, decision: "confirm" | "cancel"): Promise<ChatResult> {
+export async function resolveConfirmation(businessId: string, chatId: string, itemId: string, decision: "confirm" | "cancel"): Promise<ChatResult> {
   try {
     const { supabase, userId, backend } = await session(businessId);
-    const convo = await loadConversation(supabase, businessId, userId);
+    const convo = await loadConversation(supabase, businessId, userId, chatId);
     const item = convo.transcript.find((i) => i.id === itemId);
     const ids = item?.response?.confirm?.actionIds ?? [];
     if (!item || item.resolved || !ids.length) return { ok: false, error: "This was already handled." };
@@ -126,19 +127,19 @@ export async function resolveConfirmation(businessId: string, itemId: string, de
       ...markResolved(convo.transcript, itemId, resolved),
       ...reports.map((text) => ({ id: crypto.randomUUID(), role: "assistant" as const, text, at: new Date().toISOString() })),
     ];
-    await saveConversation(supabase, businessId, userId, history, transcript);
+    await saveConversation(supabase, businessId, userId, chatId, history, transcript);
     if (changed) revalidatePath(`/b/${businessId}`, "layout");
-    return { ok: true, transcript, changed };
+    return { ok: true, chatId, transcript, changed };
   } catch (e) {
     return fail(e);
   }
 }
 
 /** Keep or Undo a setup change the assistant made. */
-export async function resolvePreview(businessId: string, itemId: string, decision: "keep" | "undo"): Promise<ChatResult> {
+export async function resolvePreview(businessId: string, chatId: string, itemId: string, decision: "keep" | "undo"): Promise<ChatResult> {
   try {
     const { supabase, userId } = await session(businessId);
-    const convo = await loadConversation(supabase, businessId, userId);
+    const convo = await loadConversation(supabase, businessId, userId, chatId);
     const item = convo.transcript.find((i) => i.id === itemId);
     const undo = item?.response?.preview?.undo;
     if (!item || item.resolved || !undo) return { ok: false, error: "This was already handled." };
@@ -150,8 +151,49 @@ export async function resolvePreview(businessId: string, itemId: string, decisio
       history = withNote(history, `[The owner undid this change: ${item.response!.preview!.summary}]`);
     }
     const transcript = markResolved(convo.transcript, itemId, decision === "undo" ? "undone" : "kept");
-    await saveConversation(supabase, businessId, userId, history, transcript);
-    return { ok: true, transcript, changed: decision === "undo" };
+    await saveConversation(supabase, businessId, userId, chatId, history, transcript);
+    return { ok: true, chatId, transcript, changed: decision === "undo" };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** The owner's chats, newest first. */
+export async function listChats(businessId: string): Promise<{ ok: true; chats: ChatSummary[] } | { ok: false; error: string }> {
+  try {
+    const { supabase, userId } = await session(businessId);
+    return { ok: true, chats: await listConversations(supabase, businessId, userId) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Opens one of the owner's chats. */
+export async function openChat(businessId: string, chatId: string): Promise<ChatResult> {
+  try {
+    const { supabase, userId } = await session(businessId);
+    const convo = await loadConversation(supabase, businessId, userId, chatId);
+    return { ok: true, chatId: convo.id, transcript: convo.transcript, changed: false };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function renameChat(businessId: string, chatId: string, title: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const { supabase, userId } = await session(businessId);
+    await renameConversation(supabase, businessId, userId, chatId, title);
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteChat(businessId: string, chatId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const { supabase, userId } = await session(businessId);
+    await deleteConversation(supabase, businessId, userId, chatId);
+    return { ok: true };
   } catch (e) {
     return fail(e);
   }

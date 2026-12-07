@@ -204,6 +204,65 @@ function siteLinks(fullPage: boolean) {
     else post({ type: "scroll", y: Math.max(0, el.getBoundingClientRect().top + window.scrollY) });
   });
 }
+/**
+ * Website editor, comment mode: an outline follows the pointer, and a click reports the element
+ * (tag, text, a CSS path) instead of doing what it normally does.
+ */
+let picking = false;
+let pickBox: HTMLDivElement | null = null;
+const pickable = (t: EventTarget | null): Element | null => {
+  const el = t instanceof Element ? (t.closest("svg") ?? t) : null;
+  const root = document.getElementById("root");
+  return el && root && root.contains(el) && el !== root ? el : null;
+};
+function cssPath(el: Element): string {
+  const root = document.getElementById("root");
+  const parts: string[] = [];
+  for (let e: Element | null = el; e && e !== root && parts.length < 6; e = e.parentElement) {
+    const tag = e.tagName.toLowerCase();
+    if (e.id) {
+      parts.unshift(`${tag}#${e.id}`);
+      break;
+    }
+    const cls = [...e.classList].filter((c) => /^[\w-]+$/.test(c)).slice(0, 2).map((c) => `.${c}`).join("");
+    const same = e.parentElement ? [...e.parentElement.children].filter((c) => c.tagName === e!.tagName) : [];
+    parts.unshift(`${tag}${cls}${same.length > 1 ? `:nth-of-type(${same.indexOf(e) + 1})` : ""}`);
+  }
+  return parts.join(" > ");
+}
+function setPicking(on: boolean) {
+  picking = on;
+  if (!pickBox) {
+    pickBox = document.createElement("div");
+    pickBox.style.cssText = "position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #17694f;background:rgba(23,105,79,.08);border-radius:3px;display:none;transition:all 60ms";
+    document.body.appendChild(pickBox);
+    const stop = (e: Event) => {
+      if (!picking || !pickable(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    for (const type of ["pointerdown", "mousedown", "mouseup", "submit", "focusin"]) document.addEventListener(type, stop, true);
+    document.addEventListener("mousemove", (e) => {
+      const el = picking ? pickable(e.target) : null;
+      if (!pickBox) return;
+      if (!el) return void (pickBox.style.display = "none");
+      const r = el.getBoundingClientRect();
+      Object.assign(pickBox.style, { display: "block", left: `${r.left - 2}px`, top: `${r.top - 2}px`, width: `${r.width + 4}px`, height: `${r.height + 4}px` });
+    }, true);
+    document.addEventListener("mouseleave", () => pickBox && (pickBox.style.display = "none"));
+    document.addEventListener("click", (e) => {
+      const el = picking ? pickable(e.target) : null;
+      if (!el) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const text = (el instanceof HTMLElement ? el.innerText : el.textContent) || el.getAttribute("alt") || el.getAttribute("aria-label") || "";
+      post({ type: "picked", target: { tag: el.tagName.toLowerCase(), text: text.replace(/\s+/g, " ").trim().slice(0, 160), path: cssPath(el), x: e.clientX, y: e.clientY } });
+    }, true);
+  }
+  if (!on) pickBox.style.display = "none";
+  document.documentElement.style.cursor = on ? "crosshair" : "";
+}
+
 function formatMoney(n: number | null | undefined) {
   if (n == null || Number.isNaN(n)) return "—";
   return new Intl.NumberFormat(undefined, { style: "currency", currency: currentSchema.business.currency || "CAD" }).format(n);
@@ -953,6 +1012,8 @@ window.addEventListener("message", (e: MessageEvent<HostToFrame>) => {
   } else if (m?.type === "snapshot") {
     // The section as HTML for search engines and first paint (the host sanitizes it on the server).
     post({ type: "snapshotted", id: m.id, html: document.getElementById("root")!.innerHTML.slice(0, 600_000) });
+  } else if (m?.type === "pick") {
+    setPicking(!!m.on);
   } else if (m?.type === "init") {
     currentSchema = m.schema;
     const root = document.getElementById("root")!;

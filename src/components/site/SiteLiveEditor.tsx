@@ -1,17 +1,31 @@
 "use client";
 
-import { useState } from "react";
-import { MousePointerClick } from "lucide-react";
+import { useRef, useState } from "react";
+import { MessageSquarePlus, MousePointerClick, Sparkles, X } from "lucide-react";
+import { askAssistant } from "@/components/chat/askAssistant";
+import { commentLabel, siteCommentsMessage, siteCommentsShown, type SiteCommentTarget } from "@/engine/siteComments";
 import { useEditOptional } from "@/components/edit/editContext";
 import type { Catalog } from "@/booking/service";
 import type { Blueprint, Site, SitePage } from "@/schema/blueprint";
 import { publishableSections, setSectionText, type SiteCode } from "@/engine/site";
 import { SiteView } from "./SiteView";
 
+/** A comment pinned where the owner clicked (x, y within the page preview). */
+interface Pin {
+  id: string;
+  target: SiteCommentTarget;
+  text: string;
+  x: number;
+  y: number;
+  /** The preview's width when it was placed (keeps the comment box on the page). */
+  width: number;
+}
+
 const noContact = async () => ({ message: "This is a preview — the form works on your live website." });
 
 /**
- * The website as visitors see it, with its words click-to-type. Links and the contact form don't
+ * The website as visitors see it, with its words click-to-type. Comment mode: click anything
+ * (also inside custom sections) to pin a comment on it; the comments go to the assistant together. Links and the contact form don't
  * go anywhere here; Save publishes the words through the same change set as the section editor.
  */
 export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, code, capture, page }: { /** A landing page instead of the home page. */ page?: SitePage; bp: Blueprint; site: Site; catalog: Catalog | null; photos: Record<string, string>; bookHref: string | null; currency: string; code?: SiteCode; capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> } }) {
@@ -21,7 +35,54 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [commenting, setCommenting] = useState(false);
+  const [pins, setPins] = useState<Pin[]>([]);
+  const [draft, setDraft] = useState<Omit<Pin, "id" | "text"> | null>(null);
+  const [hover, setHover] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [lit, setLit] = useState<string | null>(null);
+  const page$ = useRef<HTMLDivElement>(null);
   if (!edit) return null;
+
+  /** A point on screen → a point on the preview page (scrolls with it). */
+  const local = (clientX: number, clientY: number) => {
+    const r = page$.current!.getBoundingClientRect();
+    return { x: clientX - r.left, y: clientY - r.top, width: r.width };
+  };
+  const ui = (t: EventTarget | null) => t instanceof Element && !!t.closest("[data-comment-ui]");
+  /** What a click means: an icon as a whole, and click-to-type words as the heading or paragraph they're in. */
+  const subject = (raw: Element) => {
+    const el = raw.closest("svg") ?? raw;
+    const up = el.getAttribute("role") === "textbox" ? el.parentElement : null;
+    return up && /^(H[1-6]|P|BLOCKQUOTE|FIGCAPTION|DIV)$/.test(up.tagName) && up.closest("[data-site-section]") ? up : el;
+  };
+  const pickHere = (e: React.MouseEvent) => {
+    if (!commenting || ui(e.target) || e.target instanceof HTMLIFrameElement) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type !== "click") return;
+    const el = subject(e.target as Element);
+    const sec = el.closest<HTMLElement>("[data-site-section]");
+    if (!sec) return;
+    const text = (el instanceof HTMLElement ? el.innerText : el.textContent) || el.getAttribute("alt") || "";
+    setDraft({
+      target: { sectionId: sec.dataset.siteSection!, sectionType: sec.dataset.siteSectionType ?? sec.dataset.siteSection!, tag: el.tagName.toLowerCase(), text: text.replace(/\s+/g, " ").trim().slice(0, 160) },
+      ...local(e.clientX, e.clientY),
+    });
+  };
+  const addPin = (text: string) => {
+    if (!draft || !text.trim()) return;
+    setPins((x) => [...x, { ...draft, id: crypto.randomUUID(), text: text.trim().slice(0, 1000) }]);
+    setDraft(null);
+  };
+  const sendComments = () => {
+    const comments = pins.map(({ target, text }) => ({ target, text }));
+    const ok = askAssistant({ message: siteCommentsMessage(comments, page ? { id: page.id, title: page.title } : undefined), shown: siteCommentsShown(comments) });
+    if (!ok) return setMsg({ text: "The assistant isn’t available here.", bad: true });
+    setPins([]);
+    setDraft(null);
+    setCommenting(false);
+    setMsg({ text: "Sent to the assistant." });
+  };
 
   const save = async () => {
     setBusy(true);
@@ -38,25 +99,77 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
   return (
     <div className="overflow-hidden rounded-card border border-line">
       <div className="flex flex-wrap items-center gap-3 border-b border-line bg-card px-4 py-2.5">
-        <MousePointerClick className="h-4 w-4 text-accent" />
-        <p className="flex-1 text-[13px] text-muted">Click any words on the page to change them. Services, team and hours come from your app.</p>
+        {commenting ? <MessageSquarePlus className="h-4 w-4 text-accent" /> : <MousePointerClick className="h-4 w-4 text-accent" />}
+        <p className="flex-1 text-[13px] text-muted">
+          {commenting ? "Click anything on the page to leave a comment, then send them to the assistant." : "Click any words on the page to change them. Services, team and hours come from your app."}
+        </p>
         {msg && <span role="status" className={`text-[13px] ${msg.bad ? "text-bad" : "text-accent"}`}>{msg.text}</span>}
         {dirty && (
           <button type="button" className="btn-ghost px-3 py-1.5 text-sm" disabled={busy} onClick={() => { setSections(original); setDirty(false); setMsg(null); }}>
             Discard
           </button>
         )}
+        <button
+          type="button"
+          aria-pressed={commenting}
+          className={`btn-ghost px-3 py-1.5 text-sm ${commenting ? "border-accent bg-accent-tint text-ink" : ""}`}
+          onClick={() => {
+            setCommenting((c) => !c);
+            setDraft(null);
+            setHover(null);
+          }}
+        >
+          <MessageSquarePlus className="h-4 w-4" /> {commenting ? "Done commenting" : "Comment"}
+        </button>
         <button type="button" className="btn-primary px-3 py-1.5 text-sm" disabled={!dirty || busy} onClick={save}>
           {busy ? "Saving…" : "Save"}
         </button>
       </div>
+      {pins.length > 0 && (
+        <div className="border-b border-line bg-card px-4 py-3">
+          <ol className="space-y-1.5" aria-label="Your comments">
+            {pins.map((p, i) => (
+              <li key={p.id} className={`flex items-start gap-2.5 rounded-md px-1.5 py-1 text-[13px] ${lit === p.id ? "bg-accent-tint" : ""}`} onMouseEnter={() => setLit(p.id)} onMouseLeave={() => setLit(null)}>
+                <span className="num mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-on-accent">{i + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-muted">{commentLabel(p.target)}</span>
+                  <span className="block whitespace-pre-line text-ink">{p.text}</span>
+                </span>
+                <button type="button" className="rounded-md p-1 text-muted hover:bg-ink/[0.05] hover:text-ink" onClick={() => setPins((x) => x.filter((y) => y.id !== p.id))} aria-label={`Remove comment ${i + 1}`}>
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-2.5 flex flex-wrap items-center justify-end gap-2">
+            {dirty && <span className="text-[13px] text-muted">Save or discard your word changes first.</span>}
+            <button type="button" className="btn-ghost px-3 py-1.5 text-sm" onClick={() => setPins([])}>Clear</button>
+            <button type="button" className="btn-primary px-3 py-1.5 text-sm" disabled={dirty} onClick={sendComments}>
+              <Sparkles className="h-4 w-4" /> <span>Send {pins.length === 1 ? "comment" : `${pins.length} comments`} to the assistant</span>
+            </button>
+          </div>
+        </div>
+      )}
       {/* A preview: links stay put, so a stray click doesn't leave the editor. */}
       <div
         className="max-h-[75vh] overflow-y-auto"
         onClickCapture={(e) => {
+          if (commenting) return pickHere(e);
           if ((e.target as HTMLElement).closest("a")) e.preventDefault();
         }}
+        // Comment mode: clicks pick things — no typing into words, no buttons pressing.
+        onMouseDownCapture={pickHere}
+        onMouseMove={(e) => {
+          if (!commenting) return;
+          const t = e.target as Element;
+          if (ui(t) || t instanceof HTMLIFrameElement || !t.closest("[data-site-section]")) return setHover(null);
+          const r = subject(t).getBoundingClientRect();
+          const at = local(r.left, r.top);
+          setHover({ x: at.x, y: at.y, w: r.width, h: r.height });
+        }}
+        onMouseLeave={() => setHover(null)}
       >
+        <div ref={page$} className={`relative ${commenting ? "cursor-crosshair [&_*]:cursor-crosshair" : ""}`}>
         <SiteView
           bp={bp}
           sections={sections}
@@ -73,7 +186,61 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
             setDirty(true);
             setMsg(null);
           }}
+          pick={commenting ? (sectionId, p) => {
+            const sec = page$.current?.querySelector<HTMLElement>(`[data-site-section="${CSS.escape(sectionId)}"]`);
+            setDraft({
+              target: { sectionId, sectionType: "custom", component: sec?.dataset.siteComponent, tag: p.tag, text: p.text, path: p.path },
+              ...local(p.clientX, p.clientY),
+            });
+          } : undefined}
         />
+        {hover && <div aria-hidden className="pointer-events-none absolute z-40 rounded-[3px] border-2 border-accent bg-accent/[0.06]" style={{ left: hover.x - 2, top: hover.y - 2, width: hover.w + 4, height: hover.h + 4 }} />}
+        {pins.map((p, i) => (
+          <span
+            key={p.id}
+            data-comment-ui
+            title={p.text}
+            onMouseEnter={() => setLit(p.id)}
+            onMouseLeave={() => setLit(null)}
+            className={`num absolute z-40 flex h-6 w-6 -translate-y-full items-center justify-center rounded-full rounded-bl-none border-2 border-card bg-accent text-[11px] font-semibold text-on-accent shadow-pop ${lit === p.id ? "ring-2 ring-accent ring-offset-1" : ""}`}
+            style={{ left: p.x, top: p.y }}
+          >
+            {i + 1}
+          </span>
+        ))}
+        {draft && <CommentBox key={`${draft.x}:${draft.y}`} at={draft} label={commentLabel(draft.target)} onAdd={addPin} onCancel={() => setDraft(null)} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The box for a new comment, next to where the owner clicked. ⌘/Ctrl+Enter adds it, Escape cancels. */
+function CommentBox({ at, label, onAdd, onCancel }: { at: { x: number; y: number; width: number }; label: string; onAdd: (text: string) => void; onCancel: () => void }) {
+  const [text, setText] = useState("");
+  const left = Math.max(8, Math.min(at.x - 12, at.width - 300));
+  return (
+    <div data-comment-ui className="absolute z-50 w-[288px] rounded-card border border-line bg-card p-3 text-ink shadow-pop" style={{ left, top: at.y + 14 }}>
+      <p className="mb-2 truncate text-xs text-muted">{label}</p>
+      <textarea
+        autoFocus
+        className="input min-h-[72px] resize-none text-sm"
+        placeholder="What should change here?"
+        value={text}
+        maxLength={1000}
+        aria-label="Comment"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") onCancel();
+          else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            onAdd(text);
+          }
+        }}
+      />
+      <div className="mt-2 flex justify-end gap-2">
+        <button type="button" className="btn-ghost px-3 py-1 text-[13px]" onClick={onCancel}>Cancel</button>
+        <button type="button" className="btn-primary px-3 py-1 text-[13px]" disabled={!text.trim()} onClick={() => onAdd(text)}>Add comment</button>
       </div>
     </div>
   );

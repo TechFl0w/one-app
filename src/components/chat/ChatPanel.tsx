@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowUp, Check, ImagePlus, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, Check, History, ImagePlus, SquarePen, Sparkles, Trash2, X } from "lucide-react";
 import type { ChatImage } from "@/agent/ownerAgent";
 import type { BuildPlan } from "@/agent/types";
 import { Markdown } from "./Markdown";
@@ -12,8 +12,11 @@ import type { Message } from "@/agent/ownerAgent";
 import type { PendingAction } from "@/agent/types";
 import { undoChangeSet } from "@/engine/changeSet";
 import { useEdit, type EditMode } from "@/components/edit/EditProvider";
-import { resolveConfirmation, resolvePreview, sendOwnerMessage } from "@/app/b/[businessId]/chat-actions";
+import { deleteChat, listChats, openChat, renameChat, resolveConfirmation, resolvePreview, sendOwnerMessage } from "@/app/b/[businessId]/chat-actions";
+import type { ChatSummary } from "@/server/ownerChat";
+import { chatTitle } from "@/agent/transcript";
 import { confirmDemoActions, sendDemoMessage } from "@/app/demo/chat-actions";
+import { ASK_ASSISTANT, type AskAssistant } from "./askAssistant";
 
 const SUGGESTIONS = ["What’s booked today?", "Add an “Allergies” field to Clients", "Make the calendar on this page bigger"];
 
@@ -25,14 +28,28 @@ const item = (role: ChatItem["role"], text: string, extra: Partial<ChatItem> = {
   ...extra,
 });
 
-/** "Ask the assistant" panel, available on every page and aware of which page is open. */
-export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; initialTranscript?: ChatItem[] }) {
+/**
+ * "Ask the assistant" panel, available on every page and aware of which page is open. The owner
+ * keeps separate chats (content ideas apart from a landing page): New chat starts a fresh one,
+ * History lists them. Each chat has its own model history.
+ */
+export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }: { mode: EditMode; initialTranscript?: ChatItem[]; initialChatId?: string | null }) {
   const { blueprint, adoptBlueprint, editing } = useEdit();
   const router = useRouter();
   const pathname = usePathname();
   const pageId = pathname.match(/\/p\/([^/]+)/)?.[1];
   const [open, setOpen] = useState(false);
   const [transcript, setTranscript] = useState<ChatItem[]>(initialTranscript);
+  // The open chat (null: a new one, saved with its first message). A ref too, for automatic follow-ups.
+  const [chatId, setChatIdState] = useState<string | null>(initialChatId);
+  const chatRef = useRef(initialChatId);
+  const setChatId = (id: string | null) => {
+    chatRef.current = id;
+    setChatIdState(id);
+  };
+  const [title, setTitle] = useState<string | null>(null);
+  const [chats, setChats] = useState<ChatSummary[] | null>(null);
+  const [showList, setShowList] = useState(false);
   const [draft, setDraft] = useState("");
   const [images, setImages] = useState<(ChatImage & { url: string })[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -74,8 +91,9 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
     setTranscript((t) => [...t, item("owner", shown)]);
     startTransition(async () => {
       if (mode.kind === "server") {
-        const r = await sendOwnerMessage(mode.businessId, pageId, message, attached, shown);
+        const r = await sendOwnerMessage(mode.businessId, chatRef.current, pageId, message, attached, shown);
         if (!r.ok) return setError(r.error);
+        setChatId(r.chatId);
         setTranscript(r.transcript);
         if (r.changed) router.refresh();
         return;
@@ -113,9 +131,11 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
     startTransition(async () => {
       if (mode.kind === "server") {
         const r =
-          action === "keep" || action === "undo"
-            ? await resolvePreview(mode.businessId, chat.id, action)
-            : await resolveConfirmation(mode.businessId, chat.id, action);
+          !chatRef.current
+            ? ({ ok: false, error: "This chat wasn’t saved." } as const)
+            : action === "keep" || action === "undo"
+              ? await resolvePreview(mode.businessId, chatRef.current, chat.id, action)
+              : await resolveConfirmation(mode.businessId, chatRef.current, chat.id, action);
         if (!r.ok) return setError(r.error);
         if (action === "confirm" && chat.response?.plan) {
           resume.current = true;
@@ -231,6 +251,22 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
   }, [transcript, busy]);
 
 
+  // Another screen hands over a message (the website editor's comments): send it, or queue it in the box while busy.
+  const onAsk = useEffectEvent((e: Event) => {
+    const ask = (e as CustomEvent<AskAssistant>).detail;
+    if (!ask?.message) return;
+    e.preventDefault();
+    setOpen(true);
+    if (busy) return setDraft(ask.message);
+    round.current = 0;
+    deliver(ask.message, [], ask.shown ?? ask.message);
+  });
+  useEffect(() => {
+    const on = (e: Event) => onAsk(e);
+    window.addEventListener(ASK_ASSISTANT, on);
+    return () => window.removeEventListener(ASK_ASSISTANT, on);
+  }, []);
+
   // Right after onboarding with "Something else": the owner's own description builds the app.
   // The ?build= text is taken off the address first, so a reload never starts it twice.
   const startBuild = useEffectEvent(() => {
@@ -251,6 +287,65 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
     const t = setTimeout(startBuild, 0);
     return () => clearTimeout(t);
   }, []);
+
+  // ---- separate chats ----
+  /** Shows a chat's messages without anything in them running again (checks, plan steps). */
+  const show = (id: string | null, items: ChatItem[]) => {
+    items.forEach((i) => checked.current.add(i.id));
+    plan.current = null;
+    building.current = null;
+    designs.current = [];
+    round.current = 0;
+    resume.current = false;
+    demo.current = { history: [], pending: new Map() };
+    setChatId(id);
+    setTranscript(items);
+    setTitle(null);
+    setError(null);
+    setShowList(false);
+  };
+  const newChat = () => {
+    if (!busy) show(null, []);
+  };
+  const openList = () => {
+    if (mode.kind !== "server" || busy) return;
+    setShowList(true);
+    setError(null);
+    startTransition(async () => {
+      const r = await listChats(mode.businessId);
+      if (!r.ok) return setError(r.error);
+      setChats(r.chats);
+    });
+  };
+  const pick = (id: string) => {
+    if (mode.kind !== "server" || busy) return;
+    if (id === chatId) return setShowList(false);
+    startTransition(async () => {
+      const r = await openChat(mode.businessId, id);
+      if (!r.ok) return setError(r.error);
+      show(r.chatId, r.transcript);
+    });
+  };
+  const remove = (id: string) => {
+    if (mode.kind !== "server" || busy) return;
+    startTransition(async () => {
+      const r = await deleteChat(mode.businessId, id);
+      if (!r.ok) return setError(r.error);
+      setChats((x) => x?.filter((c) => c.id !== id) ?? null);
+      if (id === chatId) {
+        show(null, []);
+        setShowList(true);
+      }
+    });
+  };
+  const rename = (name: string) => {
+    const id = chatRef.current;
+    const clean = name.replace(/\s+/g, " ").trim().slice(0, 80);
+    if (mode.kind !== "server" || !id || !clean) return;
+    setTitle(clean);
+    void renameChat(mode.businessId, id, clean).then((r) => !r.ok && setError(r.error));
+  };
+  const shownTitle = title ?? (transcript.length ? chatTitle(transcript) : "New chat");
 
   // A screenshot pasted while the chat is open goes to the chat even when the cursor isn't in
   // its message box (it used to be dropped silently) — unless another field on the page has focus.
@@ -299,17 +394,40 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
       }}
     >
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4">
-        <Sparkles className="h-3.5 w-3.5 text-accent" />
-        <h2 className="flex-1 text-sm font-semibold">Assistant</h2>
+        {showList ? (
+          <button type="button" className="-ml-1.5 rounded-md p-1.5 text-muted hover:bg-ink/[0.05] hover:text-ink" onClick={() => setShowList(false)} aria-label="Back to the chat">
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+        ) : (
+          <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" />
+        )}
+        {showList ? (
+          <h2 className="flex-1 text-sm font-semibold">Your chats</h2>
+        ) : (
+          <ChatName key={`${chatId ?? "new"}:${shownTitle}`} name={shownTitle} editable={mode.kind === "server" && !!chatId} onRename={rename} />
+        )}
+        {mode.kind === "server" && !showList && (
+          <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ink/[0.05] hover:text-ink disabled:opacity-40" onClick={openList} disabled={busy} aria-label="Your chats" title="Your chats">
+            <History className="h-4 w-4" />
+          </button>
+        )}
+        <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ink/[0.05] hover:text-ink disabled:opacity-40" onClick={newChat} disabled={busy || (!transcript.length && !showList)} aria-label="New chat" title="New chat">
+          <SquarePen className="h-4 w-4" />
+        </button>
         <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ink/[0.05] hover:text-ink" onClick={() => setOpen(false)} aria-label="Close assistant">
           <X className="h-4 w-4" />
         </button>
       </header>
 
+      {showList ? (
+        <ChatList chats={chats} current={chatId} busy={busy} error={error} onPick={pick} onDelete={remove} onNew={newChat} />
+      ) : (
+      <>
+
       <div ref={listRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4" aria-live="polite">
         {transcript.length === 0 && (
           <div className="space-y-2">
-            <p className="mb-3 text-sm text-muted">Ask about your business, or tell me what to change. I can see the page you’re on.</p>
+            <p className="mb-3 text-sm text-muted">Ask about your business, or tell me what to change. I can see the page you’re on.{mode.kind === "server" && " Start a new chat for each topic — your earlier chats are under the clock icon."}</p>
             {SUGGESTIONS.map((s) => (
               <button key={s} type="button" className="block w-full rounded-md border border-line px-3 py-2 text-left text-[13px] text-muted hover:border-[color-mix(in_srgb,var(--ink)_22%,var(--line))] hover:text-ink" onClick={() => send(s)}>
                 {s}
@@ -367,7 +485,90 @@ export function ChatPanel({ mode, initialTranscript = [] }: { mode: EditMode; in
           <ArrowUp className="h-4 w-4" />
         </button>
       </form>
+      </>
+      )}
     </aside>
+  );
+}
+
+/** The open chat's name; click to rename it. */
+function ChatName({ name, editable, onRename }: { name: string; editable: boolean; onRename: (name: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  if (editing)
+    return (
+      <input
+        autoFocus
+        defaultValue={name}
+        maxLength={80}
+        aria-label="Chat name"
+        className="input h-8 min-w-0 flex-1 py-1 text-sm"
+        onBlur={(e) => {
+          setEditing(false);
+          if (e.currentTarget.value.trim() && e.currentTarget.value.trim() !== name) onRename(e.currentTarget.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") {
+            e.currentTarget.value = name;
+            e.currentTarget.blur();
+          }
+        }}
+      />
+    );
+  return editable ? (
+    <button type="button" className="min-w-0 flex-1 truncate rounded-md px-1 py-0.5 text-left text-sm font-semibold hover:bg-ink/[0.04]" onClick={() => setEditing(true)} title="Rename this chat">
+      {name}
+    </button>
+  ) : (
+    <h2 className="min-w-0 flex-1 truncate px-1 text-sm font-semibold">{name}</h2>
+  );
+}
+
+const when = (iso: string) => {
+  const d = new Date(iso);
+  const days = Math.floor((Date.now() - d.getTime()) / 86_400_000);
+  if (days < 1 && new Date().toDateString() === d.toDateString()) return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (days < 7) return d.toLocaleDateString(undefined, { weekday: "short" });
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+};
+
+/** The owner's chats, newest first: open one, delete one (asks first), or start a new one. */
+function ChatList({ chats, current, busy, error, onPick, onDelete, onNew }: { chats: ChatSummary[] | null; current: string | null; busy: boolean; error: string | null; onPick: (id: string) => void; onDelete: (id: string) => void; onNew: () => void }) {
+  const [asking, setAsking] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const shown = (chats ?? []).filter((c) => c.title.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex gap-2 border-b border-line p-3">
+        <input className="input h-9 flex-1 py-1 text-sm" placeholder="Search chats" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search chats" />
+        <button type="button" className="btn-primary h-9 px-3 text-[13px]" onClick={onNew} disabled={busy}>
+          <SquarePen className="h-3.5 w-3.5" /> New chat
+        </button>
+      </div>
+      <ul className="min-h-0 flex-1 overflow-y-auto p-2" aria-label="Your chats">
+        {chats === null && <li className="px-2 py-3 text-[13px] text-faint" role="status">Loading…</li>}
+        {chats && !shown.length && <li className="px-2 py-3 text-[13px] text-muted">{q ? "No chats match." : "No chats yet."}</li>}
+        {shown.map((c) => (
+          <li key={c.id} className={`group flex items-center gap-1 rounded-md ${c.id === current ? "bg-accent-tint" : "hover:bg-ink/[0.04]"}`}>
+            <button type="button" className="min-w-0 flex-1 px-2.5 py-2 text-left" onClick={() => onPick(c.id)} disabled={busy} aria-current={c.id === current || undefined}>
+              <span className="block truncate text-sm text-ink">{c.title}</span>
+              <span className="num block text-xs text-faint">{when(c.updatedAt)}</span>
+            </button>
+            {asking === c.id ? (
+              <span className="flex shrink-0 gap-1 pr-1.5">
+                <button type="button" className="rounded-md bg-bad px-2 py-1 text-xs font-medium text-white" onClick={() => onDelete(c.id)} disabled={busy}>Delete</button>
+                <button type="button" className="rounded-md px-2 py-1 text-xs text-muted hover:text-ink" onClick={() => setAsking(null)}>Keep</button>
+              </span>
+            ) : (
+              <button type="button" className="mr-1 shrink-0 rounded-md p-1.5 text-faint opacity-0 hover:bg-ink/[0.05] hover:text-ink focus:opacity-100 group-hover:opacity-100" onClick={() => setAsking(c.id)} aria-label={`Delete “${c.title}”`}>
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {error && <p className="m-3 rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-800" role="alert">{error}</p>}
+    </div>
   );
 }
 

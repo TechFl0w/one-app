@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Message, TurnUsage } from "@/agent/ownerAgent";
 import type { PendingAction } from "@/agent/types";
 import { freeAiAllowanceUsd, lowAllowanceNotice } from "@/agent/models";
-import { MAX_HISTORY_MESSAGES, MAX_TRANSCRIPT_ITEMS, type ChatItem } from "@/agent/transcript";
+import { chatTitle, MAX_HISTORY_MESSAGES, MAX_TRANSCRIPT_ITEMS, type ChatItem } from "@/agent/transcript";
 
 /** Storage for the owner's conversation and pending confirmations (RLS: own rows only). */
 
@@ -76,35 +76,76 @@ export async function aiAllowanceLeft(supabase: SupabaseClient, businessId: stri
   return { total, used, left: Math.max(0, total - used) };
 }
 
-export async function loadConversation(supabase: SupabaseClient, businessId: string, userId: string) {
-  const { data, error } = await supabase
-    .from("owner_conversations")
-    .select("history, transcript")
-    .eq("business_id", businessId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (error) throw new Error(`Could not load chat: ${error.message}`);
-  return { history: (data?.history ?? []) as Message[], transcript: (data?.transcript ?? []) as ChatItem[] };
+/** A chat in the owner's list: newest first. */
+export interface ChatSummary {
+  id: string;
+  title: string;
+  updatedAt: string;
 }
 
+const MAX_CHATS_LISTED = 50;
+
+export async function listConversations(supabase: SupabaseClient, businessId: string, userId: string): Promise<ChatSummary[]> {
+  const { data, error } = await supabase
+    .from("owner_conversations")
+    .select("id, title, updated_at")
+    .eq("business_id", businessId)
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false })
+    .limit(MAX_CHATS_LISTED);
+  if (error) throw new Error(`Could not load chats: ${error.message}`);
+  return (data ?? []).map((r) => ({ id: r.id as string, title: (r.title as string | null) || "Chat", updatedAt: r.updated_at as string }));
+}
+
+/** One chat (by id), or the most recent one when no id is given. `id` is null when there's none yet. */
+export async function loadConversation(supabase: SupabaseClient, businessId: string, userId: string, id?: string | null) {
+  let q = supabase.from("owner_conversations").select("id, title, history, transcript").eq("business_id", businessId).eq("user_id", userId);
+  q = id ? q.eq("id", id) : q.order("updated_at", { ascending: false }).limit(1);
+  const { data, error } = await q.maybeSingle();
+  if (error) throw new Error(`Could not load chat: ${error.message}`);
+  if (id && !data) throw new Error("That chat doesn’t exist anymore.");
+  return {
+    id: (data?.id as string | undefined) ?? null,
+    title: (data?.title as string | null | undefined) ?? null,
+    history: (data?.history ?? []) as Message[],
+    transcript: (data?.transcript ?? []) as ChatItem[],
+  };
+}
+
+/** Saves a chat; a new one (id null) is created, titled after the owner's first message. Returns its id. */
 export async function saveConversation(
   supabase: SupabaseClient,
   businessId: string,
   userId: string,
+  id: string | null,
   history: Message[],
   transcript: ChatItem[],
-) {
-  const { error } = await supabase.from("owner_conversations").upsert(
-    {
-      business_id: businessId,
-      user_id: userId,
-      history,
-      transcript: transcript.slice(-MAX_TRANSCRIPT_ITEMS),
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "business_id,user_id" },
-  );
+): Promise<string> {
+  const row = { history, transcript: transcript.slice(-MAX_TRANSCRIPT_ITEMS), updated_at: new Date().toISOString() };
+  if (id) {
+    const { error } = await supabase.from("owner_conversations").update(row).eq("id", id).eq("business_id", businessId).eq("user_id", userId);
+    if (error) throw new Error(`Could not save chat: ${error.message}`);
+    return id;
+  }
+  const { data, error } = await supabase
+    .from("owner_conversations")
+    .insert({ business_id: businessId, user_id: userId, title: chatTitle(transcript), ...row })
+    .select("id")
+    .single();
   if (error) throw new Error(`Could not save chat: ${error.message}`);
+  return data.id as string;
+}
+
+export async function renameConversation(supabase: SupabaseClient, businessId: string, userId: string, id: string, title: string) {
+  const clean = title.replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!clean) throw new Error("Give the chat a name.");
+  const { error } = await supabase.from("owner_conversations").update({ title: clean }).eq("id", id).eq("business_id", businessId).eq("user_id", userId);
+  if (error) throw new Error(`Could not rename chat: ${error.message}`);
+}
+
+export async function deleteConversation(supabase: SupabaseClient, businessId: string, userId: string, id: string) {
+  const { error } = await supabase.from("owner_conversations").delete().eq("id", id).eq("business_id", businessId).eq("user_id", userId);
+  if (error) throw new Error(`Could not delete chat: ${error.message}`);
 }
 
 /**

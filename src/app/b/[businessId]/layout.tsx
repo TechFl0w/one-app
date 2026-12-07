@@ -52,7 +52,8 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
   // undefined: couldn't be read just now — then it isn't counted, so the badge doesn't jump around.
   const account = takesMoney ? await getAccount(supabase, businessId).catch(() => undefined) : null;
   const todo = [takesMoney && account !== undefined && !account?.chargesEnabled, !blueprint.site && !blueprint.scheduling].filter(Boolean).length;
-  const { transcript } = userId ? await loadConversation(supabase, businessId, userId).catch(() => ({ transcript: [] })) : { transcript: [] };
+  // The chat panel opens on the owner's most recent chat.
+  const { id: chatId, transcript } = userId ? await loadConversation(supabase, businessId, userId).catch(() => ({ id: null, transcript: [] })) : { id: null, transcript: [] };
   return (
     <AppShell
       sandbox={{
@@ -78,6 +79,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
       basePath={`/b/${businessId}`}
       businesses={businesses}
       transcript={transcript}
+      chatId={chatId}
       footer={
         <div className="space-y-px">
           <Link href={`/b/${businessId}/inbox`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">

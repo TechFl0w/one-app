@@ -48,7 +48,7 @@ describe("owner agent", () => {
     expect(req.cache_control).toEqual({ type: "ephemeral" });
     expect(JSON.stringify(req.messages[0].content)).toContain('blk_cal calendar \\"Today’s calendar\\" from tbl_bookings');
     expect(req.tools!.map((t) => (t as Anthropic.Beta.BetaTool).name)).toEqual([
-      "query_records", "get_record", "create_record", "update_record", "delete_record", "change_setup", "write_component", "plan_build", "read_component", "write_function", "read_function", "list_api_keys", "test_function", "create_invoice_from_quote", "invoice_work", "find_free_times", "book_appointment", "create_payment_link", "list_payments", "refund_payment", "cancel_recurring_charge", "explain_automation",
+      "query_records", "get_record", "create_record", "update_record", "delete_record", "change_setup", "write_component", "plan_build", "read_component", "edit_component", "write_function", "read_function", "list_api_keys", "test_function", "create_invoice_from_quote", "invoice_work", "find_free_times", "book_appointment", "create_payment_link", "list_payments", "refund_payment", "cancel_recurring_charge", "explain_automation",
     ]);
     expect(JSON.stringify(req.messages[0].content)).toContain('looking at page \\"Today\\" (pg_today)');
     expect(r.usage).toMatchObject({ model: "claude-opus-5-5" });
@@ -291,6 +291,32 @@ describe("writing custom components", () => {
     expect(blocks.find((b) => b.type === "custom")).toMatchObject({ id: "blk_booking_hub", options: { component: "cmp_booking_hub" } });
     expect(r.response.buttons?.map((b) => b.action)).toEqual(["keep", "undo"]);
     expect(setupSummary(state.blueprint)).toContain('cmp_booking_hub "Bookings hub"');
+  });
+});
+
+describe("editing part of a long website component", () => {
+  // Longer than a normal tool result (12,000 characters): it must come back whole to be edited safely.
+  const filler = Array.from({ length: 300 }, (_, i) => `      <p className="mt-2">Line ${i} of the page, kept as it is.</p>`).join("\n");
+  const site = `export default function Site() {\n  return (\n    <div>\n      <header className="sticky top-0"><span>Van Chiro</span></header>\n${filler}\n      <form id="quiz">Quiz</form>\n    </div>\n  );\n}`;
+
+  it("reads the whole source, then changes only the header", async () => {
+    const { backend, state } = setup();
+    expect(site.length).toBeGreaterThan(12_000);
+    const { model, requests } = scripted(
+      call("write_component", { id: "cmp_site", label: "Website", source: site, summary: "Website", site: { section: "sec_page", wholePage: true } }, "t1"),
+      call("read_component", { id: "cmp_site" }, "t2"),
+      call("edit_component", { id: "cmp_site", summary: "Logo in the header", edits: [{ find: "<span>Van Chiro</span>", replace: "<span className=\"logo\">VC</span><span>Van Chiro</span>" }] }, "t3"),
+      call("edit_component", { id: "cmp_site", summary: "Nope", edits: [{ find: "kept as it is", replace: "x" }] }, "t4"),
+      say("Done."),
+    );
+    await runOwnerTurn({ backend, history: [], message: "nicer header with a logo", model });
+    expect(JSON.parse(lastToolResult(requests[2]).content).source).toBe(site);
+    expect(JSON.parse(lastToolResult(requests[3]).content).component).toBe("cmp_site");
+    expect(lastToolResult(requests[4])).toMatchObject({ isError: true, content: expect.stringMatching(/more than once/) });
+    const after = state.blueprint.components!.find((c) => c.id === "cmp_site")!;
+    expect(after.source).toBe(site.replace("<span>Van Chiro</span>", "<span className=\"logo\">VC</span><span>Van Chiro</span>"));
+    expect(after.compiled).toContain("logo");
+    expect(state.blueprint.site?.sections).toEqual([expect.objectContaining({ id: "sec_page", type: "custom", component: "cmp_site" })]);
   });
 });
 
