@@ -62,6 +62,11 @@ margin, invoice a period (`document.bill`), only sent invoices owed, Stripe prom
 editing, grouped automations, private fields, starter icons; one-page website (`blueprint.site`,
 `/s/<slug>`); Integrations page, calendar feeds, accounting CSV, SMS; test API (docs/testing-api.md).
 
-Still to do: design studio; `<business>.oneapp.site` and custom domains (needs the domain);
+Still to do: design studio; `<business>.oneapp.site` (needs the domain);
 two-way Google/Outlook sync and QuickBooks/Xero sync (need OAuth apps). Done since: editing site text in place
-(Settings › Website › On the page).
+(Settings › Website › On the page); websites in any look (custom sections from a design, crawlable
+snapshots); landing pages for offers, posts and ads (`site.pages`, `/s/<slug>/<page>`, link previews,
+leads tagged with page and UTM). Website and Landing pages are their own menu items; the owner's own
+domain (Website › Domain): website on example.com + www, landing pages on go.example.com/<page>, hosts
+added to the Vercel project (`VERCEL_API_TOKEN`, `VERCEL_PROJECT_ID`, `VERCEL_TEAM_ID`), served by
+`src/proxy.ts` via `site_for_host()`; links switch over once DNS works (`src/engine/siteAddress.ts`).

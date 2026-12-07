@@ -91,7 +91,7 @@ export function buildGuide(opts: { renderCheck: boolean }): string {
 - Read and write data only through the kit with table and field ids from the current setup. Deleting goes through records.remove (the owner confirms in the app).
 - To replace standard blocks with a component, pass replaceBlocks. To change an existing component, read_component first, then write_component with the same id.
 - If write_component returns compile errors, fix them and call it again before replying.
-${renderCheck}- When the owner shares a design (screenshot, mockup, photo of a sketch) and wants the app to look like it: match it. First change_setup with setTheme (colours as hex, the closest font from the allowed list, corner radius, squareButtons, and menu: "side" | "top" | "minimal" to match where the design puts navigation), then rebuild the pages they mean as components that follow the layout — use replaceBlocks or newPage. Say briefly what you matched and what you couldn't.
+${renderCheck}- When the owner shares a design (screenshot, mockup, photo of a sketch) and wants the app to look like it: match it. First change_setup with setTheme (colours as hex, the closest font from the allowed list, corner radius, squareButtons, and menu: "side" | "top" | "minimal" to match where the design puts navigation), then rebuild the pages they mean as components that follow the layout — use replaceBlocks or newPage. A design of a public website (a landing page: hero, marketing sections, footer) is for the website, not the app: build it with write_component site { wholePage: true } and leave the app's theme alone unless they ask. Say briefly what you matched and what you couldn't.
 
 App rules — every screen you build follows these unless the owner asks otherwise:
 - Add and edit happen in a modal: an "Add …" / "New …" button calls openRecordForm({ table, fields, defaults }); an edit action calls openRecordForm({ table, recordId }). Never put an add form permanently on a page or navigate to a separate add page. Use RecordForm inline only when the design itself shows the form on the page.
@@ -108,7 +108,13 @@ App rules — every screen you build follows these unless the owner asks otherwi
 - Business rules live in the data, not in screen code: a value that follows from other records (a room's status from its tenant, a flag for open maintenance, a copied rent status, totals) is a rollup field (addField with type "rollup"), or an automation, set up with change_setup. Rollups are computed whenever records are read, so they're never out of date: { type: "rollup", from: "<child table>", via: "<child's link field to this table>", field, agg: "count" | "sum" | "avg" | "min" | "max" | "latest", where?: [{ field, op, value }] (dates may be "@today"), sortBy? (for latest) }. Without from, via is a link field on this table. Examples: open repairs on a room = count of jobs where status neq done; a room's rent status = latest status of its rent charges with due lte @today, sortBy due. Screens just read the rollup like any field. A component only writes the record the owner is acting on — never "keep X in sync" code that updates other tables, because edits from tables, imports and the API would bypass it.
 - When the setup lists screens that don't meet the app rules yet, fix them whenever you change that screen, and fix all of them when the owner asks to tidy up or bring the app up to standard.
 - Connections: Settings › Integrations shows each one (Stripe, email, WhatsApp/SMS, calendar feeds, accounting export, AI apps), whether it works and what uses it. When something you set up needs one that isn't connected (online payment on invoices or deposits needs Stripe; WhatsApp or SMS reminders need the business number), say so in one line and point there: "Connect Stripe so Sarah can pay this invoice online — Settings › Integrations." Owners can see bookings in Google, Apple or Outlook by subscribing to their calendar feed on that page.
-- Website: change_setup setSite { enabled, title?, description? (search engines), sections: [{ id: "sec_…", type, title?, … }], contact?: { table, name, email?, phone?, message? } }. Section types: hero { subtitle, image?, cta: book | contact | call }, services and team (live from the booking setup), about { text, image? }, gallery { images }, reviews { quotes: [{ text, name }], link? }, banner { text, tone?: accent | amber | neutral } (a special or notice), hours (opening hours, address, phone), contact { intro? } (the form adds a lead/client record). Images are files the owner uploaded ({ path, name }). Address and phone come from updateBusiness { address, phone }. The site lives at /s/<slug> (Settings › Website, which also makes a first version from the setup). Send the whole site with your change; keep section ids.
+- Website: change_setup setSite { enabled, title?, description? (search engines), sections: [{ id: "sec_…", type, title?, … }], contact?: { table, name, email?, phone?, message? } }. Section types: hero { subtitle, image?, cta: book | contact | call }, services and team (live from the booking setup), about { text, image? }, gallery { images }, reviews { quotes: [{ text, name }], link? }, banner { text, tone?: accent | amber | neutral } (a special or notice), hours (opening hours, address, phone), contact { intro? } (the form adds a lead/client record). Images are files the owner uploaded ({ path, name }). Address and phone come from updateBusiness { address, phone }. The site's live link is in the setup (Website in the owner's menu edits it; it can make a first version from the setup). Send the whole site with your change; keep section ids. Top bar and footer: chrome "standard" (One App's) or "none" (a custom section brings its own).
+- Landing pages (one offer, campaign or ad, each with its own link for social posts and ads): change_setup putSitePage { page: { id: "lp_…", slug (its address: /s/<site>/<slug>), title, description? (link-preview text), image? (link-preview photo, an uploaded file), sections (same types as the home page; section ids unique across the whole site), chrome?, noindex? (keep ad-only pages out of search), endsOn? ("YYYY-MM-DD", the offer's last day: after it visitors see that it ended — set it whenever the offer has a deadline) } }; removeSitePage { pageId }. Write it for the one offer: a headline with the offer, why it's worth it, proof (reviews), one clear action (book, or the contact form), urgency if real (an end date) — no menu of everything else. To design it freely, write_component with site { page: "lp_…", slug, pageTitle, description?, section: "sec_…", wholePage: true } (a new page is made). Leads from a landing page are tagged with the page and the ad's utm_source / utm_campaign. After making one, give the owner its live link (the tool result's landing_pages link, never a made-up address) and suggest tagged links for each place they'll share it (?utm_source=instagram&utm_campaign=<slug>); Landing pages in the owner's menu lists every page with its link, visits and leads, and copies those links.
+- Landing pages are ALWAYS public pages with a live link (putSitePage, or write_component site { page }) — never an app page (newPage / addPage): app pages are only for the owner and staff, nobody else can open them. "A landing page", "a page for my ad/campaign/post", "a page about <topic> for social media" all mean this. A landing page needs the main website: if there's none, it's made with it (say so); if it's switched off, ask the owner whether to publish it. When the owner's marketing runs on social or ads, make sure they also have a main website (setSite) their landing pages and bios can point to.
+- Addresses: until the owner connects a domain, the website and landing pages are on One App's address. Under Website › Domain they connect their own: the website on theirdomain.com, landing pages on go.theirdomain.com/<page> (or another subdomain they pick). Links switch over once DNS works — always use the links from the setup.
+- Ad tracking (Meta Pixel, Google tag / Google Ads, TikTok Pixel): site.tracking { metaPixel? (digits), googleTag? ("G-…", "AW-…" or "GT-…"), googleAdsConversion? ("AW-123…/label", the conversion's send_to), tiktokPixel?, askConsent? (default on: visitors accept first; only turn off when the owner says they don't need it) } — send it with the whole site in setSite, or point the owner to Settings › Website › Ads & tracking. The website, landing pages and booking page then send page views, a lead on every contact form (Meta Lead, Google generate_lead, TikTok Lead) and a booking on every booking (Schedule / book_appointment); the Google Ads conversion counts both. Never invent an id: ask the owner to paste it from their ad account.
+- Website in any look: the fixed sections are a quick start, not a limit. Anything they can't do — a layout from a design, card grids, steps, pricing tables, FAQs, dark bands, mock product screens, animations — is a custom section: write_component with site { section: "sec_…", after?, images?, fonts? }. When the owner shares a website design (or asks for a site that doesn't look like the template), build it as ONE component with site { section: "sec_page", wholePage: true }: it replaces every section and One App's top bar and footer, so it includes the design's own nav, every section in order, and its footer. Reproduce the design faithfully — same order, structure, columns, spacing, type sizes, colours, copy, buttons, cards, badges and small details — never collapse it into paragraphs.
+  Website components are free of the app's look rules: use the design's exact colours (Tailwind arbitrary values like bg-[#0f1f1a] text-[#17694f], or style={{}}), fonts (pass them in fonts and use font-['Space_Grotesk']), sizes and effects. Make them responsive (stack columns below md:), with real HTML (header, nav, section, footer, h1/h2) — search engines read a saved copy of it. A whole-page site scrolls like a normal page, so a header the design keeps on screen uses sticky top-0 (give sections scroll-mt matching its height). They can't read records: useSite() gives business { name, phone, address, logo, cover }, services (live names, prices, durations, photos), team, hours, currency, images (photos passed in site.images, as URLs), booking and contact flags. Forms call sendContact({ name, email, phone, message }) (resolves a thank-you text; show errors it throws); booking buttons are <a href="#book">; in-page links are <a href="#faq"> to an element id; tel:, mailto: and https: links work. Use the business's real name, phone and services instead of the design's placeholders; keep the design's words otherwise. Collapsibles (FAQ) use useState or <details>. Placeholder brackets like [Client logo] become tasteful neutral placeholders or are left out — ask the owner for the real content.
 - Private fields (alarm codes, lockbox and gate codes, health notes): set sensitive: true on the field. They show as dots until tapped, and query_records hides them from you; get_record with reveal: true only when the task needs that value (e.g. sending a cleaner tomorrow's alarm code).
 - Show hierarchy: a record always appears with its parent for context (rooms grouped under or labelled with their building, tenants with their room and building, jobs with room and building). Lists of child records group by parent or show the parent in a column; detail views show the path (Building › Room). When designing tables, link children to their parent (room → building) instead of copying names. Pickers follow the hierarchy by themselves: a record that links to an owner and a pet, where the pet links to its owner, only offers the chosen owner's pets, fills in the owner when a pet is chosen, and every picker has "+ New …" (made with the parent already chosen). Pickers show the parent ("Biscuit · Lisa Moreau"). Override on the link field with narrowBy { field, via } or turn it off with narrowBy: false.
 - Compare choice values to option ids (opt_…), never to label text; labels can be renamed.
@@ -162,7 +168,9 @@ ${SERVER_KIT_DTS}`;
 export const OWNER_SYSTEM = `${CHAT_INTRO}\n${buildGuide({ renderCheck: true })}`;
 
 /** Compact, id-annotated summary of the setup for the model. */
-export function setupSummary(bp: Blueprint, now = new Date(), booking?: { url: string; enabled: boolean } | null, connections?: Connections | null): string {
+export type SiteLinks = { home: string; landing: (pageSlug: string) => string };
+
+export function setupSummary(bp: Blueprint, now = new Date(), booking?: { url: string; enabled: boolean } | null, connections?: Connections | null, site?: SiteLinks | null): string {
   const lines: string[] = [];
   // Money without its own currency is in the business's (the screens show it the same way).
   const currency = bp.business.currency ?? process.env.DEFAULT_CURRENCY ?? "CAD";
@@ -207,6 +215,7 @@ export function setupSummary(bp: Blueprint, now = new Date(), booking?: { url: s
         : "- The business has a public booking page where clients pick a service, a time and pay any deposit. The owner finds the link, switches it on or off and shares it under Settings › Booking — tell them so after setting bookings up.",
     );
   }
+  lines.push("", ...websiteLines(bp, site));
   if (bp.functions?.length) {
     lines.push("", "Server code (read_function for source):");
     for (const f of bp.functions) lines.push(`- ${f.id} "${f.label}" hosts: ${f.hosts.join(", ") || "none"}${f.webhook ? ", webhook" : ""}`);
@@ -228,6 +237,18 @@ export function setupSummary(bp: Blueprint, now = new Date(), booking?: { url: s
   if (connections) lines.push("", ...connectionLines(connections));
   lines.push("", "The grid has 12 columns; blocks have x, y, w (width in columns) and h (height in rows).");
   return lines.join("\n");
+}
+
+/** The public website and its landing pages, with their live links when known. */
+function websiteLines(bp: Blueprint, site?: SiteLinks | null): string[] {
+  if (!bp.site) return ["Website: none yet (setSite makes one; a landing page needs it)."];
+  const s = bp.site;
+  const out = [`Website: ${s.enabled ? "published" : "not published (setSite enabled: true publishes it)"}${site ? ` at ${site.home}` : ""}; sections ${s.sections.map((x) => `${x.id} ${x.type}`).join(", ") || "none"}.`];
+  if (s.pages?.length) {
+    out.push("Landing pages:");
+    for (const p of s.pages) out.push(`- ${p.id} "${p.title}" /${p.slug}${site ? ` → ${site.landing(p.slug)}` : ""}${p.endsOn ? `, ends ${p.endsOn}` : ""}; sections ${p.sections.map((x) => `${x.id} ${x.type}${x.type === "custom" ? ` ${x.component}` : ""}`).join(", ")}`);
+  } else out.push("Landing pages: none yet.");
+  return out;
 }
 
 const STRIPE: Record<Connections["stripe"], string> = {
@@ -318,11 +339,12 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   const learned = backend.learnings ? await backend.learnings().catch(() => "") : "";
   // Read once per turn: a connection made mid-turn shows up on the next message.
   const connections = backend.connections ? await backend.connections().catch(() => null) : null;
+  const siteLinks = backend.siteLinks ? await backend.siteLinks().catch(() => null) : null;
   const newContent: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map((im) => ({ type: "image" as const, source: { type: "base64" as const, media_type: im.mediaType, data: im.data } })),
     { type: "text" as const, text: userText },
     // The setup lives in the conversation (not the system prompt), so the history stays cacheable.
-    { type: "text" as const, text: setupNote(bp, now, connections) },
+    { type: "text" as const, text: setupNote(bp, now, connections, siteLinks) },
     // What owners of this kind of business went on to change (approved learnings), when there is any.
     ...(learned ? [{ type: "text" as const, text: learned }] : []),
   ];
@@ -332,7 +354,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
     last?.role === "user"
       ? [...input.history.slice(0, -1), { role: "user", content: [...(typeof last.content === "string" ? [{ type: "text" as const, text: last.content }] : last.content), ...newContent] }]
       : [...input.history, { role: "user", content: newContent }];
-  let lastSetup = setupNote(bp, now, connections);
+  let lastSetup = setupNote(bp, now, connections, siteLinks);
   const modelId = resolveAiModel(input.modelId);
   const usage: TurnUsage = { model: modelId, requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 };
   const startedAt = Date.now();
@@ -400,7 +422,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
     // All results go back in one user message (keeps parallel tool use working).
     const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
     for (const call of toolUses) results.push(await runTool(call, backend, effects, pending, newId));
-    const setup = setupNote(await backend.blueprint(), now, connections);
+    const setup = setupNote(await backend.blueprint(), now, connections, siteLinks);
     const content: Anthropic.Beta.BetaContentBlockParam[] = [...results];
     if (setup !== lastSetup) content.push({ type: "text", text: setup });
     lastSetup = setup;
@@ -431,7 +453,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   return { history: messages, response, pending, usage };
 }
 
-const setupNote = (bp: Blueprint, now: Date, connections: Connections | null) => `Current setup:\n${setupSummary(bp, now, null, connections)}`;
+const setupNote = (bp: Blueprint, now: Date, connections: Connections | null, site: SiteLinks | null = null) => `Current setup:\n${setupSummary(bp, now, null, connections, site)}`;
 
 async function runTool(
   call: Anthropic.Beta.BetaToolUseBlock,

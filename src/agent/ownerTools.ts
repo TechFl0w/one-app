@@ -28,6 +28,7 @@ import type { BuildPlan, OwnerBackend, PendingAction } from "./types";
 import { recordUpdateIsRisky } from "@/engine/risk";
 import { availableSlots, bookSlot } from "@/booking/service";
 import { overlapFixOps } from "@/engine/editing";
+import { defaultSite, withLandingSection, withSiteSection } from "@/engine/site";
 import { applyChangeSet } from "@/engine/changeSet";
 import { compileComponent, compileFunction } from "@/codegen/compile";
 import { checkDataRules } from "@/engine/dataRules";
@@ -50,7 +51,7 @@ export interface ToolEffects {
   changed?: boolean;
   preview?: { summary: string; ops: OpPreview[]; undo: UndoToken };
   /** Components written this turn: the browser sends back a picture so the assistant can check them. */
-  verify?: { componentId: string; pageId?: string }[];
+  verify?: { componentId: string; pageId?: string; site?: boolean; sitePage?: string }[];
   /** The current multi-step build plan (the chat keeps going until every step is done). */
   plan?: BuildPlan;
 }
@@ -70,6 +71,18 @@ export interface OwnerTool<I = unknown> {
   split?: (input: I, bp: Blueprint) => { now: I; later: I } | null;
   /** After a confirmed run: a short message for the owner about the result (e.g. a test run's output). */
   report?: (result: unknown) => string | null;
+}
+
+/** The live links of landing pages a change made or updated, for the owner (and whether they're live yet). */
+async function landingLinks(b: OwnerBackend, after: Blueprint, ops: Op[]): Promise<Record<string, unknown>> {
+  const pages = ops.flatMap((o) => (o.op === "putSitePage" ? [o.page] : []));
+  if (!pages.length) return {};
+  const links = b.siteLinks ? await b.siteLinks().catch(() => null) : null;
+  return {
+    landing_pages: pages.map((p) => ({ id: p.id, title: p.title, link: links ? links.landing(p.slug) : `/s/<site>/${p.slug}` })),
+    ...(after.site?.enabled ? {} : { not_live_yet: "The website is switched off, so landing pages aren't public: ask the owner whether to publish it (setSite enabled: true), or they switch it on under Website." }),
+    tell_owner: "Give the owner each live link (also under Landing pages in the menu, with visits, leads and tagged links per channel).",
+  };
 }
 
 const tool = <I>(t: OwnerTool<I>) => t as unknown as OwnerTool<unknown>;
@@ -221,6 +234,8 @@ export const OWNER_TOOLS: OwnerTool[] = [
     },
     run: async (b, i, fx, { confirmed }) => {
       const bp = await b.blueprint();
+      // A landing page needs the website it hangs off: make a first version when there's none.
+      if (!bp.site && i.ops.some((o) => o.op === "putSitePage") && !i.ops.some((o) => o.op === "setSite")) i = { ...i, ops: [{ op: "setSite", site: defaultSite(bp) }, ...i.ops] };
       i = { ...i, ops: withoutOverlaps(bp, i.ops) };
       const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary: i.summary, ops: i.ops }, confirmed);
       if (!r.ok) throw new Error(r.error);
@@ -229,7 +244,8 @@ export const OWNER_TOOLS: OwnerTool[] = [
       fx.preview = { summary: i.summary, ops: p.ok ? p.ops : [], undo: r.undo };
       // Data rules (docs/data-rules.md): drifting statuses, sends that don't re-check who they're for.
       const checks = checkDataRules(r.blueprint);
-      return { applied: r.summary, version: r.blueprint.version, ...(checks.length ? { fix_these_next: checks.slice(0, 5) } : {}) };
+      const landing = await landingLinks(b, r.blueprint, i.ops);
+      return { applied: r.summary, version: r.blueprint.version, ...landing, ...(checks.length ? { fix_these_next: checks.slice(0, 5) } : {}) };
     },
   }),
 
@@ -251,6 +267,21 @@ export const OWNER_TOOLS: OwnerTool[] = [
       newPage: z.strictObject({ id: PageId, label: Label, icon: z.string().max(40).optional() }).optional(),
       props: z.record(z.string(), z.unknown()).optional().describe("Values the component reads with useProps()"),
       inlineForm: z.boolean().optional().describe("Only when the owner asked for an add/edit form on the page itself instead of a pop-up"),
+      site: z
+        .strictObject({
+          section: z.string().regex(/^sec_[a-z0-9_]{1,40}$/).describe("Section id; an existing id is replaced in place"),
+          wholePage: z.boolean().optional().describe("The component IS the website: it replaces every section and brings its own nav and footer"),
+          after: z.string().optional().describe("Put a new section after this section id (default: at the end)"),
+          title: z.string().max(120).optional(),
+          images: z.array(z.strictObject({ path: z.string().min(1).max(500), name: z.string().max(255) })).max(24).optional().describe("The owner's uploaded photos it shows (useSite().images, same order)"),
+          fonts: z.array(z.string().regex(/^[A-Za-z0-9 ]{2,40}$/)).max(3).optional().describe("Google Fonts families the design uses, e.g. [\"Space Grotesk\"]"),
+          page: z.string().regex(/^lp_[a-z0-9_]{1,40}$/).optional().describe("A landing page (lp_…) instead of the home page; a new one is made with slug and pageTitle"),
+          slug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,59}$/).optional().describe("New landing page's address: /s/<site>/<slug>"),
+          pageTitle: z.string().min(1).max(80).optional().describe("Landing page title (browser tab, link previews)"),
+          description: z.string().max(200).optional().describe("Landing page's link-preview text"),
+        })
+        .optional()
+        .describe("Show it on the public website instead of in the app"),
     }),
     risk: "safe",
     run: async (b, i, fx) => {
@@ -259,7 +290,13 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const bp = await b.blueprint();
       const unknown = checkReferences(i.source, bp, i.newPage ? [i.newPage.id] : []);
       if (unknown.length) throw new Error(`The component refers to things that don't exist — fix these and call write_component again:\n${unknown.join("\n")}`);
-      const rules = checkStandards(i.source, bp, { inlineForm: i.inlineForm });
+      // Landing pages are public (a live link); an app page nobody outside can open is never one.
+      if (i.newPage && /\blanding\b/i.test(`${i.newPage.label} ${i.newPage.id}`))
+        throw new Error("A landing page is public: build it with site { page: \"lp_…\", slug, pageTitle, section, wholePage: true } (or change_setup putSitePage), not as an app page — then give the owner its live link.");
+      // Website sections follow the design they copy, not the app's screen rules, and never see records.
+      if (i.site && /\b(useRecords|useRecord|records\.|openRecordForm|openRecord|RecordForm|useFreeTimes|bookTime)\b/.test(i.source))
+        throw new Error("Website sections can't read or change records (visitors aren't signed in). Use useSite() for services, team, hours and photos, sendContact for forms and <a href=\"#book\"> for booking — then call write_component again.");
+      const rules = i.site ? { errors: [] as string[], warnings: [] as string[] } : checkStandards(i.source, bp, { inlineForm: i.inlineForm });
       if (rules.errors.length) throw new Error(`The component breaks the app rules — fix these and call write_component again:\n${rules.errors.join("\n")}`);
       const css = await compileStyles(i.source);
       const ops: Op[] = [{ op: "putComponent", component: { id: i.id, label: i.label, source: i.source, compiled: compiled.compiled, ...(css ? { css } : {}) } }];
@@ -275,6 +312,11 @@ export const OWNER_TOOLS: OwnerTool[] = [
       } else if (i.newPage) {
         const order = Math.max(-1, ...bp.pages.map((p) => p.menuOrder)) + 1;
         ops.push({ op: "addPage", page: { id: i.newPage.id, label: i.newPage.label, ...(i.newPage.icon ? { icon: i.newPage.icon } : {}), menuOrder: order, hidden: false, layout: { columns: GRID_COLUMNS, blocks: [block(0, 0, GRID_COLUMNS, 8)] } } });
+      } else if (i.site?.page) {
+        if (!bp.site) ops.push({ op: "setSite", site: defaultSite(bp) });
+        ops.push({ op: "putSitePage", page: withLandingSection(bp, i.id, { ...i.site, page: i.site.page }, i.props) });
+      } else if (i.site) {
+        ops.push({ op: "setSite", site: withSiteSection(bp, i.id, i.site, i.props) });
       } else if (i.page) {
         const page = bp.pages.find((p) => p.id === i.page);
         if (!page) throw new Error(`Unknown page ${i.page}`);
@@ -290,9 +332,12 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops: tidy });
       fx.changed = true;
       fx.preview = { summary: i.summary, ops: p.ok ? p.ops : [], undo: r.undo };
-      const shownOn = i.newPage?.id ?? i.page ?? bp.pages.find((pg) => pg.layout.blocks.some((x) => x.type === "custom" && x.options?.component === i.id))?.id;
-      (fx.verify ??= []).push({ componentId: i.id, ...(shownOn ? { pageId: shownOn } : {}) });
-      return { applied: i.summary, component: i.id, ...(i.newPage ? { page: i.newPage.id } : i.page ? { page: i.page, block: blockId } : {}), ...(rules.warnings.length ? { fix_next: rules.warnings } : {}) };
+      // Where it shows on the website (home page, or a landing page), for the self-check.
+      const sitePage = i.site ? (i.site.page ?? "home") : !i.newPage && !i.page ? (bp.site?.sections.some((x) => x.type === "custom" && x.component === i.id) ? "home" : bp.site?.pages?.find((p) => p.sections.some((x) => x.type === "custom" && x.component === i.id))?.id) : undefined;
+      const shownOn = sitePage ? undefined : (i.newPage?.id ?? i.page ?? bp.pages.find((pg) => pg.layout.blocks.some((x) => x.type === "custom" && x.options?.component === i.id))?.id);
+      (fx.verify ??= []).push({ componentId: i.id, ...(shownOn ? { pageId: shownOn } : {}), ...(sitePage ? { site: true, ...(sitePage !== "home" ? { sitePage } : {}) } : {}) });
+      const landing = i.site?.page ? await landingLinks(b, r.blueprint, ops) : {};
+      return { applied: i.summary, component: i.id, ...(i.newPage ? { page: i.newPage.id } : i.page ? { page: i.page, block: blockId } : i.site ? { website: i.site.section, ...landing } : {}), ...(rules.warnings.length ? { fix_next: rules.warnings } : {}) };
     },
   }),
 

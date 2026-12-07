@@ -12,7 +12,6 @@ export default async function SettingsLayout({ children, params }: { children: R
     { href: `${base}/integrations`, label: "Integrations" },
     { href: `${base}/payments`, label: "Payments" },
     ...(blueprint.scheduling ? [{ href: `${base}/booking`, label: "Online booking" }] : []),
-    { href: `${base}/website`, label: "Website" },
     { href: `${base}/email`, label: "Email" },
     { href: `${base}/whatsapp`, label: "WhatsApp & texts" },
     { href: `${base}/connections`, label: "AI apps" },

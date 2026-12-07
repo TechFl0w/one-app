@@ -2,6 +2,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { clerkMiddleware } from "@clerk/nextjs/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { isClerkConfigured } from "@/lib/clerkEnv";
+import { sitePath } from "@/engine/siteAddress";
 
 // Open to signed-out visitors, but still run through Clerk so they can see who is signed in:
 // sign-in pages, onboarding, and the MCP server (it checks its own OAuth / personal tokens).
@@ -23,6 +24,19 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     }
     return NextResponse.next();
   }
+  // The owner's own domain: example.com / www (the website) and go.example.com (landing pages).
+  if (!isAppHost(host, siteDomain)) {
+    const site = await siteForHost(host);
+    if (site) {
+      if (path.startsWith("/book/") || path.startsWith("/_next/") || path.startsWith("/api/")) return NextResponse.next();
+      const home = site.root ? `https://${site.domain}` : `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}/s/${site.slug}`;
+      const to = sitePath(site.kind, site.slug, path, home);
+      if ("redirect" in to) return NextResponse.redirect(to.redirect);
+      const url = request.nextUrl.clone();
+      url.pathname = to.rewrite;
+      return NextResponse.rewrite(url);
+    }
+  }
   // The demo and the onboarding preview run without a session or database.
   // /demo?type=mechanic picks which business type the demo shows (remembered in a cookie).
   if (path === "/demo" && request.nextUrl.searchParams.has("type")) {
@@ -40,6 +54,42 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     return NextResponse.redirect(new URL("/demo", request.url));
   }
   return withClerk(request, event);
+}
+
+/** The app's own addresses (and previews, local dev, the shared site domain): never a business's domain. */
+function isAppHost(host: string, siteDomain?: string): boolean {
+  if (!host || host === "localhost" || /^[0-9.]+$/.test(host) || host.endsWith(".vercel.app") || host.endsWith(".localhost")) return true;
+  if (siteDomain && (host === siteDomain || host.endsWith(`.${siteDomain}`))) return true;
+  try {
+    return host === new URL(process.env.NEXT_PUBLIC_APP_URL ?? "").hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+type HostSite = { slug: string; kind: "home" | "landing"; domain: string; root: boolean };
+const hostCache = new Map<string, { at: number; site: HostSite | null }>();
+
+/** Which business site a custom domain belongs to (cached for a minute per server instance). */
+async function siteForHost(host: string): Promise<HostSite | null> {
+  const hit = hostCache.get(host);
+  if (hit && Date.now() - hit.at < 60_000) return hit.site;
+  if (!isSupabaseConfigured()) return null;
+  let site: HostSite | null = null;
+  try {
+    const res = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/site_for_host`, {
+      method: "POST",
+      headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_host: host }),
+    });
+    const rows = res.ok ? ((await res.json()) as HostSite[]) : [];
+    site = rows[0] ?? null;
+  } catch {
+    return null; // not cached: try again on the next request
+  }
+  if (hostCache.size > 500) hostCache.clear();
+  hostCache.set(host, { at: Date.now(), site });
+  return site;
 }
 
 /** Signed-out visitors go to /login (APIs answer 401). Sign-in pages themselves are open. */

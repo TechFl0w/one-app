@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2 } from "lucide-react";
 import { useEditOptional } from "@/components/edit/editContext";
-import type { Site, SiteSection } from "@/schema/blueprint";
+import type { Site, SitePage, SiteSection } from "@/schema/blueprint";
 import { publishableSections } from "@/engine/site";
 
 type Img = { path: string; name: string };
@@ -17,15 +17,15 @@ const ADD: { type: SiteSection["type"]; label: string; make: (id: string) => Sit
   { type: "hours", label: "Hours & address (live)", make: (id) => ({ id, type: "hours", title: "Visit us" }) },
   { type: "contact", label: "Contact form", make: (id) => ({ id, type: "contact", title: "Get in touch" }) },
 ];
-const NAMES: Record<SiteSection["type"], string> = { hero: "Top banner", services: "Services", team: "Team", about: "About", gallery: "Gallery", reviews: "Reviews", banner: "Banner", hours: "Hours & address", contact: "Contact form" };
+const NAMES: Record<SiteSection["type"], string> = { hero: "Top banner", services: "Services", team: "Team", about: "About", gallery: "Gallery", reviews: "Reviews", banner: "Banner", hours: "Hours & address", contact: "Contact form", custom: "Custom design" };
 
 /**
  * The owner edits their website's words and photos here: section by section, move, remove, add.
  * Live sections (services, team, hours) only take a title — their content comes from the app.
  */
-export function SiteEditor({ site, upload, photos }: { site: Site; upload: (name: string, size: number, mime: string) => Promise<{ path: string; url: string } | { error: string }>; photos: Record<string, string> }) {
+export function SiteEditor({ site, upload, photos, page }: { /** A landing page instead of the home page. */ page?: SitePage; site: Site; upload: (name: string, size: number, mime: string) => Promise<{ path: string; url: string } | { error: string }>; photos: Record<string, string> }) {
   const edit = useEditOptional();
-  const [sections, setSections] = useState<SiteSection[]>(site.sections);
+  const [sections, setSections] = useState<SiteSection[]>(page?.sections ?? site.sections);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState("");
@@ -46,11 +46,15 @@ export function SiteEditor({ site, upload, photos }: { site: Site; upload: (name
     setMsg(null);
     // Empty quotes and banners are left out rather than published blank.
     const clean = publishableSections(sections);
-    const err = await edit.applyNow([{ op: "setSite", site: { ...site, sections: clean } }], "Update the website");
+    const err = page
+      ? await edit.applyNow([{ op: "putSitePage", page: { ...page, sections: clean } }], `Update ${page.title}`)
+      : await edit.applyNow([{ op: "setSite", site: { ...site, sections: clean } }], "Update the website");
     setBusy(false);
     setMsg(err ? { text: err, bad: true } : { text: "Saved — your website is updated." });
   };
-  const newId = (type: string) => { let n = 1; while (sections.some((s) => s.id === `sec_${type}_${n}`)) n++; return `sec_${type}_${n}`; };
+  // Section ids are unique across the whole site, so a landing page's new sections carry its id.
+  const taken = new Set([...site.sections, ...(site.pages ?? []).flatMap((p) => p.sections), ...sections].map((s) => s.id));
+  const newId = (type: string) => { const pre = page ? `sec_${page.id.slice(3, 24)}_${type}` : `sec_${type}`; let n = 1; while (taken.has(`${pre}_${n}`)) n++; return `${pre}_${n}`; };
   const field = "input py-2";
   return (
     <div className="space-y-3">
@@ -67,6 +71,7 @@ export function SiteEditor({ site, upload, photos }: { site: Site; upload: (name
           {s.type !== "banner" && <input className={field} value={s.title ?? ""} onChange={(e) => set(i, { title: e.target.value })} placeholder="Heading" aria-label="Heading" />}
           {s.type === "hero" && <input className={field} value={s.subtitle ?? ""} onChange={(e) => set(i, { subtitle: e.target.value })} placeholder="One line under the heading" aria-label="Subtitle" />}
           {(s.type === "services" || s.type === "team" || s.type === "contact") && <input className={field} value={s.intro ?? ""} onChange={(e) => set(i, { intro: e.target.value })} placeholder="A short intro (optional)" aria-label="Intro" />}
+          {s.type === "custom" && <p className="text-[13px] text-muted">Built by the assistant to match your design. Ask the assistant to change it — “make the hero darker”, “add a pricing section”.</p>}
           {s.type === "about" && <textarea className={field} rows={5} value={s.text} onChange={(e) => set(i, { text: e.target.value })} placeholder="Your story, what makes you different" aria-label="Text" />}
           {s.type === "banner" && <input className={field} value={s.text} onChange={(e) => set(i, { text: e.target.value })} placeholder="Winter special: 20% off deep cleans in December" aria-label="Banner text" />}
           {(s.type === "hero" || s.type === "about") && (

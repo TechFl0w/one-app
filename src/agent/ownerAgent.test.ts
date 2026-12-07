@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
 import { runConfirmedAction, runOwnerTurn, setupSummary, type ModelCall } from "./ownerAgent";
 import { ownerToolDefinitions } from "./ownerTools";
@@ -242,7 +242,10 @@ describe("tool definitions and setup summary", () => {
 });
 
 describe("booking tools", () => {
+  // The date asked about must stay in the future: free times before "now" (the real clock) are left out.
+  afterEach(() => vi.useRealTimers());
   it("finds free times and books one", async () => {
+    vi.useFakeTimers({ now: new Date("2026-11-30T12:00:00Z"), toFake: ["Date"] });
     const { backend, state } = setup();
     const { model, requests } = scripted(
       call("find_free_times", { service: "00000000-0000-4000-8000-000000000020", practitioner: "00000000-0000-4000-8000-000000000002", date: "2026-12-02" }),
