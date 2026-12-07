@@ -161,6 +161,11 @@ export function validateRecordInput(
   }
 
   if (mode === "create") {
+    // A new record starts at its first stage (New), wherever it comes from — the website, the
+    // API, an import — like the app's own New form; never "no stage" until an automation runs.
+    for (const f of table.fields) {
+      if (f.type === "status" && !isComputedField(f) && f.options.length && !(f.id in parsed.data)) out[f.id] = f.options[0].id;
+    }
     for (const f of table.fields) {
       if (f.required && !isComputedField(f) && !(f.id in out) && !errors.some((e) => e.field === f.id)) {
         errors.push({ field: f.id, message: `${f.label} is required` });
