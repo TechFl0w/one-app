@@ -31,7 +31,8 @@ for it at the moment it's needed ("Connect Stripe so Sarah can pay this invoice 
 
 ## Phase 2 — AI builder & owner chat (in-app)
 9. Owner agent with typed tools over blueprint + records; structured responses (text/preview/buttons/confirm).
-10. Chat panel on every page, page-aware; preview → Keep/Undo.
+10. Chat panel on every page, page-aware; preview → Keep/Undo. Separate chats per topic (New chat, a
+    searchable list, rename, delete); each chat has its own model history.
 11. Onboarding interview + 3 templates: nail salon (bookings), chair rental, maker shop (orders).
 12. Risky-action confirmations + audit log.
 

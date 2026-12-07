@@ -27,7 +27,8 @@ Read `docs/` before building a feature. Build order: `docs/roadmap.md`.
    - Customer agent: limited tools (answer, book, take orders). It cannot call admin tools at all.
    - Who is talking is decided before the model sees the message (authenticated user / sender number).
    - Risky actions (delete data, refunds, price changes, bulk messages, automation changes) need explicit confirmation.
-6. **Channel-agnostic chat.** One owner agent, one conversation history per owner. Responses are structured
+6. **Channel-agnostic chat.** One owner agent; each owner keeps separate chats (one per topic, each with
+   its own history). Responses are structured
    (text, preview, buttons, confirmation) so the in-app chat renders them as UI and WhatsApp/Telegram can later
    render them as image + buttons. Start with **in-app chat only**.
 7. **Multi-tenant from day one.** Every row carries `business_id`; Supabase row-level security enforces isolation.
