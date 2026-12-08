@@ -6,7 +6,7 @@ import type { OwnerBackend, PendingAction } from "@/agent/types";
 
 /**
  * A business's MCP server: the owner agent's tools, nothing more (CLAUDE.md rule 5). Risky calls
- * never run here — they're handed to `requestApproval` and the owner confirms them in One App.
+ * never run here — they're handed to `requestApproval` and the owner confirms them in TailorWaves.
  */
 export function buildMcpServer(input: {
   backend: OwnerBackend;
@@ -16,14 +16,14 @@ export function buildMcpServer(input: {
 }): Server {
   const { backend, requestApproval, newId = () => crypto.randomUUID(), now = () => new Date() } = input;
   const server = new Server(
-    { name: "one-app", version: "1.0.0" },
-    { capabilities: { tools: {} }, instructions: "Tools for running this small business in One App: its records, setup, bookings, automations and payments. Call get_setup first, and get_build_guide before building screens, components or server code. Risky actions (deleting, refunds, price or automation changes) are sent to the owner to approve in One App." },
+    { name: "tailorwaves", version: "1.0.0" },
+    { capabilities: { tools: {} }, instructions: "Tools for running this small business in TailorWaves: its records, setup, bookings, automations and payments. Call get_setup first, and get_build_guide before building screens, components or server code. Risky actions (deleting, refunds, price or automation changes) are sent to the owner to approve in TailorWaves." },
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: [
       { name: "get_setup", description: "Summary of the business's setup: tables with field ids, pages, automations, today's date.", inputSchema: { type: "object", properties: {} } },
-      { name: "get_build_guide", description: "How to build in One App: the component kit (@one/kit) API, app rules every screen follows, design guidance, recreating an app from screenshots, and the server kit. Read before write_component, plan_build or write_function.", inputSchema: { type: "object", properties: {} } },
+      { name: "get_build_guide", description: "How to build in TailorWaves: the component kit (@one/kit) API, app rules every screen follows, design guidance, recreating an app from screenshots, and the server kit. Read before write_component, plan_build or write_function.", inputSchema: { type: "object", properties: {} } },
       ...ownerToolDefinitions().map((t) => ({ name: t.name, description: t.description, inputSchema: t.input_schema as { type: "object"; [k: string]: unknown } })),
     ],
   }));
@@ -44,10 +44,10 @@ export function buildMcpServer(input: {
     if (out.kind === "pending") {
       const { approvalUrl } = await requestApproval(out.action);
       if (out.applied !== undefined)
-        return text({ status: "partly_applied", applied_now: effects.preview ? { result: out.applied, applied: effects.preview.summary } : out.applied, waiting_for_approval: out.action.items, approve_at: approvalUrl, note: "The safe part is done. Tell the owner to approve the rest in One App." });
-      return text({ status: "sent_to_owner_for_approval", will_do: out.action.items, approve_at: approvalUrl, note: "Nothing has happened yet. Tell the owner to approve it in One App." });
+        return text({ status: "partly_applied", applied_now: effects.preview ? { result: out.applied, applied: effects.preview.summary } : out.applied, waiting_for_approval: out.action.items, approve_at: approvalUrl, note: "The safe part is done. Tell the owner to approve the rest in TailorWaves." });
+      return text({ status: "sent_to_owner_for_approval", will_do: out.action.items, approve_at: approvalUrl, note: "Nothing has happened yet. Tell the owner to approve it in TailorWaves." });
     }
-    // Blueprint changes are applied right away (they're undoable in One App's history).
+    // Blueprint changes are applied right away (they're undoable in TailorWaves' history).
     return text(effects.preview ? { result: out.value, applied: effects.preview.summary } : out.value);
   });
 

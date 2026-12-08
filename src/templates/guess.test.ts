@@ -23,8 +23,8 @@ describe("onboarding's open question", () => {
     expect(guessTemplate("hair salon, want online booking and fewer no-shows")!.answers).toEqual({ kind: "hair", extras: ["reminders", "deposits"] });
   });
   it("a list of projects becomes the projects", () => {
-    const text = "I run a tech company that develops multiple different products at once.\n\nI have the following projects:\n- OneApp (this app)\n- Farm Hub\n- Strata Hub\n- YouTube Channell\n\nI'd like to manage all these projects from 1 place";
-    expect(guessTemplate(text)).toEqual({ templateId: "projects", answers: { projects: ["OneApp", "Farm Hub", "Strata Hub", "YouTube Channell"] } });
+    const text = "I run a tech company that develops multiple different products at once.\n\nI have the following projects:\n- TailorWaves (this app)\n- Farm Hub\n- Strata Hub\n- YouTube Channell\n\nI'd like to manage all these projects from 1 place";
+    expect(guessTemplate(text)).toEqual({ templateId: "projects", answers: { projects: ["TailorWaves", "Farm Hub", "Strata Hub", "YouTube Channell"] } });
   });
   it("nothing to go on → no guess", () => expect(guessTemplate("hello")).toBeNull());
   it("names it when it can", () => {

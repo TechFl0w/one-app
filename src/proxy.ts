@@ -11,7 +11,7 @@ const PUBLIC_PATHS = ["/login", "/sign-up", "/start", "/api/mcp", "/api/oauth-me
 /** Routes the request: public pages and self-authenticating APIs pass; the rest needs a Clerk session. */
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const path = request.nextUrl.pathname;
-  // Business websites on their own address: <slug>.<SITE_DOMAIN> (e.g. mila.oneapp.site) shows
+  // Business websites on their own address: <slug>.<SITE_DOMAIN> (e.g. mila.tailorwaves.site) shows
   // /s/<slug>; its booking page stays at /book/<slug> on the same host.
   const siteDomain = process.env.SITE_DOMAIN?.toLowerCase();
   const host = (request.headers.get("host") ?? "").toLowerCase().split(":")[0];

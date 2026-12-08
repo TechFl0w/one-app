@@ -1,32 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { cleanLandingLabel, cleanSiteDomain, domainHosts, guessApex, pointingRecord, sitePath, siteUrls } from "./siteAddress";
 
-const env = { appUrl: "https://app.oneapp.com/" };
+const env = { appUrl: "https://app.tailorwaves.com/" };
 const custom = { domain: "vanchiro.com", landing: "go", root: true, verified: true };
 
 describe("siteUrls", () => {
   it("uses the app's own address by default", () => {
     const u = siteUrls("van-chiro", env);
-    expect(u.home).toBe("https://app.oneapp.com/s/van-chiro");
-    expect(u.landing("headaches")).toBe("https://app.oneapp.com/s/van-chiro/headaches");
+    expect(u.home).toBe("https://app.tailorwaves.com/s/van-chiro");
+    expect(u.landing("headaches")).toBe("https://app.tailorwaves.com/s/van-chiro/headaches");
   });
   it("uses the site domain when set", () => {
-    const u = siteUrls("van-chiro", { ...env, siteDomain: "oneapp.site" });
-    expect(u.home).toBe("https://van-chiro.oneapp.site");
-    expect(u.landing("headaches")).toBe("https://van-chiro.oneapp.site/headaches");
+    const u = siteUrls("van-chiro", { ...env, siteDomain: "tailorwaves.site" });
+    expect(u.home).toBe("https://van-chiro.tailorwaves.site");
+    expect(u.landing("headaches")).toBe("https://van-chiro.tailorwaves.site/headaches");
   });
   it("puts landing pages on the owner's subdomain once verified", () => {
     const u = siteUrls("van-chiro", env, custom);
     expect(u.home).toBe("https://vanchiro.com");
     expect(u.landing("headaches")).toBe("https://go.vanchiro.com/headaches");
   });
-  it("keeps the One App address for the website when it lives elsewhere", () => {
+  it("keeps the TailorWaves address for the website when it lives elsewhere", () => {
     const u = siteUrls("van-chiro", env, { ...custom, root: false });
-    expect(u.home).toBe("https://app.oneapp.com/s/van-chiro");
+    expect(u.home).toBe("https://app.tailorwaves.com/s/van-chiro");
     expect(u.landing("headaches")).toBe("https://go.vanchiro.com/headaches");
   });
   it("ignores a domain that isn't working yet", () => {
-    expect(siteUrls("van-chiro", env, { ...custom, verified: false }).landing("x")).toBe("https://app.oneapp.com/s/van-chiro/x");
+    expect(siteUrls("van-chiro", env, { ...custom, verified: false }).landing("x")).toBe("https://app.tailorwaves.com/s/van-chiro/x");
   });
 });
 
@@ -66,7 +66,7 @@ describe("domains", () => {
 describe("sitePath", () => {
   it("shows a landing-only domain's one landing page at its front", () => {
     expect(sitePath("landing", "van-chiro", "/", "https://app/s/van-chiro", { landingHome: "headache" })).toEqual({ rewrite: "/s/van-chiro/headache" });
-    // Several pages and the main site elsewhere: the website, on the owner's domain (no redirect to One App).
+    // Several pages and the main site elsewhere: the website, on the owner's domain (no redirect to TailorWaves).
     expect(sitePath("landing", "van-chiro", "/", "https://app/s/van-chiro", { root: false })).toEqual({ rewrite: "/s/van-chiro" });
   });
   it("serves the website and its pages", () => {

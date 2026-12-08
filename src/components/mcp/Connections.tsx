@@ -13,7 +13,7 @@ export interface TokenRow {
 
 /** The one-line setup for Claude Code with a personal token. */
 export const claudeCodeCommand = (url: string, token: string) =>
-  `claude mcp add --transport http one-app ${url} --header "Authorization: Bearer ${token}"`;
+  `claude mcp add --transport http tailorwaves ${url} --header "Authorization: Bearer ${token}"`;
 
 /** Connect AI apps (Claude and other MCP clients) to this business with a personal token. */
 export function Connections({
@@ -40,12 +40,12 @@ export function Connections({
         <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Claude, ChatGPT and other AI apps</h2>
         <div className="space-y-3 p-5">
         <p className="text-sm text-muted">
-          Use your business from Claude or another AI app that supports MCP. It gets the same tools as the assistant in One App: look up and change records,
+          Use your business from Claude or another AI app that supports MCP. It gets the same tools as the assistant in TailorWaves: look up and change records,
           bookings and setup. Deleting, refunds, price and automation changes always wait for you under <span className="font-medium text-ink">Approvals</span>.
         </p>
         <ol className="list-decimal space-y-1 pl-5 text-sm">
           <li>In the Claude app (claude.ai or desktop) or ChatGPT, add a custom connector (Claude: Settings → Connectors → Add custom connector. ChatGPT: Settings → Connectors).</li>
-          <li>Paste the URL below and leave Advanced settings (OAuth Client ID and secret) empty. You’ll be asked to sign in to One App and allow it.</li>
+          <li>Paste the URL below and leave Advanced settings (OAuth Client ID and secret) empty. You’ll be asked to sign in to TailorWaves and allow it.</li>
         </ol>
         <div>
           <span className="label">Server URL</span>

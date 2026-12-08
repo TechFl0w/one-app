@@ -10,9 +10,9 @@ type State = { ok?: boolean; message?: string };
 /**
  * Website › Domain: the owner's own domain. The website on example.com (and www), landing pages
  * on go.example.com/<page> — or only landing pages, on a subdomain of a site that lives elsewhere
- * (offers.example.com/<page>). Until every record works, links keep using the One App address.
+ * (offers.example.com/<page>). Until every record works, links keep using the TailorWaves address.
  */
-export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { state: SiteDomainState | null; oneAppUrl: string; connect: (prev: State, form: FormData) => Promise<State>; disconnect: () => Promise<void> }) {
+export function SiteDomainSettings({ state, platformUrl, connect, disconnect }: { state: SiteDomainState | null; platformUrl: string; connect: (prev: State, form: FormData) => Promise<State>; disconnect: () => Promise<void> }) {
   const [res, submit, pending] = useActionState(connect, {});
   const [domain, setDomain] = useState(state?.domain ?? "");
   const [root, setRoot] = useState(state?.root ?? true);
@@ -28,7 +28,7 @@ export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { 
         <div className="border-b border-line px-4 py-3">
           <h2 className="text-sm font-semibold">Your own domain</h2>
           <p className="mt-0.5 text-[13px] text-muted">
-            Until you connect one, your website is at <span className="num text-ink">{oneAppUrl.replace(/^https?:\/\//, "")}</span> and landing pages under it. With your domain, your website is at <span className="num text-ink">yourdomain.com</span> and each landing page at <span className="num text-ink">go.yourdomain.com/page</span>. Website on Wix or Squarespace? Enter a subdomain (like <span className="num text-ink">offers.yourdomain.com</span>) and turn off the main website below.
+            Until you connect one, your website is at <span className="num text-ink">{platformUrl.replace(/^https?:\/\//, "")}</span> and landing pages under it. With your domain, your website is at <span className="num text-ink">yourdomain.com</span> and each landing page at <span className="num text-ink">go.yourdomain.com/page</span>. Website on Wix or Squarespace? Enter a subdomain (like <span className="num text-ink">offers.yourdomain.com</span>) and turn off the main website below.
           </p>
         </div>
         <div className="grid gap-4 p-5 sm:grid-cols-[1fr_10rem]">
@@ -63,7 +63,7 @@ export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { 
         </div>
         <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
           {state && (
-            <button type="button" className="btn-ghost" onClick={() => confirm(`Disconnect ${state.domain}? Links go back to the One App address.`) && disconnect()}>
+            <button type="button" className="btn-ghost" onClick={() => confirm(`Disconnect ${state.domain}? Links go back to the TailorWaves address.`) && disconnect()}>
               Disconnect
             </button>
           )}
@@ -108,7 +108,7 @@ export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { 
             </div>
           )}
           {!state.automatic && (
-            <p className="border-t border-line px-4 py-3 text-[13px] text-muted">This address isn’t switched on at One App’s hosting yet, so it shows a “not found” page even with the right records. Ask support to switch on {state.hosts.map((h) => h.host).join(", ")} after you add the records.</p>
+            <p className="border-t border-line px-4 py-3 text-[13px] text-muted">This address isn’t switched on at TailorWaves’s hosting yet, so it shows a “not found” page even with the right records. Ask support to switch on {state.hosts.map((h) => h.host).join(", ")} after you add the records.</p>
           )}
         </section>
       )}

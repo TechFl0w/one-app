@@ -55,13 +55,13 @@ export function parseFormRequest(v: unknown, schema: SandboxSchema): RecordFormR
 }
 
 /**
- * The add/edit form a generated component opens with openRecordForm(): drawn by One App as a
+ * The add/edit form a generated component opens with openRecordForm(): drawn by TailorWaves as a
  * real modal over the whole page (a frame can only draw inside its own box).
  */
 /**
  * What a new record starts with: each status at its first option, then whatever the screen
  * prefilled — never a calculated field (rollups, formulas, statuses that follow dates or other
- * records), which One App works out itself and refuses to have set.
+ * records), which TailorWaves works out itself and refuses to have set.
  */
 export function newRecordDefaults(t: Table, prefilled?: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};

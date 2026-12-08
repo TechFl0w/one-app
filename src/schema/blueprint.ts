@@ -598,7 +598,7 @@ export const Host = z.string().regex(/^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/).max(2
 
 /**
  * Server code the AI wrote for this business (docs/generated-code.md): runs in an isolated VM,
- * reaches only `hosts` (plus One App's own API), and gets the business's API keys injected by the
+ * reaches only `hosts` (plus TailorWaves' own API), and gets the business's API keys injected by the
  * VM's firewall — the code never sees them.
  */
 export const ServerFunction = z.strictObject({
@@ -708,7 +708,7 @@ export type DocumentDef = z.infer<typeof DocumentDef>;
 
 /**
  * Work or charges that repeat while a plan runs: rent every week, a membership every month, a
- * cleaning every 2 weeks on Tuesday at 9. One App creates each record ahead of time (leadDays),
+ * cleaning every 2 weeks on Tuesday at 9. TailorWaves creates each record ahead of time (leadDays),
  * from the start until the end, only while `when` holds (signed, not cancelled) — never twice
  * for one date, and a visit that was deleted (skipped) isn't made again. Future records follow
  * edits to the plan (copied fields, amount) and are removed when the plan ends or stops.
@@ -821,7 +821,7 @@ export const Site = z.strictObject({
   title: z.string().max(80).optional(),
   description: z.string().max(200).optional(),
   sections: z.array(SiteSection).max(24),
-  /** One App's top bar and footer around the sections; "none" when a custom section brings its own. */
+  /** TailorWaves' top bar and footer around the sections; "none" when a custom section brings its own. */
   chrome: z.enum(["standard", "none"]).optional(),
   /** The home page's link-preview picture. */
   image: SiteImage.optional(),

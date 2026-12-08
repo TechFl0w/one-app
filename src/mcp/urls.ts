@@ -24,6 +24,6 @@ export function protectedResourceMetadata(origin: string, resourcePath: string, 
     resource: `${origin}${resourcePath}`,
     authorization_servers: [authorizationServer],
     bearer_methods_supported: ["header"],
-    resource_name: "One App",
+    resource_name: "TailorWaves",
   };
 }

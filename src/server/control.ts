@@ -8,7 +8,7 @@ import { insightsFrom, learnedAdvice, withLearnedFields, type HistoryEntry, type
 import { getClaims } from "@/lib/auth";
 
 /**
- * The control center: One App's own people see every app their users built (setup only — never
+ * The control center: TailorWaves' own people see every app their users built (setup only — never
  * a business's records), what owners change after setup, and approve what the system learns.
  * Access: signed-in users whose email is in PLATFORM_ADMIN_EMAILS.
  */

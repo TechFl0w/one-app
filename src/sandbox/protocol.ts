@@ -1,4 +1,4 @@
-/** Messages between One App (host) and a sandboxed component frame. Shared by both sides. */
+/** Messages between TailorWaves (host) and a sandboxed component frame. Shared by both sides. */
 import type { RecordQuery } from "@/schema/records";
 import type { BridgeResult } from "./result";
 
@@ -89,9 +89,9 @@ export interface SandboxBridge {
   list(q: RecordQuery): Promise<BridgeResult<{ records: SandboxRecord[]; total: number }>>;
   get(table: string, id: string): Promise<BridgeResult<SandboxRecord>>;
   create(table: string, data: Record<string, unknown>): Promise<BridgeResult<SandboxRecord>>;
-  /** `confirmed` only after the owner said yes in One App's own dialog (amount changes). */
+  /** `confirmed` only after the owner said yes in TailorWaves' own dialog (amount changes). */
   update(table: string, id: string, data: Record<string, unknown>, confirmed?: boolean): Promise<BridgeResult<SandboxRecord>>;
-  /** Only called after the owner confirmed in One App's own dialog. */
+  /** Only called after the owner confirmed in TailorWaves' own dialog. */
   remove(table: string, id: string): Promise<BridgeResult<void>>;
   /** File fields. Missing where files can't be stored (the demo). */
   uploadTarget?(table: string, field: string, name: string, size: number, mime?: string): Promise<BridgeResult<{ path: string; url: string }>>;
@@ -101,7 +101,7 @@ export interface SandboxBridge {
   /** Online booking: free times for a service (business time zone) and booking one (no double-booking). */
   freeTimes?(service: string, date: string, practitioner?: string, days?: number): Promise<BridgeResult<{ timezone: string; slots: { start: string; end: string; practitionerId: string; local: string }[] }>>;
   bookTime?(service: string, start: string, client: { name: string; email?: string; phone?: string }, practitioner?: string): Promise<BridgeResult<{ bookingId: string; state: string }>>;
-  /** Quotes and invoices (One App's own document block, not frames). Missing in the demo. */
+  /** Quotes and invoices (TailorWaves' own document block, not frames). Missing in the demo. */
   sendDocument?(table: string, id: string): Promise<BridgeResult<{ link: string; emailed: boolean; reason?: string }>>;
   documentLink?(table: string, id: string): Promise<BridgeResult<string>>;
   invoiceFromQuote?(table: string, id: string, depositPercent?: number): Promise<BridgeResult<{ table: string; id: string }>>;

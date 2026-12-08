@@ -13,14 +13,14 @@ Studied 2026-11-26 (home, prices, segment and comparison pages, product screensh
   "Every new feature any customer asks for goes to all customers."
 - **"The restaurant doesn't adapt to the system, the system adapts to the restaurant."** Live in 2
   hours; they import your products, photos and data; customisation the same day; "if it doesn't do
-  it yet, we build it" — today. One App's AI makes this promise scalable without people.
+  it yet, we build it" — today. TailorWaves' AI makes this promise scalable without people.
 - **Trust signals up front.** Google rating, human support around the clock on WhatsApp, 30 days
   free, customer logos, real screenshots from their own demo store.
 - **"Generic systems fail everyone" comparison page.** Rigid flows, support queues, lock-in.
 
 ## How the product looks (why ours feels dull next to it)
 
-| Pattern | What they do | One App today |
+| Pattern | What they do | TailorWaves today |
 |---|---|---|
 | **Purpose-built operational screens** | Table map (big tiles: dark = occupied with total and time, white = free, amber = part paid), point-of-sale with product photos, kitchen screen, delivery board | Generic table, list and board blocks |
 | **Colour means something** | Board columns with full-colour headers (red Accept, amber Preparing, green Ready, blue On the way); timers turn amber and red as orders wait; channel badges (iFood, 99, WhatsApp) | Grey columns with a small dot |

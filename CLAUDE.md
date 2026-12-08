@@ -1,4 +1,4 @@
-# One App — CLAUDE.md
+# TailorWaves — CLAUDE.md
 
 A configurable business-management platform for small businesses (salons, mechanics, makers, rentals…).
 The owner describes their business; an AI assembles a working system (pages, fields, views, automations,

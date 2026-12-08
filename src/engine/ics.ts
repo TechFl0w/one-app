@@ -32,7 +32,7 @@ export function icsFeed(name: string, events: FeedEvent[], now = new Date()): st
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//One App//Calendar feed//EN",
+    "PRODID:-//TailorWaves//Calendar feed//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${esc(name)}`,

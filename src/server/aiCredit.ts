@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { stripeClient, stripeConfigured } from "./payments";
 
 /**
- * Buying more AI credit for a business, through Stripe Checkout on One App's own Stripe account
+ * Buying more AI credit for a business, through Stripe Checkout on TailorWaves' own Stripe account
  * (not the business's connected account). Paid sessions become ai_credits rows; the session id is
  * unique there, so the return page and the webhook can both record it safely.
  */
@@ -25,7 +25,7 @@ export async function creditCheckout(businessId: string, credit: number, origin:
   const back = `${origin}/b/${businessId}/settings`;
   const session = await stripeClient().checkout.sessions.create({
     mode: "payment",
-    line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: Math.round(creditPrice(credit) * 100), product_data: { name: `One App AI credit: $${credit}` } } }],
+    line_items: [{ quantity: 1, price_data: { currency: "usd", unit_amount: Math.round(creditPrice(credit) * 100), product_data: { name: `TailorWaves AI credit: $${credit}` } } }],
     metadata: { kind: KIND, business_id: businessId, credit_usd: String(credit) },
     payment_intent_data: { metadata: { kind: KIND, business_id: businessId } },
     success_url: `${back}?credit={CHECKOUT_SESSION_ID}`,

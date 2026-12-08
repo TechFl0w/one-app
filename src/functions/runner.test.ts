@@ -75,7 +75,7 @@ describe("server functions", () => {
     expect(out).toMatchObject({ ok: false, error: "Timed out" });
   });
 
-  it("firewall: One App gets the run token, keys are swapped in only for their host", () => {
+  it("firewall: TailorWaves gets the run token, keys are swapped in only for their host", () => {
     const p = networkPolicy({ ...req("x"), hosts: ["api.goshippo.com", "hooks.example.com"], secrets: [{ name: "SHIPPO", host: "api.goshippo.com", header: "Authorization", prefix: "ShippoToken ", value: "real-key" }] });
     expect(p).toEqual({
       allow: {
