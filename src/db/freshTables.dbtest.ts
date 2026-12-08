@@ -14,6 +14,7 @@ describe.skipIf(!testDbUrl)("fresh tables", () => {
     t = await setupTestDb();
     alice = await t.newUser();
     biz = await t.createBusiness(alice, "Build Lab");
+    await t.defineTable(biz, "tbl_clients", { fld_name: "text" });
     // Left over from an earlier setup whose Clients table was removed.
     await t.db.query("insert into public.records (business_id, table_id, data) values ($1, 'tbl_clients', '{\"fld_name\":\"Old client\"}')", [biz]);
   });

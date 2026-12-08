@@ -43,12 +43,14 @@ describe.skipIf(!testDbUrl)("records", () => {
     [owner, staff, stranger] = [await t.newUser(), await t.newUser(), await t.newUser()];
     salon = await t.createBusiness(owner, "Salon", bp);
     other = await t.createBusiness(stranger, "Other");
+    // fld_note labels rows for assertions (not a real field of the salon).
+    await t.defineTable(salon, "tbl_bookings", { fld_note: "text" });
+    await t.defineTable(other, "tbl_bookings", { fld_note: "text", fld_amount: "money" });
     await t.db.query("insert into public.memberships (business_id, user_id, role) values ($1, $2, 'staff')", [salon, staff]);
 
     await t.asCommit(owner, async (c) => {
       ids.ann = await insert(c, salon, "tbl_team", { fld_name: "Ann" });
       ids.bo = await insert(c, salon, "tbl_team", { fld_name: "Bo" });
-      // fld_note isn't in the blueprint; it just labels rows for assertions.
       ids.b1 = await insert(c, salon, "tbl_bookings", { fld_note: "b1", fld_start: "2026-12-01T17:00:00.000Z", fld_amount: 45, fld_status: "opt_booked", fld_practitioner: ids.ann });
       ids.b2 = await insert(c, salon, "tbl_bookings", { fld_note: "b2", fld_start: "2026-12-02T17:00:00.000Z", fld_amount: 120, fld_status: "opt_done", fld_practitioner: ids.bo });
       ids.b3 = await insert(c, salon, "tbl_bookings", { fld_note: "b3", fld_start: "2026-11-30T17:00:00.000Z", fld_amount: 9.5, fld_status: "opt_booked" });

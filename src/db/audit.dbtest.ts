@@ -20,6 +20,7 @@ describe.skipIf(!testDbUrl)("audit log", () => {
     t = await setupTestDb();
     [owner, staff, stranger] = [await t.newUser(), await t.newUser(), await t.newUser()];
     biz = await t.createBusiness(owner, "Salon");
+    await t.defineTable(biz, "tbl_clients", { fld_name: "text", fld_vip: "checkbox" });
     await t.createBusiness(stranger, "Other");
     await t.db.query("insert into public.memberships (business_id, user_id, role) values ($1, $2, 'staff')", [biz, staff]);
   });
@@ -79,6 +80,7 @@ describe.skipIf(!testDbUrl)("audit log", () => {
   });
 
   it("a person's token can't label its writes as the system, a generated function or MCP", async () => {
+    await t.defineTable(biz, "tbl_spoof", {});
     const before = (await log()).length;
     for (const source of ["automation", "function", "mcp"]) {
       await t.asCommit(owner, async (c) => {

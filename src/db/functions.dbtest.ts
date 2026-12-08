@@ -13,6 +13,7 @@ describe.skipIf(!testDbUrl)("function storage", () => {
     t = await setupTestDb();
     [owner, staff] = [await t.newUser(), await t.newUser()];
     biz = await t.createBusiness(owner, "Shop");
+    await t.defineTable(biz, "tbl_clients", {});
     await t.db.query("insert into public.memberships (business_id, user_id, role) values ($1, $2, 'staff')", [biz, staff]);
     await t.db.query("select public.set_business_secret($1, 'SHIPPO', 'api.goshippo.com', 'Authorization', 'ShippoToken ', 'real-key')", [biz]);
     await t.db.query("insert into public.function_runs (business_id, function_id, trigger, token_hash, expires_at) values ($1, 'fn_sync', 'test', $2, now() + interval '2 minutes')", [biz, hash]);
@@ -60,6 +61,7 @@ describe.skipIf(!testDbUrl)("generated-code writes and automations", () => {
     try {
       const u = await t2.newUser();
       const b = await t2.createBusiness(u, "Shop");
+      await t2.defineTable(b, "tbl_clients", {});
       const write = async (headers: Record<string, string>) => {
         await t2.db.query("begin");
         await t2.db.query("select set_config('request.headers', $1, true)", [JSON.stringify(headers)]);
@@ -86,6 +88,7 @@ describe.skipIf(!testDbUrl)("imports", () => {
     try {
       const u = await t3.newUser();
       const b = await t3.createBusiness(u, "Shop");
+      await t3.defineTable(b, "tbl_clients", {});
       await t3.db.query("begin");
       await t3.db.query(`select set_config('request.headers', '{"x-one-source":"import"}', true)`);
       await t3.db.query("insert into public.records (business_id, table_id, data) values ($1, 'tbl_clients', '{}'), ($1, 'tbl_clients', '{}')", [b]);

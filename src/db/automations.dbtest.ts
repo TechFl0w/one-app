@@ -31,6 +31,7 @@ describe.skipIf(!testDbUrl)("automations storage", () => {
     t = await setupTestDb();
     [owner, staff] = [await t.newUser(), await t.newUser()];
     biz = await t.createBusiness(owner, "Salon");
+    await t.defineTable(biz, "tbl_x", { fld_a: "number" });
     await t.db.query("insert into public.memberships (business_id, user_id, role) values ($1, $2, 'staff')", [biz, staff]);
   });
 
