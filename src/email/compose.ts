@@ -9,14 +9,20 @@ import type { Blueprint } from "@/schema/blueprint";
  */
 
 export interface EmailDomains {
-  send: string; // e.g. mail.buildingwaves.tech
-  inbound: string; // e.g. in.buildingwaves.tech
+  send: string; // e.g. mail.example.com
+  inbound: string; // e.g. in.example.com
+}
+
+/** Local and test only: production must name its domains (src/lib/env.ts), never fall back. */
+function devDomain(env: Record<string, string | undefined>, name: string, fallback: string): string {
+  if (env.NODE_ENV === "production" && (env.VERCEL_ENV === "production" || env.ONE_ENV === "production")) throw new Error(`${name} is not set`);
+  return fallback;
 }
 
 export function emailDomains(env: Record<string, string | undefined> = process.env): EmailDomains {
   return {
-    send: env.EMAIL_SEND_DOMAIN || "mail.buildingwaves.tech",
-    inbound: env.EMAIL_INBOUND_DOMAIN || "in.buildingwaves.tech",
+    send: env.EMAIL_SEND_DOMAIN || devDomain(env, "EMAIL_SEND_DOMAIN", "mail.one-app.test"),
+    inbound: env.EMAIL_INBOUND_DOMAIN || devDomain(env, "EMAIL_INBOUND_DOMAIN", "in.one-app.test"),
   };
 }
 

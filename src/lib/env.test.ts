@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { checkEnv } from "./env";
+
+const PROD = {
+  VERCEL_ENV: "production",
+  NODE_ENV: "production",
+  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_live_abc",
+  CLERK_SECRET_KEY: "sk_live_abc",
+  NEXT_PUBLIC_SUPABASE_URL: "https://x.supabase.co",
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_x",
+  SUPABASE_SECRET_KEY: "sb_secret_x",
+  CRON_SECRET: "c".repeat(40),
+  NEXT_PUBLIC_APP_URL: "https://app.example.com",
+  SITE_DOMAIN: "example.site",
+  EMAIL_SEND_DOMAIN: "mail.example.com",
+  EMAIL_INBOUND_DOMAIN: "in.example.com",
+  ONE_VISITOR_SALT: "s".repeat(40),
+  PLATFORM_ADMIN_EMAILS: "a@example.com, b@example.com",
+  ANTHROPIC_API_KEY: "sk-ant-x",
+  STRIPE_SECRET_KEY: "sk_live_x",
+  NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk_live_x",
+  STRIPE_WEBHOOK_SECRET: "whsec_x",
+  STRIPE_PLATFORM_WEBHOOK_SECRET: "whsec_y",
+};
+
+describe("environment check", () => {
+  it("a complete production setup passes", () => {
+    expect(checkEnv(PROD).errors).toEqual([]);
+  });
+
+  it("production refuses missing, malformed and unsafe settings", () => {
+    const errs = (o: Record<string, string | undefined>) => checkEnv({ ...PROD, ...o }).errors.join("\n");
+    expect(errs({ SITE_DOMAIN: undefined })).toMatch(/SITE_DOMAIN is not set/);
+    expect(errs({ NEXT_PUBLIC_APP_URL: "http://app.example.com/" })).toMatch(/NEXT_PUBLIC_APP_URL should be/);
+    expect(errs({ CRON_SECRET: "short" })).toMatch(/CRON_SECRET/);
+    expect(errs({ STRIPE_SECRET_KEY: "sk_test_x", NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk_test_x" })).toMatch(/test keys in production/);
+    expect(errs({ STRIPE_SECRET_KEY: "sk_test_x" })).toMatch(/one key is live and the other test/);
+    expect(errs({ STRIPE_WEBHOOK_SECRET: undefined })).toMatch(/Stripe: STRIPE_WEBHOOK_SECRET missing/);
+    expect(errs({ NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_x" })).toMatch(/Clerk: a development instance/);
+    expect(errs({ TEST_API_TOKEN: "x" })).toMatch(/TEST_API_TOKEN/);
+    expect(errs({ SITE_DOMAIN: "example.com" })).toMatch(/SITE_DOMAIN must not be the app's domain/);
+  });
+
+  it("previews and local runs only warn about what's missing, but never accept live payment keys", () => {
+    const r = checkEnv({ NODE_ENV: "development" });
+    expect(r.errors).toEqual([]);
+    expect(r.warnings.length).toBeGreaterThan(5);
+    expect(checkEnv({ VERCEL_ENV: "preview", STRIPE_SECRET_KEY: "sk_live_x", NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: "pk_live_x", STRIPE_WEBHOOK_SECRET: "a", STRIPE_PLATFORM_WEBHOOK_SECRET: "b" }).errors).toEqual([
+      expect.stringMatching(/live keys outside production/),
+    ]);
+  });
+});
