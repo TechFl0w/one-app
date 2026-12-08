@@ -73,6 +73,18 @@ so the database must enforce them too.
 17. **Blueprint format versions.** A `formatVersion` on every blueprint and an ordered list of upgrade steps run on
     read and by a one-off job, so changing the blueprint schema never breaks older businesses.
 
+**Status (8 Dec):**
+- **Done:**
+  - 1 and 2: custom domains need DNS ownership proof, at most one business per host, and owners can't write the domain columns (`site_hosts`).
+  - 3: the control center needs a verified email. Two-factor sign-in for platform admins is still to switch on in Clerk.
+  - 4: only server code can mark writes as automation, function or MCP.
+  - 5: the owner assistant and calendar feeds are owners/admins only.
+  - 6: the cron secret is compared in constant time.
+  - 7: `tenantDb` is used for generated code and the public site and booking pages. ESLint freezes the raw-client list (~36 files still to move).
+  - 8 and 9: `src/db/isolation.dbtest.ts` covers both.
+  - 12 and 13: `records_values_check` + `record_fields`.
+- **To do:** 10, 11, 14–17, and moving the remaining raw-client files to `tenantDb`.
+
 ## Phase 2 — Production infrastructure and our own domain
 18. **Choose the domains** (decision needed), e.g. `oneapp.<tld>` marketing, `app.` the app, `<slug>.<site-domain>`
     for business sites (a separate domain keeps customer sites off our cookie scope), `mail.` / `in.` for email.
