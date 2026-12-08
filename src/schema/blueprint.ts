@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BLUEPRINT_FORMAT, BlueprintFormatError, upgradeBlueprint } from "./blueprintFormat";
 import { compiledFormula, formulaFields, FormulaError } from "@/engine/formula";
 
 /**
@@ -837,6 +838,8 @@ export const Site = z.strictObject({
 export type Site = z.infer<typeof Site>;
 
 const BlueprintShape = z.strictObject({
+  /** Shape of this JSON (schema/blueprintFormat.ts); set on every parse. */
+  formatVersion: z.literal(BLUEPRINT_FORMAT).optional(),
   version: z.int().min(1),
   business: BusinessInfo,
   tables: z.array(Table),
@@ -854,7 +857,7 @@ const BlueprintShape = z.strictObject({
 });
 
 /** Full blueprint with referential-integrity checks. */
-export const Blueprint = BlueprintShape.superRefine((bp, ctx) => {
+const CheckedBlueprint = BlueprintShape.superRefine((bp, ctx) => {
   const issue = (path: (string | number)[], message: string) =>
     ctx.addIssue({ code: "custom", path, message });
 
@@ -1073,6 +1076,17 @@ export const Blueprint = BlueprintShape.superRefine((bp, ctx) => {
 
   if (bp.scheduling) checkScheduling(bp.scheduling, tables, issue);
 });
+
+/** A blueprint as stored or sent: older formats are upgraded first, then checked. */
+export const Blueprint = z.preprocess((raw, ctx) => {
+  try {
+    return upgradeBlueprint(raw);
+  } catch (e) {
+    if (!(e instanceof BlueprintFormatError)) throw e;
+    ctx.addIssue({ code: "custom", message: e.message, path: ["formatVersion"] });
+    return raw;
+  }
+}, CheckedBlueprint);
 export type Blueprint = z.infer<typeof Blueprint>;
 
 /** Every role in the scheduling section must point at a real table/field of the right type. */

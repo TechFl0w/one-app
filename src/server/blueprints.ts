@@ -3,6 +3,7 @@ import { componentsOn, restorePageOps, touchesPage } from "@/engine/pageHistory"
 import { checkReferences } from "@/codegen/references";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Blueprint, emptyBlueprint } from "@/schema/blueprint";
+import { BLUEPRINT_FORMAT, formatOf } from "@/schema/blueprintFormat";
 import { ChangeSet } from "@/schema/changeSet";
 import { applyChangeSet, ChangeSetError, previewChangeSet, undoChangeSet, type ChangeSetResult } from "@/engine/changeSet";
 
@@ -70,12 +71,15 @@ export async function undoHistoryEntry(
 ): Promise<ChangeSetResult & { historyId: string }> {
   const { data, error } = await supabase
     .from("blueprint_history")
-    .select("inverse, summary")
+    .select("inverse, summary, to_version")
     .eq("business_id", businessId)
     .eq("id", historyId)
     .maybeSingle();
   if (error) throw new Error(`Could not load history: ${error.message}`);
   if (!data) throw new ChangeSetError("not_found", "History entry not found");
+  // The stored inverse speaks the blueprint format of its day; don't replay it on a newer one.
+  const { data: made } = await supabase.from("blueprints").select("format:json->formatVersion").eq("business_id", businessId).eq("version", data.to_version).maybeSingle();
+  if (formatOf({ formatVersion: made?.format }) !== BLUEPRINT_FORMAT) throw new ChangeSetError("invalid", "This change was made before an update to One App and can’t be undone");
   const inverse = ChangeSet.safeParse(data.inverse);
   if (!inverse.success) throw new ChangeSetError("invalid", "This change cannot be undone");
 
@@ -146,4 +150,40 @@ export async function restorePage(supabase: SupabaseClient, businessId: string, 
   const label = old.pages.find((p) => p.id === pageId)?.label ?? "page";
   const when = new Date(data.created_at as string).toISOString().slice(0, 16).replace("T", " ");
   return commitChangeSet(supabase, businessId, { baseVersion: current.version, source: "ui", summary: `Restore “${label}” to the version of ${when}`, ops });
+}
+
+/**
+ * One-off job after a format bump: stores each business's blueprint in the current format as a
+ * new "system" version (no ops, so nothing to undo). Pass a service-role client. Returns how many
+ * were upgraded; a business whose blueprint doesn't upgrade cleanly is reported, not changed.
+ */
+export async function upgradeStoredBlueprints(admin: SupabaseClient): Promise<{ upgraded: number; failed: { businessId: string; error: string }[] }> {
+  if (BLUEPRINT_FORMAT === 1) return { upgraded: 0, failed: [] }; // absent means 1: nothing to do yet
+  const { data, error } = await admin.from("current_blueprints").select("business_id, version, json").or(`json->>formatVersion.is.null,json->>formatVersion.neq.${BLUEPRINT_FORMAT}`);
+  if (error) throw new Error(`Could not load blueprints: ${error.message}`);
+  let upgraded = 0;
+  const failed: { businessId: string; error: string }[] = [];
+  for (const row of data ?? []) {
+    if (formatOf(row.json) === BLUEPRINT_FORMAT) continue;
+    const parsed = Blueprint.safeParse(row.json);
+    if (!parsed.success) {
+      failed.push({ businessId: row.business_id, error: parsed.error.issues[0]?.message ?? "invalid" });
+      continue;
+    }
+    const next = { ...parsed.data, version: row.version + 1 };
+    const cs = { baseVersion: row.version, source: "system" as const, summary: `Update to setup format ${BLUEPRINT_FORMAT}`, ops: [] };
+    const { error: e } = await admin.rpc("commit_blueprint_version", {
+      p_business_id: row.business_id,
+      p_expected_version: row.version,
+      p_blueprint: next,
+      p_source: "system",
+      p_summary: cs.summary,
+      p_change_set: cs,
+      p_inverse: { ...cs, baseVersion: row.version + 1 },
+      p_undoes: null,
+    });
+    if (e) failed.push({ businessId: row.business_id, error: e.message });
+    else upgraded += 1;
+  }
+  return { upgraded, failed };
 }
