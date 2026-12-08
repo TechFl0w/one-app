@@ -188,3 +188,15 @@ export async function withLearnings(bp: Blueprint): Promise<Blueprint> {
   const next = withLearnedFields(bp, fields);
   return Blueprint.safeParse(next).success ? next : bp;
 }
+
+/** Integrity check results (launch plan item 15): businesses with findings first, with names. */
+export async function loadIntegrity(businessId?: string) {
+  await requirePlatformAdmin();
+  const admin = createAdminClient();
+  const { integrityOverview, integrityFindings } = await import("./integrity");
+  const [overview, { data: names }] = await Promise.all([integrityOverview(admin), admin.from("businesses").select("id, name").limit(5000)]);
+  const name = new Map((names ?? []).map((b) => [b.id as string, b.name as string]));
+  const rows = overview.map((o) => ({ ...o, name: name.get(o.businessId) ?? o.businessId }));
+  const findings = businessId && rows.some((r) => r.businessId === businessId) ? await integrityFindings(admin, businessId) : [];
+  return { rows, unchecked: Math.max(0, name.size - rows.length), findings };
+}

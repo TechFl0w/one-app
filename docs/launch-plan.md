@@ -80,10 +80,16 @@ so the database must enforce them too.
   - 4: only server code can mark writes as automation, function or MCP.
   - 5: the owner assistant and calendar feeds are owners/admins only.
   - 6: the cron secret is compared in constant time.
-  - 7: `tenantDb` is used for generated code and the public site and booking pages. ESLint freezes the raw-client list (~36 files still to move).
+  - 7: service-role work goes through `tenantDb(businessId)` wherever the business is known. ESLint allows the raw client only in 22 files (webhooks, cron, lookups before the business is known, the control center).
   - 8 and 9: `src/db/isolation.dbtest.ts` covers both.
+  - 10: every owner server action is tested as owner, admin, staff and outsider (`src/server/actionAccess.test.ts`), and MCP's business binding is tested (`src/server/mcpHttp.test.ts`). This found and fixed `deleteBusiness`, which read with the service role before checking for the owner.
+  - 11: the scope brief is ready (`docs/pentest-scope.md`). **To do:** book the testers once staging is up (Phase 2).
   - 12 and 13: `records_values_check` + `record_fields`.
-- **To do:** 10, 11, 14–17, and moving the remaining raw-client files to `tenantDb`.
+  - 14: `field.unique`, enforced by the database, with friendly errors.
+  - 15: the nightly `/api/cron/integrity` job and **Control center › Integrity**.
+  - 16: a field type change converts stored values in the same commit; values that can't convert are listed before confirming, and undo restores them.
+  - 17: `formatVersion` plus `UPGRADES` (`src/schema/blueprintFormat.ts`).
+- **To do (outside the code):** turn on two-step sign-in for admins in Clerk; book the pen test.
 
 ## Phase 2 — Production infrastructure and our own domain
 18. **Choose the domains** (decision needed), e.g. `oneapp.<tld>` marketing, `app.` the app, `<slug>.<site-domain>`
