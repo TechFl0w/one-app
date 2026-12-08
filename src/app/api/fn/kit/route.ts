@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { runForToken } from "@/server/functions";
 import { MAX_CHAIN_DEPTH } from "@/automations/engine";
 import { createRecord, getRecord, listRecords, updateRecord } from "@/server/records";
@@ -29,7 +30,8 @@ export async function POST(req: Request) {
   const run = await runForToken(createAdminClient(), token);
   if (!run) return NextResponse.json({ error: "This run has ended" }, { status: 401 });
   const { businessId } = run;
-  const admin = run.depth < MAX_CHAIN_DEPTH ? createAdminClient("function", { depth: run.depth }) : createAdminClient("automation");
+  // Generated code: everything it reaches is locked to the run's business.
+  const admin = run.depth < MAX_CHAIN_DEPTH ? tenantDb(businessId, "function", { depth: run.depth }) : tenantDb(businessId, "automation");
   try {
     const { method, args } = (await req.json()) as { method?: string; args?: unknown[] };
     const a = Array.isArray(args) ? args : [];

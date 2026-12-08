@@ -5,7 +5,7 @@ import { RecordError } from "@/engine/records";
 import { optInValues } from "@/integrations/consent";
 import { leadSource, sourceField } from "@/engine/site";
 import { countSiteEvent } from "@/server/siteStats";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 
 /** The website's contact form: adds the person to the business (a lead or client record). */
 export async function submitContact(slug: string, _prev: { ok?: boolean; message?: string }, form: FormData): Promise<{ ok?: boolean; message?: string }> {
@@ -45,7 +45,7 @@ export async function submitContact(slug: string, _prev: { ok?: boolean; message
     if (e instanceof RecordError) {
       const day = new Date().toISOString().slice(0, 10);
       await Promise.resolve()
-        .then(() => createAdminClient("public").from("notifications")
+        .then(() => tenantDb(s.businessId, "public").from("notifications")
         .upsert(
           { business_id: s.businessId, key: `site_contact_failed:${day}:${(email || phone).slice(0, 60)}`, message: `Your website couldn’t save an enquiry from ${name}: ${e.message}. Ask the assistant to fix the form, and contact them at ${email || phone}.`, link: { page: "website" } },
           { onConflict: "business_id,key", ignoreDuplicates: true },

@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { Blueprint } from "@/schema/blueprint";
 import { slugify } from "@/email/compose";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { supabaseOwnerBackend } from "./ownerBackend";
 
 export interface BookingPage {
@@ -48,8 +49,10 @@ export async function publicBooking(slug: string) {
   const { data } = await admin.from("booking_pages").select("*").eq("slug", slug).eq("enabled", true).maybeSingle();
   if (!data) return null;
   const page = toPage(data as Row);
-  const { data: bp } = await admin.from("current_blueprints").select("json").eq("business_id", page.businessId).maybeSingle();
+  // Found the business by its public slug; from here on everything is locked to it.
+  const db = tenantDb(page.businessId, "public");
+  const { data: bp } = await db.from("current_blueprints").select("json").maybeSingle();
   const blueprint = bp ? Blueprint.safeParse(bp.json) : null;
   if (!blueprint?.success || !blueprint.data.scheduling) return null;
-  return { page, blueprint: blueprint.data, backend: supabaseOwnerBackend(admin, page.businessId) };
+  return { page, blueprint: blueprint.data, backend: supabaseOwnerBackend(db, page.businessId) };
 }

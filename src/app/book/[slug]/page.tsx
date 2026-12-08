@@ -6,7 +6,7 @@ import { loadCatalog } from "./actions";
 import { publicBooking } from "@/server/bookingPage";
 import { demoBlueprint } from "@/demo/salon";
 import { cssDeclarations, themeFontsHref, themeVars } from "@/theme/theme";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { FILES_BUCKET, isBusinessFilePath } from "@/lib/files";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -36,7 +36,7 @@ export default async function BookPage({ params, searchParams }: PageProps<"/boo
   );
   const urls = new Map<string, string>();
   if (paths.length) {
-    const { data } = await createAdminClient("public").storage.from(FILES_BUCKET).createSignedUrls([...new Set(paths)], 3600);
+    const { data } = await tenantDb(real!.page.businessId, "public").storage.from(FILES_BUCKET).createSignedUrls([...new Set(paths)], 3600);
     for (const d of data ?? []) if (d.path && d.signedUrl) urls.set(d.path, d.signedUrl);
   }
   const shop: Shop = {
