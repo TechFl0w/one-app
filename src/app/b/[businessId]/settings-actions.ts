@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import { getClaims } from "@/lib/auth";
 import { creditCheckout } from "@/server/aiCredit";
 import { tenantDb } from "@/lib/supabase/tenant";
+import { requireRole } from "@/server/access";
 
 export type FormResult = { ok?: boolean; message?: string };
 const fail = (e: unknown): FormResult => ({ ok: false, message: e instanceof Error ? e.message : "Couldn’t save." });
@@ -47,7 +48,8 @@ export async function saveBusiness(businessId: string, _prev: FormResult, form: 
  */
 export async function deleteBusiness(businessId: string, _prev: FormResult, form: FormData): Promise<FormResult> {
   try {
-    const supabase = await createClient();
+    // Owners only, checked before the service role reads anything.
+    const { supabase } = await requireRole(businessId, ["owner"], "Only the owner can delete the business.");
     const bp = await getCurrentBlueprint(supabase, businessId);
     if (String(form.get("confirm") ?? "").trim() !== bp.business.name.trim()) return { ok: false, message: `Type “${bp.business.name}” exactly to confirm.` };
     const admin = tenantDb(businessId, "public");

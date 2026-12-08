@@ -35,9 +35,8 @@ export async function saveEmailSettingsAction(businessId: string, _prev: Setting
 /** (prev state, form data) are passed by useActionState and unused here. */
 export async function sendTestEmailAction(businessId: string): Promise<SettingsState> {
   try {
-    const supabase = await createClient();
+    const supabase = await managerDb(businessId);
     const bp = await getCurrentBlueprint(supabase, businessId);
-    // Reading settings as the user proves they're an owner/admin (RLS) before the service role sends.
     const settings = await ensureEmailSettings(supabase, businessId, bp.business.name);
     if (!settings.ownerEmail) return { ok: false, message: "Add your email above and save first." };
     const r = await sendEmail(tenantDb(businessId), settings, {
