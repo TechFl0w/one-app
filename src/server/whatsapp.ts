@@ -1,4 +1,5 @@
 import "server-only";
+import { allow, LIMITS } from "./rateLimit";
 import { alertConnectionBroken } from "./connectionAlerts";
 import { turnedOff } from "@/integrations/health";
 import { isTestBusiness } from "./testMode";
@@ -103,6 +104,9 @@ export async function sendWhatsApp(
       const prev = await admin.from("outbound_messages").select("status, provider_id").eq("business_id", businessId).eq("key", opts.key).single();
       if (prev.data?.status === "sent") return { sid: prev.data.provider_id };
     }
+  }
+  if (!(await allow(admin, businessId, "messages:day", LIMITS.messagesPerDay))) {
+    throw new Error(`This business has sent its ${LIMITS.messagesPerDay.limit} WhatsApp messages for today. Contact support if you need more.`);
   }
   const msg = await (await businessTwilio(admin, businessId)).messages.create({
     from: waAddress(line.phone),

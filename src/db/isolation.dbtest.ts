@@ -56,6 +56,7 @@ const TABLES: Record<string, "members" | "server"> = {
   record_fields: "server",
   integrity_findings: "server",
   integrity_checks: "server",
+  rate_limits: "server",
   records: "members",
   site_hosts: "server",
   site_page_stats: "members",

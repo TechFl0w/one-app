@@ -9,6 +9,7 @@ import { TOKEN_PREFIX } from "@/mcp/tokens";
 import { buildMcpServer } from "@/mcp/server";
 import { approvalsUrl, requestApproval, verifyToken } from "./mcp";
 import { supabaseOwnerBackend } from "./ownerBackend";
+import { allow, LIMITS } from "./rateLimit";
 import type { OwnerBackend, PendingAction } from "@/agent/types";
 import { mcpBusinessUrl, resourceMetadataUrl } from "@/mcp/urls";
 
@@ -35,7 +36,7 @@ function unauthorized(req: Request, businessId: string | undefined, message = "S
  * and names the person; they must be an owner or admin of the business in the URL. Calls then run
  * like a personal access token's (service role, scoped to that business, approvals in their name).
  */
-async function viaOAuth(token: string, businessId: string): Promise<{ backend: OwnerBackend; approve: (a: PendingAction) => Promise<{ approvalUrl: string }> } | string> {
+async function viaOAuth(token: string, businessId: string): Promise<{ backend: OwnerBackend; approve: (a: PendingAction) => Promise<{ approvalUrl: string }>; db: ReturnType<typeof tenantDb> } | string> {
   if (!isClerkConfigured()) return "Sign-in for AI apps isn’t switched on for this server yet.";
   let userId: string;
   try {
@@ -53,6 +54,7 @@ async function viaOAuth(token: string, businessId: string): Promise<{ backend: O
   return {
     backend: supabaseOwnerBackend(db, businessId, { verifiedManager: true }),
     approve: (a) => requestApproval(db, owner, a),
+    db,
   };
 }
 
@@ -65,18 +67,26 @@ export async function handleMcp(req: Request, pathBusinessId?: string): Promise<
 
   let backend: OwnerBackend;
   let approve: (a: PendingAction) => Promise<{ approvalUrl: string }>;
+  let businessId: string;
+  let scoped: ReturnType<typeof tenantDb>;
   if (bearer.startsWith(TOKEN_PREFIX)) {
     const admin = createAdminClient("mcp");
     const owner = await verifyToken(admin, bearer);
     if (!owner || (pathBusinessId && owner.businessId !== pathBusinessId)) return unauthorized(req, pathBusinessId, "Invalid token.");
+    businessId = owner.businessId;
     const db = tenantDb(owner.businessId, "mcp"); // the token's business only
+    scoped = db;
     backend = supabaseOwnerBackend(db, owner.businessId, { verifiedManager: true });
     approve = (a) => requestApproval(db, owner, a);
   } else {
     if (!pathBusinessId) return unauthorized(req, undefined, `Use your business’s own server URL (${mcpBusinessUrl(new URL(req.url).origin, "<business id>")}), shown under Connect AI apps.`);
     const r = await viaOAuth(bearer, pathBusinessId);
     if (typeof r === "string") return unauthorized(req, pathBusinessId, r);
-    ({ backend, approve } = r);
+    ({ backend, approve, db: scoped } = r);
+    businessId = pathBusinessId;
+  }
+  if (!(await allow(scoped, businessId, "mcp", LIMITS.mcpPerBusiness))) {
+    return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "Too many requests: slow down and try again in a minute." }, id: null }), { status: 429, headers: { "content-type": "application/json", "retry-after": "60" } });
   }
 
   const server = buildMcpServer({ backend, requestApproval: approve });

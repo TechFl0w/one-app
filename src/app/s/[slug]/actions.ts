@@ -6,6 +6,7 @@ import { optInValues } from "@/integrations/consent";
 import { leadSource, sourceField } from "@/engine/site";
 import { countSiteEvent } from "@/server/siteStats";
 import { tenantDb } from "@/lib/supabase/tenant";
+import { LIMITS, publicAllowed } from "@/server/rateLimit";
 
 /** The website's contact form: adds the person to the business (a lead or client record). */
 export async function submitContact(slug: string, _prev: { ok?: boolean; message?: string }, form: FormData): Promise<{ ok?: boolean; message?: string }> {
@@ -14,6 +15,7 @@ export async function submitContact(slug: string, _prev: { ok?: boolean; message
   const s = await publicSite(slug);
   const c = s?.blueprint.site?.contact;
   if (!s || !c) return { message: "This form isn’t available right now." };
+  if (!(await publicAllowed(s.businessId, "contact", LIMITS.contactPerVisitor, LIMITS.contactPerBusiness))) return { message: "Too many messages from here just now. Please wait a few minutes and try again." };
   const name = String(form.get("name") ?? "").trim().slice(0, 100);
   const email = String(form.get("email") ?? "").trim().slice(0, 200);
   const phone = String(form.get("phone") ?? "").trim().slice(0, 40);

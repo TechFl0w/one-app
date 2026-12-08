@@ -1,4 +1,5 @@
 import "server-only";
+import { allow, LIMITS } from "./rateLimit";
 import { isTestBusiness } from "./testMode";
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -81,6 +82,11 @@ export async function sendEmail(
     return { sent: true };
   }
 
+  // A daily cap per business, so a runaway automation (or a compromised account) can't spam.
+  if (!(await allow(admin, settings.businessId, "email:day", LIMITS.emailsPerDay))) {
+    await mark({ status: "skipped", error: "Daily email limit reached" });
+    return { sent: false, reason: `This business has sent its ${LIMITS.emailsPerDay.limit} emails for today; the rest wait until tomorrow. Contact support if you need more.` };
+  }
   const resend = resendClient();
   if (!resend) {
     await mark({ status: "skipped", error: "RESEND_API_KEY not set" });

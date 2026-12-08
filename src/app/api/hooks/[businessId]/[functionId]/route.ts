@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { getCurrentBlueprint } from "@/server/blueprints";
 import { runFunction } from "@/server/functions";
+import { allow, LIMITS } from "@/server/rateLimit";
 
 /**
  * Inbound webhooks for generated server functions marked `webhook: true`. The function itself
@@ -17,6 +18,7 @@ async function handle(req: Request, ctx: RouteContext<"/api/hooks/[businessId]/[
   const admin = tenantDb(businessId, "automation");
   const bp = await getCurrentBlueprint(admin, businessId).catch(() => null);
   if (!bp?.functions?.some((f) => f.id === functionId && f.webhook)) return new NextResponse("Not found", { status: 404 });
+  if (!(await allow(admin, businessId, `hook:${functionId}`, LIMITS.hookPerFunction))) return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "retry-after": "60" } });
 
   const url = new URL(req.url);
   const body = req.method === "GET" || req.method === "HEAD" ? "" : (await req.text()).slice(0, 200_000);

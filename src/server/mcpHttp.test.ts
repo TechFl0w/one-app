@@ -11,6 +11,7 @@ const S = vi.hoisted(() => ({
   rows: {} as Record<string, Record<string, unknown>[]>,
   scoped: [] as string[],
   oauthUser: "user_b_owner" as string | null,
+  limited: false,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -42,7 +43,7 @@ function fakeAdmin() {
     };
     return q;
   };
-  return { from };
+  return { from, rpc: async () => ({ data: !S.limited, error: null }) };
 }
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => fakeAdmin() }));
 vi.mock("@/lib/supabase/tenant", () => ({
@@ -68,6 +69,7 @@ const call = (bearer: string, path?: string) =>
 beforeEach(() => {
   S.scoped = [];
   S.oauthUser = "user_b_owner";
+  S.limited = false;
   S.rows = {
     api_tokens: [{ id: "t1", business_id: A, user_id: "user_a_owner", token_hash: hashToken(TOKEN_A), revoked_at: null, last_used_at: null }],
     memberships: [
@@ -126,5 +128,14 @@ describe("MCP over HTTP: OAuth sign-in", () => {
 
   it("rejects a malformed business id in the URL", async () => {
     expect((await call("clerk_oauth_token", "not-a-uuid")).status).toBe(404);
+  });
+});
+
+describe("MCP over HTTP: limits", () => {
+  it("answers 429 once a business is over its limit", async () => {
+    S.limited = true;
+    const r = await call(TOKEN_A);
+    expect(r.status).toBe(429);
+    expect(r.headers.get("retry-after")).toBe("60");
   });
 });

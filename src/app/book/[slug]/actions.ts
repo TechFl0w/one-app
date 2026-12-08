@@ -7,6 +7,7 @@ import { RecordError } from "@/engine/records";
 import { publicBooking } from "@/server/bookingPage";
 import { headers } from "next/headers";
 import { tenantDb } from "@/lib/supabase/tenant";
+import { LIMITS, publicAllowed } from "@/server/rateLimit";
 import { createCheckout, getAccount, stripeConfigured } from "@/server/payments";
 import { depositAmount, MIN_CHECKOUT_MINUTES } from "@/payments/core";
 import type { Blueprint } from "@/schema/blueprint";
@@ -91,6 +92,9 @@ export async function submitBooking(
   try {
     const r = await resolve(slug);
     if (!r) return fail(new RecordError("not_found", "Not found"));
+    if ("page" in r && !(await publicAllowed(r.page.businessId, "booking", LIMITS.bookingPerVisitor, LIMITS.bookingPerBusiness))) {
+      return { error: "Too many bookings from here just now. Please wait a few minutes and try again." };
+    }
     const sc = r.blueprint.scheduling!;
     const services = await catalog(r.blueprint, r.backend);
     const service = services.services.find((s) => s.id === req.serviceId);
@@ -159,6 +163,7 @@ export async function requirementUploadTarget(slug: string, fieldId: string, nam
     const table = req?.on === "for" ? sc.for?.table : req ? sc.clients.table : undefined;
     const f = table ? r.blueprint.tables.find((t) => t.id === table)?.fields.find((x) => x.id === fieldId) : undefined;
     if (!req || !table || f?.type !== "file") return fail(new RecordError("invalid", "That can’t be uploaded here."));
+    if (!(await publicAllowed(r.page.businessId, "upload", LIMITS.uploadPerVisitor))) return fail(new RecordError("invalid", "Too many uploads just now. Please wait a few minutes."));
     const limit = Math.min(maxBytesFor(mime), 15 * 1024 * 1024);
     if (!(size > 0) || size > limit) return fail(new RecordError("invalid", `Files can be up to ${sizeLabel(limit)}.`));
     const path = filePathFor(r.page.businessId, table, String(name ?? "document").slice(0, 120));
