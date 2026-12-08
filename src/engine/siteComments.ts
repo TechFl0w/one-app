@@ -5,7 +5,7 @@
  */
 
 export interface SiteCommentTarget {
-  /** A section id, or "nav" / "footer" for One App's top bar and footer. */
+  /** A section id, or "nav" / "footer" for TailorWaves' top bar and footer. */
   sectionId: string;
   sectionType: string;
   /** Custom sections: the component that draws it. */
@@ -57,7 +57,7 @@ export function siteCommentsMessage(comments: SiteComment[], page?: { id: string
     const t = c.target;
     const section =
       t.sectionId === "nav" || t.sectionId === "footer"
-        ? `One App’s ${SECTION_LABEL[t.sectionId].toLowerCase()}`
+        ? `TailorWaves’s ${SECTION_LABEL[t.sectionId].toLowerCase()}`
         : `section ${t.sectionId} (${t.sectionType}${t.component ? `, component ${t.component}` : ""})`;
     const el = `<${t.tag}>${t.text ? ` “${clip(t.text, 120)}”` : ""}${t.path ? ` at ${t.path}` : ""}`;
     return `${i + 1}. In ${section}, on ${el}:\n   ${c.text.trim().replace(/\n+/g, "\n   ")}`;

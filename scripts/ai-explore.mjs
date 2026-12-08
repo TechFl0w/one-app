@@ -39,7 +39,7 @@ async function testBusiness(plan) {
 const removeBusiness = (id) => fetch(`${appUrl}/api/test/businesses/${id}`, { method: "DELETE", headers: { authorization: `Bearer ${testToken}`, ...bypass } });
 
 const client = new Anthropic();
-const SYSTEM = `You are a meticulous QA tester for One App, a platform where small businesses run their whole business in an app an AI built for them.
+const SYSTEM = `You are a meticulous QA tester for TailorWaves, a platform where small businesses run their whole business in an app an AI built for them.
 You test through the business's own tools (the "one_app" MCP server): read the setup first (get_setup), read the build guide before building screens (get_build_guide), then follow the test plan.
 - Do every step for real with the tools. Check results by reading them back (get_record, query_records, get_setup, read_component) — never assume a step worked.
 - This is a test business: create what you need; name test records and pages with "AI test" so they're easy to spot. Remove pages and custom screens you add when you're done.

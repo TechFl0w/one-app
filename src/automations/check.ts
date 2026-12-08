@@ -2,7 +2,7 @@ import type { Automation, Blueprint, Field, Table } from "@/schema/blueprint";
 import { EMAIL_TEMPLATES } from "@/email/compose";
 
 /**
- * Checks an automation's steps when it's saved, so a step One App can't carry out (a guessed
+ * Checks an automation's steps when it's saved, so a step TailorWaves can't carry out (a guessed
  * field name, a placeholder that doesn't exist, a message with nobody to send it to) is refused
  * with a clear reason instead of silently doing nothing later.
  */

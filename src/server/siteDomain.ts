@@ -43,8 +43,8 @@ export function urlsFor(row: Row): SiteUrls {
   return siteUrls(row.slug, env(), toDomain(row));
 }
 
-/** The One App addresses (before, or without, the owner's domain). */
-export const oneAppUrls = (slug: string): SiteUrls => siteUrls(slug, env());
+/** The TailorWaves addresses (before, or without, the owner's domain). */
+export const platformUrls = (slug: string): SiteUrls => siteUrls(slug, env());
 
 export async function siteUrlsFor(db: SupabaseClient, businessId: string): Promise<SiteUrls | null> {
   const row = await load(db, businessId);

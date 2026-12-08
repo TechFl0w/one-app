@@ -15,13 +15,13 @@ describe("reading the owner's words with a model", () => {
       cleanPick({
         templateId: "projects",
         answers: [
-          { question: "projects", values: ["OneApp", " Farm Hub ", "OneApp", ""] },
+          { question: "projects", values: ["TailorWaves", " Farm Hub ", "TailorWaves", ""] },
           { question: "extras", values: ["milestones", "teleport"] },
           { question: "nope", values: ["x"] },
         ],
         name: " Building Waves Tech ",
       }),
-    ).toEqual({ templateId: "projects", answers: { projects: ["OneApp", "Farm Hub"], extras: ["milestones"] }, name: "Building Waves Tech" });
+    ).toEqual({ templateId: "projects", answers: { projects: ["TailorWaves", "Farm Hub"], extras: ["milestones"] }, name: "Building Waves Tech" });
   });
 
   it("a choice must be one of the options", () => {

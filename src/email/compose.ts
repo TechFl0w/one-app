@@ -51,7 +51,7 @@ export function slugify(name: string): string {
 
 /** Display names can't break the header: no quotes, angle brackets or line breaks. */
 export function safeDisplayName(name: string): string {
-  return name.replace(/[\r\n"<>\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 64) || "One App";
+  return name.replace(/[\r\n"<>\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 64) || "TailorWaves";
 }
 
 /** Subjects can't carry header injection. */

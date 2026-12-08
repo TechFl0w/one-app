@@ -13,7 +13,7 @@ export interface SecretRule {
 export interface RunRequest {
   compiled: string;
   input: HarnessInput;
-  /** One App's host (gets the run token added) and the function's allowed hosts. */
+  /** TailorWaves' host (gets the run token added) and the function's allowed hosts. */
   appHost: string;
   runToken: string;
   hosts: string[];
@@ -27,7 +27,7 @@ export interface FunctionRunner {
 }
 
 /**
- * Firewall rules for one run: only One App and the allowed hosts are reachable. Requests to One App
+ * Firewall rules for one run: only TailorWaves and the allowed hosts are reachable. Requests to TailorWaves
  * get this run's token; requests carrying a secret placeholder get the real key for that host.
  */
 export function networkPolicy(req: RunRequest): NetworkPolicy {

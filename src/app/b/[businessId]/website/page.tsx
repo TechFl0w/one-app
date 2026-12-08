@@ -14,7 +14,7 @@ import { signPhotos } from "@/server/site";
 import { saveSiteSnapshot, saveTracking, siteImageTarget } from "./actions";
 import { TrackingSettings } from "@/components/site/TrackingSettings";
 import { staleSnapshots } from "@/server/siteSnapshots";
-import { oneAppUrls, siteDomainState, siteUrlsFor } from "@/server/siteDomain";
+import { platformUrls, siteDomainState, siteUrlsFor } from "@/server/siteDomain";
 import { SiteDomainSettings } from "@/components/site/SiteDomainSettings";
 import { connectDomain, disconnectDomain } from "./actions";
 
@@ -32,7 +32,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   // Custom sections whose static copy (for search engines) is missing or old: the preview saves a new one.
   const stale = page && site ? await staleSnapshots(supabase, businessId, blueprint) : {};
   const base = `/b/${businessId}/website`;
-  // Live addresses: the owner's own domain once it works, else One App's.
+  // Live addresses: the owner's own domain once it works, else TailorWaves'.
   const urls = page ? await siteUrlsFor(supabase, businessId) : null;
   const domain = page && view === "domain" ? await siteDomainState(supabase, businessId).catch(() => null) : null;
   // Which page the editors show: the home page, or a landing page (?page=lp_…).
@@ -157,7 +157,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
           ) : view === "tracking" ? (
             <TrackingSettings key={blueprint.version} tracking={site.tracking} action={saveTracking.bind(null, businessId)} />
           ) : view === "domain" ? (
-            <SiteDomainSettings state={domain} oneAppUrl={oneAppUrls(page.slug).home} connect={connectDomain.bind(null, businessId)} disconnect={disconnectDomain.bind(null, businessId)} />
+            <SiteDomainSettings state={domain} platformUrl={platformUrls(page.slug).home} connect={connectDomain.bind(null, businessId)} disconnect={disconnectDomain.bind(null, businessId)} />
           ) : view === "page" ? (
             // Keyed on the setup version and page: after a save elsewhere, the editor starts from what's saved.
             <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} page={editing} bp={forBrowser(blueprint)} site={site} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(blueprint)} code={siteCode(blueprint, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} />

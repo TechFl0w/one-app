@@ -1,6 +1,6 @@
 # Data rules
 
-One App builds systems for other businesses, so the platform has to make the right design the
+TailorWaves builds systems for other businesses, so the platform has to make the right design the
 default. These rules come from a real rental app (HomeBase) where almost every serious bug had
 the same cause: **a fact was stored in one place, and other code acted on a copy, a snapshot or a
 status that was supposed to mirror it.** Rent was charged to tenants who had left, renewal offers
@@ -12,7 +12,7 @@ Each rule below is either **enforced by the platform** (generated apps get it fo
 
 ## Enforced by the platform
 
-| Lesson | What One App does | Where |
+| Lesson | What TailorWaves does | Where |
 |---|---|---|
 | A status is a cache of dates and drifts | **Status fields can follow rules** (`derive`): the first rule whose conditions hold picks the option. Worked out on every read, never stored, can't be set by hand. Dates may use `@today`, `@now`, `@today+30d`, `@today-7d`. | `DeriveRules` in `src/schema/blueprint.ts`, `addComputed` in `src/engine/computed.ts` |
 | Copies of other records' values go stale | **Rollups** are computed on every read (and see linked records' derived statuses). | `src/engine/computed.ts` |

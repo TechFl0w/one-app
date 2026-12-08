@@ -6,7 +6,7 @@ import { commitChangeSet, getCurrentBlueprint } from "@/server/blueprints";
 import { Theme } from "@/schema/blueprint";
 import type { FormResult } from "./settings-actions";
 
-/** Saves the business's look (Settings › Appearance). `null` goes back to the standard One App look. */
+/** Saves the business's look (Settings › Appearance). `null` goes back to the standard TailorWaves look. */
 export async function saveAppearance(businessId: string, theme: Theme | null): Promise<FormResult> {
   try {
     const parsed = theme === null ? null : Theme.parse(theme);

@@ -5,7 +5,7 @@ import { applyStripeEvent, stripeClient } from "@/server/payments";
 /**
  * Stripe webhooks (a Connect endpoint, so events from connected accounts arrive here too).
  * Verified with STRIPE_WEBHOOK_SECRET; handling is idempotent, so Stripe's retries are safe.
- * A second endpoint for One App's own account (AI credit owners buy) may point here too, with its
+ * A second endpoint for TailorWaves' own account (AI credit owners buy) may point here too, with its
  * own secret in STRIPE_PLATFORM_WEBHOOK_SECRET.
  */
 export async function POST(request: NextRequest) {

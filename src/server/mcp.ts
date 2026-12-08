@@ -41,7 +41,7 @@ export async function revokeToken(admin: SupabaseClient, businessId: string, use
   await admin.from("api_tokens").update({ revoked_at: new Date().toISOString() }).eq("business_id", businessId).eq("user_id", userId).eq("id", id).is("revoked_at", null);
 }
 
-/** Parks a risky MCP call for the token's owner to approve in One App. */
+/** Parks a risky MCP call for the token's owner to approve in TailorWaves. */
 export async function requestApproval(admin: SupabaseClient, owner: TokenOwner, action: PendingAction) {
   const { error } = await admin.from("agent_pending_actions").insert({
     id: action.id, business_id: owner.businessId, user_id: owner.userId, tool: action.tool, input: action.input, items: action.items, origin: "mcp",

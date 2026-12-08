@@ -7,7 +7,7 @@ import type { FunctionOutcome } from "@/functions/harness";
 
 /**
  * Runs a business's generated server function (service role; callers check who may run what).
- * Each run gets a one-time token the VM firewall adds to its calls to One App; the token maps to
+ * Each run gets a one-time token the VM firewall adds to its calls to TailorWaves; the token maps to
  * this business only and stops working when the run ends.
  */
 const RUN_TIMEOUT_MS = 30_000;

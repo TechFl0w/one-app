@@ -123,7 +123,7 @@ export async function refundPayment(admin: SupabaseClient, businessId: string, p
 
 /** Applies a verified Stripe webhook event. Idempotent: replays change nothing. */
 export async function applyStripeEvent(admin: SupabaseClient, event: Stripe.Event): Promise<string> {
-  // AI credit an owner bought from One App (our own account, not a business's customer payment).
+  // AI credit an owner bought from TailorWaves (our own account, not a business's customer payment).
   if (event.type.startsWith("checkout.session.") && isCreditSession(event.data.object as Stripe.Checkout.Session)) {
     if (event.type !== "checkout.session.completed" && event.type !== "checkout.session.async_payment_succeeded") return "ignored";
     return (await grantCredit(admin, event.data.object as Stripe.Checkout.Session)) ? "ai credit" : "ai credit already handled";

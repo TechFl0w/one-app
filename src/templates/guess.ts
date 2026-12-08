@@ -39,7 +39,7 @@ export function guessTemplate(text: string): { templateId: string; answers: Answ
     if (/rooms?|stations?|chairs?|beds?/i.test(t)) extras.push("stations");
     if (extras.length > 1) answers.extras = extras;
   }
-  // A list of projects ("- OneApp", "1. Farm Hub") becomes the projects themselves.
+  // A list of projects ("- TailorWaves", "1. Farm Hub") becomes the projects themselves.
   if (rule.template === "projects") {
     const items = [...t.matchAll(/^\s*(?:[-*•]|\d+[.)])\s+(.+)$/gm)].map((m) => m[1].replace(/\s*\([^)]*\)\s*$/, "").trim()).filter(Boolean);
     if (items.length) answers.projects = [...new Set(items)].slice(0, 30);

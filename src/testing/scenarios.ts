@@ -1,5 +1,5 @@
 /**
- * Feature tests that drive One App the way an AI does: through a business's MCP tools. The same
+ * Feature tests that drive TailorWaves the way an AI does: through a business's MCP tools. The same
  * scenarios run in CI against each template in memory (src/testing/scenarios.test.ts) and against
  * a real business over HTTP (npm run ai-test). Run remote tests only against a TEST business:
  * they add records and pages (pages are removed again; records stay, deleting needs approval).

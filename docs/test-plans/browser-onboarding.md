@@ -20,7 +20,7 @@ Don't fix anything and don't change settings outside this plan.
    I run a tech company that develops multiple different products at once.
 
    I have the following projects:
-   - OneApp (this app)
+   - TailorWaves (this app)
    - Farm Hub
    - Strata Hub
    - YouTube Channell
@@ -41,7 +41,7 @@ Don't fix anything and don't change settings outside this plan.
 5. Go back to the projects description (step 1) and continue to **Here's what I'll build**.
    - "Your menu" shows Today, Projects, Tasks, Schedule, Milestones, Team.
    - Clicking each page shows a sketch and a one-line summary that matches the page.
-   - "Starts with" lists OneApp, Farm Hub, Strata Hub, YouTube Channell (no "(this app)").
+   - "Starts with" lists TailorWaves, Farm Hub, Strata Hub, YouTube Channell (no "(this app)").
    - "What should it handle?" has switches. Turning one off or on updates "Done for you automatically".
 6. Remove **Team** with its ×. It shows as "+ Team". Remove every page except one: the last page has no ×. Add them all back.
 7. Remove **Team** again and leave it removed. Click the sign-up button and sign up with the test email.
@@ -51,7 +51,7 @@ Don't fix anything and don't change settings outside this plan.
 ## C. Forms
 
 8. On Milestones, click **+ New**. On a desktop-size window the form is wide, with fields in two columns. Notes takes the full width.
-9. Add a milestone: name `Beta launch`, project OneApp, due in 14 days. Save.
+9. Add a milestone: name `Beta launch`, project TailorWaves, due in 14 days. Save.
    - PASS if it saves with no error and its Status shows On track. There's no Status field to fill in.
 10. Open **+ New** on Tasks, click **Remove fields**, then the bin next to **Notes** → **Remove**. Notes disappears. Close and reopen the form: still gone.
 11. In the same form, click the bin next to **Due**. It should say why it can't be removed (something else uses it) and offer only OK.

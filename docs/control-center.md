@@ -1,6 +1,6 @@
 # Control center and learning from users
 
-`/control` is for One App's own team (signed-in users whose email is in `PLATFORM_ADMIN_EMAILS`;
+`/control` is for TailorWaves' own team (signed-in users whose email is in `PLATFORM_ADMIN_EMAILS`;
 everyone else gets a 404).
 
 - **Apps**: every business, its size (pages, tables, custom screens, automations, records) and how
