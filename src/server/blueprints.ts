@@ -4,6 +4,7 @@ import { checkReferences } from "@/codegen/references";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Blueprint, emptyBlueprint } from "@/schema/blueprint";
 import { BLUEPRINT_FORMAT, formatOf } from "@/schema/blueprintFormat";
+import { changedFields, convertRecords, type RecordChange, type Unconvertible } from "@/engine/convert";
 import { ChangeSet } from "@/schema/changeSet";
 import { applyChangeSet, ChangeSetError, previewChangeSet, undoChangeSet, type ChangeSetResult } from "@/engine/changeSet";
 
@@ -54,12 +55,13 @@ export async function commitChangeSet(
   businessId: string,
   changeSet: unknown,
   opts: { confirmed?: boolean } = {},
-): Promise<ChangeSetResult & { historyId: string }> {
+): Promise<ChangeSetResult & { historyId: string; conversions: FieldConversions }> {
   const current = await getCurrentBlueprint(supabase, businessId);
   const cs = ChangeSet.parse(changeSet);
   const result = applyChangeSet(current, cs, opts);
-  const historyId = await commit(supabase, businessId, current.version, result, cs);
-  return { ...result, historyId };
+  const conv = await loadFieldConversions(supabase, businessId, current, result.blueprint);
+  const historyId = await commit(supabase, businessId, current.version, result, cs, undefined, conv.changes);
+  return { ...result, notes: conversionNotes(conv, result.blueprint), conversions: conv, historyId };
 }
 
 /** Undoes a history entry by applying its stored inverse to the current blueprint. */
@@ -86,7 +88,10 @@ export async function undoHistoryEntry(
   const current = await getCurrentBlueprint(supabase, businessId);
   const result = undoChangeSet(current, inverse.data, opts);
   const cs = { ...inverse.data, baseVersion: current.version, source: "undo" as const };
-  const newId = await commit(supabase, businessId, current.version, result, cs, historyId);
+  // Values the undone change converted are put back by the database (exactly, from its history);
+  // anything changed since is converted like any other field change.
+  const conv = await loadFieldConversions(supabase, businessId, current, result.blueprint);
+  const newId = await commit(supabase, businessId, current.version, result, cs, historyId, conv.changes);
   return { ...result, historyId: newId };
 }
 
@@ -97,6 +102,7 @@ async function commit(
   result: ChangeSetResult,
   cs: ChangeSet,
   undoes?: string,
+  recordChanges: RecordChange[] = [],
 ): Promise<string> {
   const { data, error } = await supabase.rpc("commit_blueprint_version", {
     p_business_id: businessId,
@@ -107,12 +113,68 @@ async function commit(
     p_change_set: cs,
     p_inverse: result.inverse,
     p_undoes: undoes ?? null,
+    p_record_changes: recordChanges.length ? recordChanges : null,
   });
   if (error) {
     if (error.code === "40001") throw new ChangeSetError("conflict", "Someone else changed this just now — reload and try again");
     throw new Error(`Could not save change: ${error.message}`);
   }
   return data as string;
+}
+
+const CONVERT_PAGE = 1000;
+const CONVERT_MAX = 50_000;
+export interface FieldConversions {
+  changes: RecordChange[];
+  problems: Unconvertible[];
+}
+
+/**
+ * The stored values to convert because fields changed between `before` and `after` (launch plan
+ * item 16). Read as the caller, so they only ever touch records they can see; the database applies
+ * the changes with the setup change and keeps them for undo.
+ */
+export async function loadFieldConversions(supabase: SupabaseClient, businessId: string, before: Blueprint, after: Blueprint): Promise<FieldConversions> {
+  const out: FieldConversions = { changes: [], problems: [] };
+  for (const c of changedFields(before, after)) {
+    for (let from = 0; ; from += CONVERT_PAGE) {
+      const { data, error } = await supabase
+        .from("records")
+        .select(`id, v:data->${c.to.id}`)
+        .eq("business_id", businessId)
+        .eq("table_id", c.tableId)
+        .not(`data->${c.to.id}`, "is", null)
+        .order("id")
+        .range(from, from + CONVERT_PAGE - 1);
+      if (error) throw new Error(`Could not load records to convert: ${error.message}`);
+      const rows = (data ?? []) as unknown as { id: string; v: unknown }[];
+      const r = convertRecords(c, rows.map((x) => ({ id: x.id, data: { [c.to.id]: x.v } })), after.business.timezone);
+      out.changes.push(...r.changes);
+      out.problems.push(...r.problems);
+      if (out.changes.length > CONVERT_MAX) throw new ChangeSetError("invalid", "Too many records to convert in one change — contact support to make this change");
+      if (rows.length < CONVERT_PAGE) break;
+    }
+  }
+  return out;
+}
+
+/** For the owner, before and after: what happens to their stored values. */
+export function conversionNotes(conv: FieldConversions, bp: Blueprint): string[] {
+  const label = (table: string, field: string) => {
+    const t = bp.tables.find((x) => x.id === table);
+    return `“${t?.fields.find((f) => f.id === field)?.label ?? field}” on ${t?.label ?? table}`;
+  };
+  const notes: string[] = [];
+  const converted = conv.changes.length - conv.problems.length;
+  if (converted > 0) notes.push(`Convert ${converted} stored value${converted === 1 ? "" : "s"} to the new type`);
+  const byField = new Map<string, Unconvertible[]>();
+  for (const p of conv.problems) byField.set(`${p.table}\u0000${p.field}`, [...(byField.get(`${p.table}\u0000${p.field}`) ?? []), p]);
+  for (const [key, ps] of byField) {
+    const [table, field] = key.split("\u0000");
+    const examples = ps.slice(0, 3).map((p) => `“${String(typeof p.value === "object" ? JSON.stringify(p.value) : p.value).slice(0, 40)}”`).join(", ");
+    notes.push(`${ps.length} value${ps.length === 1 ? "" : "s"} in ${label(table, field)} can’t be converted and will be cleared (${examples}${ps.length > 3 ? "…" : ""}); undo puts them back`);
+  }
+  return notes;
 }
 
 /** Earlier versions of one page, newest first (from the setup history). */

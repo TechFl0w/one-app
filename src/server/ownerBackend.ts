@@ -6,7 +6,7 @@ import type { OwnerBackend } from "@/agent/types";
 import { ChangeSetError, previewChangeSet } from "@/engine/changeSet";
 import { errorResult, okResult } from "@/engine/commit";
 import { riskyOps } from "@/engine/editing";
-import { commitChangeSet, getCurrentBlueprint } from "./blueprints";
+import { commitChangeSet, conversionNotes, getCurrentBlueprint, loadFieldConversions } from "./blueprints";
 import { createCheckout, cancelSubscription, getAccount, refundPayment, stripeConfigured } from "./payments";
 import { connectionsFrom } from "@/agent/connections";
 import { tenantDb } from "@/lib/supabase/tenant";
@@ -103,7 +103,8 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
         const current = await getCurrentBlueprint(supabase, businessId);
         const p = previewChangeSet(current, cs);
         if (p.ok && p.requiresConfirmation && !confirmed) {
-          return errorResult(new ChangeSetError("needs_confirmation", "Needs confirmation"), riskyOps(p));
+          const conv = await loadFieldConversions(supabase, businessId, current, p.blueprint);
+          return errorResult(new ChangeSetError("needs_confirmation", "Needs confirmation"), [...riskyOps(p), ...conversionNotes(conv, p.blueprint)]);
         }
         const r = await commitChangeSet(supabase, businessId, cs, { confirmed });
         return okResult(r, { historyId: r.historyId });

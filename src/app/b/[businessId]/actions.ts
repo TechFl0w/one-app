@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { FormState } from "@/components/blocks/FormBlock";
 import { createClient } from "@/lib/supabase/server";
-import { commitChangeSet, getCurrentBlueprint, restorePage, undoHistoryEntry } from "@/server/blueprints";
+import { commitChangeSet, conversionNotes, getCurrentBlueprint, loadFieldConversions, restorePage, undoHistoryEntry } from "@/server/blueprints";
 import { ChangeSetError, previewChangeSet } from "@/engine/changeSet";
 import { errorResult, okResult, type CommitResult } from "@/engine/commit";
 import { riskyOps } from "@/engine/editing";
@@ -39,7 +39,8 @@ export async function saveBlueprintChanges(businessId: string, changeSet: unknow
     const preview = previewChangeSet(current, changeSet);
     if (!preview.ok) return errorResult(preview.error);
     if (preview.requiresConfirmation && !confirmed) {
-      return errorResult(new ChangeSetError("needs_confirmation", "Needs confirmation"), riskyOps(preview));
+      const conv = await loadFieldConversions(supabase, businessId, current, preview.blueprint);
+      return errorResult(new ChangeSetError("needs_confirmation", "Needs confirmation"), [...riskyOps(preview), ...conversionNotes(conv, preview.blueprint)]);
     }
     const r = await commitChangeSet(supabase, businessId, changeSet, { confirmed });
     revalidatePath(`/b/${businessId}`, "layout");

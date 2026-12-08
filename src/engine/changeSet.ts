@@ -39,6 +39,8 @@ export interface ChangeSetResult {
   inverse: ChangeSet;
   ops: OpPreview[];
   requiresConfirmation: boolean;
+  /** What happened to stored values (field conversions), for the summary. */
+  notes?: string[];
 }
 
 export type PreviewResult =
