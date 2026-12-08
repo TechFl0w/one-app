@@ -13,6 +13,7 @@ import {
   assertFilesInBusiness,
   tableOrThrow,
   validateRecordInput,
+  recordSaveError,
 } from "@/engine/records";
 import { getCurrentBlueprint } from "./blueprints";
 import { addComputed, loadAllVia, queryWithComputed } from "@/engine/computed";
@@ -109,7 +110,7 @@ export async function createRecord(
     .insert({ business_id: businessId, table_id: tableId, data })
     .select("id, data, created_at, updated_at")
     .single();
-  if (error) throw new Error(`Could not save record: ${error.message}`);
+  if (error) throw recordSaveError(table, error);
   // With computed values, so callers (screens, the assistant) see the status the record now has.
   const [view] = await addComputed(bp, tableId, [toView(bp, tableId, row as Row)], loadAllVia(supabaseStore(supabase, businessId), bp));
   calendarAfterWrite(bp, businessId, tableId, view.id, (row as Row).data, null);
@@ -169,7 +170,7 @@ export async function updateRecord(
     p_unset: unset,
   });
   const row = (rows as Row[] | null)?.[0];
-  if (error) throw new Error(`Could not save record: ${error.message}`);
+  if (error) throw recordSaveError(table, error);
   if (!row) throw new RecordError("not_found", "Record not found");
   // With computed values, so callers (screens, the assistant) see the status the record now has.
   const [view] = await addComputed(bp, tableId, [toView(bp, tableId, row as Row)], loadAllVia(supabaseStore(supabase, businessId), bp));

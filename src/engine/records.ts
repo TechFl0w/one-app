@@ -20,6 +20,19 @@ export class RecordError extends Error {
   }
 }
 
+/**
+ * A database refusal in words for the owner: unique fields (23505, detail "unique:<table>:<field>")
+ * name the field; anything else is passed on as it was.
+ */
+export function recordSaveError(table: Table, error: { code?: string; message: string; details?: string | null }): Error {
+  const m = /^unique:[^:]+:(.+)$/.exec(error.details ?? "");
+  if (error.code === "23505" && m) {
+    const label = table.fields.find((f) => f.id === m[1])?.label ?? m[1];
+    return new RecordError("invalid", `Another record already has this ${label}`, [{ field: m[1], message: `${label} must be unique` }]);
+  }
+  return new Error(`Could not save record: ${error.message}`);
+}
+
 export function tableOrThrow(blueprint: Blueprint, tableId: string): Table {
   const t = blueprint.tables.find((x) => x.id === tableId);
   if (!t) throw new RecordError("not_found", `Table ${tableId} not found`);

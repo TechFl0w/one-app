@@ -68,6 +68,11 @@ const fieldBase = {
    */
   sensitive: z.boolean().optional(),
   /**
+   * No two records may share a value (text and email ignore case and spaces, phones compare
+   * digits). Enforced by the database; text, email, phone and number fields only.
+   */
+  unique: z.boolean().optional(),
+  /**
    * Filled in from the record a link points to when that link is chosen (still editable): a
    * labour line's price from the chosen rate, a job's address from its client.
    */
@@ -856,6 +861,9 @@ const BlueprintShape = z.strictObject({
   site: Site.optional(),
 });
 
+/** Field types that can be marked unique (one comparable value each). */
+export const UNIQUE_TYPES = new Set(["text", "email", "phone", "number"]);
+
 /** Full blueprint with referential-integrity checks. */
 const CheckedBlueprint = BlueprintShape.superRefine((bp, ctx) => {
   const issue = (path: (string | number)[], message: string) =>
@@ -878,6 +886,9 @@ const CheckedBlueprint = BlueprintShape.superRefine((bp, ctx) => {
     const fieldIds = new Set<string>();
     t.fields.forEach((f, fi) => {
       if (fieldIds.has(f.id)) issue(["tables", ti, "fields", fi, "id"], `duplicate field id ${f.id}`);
+      if (f.unique && (!UNIQUE_TYPES.has(f.type) || isComputedField(f) || ("multiple" in f && f.multiple))) {
+        issue(["tables", ti, "fields", fi, "unique"], `${f.label}: only text, email, phone and number fields can be unique`);
+      }
       fieldIds.add(f.id);
       if (f.type === "link" && !tables.has(f.to)) {
         issue(["tables", ti, "fields", fi, "to"], `links to unknown table ${f.to}`);

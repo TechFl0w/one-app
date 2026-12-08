@@ -117,6 +117,14 @@ async function commit(
   });
   if (error) {
     if (error.code === "40001") throw new ChangeSetError("conflict", "Someone else changed this just now — reload and try again");
+    const dup = /^unique(?:_not_yet)?:([^:]+):(.+)$/.exec(error.details ?? "");
+    if (error.code === "23505" && dup) {
+      const t = result.blueprint.tables.find((x) => x.id === dup[1]);
+      const label = t?.fields.find((f) => f.id === dup[2])?.label ?? dup[2];
+      throw new ChangeSetError("invalid", error.details?.startsWith("unique_not_yet")
+        ? `“${label}” can’t be unique yet: some ${t?.label ?? "records"} share a ${label}. Fix those first.`
+        : `Converting “${label}” would give two ${t?.label ?? "records"} the same value`);
+    }
     throw new Error(`Could not save change: ${error.message}`);
   }
   return data as string;

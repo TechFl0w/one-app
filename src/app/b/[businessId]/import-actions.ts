@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { commitChangeSet, getCurrentBlueprint } from "@/server/blueprints";
 import { listRecords } from "@/server/records";
 import { buildRecords, inferField, MAX_IMPORT_ROWS, type DateOrder, type RowProblem } from "@/import/csv";
-import { validateRecordInput, tableOrThrow } from "@/engine/records";
+import { recordSaveError, validateRecordInput, tableOrThrow } from "@/engine/records";
 import { recordLabel } from "@/engine/blockData";
 import { newId } from "@/engine/editing";
 import { GRID_COLUMNS, type Field, type Table } from "@/schema/blueprint";
@@ -101,7 +101,7 @@ export async function importSpreadsheet(businessId: string, req: ImportRequest):
     });
     for (let i = 0; i < valid.length; i += 250) {
       const { error } = await supabase.from("records").insert(valid.slice(i, i + 250).map((data) => ({ business_id: businessId, table_id: table.id, data })));
-      if (error) return { ok: false, error: `Stopped after ${i} rows: ${error.message}` };
+      if (error) return { ok: false, error: `Stopped after ${i} rows: ${recordSaveError(table, error).message.replace(/^Could not save record: /, "")}` };
     }
     revalidatePath(`/b/${businessId}`, "layout");
     return { ok: true, imported: valid.length, skipped, problems: problems.slice(0, 50), tableId: table.id, ...(pageId ? { pageId } : {}) };
