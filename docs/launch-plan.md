@@ -113,6 +113,19 @@ so the database must enforce them too.
     public forms; per-business caps on outbound email/SMS.
 27. **E2E in CI** against staging (add `playwright` as a devDependency).
 
+**Status (code done; accounts and DNS next — the checklist is `docs/go-live.md`):**
+- 20, 23: `src/lib/env.ts` stops a production deployment that's missing a setting or mixes test and live keys;
+  `.env.example` is complete; the `buildingwaves.tech` fallbacks are gone.
+- 23: `.github/workflows/database.yml` migrates staging on push to `main` and production on release.
+- 24: `.github/workflows/backup.yml` — nightly encrypted dump (and uploaded files) to outside storage;
+  restore drill in `docs/backups.md`. **To do:** PITR, bucket, keys, first drill.
+- 25: `/api/health` (database, migration version, cron lag), cron heartbeats, JSON logs with `business_id`,
+  optional Sentry with scrubbing (`src/lib/errorReport.ts`). **To do:** Sentry project, uptime monitor.
+- 26: `hit_rate_limit` + `src/server/rateLimit.ts` on public booking/forms/uploads, webhooks and MCP; daily
+  email/WhatsApp caps per business. **To do:** Clerk bot protection on sign-up.
+- 27: Playwright e2e runs in CI (`scripts/e2e-local.sh`).
+- 18, 19, 21, 22: account work — `docs/go-live.md`.
+
 ## Phase 3 — Stripe: charging for One App
 Connect already lets businesses take payments; what's missing is our own billing.
 28. **Plans and trial** (decision needed: prices, limits, trial length). Stripe Products/Prices; `subscriptions`
