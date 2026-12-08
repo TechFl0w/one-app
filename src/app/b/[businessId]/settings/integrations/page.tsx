@@ -50,6 +50,8 @@ export default async function IntegrationsPage({ params, searchParams }: { param
   const mailchimpMsg = typeof sp.mailchimp === "string" ? sp.mailchimp : undefined;
   const { supabase, blueprint: bp, userId } = await getBusinessContext(businessId);
   const base = `/b/${businessId}`;
+  const { data: me } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId ?? "").maybeSingle();
+  const canManage = !!me && ["owner", "admin"].includes(me.role as string);
   const admin = createAdminClient();
   const [account, line, tokens] = await Promise.all([
     getAccount(supabase, businessId).catch(() => null),
@@ -57,9 +59,10 @@ export default async function IntegrationsPage({ params, searchParams }: { param
     supabase.from("api_tokens").select("id", { count: "exact", head: true }).eq("business_id", businessId).is("revoked_at", null),
   ]);
   const sc = bp.scheduling;
-  const people = sc ? (await admin.from("records").select("id, data").eq("business_id", businessId).eq("table_id", sc.practitioners.table).limit(50)).data ?? [] : [];
+  // Calendar feed links show every booking with client names: owners and admins only.
+  const people = sc && canManage ? (await admin.from("records").select("id, data").eq("business_id", businessId).eq("table_id", sc.practitioners.table).limit(50)).data ?? [] : [];
   const pTable = sc ? bp.tables.find((t) => t.id === sc.practitioners.table) : undefined;
-  const feeds = sc
+  const feeds = sc && canManage
     ? await Promise.all([
         ensureFeed(admin, businessId, null).then((t) => ({ id: null as string | null, name: "Everyone", url: feedUrl(t) })),
         ...people.map((p) => ensureFeed(admin, businessId, p.id as string).then((t) => ({ id: p.id as string, name: pTable ? recordLabel(pTable, { id: p.id, data: p.data } as never) : "Staff", url: feedUrl(t) }))),
@@ -70,8 +73,6 @@ export default async function IntegrationsPage({ params, searchParams }: { param
   const google = googleConfigured();
   const googleConns = google ? await listConnections(admin, businessId) : [];
   const googleFor = (personId: string | null) => googleConns.find((c) => c.personId === personId);
-  const { data: me } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId ?? "").maybeSingle();
-  const canManage = !!me && ["owner", "admin"].includes(me.role as string);
 
   // Marketing: Mailchimp (connected) and the guided Google / Instagram / Facebook set-ups.
   const mailchimp = mailchimpConfigured();

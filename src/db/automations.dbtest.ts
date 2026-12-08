@@ -46,15 +46,22 @@ describe.skipIf(!testDbUrl)("automations storage", () => {
       await c.query("update public.records set data = '{\"fld_a\":2}' where id = $1", [id]);
       await c.query("update public.records set data = data where id = $1", [id]); // no-op
     });
-    await t.asCommit(owner, async (c) => {
+    await asService(async (c) => {
       await asSource(c, "automation");
       await c.query("update public.records set data = '{\"fld_a\":3}' where id = $1", [id]); // by an automation: no event
+    });
+    // A person's own token can't pass itself off as an automation (that would skip automations
+    // and audit the change as the system): it counts as a normal edit.
+    await t.asCommit(owner, async (c) => {
+      await asSource(c, "automation");
+      await c.query("update public.records set data = '{\"fld_a\":4}' where id = $1", [id]);
     });
     await t.asCommit(owner, (c) => c.query("delete from public.records where id = $1", [id]));
     expect(await events()).toEqual([
       { kind: "created", before: null, after: { fld_a: 1 }, source: "ui" },
       { kind: "updated", before: { fld_a: 1 }, after: { fld_a: 2 }, source: "ai" },
-      { kind: "deleted", before: { fld_a: 3 }, after: null, source: "ui" },
+      { kind: "updated", before: { fld_a: 3 }, after: { fld_a: 4 }, source: "ui" },
+      { kind: "deleted", before: { fld_a: 4 }, after: null, source: "ui" },
     ]);
   });
 

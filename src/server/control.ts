@@ -1,11 +1,10 @@
 import "server-only";
 import { cache } from "react";
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Blueprint, type Field } from "@/schema/blueprint";
 import { insightsFrom, learnedAdvice, withLearnedFields, type HistoryEntry, type Insight } from "@/engine/learning";
-import { getClaims } from "@/lib/auth";
+import { getClaims, verifiedEmail } from "@/lib/auth";
 
 /**
  * The control center: One App's own people see every app their users built (setup only — never
@@ -21,9 +20,9 @@ export const platformAdmins = () =>
 
 /** The signed-in platform admin, or a 404 for everyone else (the page doesn't exist for them). */
 export const requirePlatformAdmin = cache(async (): Promise<{ userId: string; email: string }> => {
-  const supabase = await createClient();
-  const { data } = await getClaims({ email: true });
-  const email = String(data?.claims.email ?? "").toLowerCase();
+  // Only a *verified* email counts: anyone can add an unverified address to their account.
+  const [{ data }, verified] = await Promise.all([getClaims(), verifiedEmail()]);
+  const email = String(verified ?? "").toLowerCase();
   const userId = data?.claims.sub as string | undefined;
   if (!userId || !email || !platformAdmins().includes(email)) notFound();
   return { userId, email };

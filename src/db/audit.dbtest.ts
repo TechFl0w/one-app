@@ -77,4 +77,18 @@ describe.skipIf(!testDbUrl)("audit log", () => {
     await expect(t.as(owner, (c) => c.query("delete from public.audit_log where business_id = $1", [biz]))).rejects.toThrow(/permission denied/);
     await expect(t.as(owner, (c) => c.query("update public.audit_log set summary = 'x' where business_id = $1", [biz]))).rejects.toThrow(/permission denied/);
   });
+
+  it("a person's token can't label its writes as the system, a generated function or MCP", async () => {
+    const before = (await log()).length;
+    for (const source of ["automation", "function", "mcp"]) {
+      await t.asCommit(owner, async (c) => {
+        await c.query("select set_config('request.headers', $1, true)", [JSON.stringify({ "x-one-source": source, "x-one-depth": "5" })]);
+        await c.query("insert into public.records (business_id, table_id, data) values ($1, 'tbl_spoof', '{}')", [biz]);
+      });
+    }
+    const rows = (await log()).slice(before);
+    expect(rows.map((r) => [r.action, r.source])).toEqual([["record.created", "ui"], ["record.created", "ui"], ["record.created", "ui"]]);
+    const events = await t.db.query("select source, depth from public.record_events where business_id = $1 and table_id = 'tbl_spoof'", [biz]);
+    expect(events.rows).toEqual([{ source: "ui", depth: 0 }, { source: "ui", depth: 0 }, { source: "ui", depth: 0 }]);
+  });
 });
