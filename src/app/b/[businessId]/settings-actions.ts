@@ -8,7 +8,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getClaims } from "@/lib/auth";
 import { creditCheckout } from "@/server/aiCredit";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 
 export type FormResult = { ok?: boolean; message?: string };
 const fail = (e: unknown): FormResult => ({ ok: false, message: e instanceof Error ? e.message : "Couldn’t save." });
@@ -50,7 +50,7 @@ export async function deleteBusiness(businessId: string, _prev: FormResult, form
     const supabase = await createClient();
     const bp = await getCurrentBlueprint(supabase, businessId);
     if (String(form.get("confirm") ?? "").trim() !== bp.business.name.trim()) return { ok: false, message: `Type “${bp.business.name}” exactly to confirm.` };
-    const admin = createAdminClient("public");
+    const admin = tenantDb(businessId, "public");
     const [subs, lines, twilio] = await Promise.all([
       admin.from("payments").select("id", { count: "exact", head: true }).eq("business_id", businessId).eq("kind", "subscription").is("parent_id", null).in("subscription_status", ["active", "past_due"]),
       admin.from("whatsapp_lines").select("business_id", { count: "exact", head: true }).eq("business_id", businessId),

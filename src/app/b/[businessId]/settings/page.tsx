@@ -8,14 +8,14 @@ import { AccountCard } from "@/components/auth/AccountCard";
 import { AiModelForm, BusinessForm, DeleteBusinessForm } from "@/components/settings/SettingsForms";
 import { buyAiCredit, deleteBusiness, saveAiModel, saveBusiness } from "../settings-actions";
 import { CREDIT_PACKS, creditFromReturn, creditPrice, creditsForSale } from "@/server/aiCredit";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 
 /** Settings: your account, the business, and everything it's connected to. */
 export default async function SettingsPage({ params, searchParams }: PageProps<"/b/[businessId]/settings">) {
   const { businessId } = await params;
   // Back from buying AI credit: check the payment with Stripe and add it (once).
   const returned = (await searchParams).credit;
-  const bought = typeof returned === "string" && creditsForSale() ? await creditFromReturn(createAdminClient("public"), businessId, returned).catch((e) => (console.error("ai credit return", e), null)) : null;
+  const bought = typeof returned === "string" && creditsForSale() ? await creditFromReturn(tenantDb(businessId, "public"), businessId, returned).catch((e) => (console.error("ai credit return", e), null)) : null;
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const { data } = await getClaims();
   const { data: role } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", data?.claims.sub ?? "").maybeSingle();

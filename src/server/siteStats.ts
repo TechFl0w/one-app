@@ -1,11 +1,11 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 
 /** Counts a visit or a lead on a website page ("home" or a landing page id). */
 export async function countSiteEvent(businessId: string, pageId: string, kind: "view" | "lead"): Promise<void> {
   if (!businessId || !(pageId === "home" || /^lp_[a-z0-9_]{1,40}$/.test(pageId))) return;
-  await createAdminClient("public").rpc("count_site_event", { p_business: businessId, p_page: pageId, p_kind: kind });
+  await tenantDb(businessId, "public").rpc("count_site_event", { p_business: businessId, p_page: pageId, p_kind: kind });
 }
 
 /** Visits and leads per page over the last `days` days (owners and admins; row-level security). */

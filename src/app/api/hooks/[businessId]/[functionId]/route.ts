@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { getCurrentBlueprint } from "@/server/blueprints";
 import { runFunction } from "@/server/functions";
 
@@ -14,7 +14,7 @@ const PASS_HEADERS = /^(content-type|user-agent|x-[a-z0-9-]+|stripe-signature|we
 async function handle(req: Request, ctx: RouteContext<"/api/hooks/[businessId]/[functionId]">) {
   const { businessId, functionId } = await ctx.params;
   if (!UUID.test(businessId) || !/^fn_[a-z0-9_]{1,60}$/.test(functionId)) return new NextResponse("Not found", { status: 404 });
-  const admin = createAdminClient("automation");
+  const admin = tenantDb(businessId, "automation");
   const bp = await getCurrentBlueprint(admin, businessId).catch(() => null);
   if (!bp?.functions?.some((f) => f.id === functionId && f.webhook)) return new NextResponse("Not found", { status: 404 });
 

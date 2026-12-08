@@ -10,7 +10,7 @@ import { createInvoiceFromQuote, documentUrl, ensureDocumentLink, sendDocument }
 import { documentFor, invoiceWork } from "@/engine/documents";
 import { searchEverything } from "@/engine/search";
 import { supabaseStore } from "@/server/store";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { availableSlots, bookSlot, type ExternalBusy } from "@/booking/service";
 import { localLabel } from "@/engine/dates";
 import type { Blueprint } from "@/schema/blueprint";
@@ -103,7 +103,7 @@ export async function sandboxDocumentLink(businessId: string, table: string, id:
     const def = documentFor(bp, table);
     if (!def) throw new Error("This isn’t a quote or invoice.");
     await getRecord(supabase, businessId, table, id, bp); // the caller can see it
-    return documentUrl(await ensureDocumentLink(createAdminClient(), businessId, def.id, id));
+    return documentUrl(await ensureDocumentLink(tenantDb(businessId), businessId, def.id, id));
   });
 }
 export async function sandboxInvoiceFromQuote(businessId: string, table: string, id: string, depositPercent?: number) {

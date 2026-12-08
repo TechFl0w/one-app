@@ -3,6 +3,7 @@ import { clerkClient } from "@clerk/nextjs/server";
 import { isClerkConfigured } from "@/lib/clerkEnv";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { TOKEN_PREFIX } from "@/mcp/tokens";
 import { buildMcpServer } from "@/mcp/server";
@@ -48,9 +49,10 @@ async function viaOAuth(token: string, businessId: string): Promise<{ backend: O
   const { data: m } = await admin.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId).maybeSingle();
   if (!m || !["owner", "admin"].includes(m.role)) return "Only owners and admins of this business can connect AI apps.";
   const owner = { tokenId: "oauth", businessId, userId };
+  const db = tenantDb(businessId, "mcp"); // the AI app works on this business only
   return {
-    backend: supabaseOwnerBackend(admin, businessId, { verifiedManager: true }),
-    approve: (a) => requestApproval(admin, owner, a),
+    backend: supabaseOwnerBackend(db, businessId, { verifiedManager: true }),
+    approve: (a) => requestApproval(db, owner, a),
   };
 }
 
@@ -67,8 +69,9 @@ export async function handleMcp(req: Request, pathBusinessId?: string): Promise<
     const admin = createAdminClient("mcp");
     const owner = await verifyToken(admin, bearer);
     if (!owner || (pathBusinessId && owner.businessId !== pathBusinessId)) return unauthorized(req, pathBusinessId, "Invalid token.");
-    backend = supabaseOwnerBackend(admin, owner.businessId, { verifiedManager: true });
-    approve = (a) => requestApproval(admin, owner, a);
+    const db = tenantDb(owner.businessId, "mcp"); // the token's business only
+    backend = supabaseOwnerBackend(db, owner.businessId, { verifiedManager: true });
+    approve = (a) => requestApproval(db, owner, a);
   } else {
     if (!pathBusinessId) return unauthorized(req, undefined, `Use your business’s own server URL (${mcpBusinessUrl(new URL(req.url).origin, "<business id>")}), shown under Connect AI apps.`);
     const r = await viaOAuth(bearer, pathBusinessId);

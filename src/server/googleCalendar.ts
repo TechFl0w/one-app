@@ -27,8 +27,9 @@ export function signState(v: { businessId: string; personId: string | null; user
 }
 export function readState(state: string): { businessId: string; personId: string | null; userId: string; origin: string } | null {
   const [body, sig] = state.split(".");
-  if (!body || !sig) return null;
-  const want = createHmac("sha256", process.env.GOOGLE_CLIENT_SECRET ?? "").update(body).digest("base64url");
+  // No secret, no state: an HMAC with an empty key could be forged by anyone.
+  if (!body || !sig || !process.env.GOOGLE_CLIENT_SECRET) return null;
+  const want = createHmac("sha256", process.env.GOOGLE_CLIENT_SECRET).update(body).digest("base64url");
   if (sig.length !== want.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
   const v = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { businessId: string; personId: string | null; userId: string; origin: string; at: number };
   return Date.now() - v.at < 15 * 60_000 ? v : null;

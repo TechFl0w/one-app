@@ -1,4 +1,5 @@
 import "server-only";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { after } from "next/server";
 import { assignNumber } from "@/engine/documents";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -126,14 +127,13 @@ function calendarAfterWrite(bp: Blueprint, businessId: string, tableId: string, 
   if (!booking && !client) return;
   try {
     after(async () => {
-      const { createAdminClient } = await import("@/lib/supabase/admin");
-      if (booking) {
+            if (booking) {
         const { syncBooking } = await import("./googleCalendar");
-        await syncBooking(createAdminClient(), bp, businessId, recordId, data, before).catch((e) => console.error("calendar sync", e));
+        await syncBooking(tenantDb(businessId), bp, businessId, recordId, data, before).catch((e) => console.error("calendar sync", e));
       }
       if (client) {
         const { syncContact } = await import("./mailchimp");
-        await syncContact(createAdminClient(), bp, businessId, tableId, data, before).catch((e) => console.error("mailchimp sync", e));
+        await syncContact(tenantDb(businessId), bp, businessId, tableId, data, before).catch((e) => console.error("mailchimp sync", e));
       }
     });
   } catch {

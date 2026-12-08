@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { getCurrentBlueprint } from "./blueprints";
 import { supabaseOwnerBackend } from "./ownerBackend";
 import { recordLabel } from "@/engine/blockData";
@@ -45,10 +46,11 @@ async function load(token: string) {
   const admin = createAdminClient("public");
   const { data: link } = await admin.from("booking_links").select("business_id, record_id").eq("token", token).maybeSingle();
   if (!link) return null;
-  const bp: Blueprint = await getCurrentBlueprint(admin, link.business_id);
+  const db = tenantDb(link.business_id, "public"); // found by the link's token; locked to it from here
+  const bp: Blueprint = await getCurrentBlueprint(db, link.business_id);
   const sc = bp.scheduling;
   if (!sc) return null;
-  const backend = supabaseOwnerBackend(admin, link.business_id);
+  const backend = supabaseOwnerBackend(db, link.business_id);
   const rec = await backend.getRecord(sc.bookings.table, link.record_id).catch(() => null);
   if (!rec) return null;
   return { bp, sc, backend, rec, businessId: link.business_id as string };

@@ -1,7 +1,7 @@
 import "server-only";
 import { resolveTxt } from "node:dns/promises";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { cleanLandingLabel, cleanSiteDomain, domainHosts, guessApex, hasOwnershipToken, ownershipHost, ownershipRecord, pointingRecord, recordName, siteUrls, type SiteDomain, type SiteUrls } from "@/engine/siteAddress";
 
 /**
@@ -110,7 +110,7 @@ export async function siteDomainState(db: SupabaseClient, businessId: string): P
   const d = row && toDomain(row);
   if (!row || !d) return null;
   const call = vercel();
-  const admin = createAdminClient("automation");
+  const admin = tenantDb(businessId);
   const owned = await ownsDomain(d.domain, row.site_domain_token);
   let taken = false;
   if (owned) {
