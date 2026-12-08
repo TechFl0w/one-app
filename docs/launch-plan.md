@@ -52,47 +52,68 @@ A leak between businesses ends the product, so this comes first and stays enforc
 11. **External penetration test** on staging before launch (focus: cross-tenant, custom domains, sandbox escape
     of generated code, customer agent → admin tools).
 
+**Record integrity** — a business's data is one row per record with the values as JSONB (`records.data`).
+Storage and backups are as durable as plain columns; the rules about what a value may be live in the app,
+so the database must enforce them too.
+12. **Direct record writes are checked too.** Any signed-in member can write `records` (and call `patch_record`)
+    through PostgREST with their own token, skipping `validateRecordInput`. Server code writes with that same token
+    on purpose, so RLS backs up every write; moving writes to the service role would weaken isolation. Instead the
+    database validates every write (item 13), so the direct path can only store what the app would accept — and only
+    inside the member's own business, as today.
+13. **Database-level validation.** A trigger checks `records.data` against the business's current blueprint on every
+    write: only known field ids, value types match field types, choice values exist, links point at records of the
+    same business and the linked table. A bug in the app can then not store bad data.
+14. **Unique rules.** `field.unique` in the blueprint, enforced by the database (per business + table + field), with a
+    friendly error.
+15. **Integrity check.** A nightly job (and a control-center view) that reports values that don't match their field,
+    broken links and orphaned files per business.
+16. **Data conversions in change sets.** Changing a field's type, splitting or merging fields converts existing
+    values in batches inside the same change set (undo restores them); values that can't convert are listed for
+    the owner instead of silently kept.
+17. **Blueprint format versions.** A `formatVersion` on every blueprint and an ordered list of upgrade steps run on
+    read and by a one-off job, so changing the blueprint schema never breaks older businesses.
+
 ## Phase 2 — Production infrastructure and our own domain
-12. **Choose the domains** (decision needed), e.g. `oneapp.<tld>` marketing, `app.` the app, `<slug>.<site-domain>`
+18. **Choose the domains** (decision needed), e.g. `oneapp.<tld>` marketing, `app.` the app, `<slug>.<site-domain>`
     for business sites (a separate domain keeps customer sites off our cookie scope), `mail.` / `in.` for email.
-13. **Environments:** production and staging, each with its own Supabase project, Clerk instance, Stripe mode,
+19. **Environments:** production and staging, each with its own Supabase project, Clerk instance, Stripe mode,
     Resend domain, Vercel environment. Previews use staging; never production keys.
-14. **Wire the domain:** Vercel project domains + wildcard for `*.<site-domain>` (needs Vercel nameservers for the
+20. **Wire the domain:** Vercel project domains + wildcard for `*.<site-domain>` (needs Vercel nameservers for the
     wildcard cert); set `NEXT_PUBLIC_APP_URL`, `SITE_DOMAIN`, `EMAIL_SEND_DOMAIN`, `EMAIL_INBOUND_DOMAIN`; delete the
     `buildingwaves.tech` fallbacks (`src/email/compose.ts`, `src/demo/current.ts`) so a missing env fails loudly.
-15. **Clerk production instance** on our domain (DNS records), Supabase third-party auth pointed at it, OAuth apps
+21. **Clerk production instance** on our domain (DNS records), Supabase third-party auth pointed at it, OAuth apps
     for MCP re-registered.
-16. **Re-register every callback** on the new domain: Stripe webhooks (Connect + platform), Resend, Twilio,
+22. **Re-register every callback** on the new domain: Stripe webhooks (Connect + platform), Resend, Twilio,
     Google (and start Google OAuth verification — it takes weeks), Mailchimp, Meta.
-17. **Migrations by CI:** `supabase db push` to staging on merge, to production on release, with a version check
+23. **Migrations by CI:** `supabase db push` to staging on merge, to production on release, with a version check
     at boot. Complete `.env.example` (missing: `SITE_DOMAIN`, `GOOGLE_*`, `ONE_VISITOR_SALT`, …) and an env
     validation at startup (zod).
-18. **Backups:** Supabase PITR on production; a tested restore drill; nightly logical dump to separate storage.
-19. **Observability:** Sentry (with PII scrubbing — no record data in events), structured logs carrying
+24. **Backups:** Supabase PITR on production; a tested restore drill; nightly logical dump to separate storage.
+25. **Observability:** Sentry (with PII scrubbing — no record data in events), structured logs carrying
     `business_id`, uptime checks, alerts on webhook failures and cron lag.
-20. **Abuse limits:** rate limits on sign-up, public booking/forms, public AI, webhooks and MCP; bot protection on
+26. **Abuse limits:** rate limits on sign-up, public booking/forms, public AI, webhooks and MCP; bot protection on
     public forms; per-business caps on outbound email/SMS.
-21. **E2E in CI** against staging (add `playwright` as a devDependency).
+27. **E2E in CI** against staging (add `playwright` as a devDependency).
 
 ## Phase 3 — Stripe: charging for One App
 Connect already lets businesses take payments; what's missing is our own billing.
-22. **Plans and trial** (decision needed: prices, limits, trial length). Stripe Products/Prices; `subscriptions`
+28. **Plans and trial** (decision needed: prices, limits, trial length). Stripe Products/Prices; `subscriptions`
     table (one per business), written only by the webhook.
-23. **Checkout + Customer Portal** for sign-up, upgrade, card change, cancel; Settings › Billing tab.
-24. **Entitlements:** one `entitlements(businessId)` server function used by UI and tools (AI allowance, seats,
+29. **Checkout + Customer Portal** for sign-up, upgrade, card change, cancel; Settings › Billing tab.
+30. **Entitlements:** one `entitlements(businessId)` server function used by UI and tools (AI allowance, seats,
     custom domain, WhatsApp, records); read-only mode when unpaid, never data deletion.
-25. **Webhook hardening:** a `stripe_events` table to dedupe by event id; check `livemode` matches the deployment;
+31. **Webhook hardening:** a `stripe_events` table to dedupe by event id; check `livemode` matches the deployment;
     handle `customer.subscription.*`, `invoice.payment_failed` (dunning emails), `account.application.deauthorized`.
-26. **AI credits** fold into plans (monthly allowance per plan + top-up packs as today).
-27. **Stripe Tax** for our subscriptions; Connect platform profile, live-mode activation, and the
+32. **AI credits** fold into plans (monthly allowance per plan + top-up packs as today).
+33. **Stripe Tax** for our subscriptions; Connect platform profile, live-mode activation, and the
     `PLATFORM_FEE_PERCENT` decision.
 
 ## Phase 4 — Legal and trust (before public sign-up)
-28. Terms, privacy policy, DPA for businesses (we process their customers' data), sub-processor list.
-29. Cookie consent for sites that load tracking pixels (`SiteTracking.tsx`).
-30. **Data export** (whole business: records, files, blueprint as JSON/CSV) and **account deletion**; deleted
+34. Terms, privacy policy, DPA for businesses (we process their customers' data), sub-processor list.
+35. Cookie consent for sites that load tracking pixels (`SiteTracking.tsx`).
+36. **Data export** (whole business: records, files, blueprint as JSON/CSV) and **account deletion**; deleted
     businesses purged from backups after the retention period.
-31. Status page, support address, security contact (`/.well-known/security.txt`).
+37. Status page, support address, security contact (`/.well-known/security.txt`).
 
 ## Phase 5 — Bring your own Supabase (after launch)
 **Recommendation:** don't ship this at launch. Isolation in the shared database, enforced by Phase 1's tests, is
@@ -123,6 +144,6 @@ How it would work:
 - [ ] `TEST_API_TOKEN` unset in production; no test keys in production env
 
 ## Decisions needed
-1. Product domain and business-site domain names.
-2. Plans: prices, what each includes, trial length, platform fee on Connect payments.
-3. Bring-your-own Supabase: confirm it comes after launch as a premium option (recommended), or required at launch.
+7. Product domain and business-site domain names.
+8. Plans: prices, what each includes, trial length, platform fee on Connect payments.
+9. Bring-your-own Supabase: confirm it comes after launch as a premium option (recommended), or required at launch.
