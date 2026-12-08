@@ -80,6 +80,24 @@ export function recordName(host: string, apex: string): string {
   return host.endsWith(`.${apex}`) ? host.slice(0, -apex.length - 1) : host;
 }
 
+/**
+ * Proof that the business controls the domain: a TXT record `_one-verify.<domain>` holding its
+ * token. Hosting (Vercel) only checks which *account* owns a domain, and every business shares
+ * One App's, so without this the first business to type a domain would get its traffic.
+ */
+export const ownershipHost = (domain: string) => `_one-verify.${domain}`;
+export const ownershipValue = (token: string) => `one-verify=${token}`;
+
+export function ownershipRecord(domain: string, token: string, apex: string = guessApex(domain)): { type: string; name: string; value: string } {
+  return { type: "TXT", name: recordName(ownershipHost(domain), apex), value: ownershipValue(token) };
+}
+
+/** Whether TXT answers (as `dns.resolveTxt` returns them: chunks per record) hold the token. */
+export function hasOwnershipToken(txt: string[][], token: string): boolean {
+  if (!/^[a-f0-9]{32}$/.test(token)) return false;
+  return txt.some((chunks) => chunks.join("").trim() === ownershipValue(token));
+}
+
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/;
 const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 

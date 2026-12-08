@@ -1,12 +1,19 @@
 import "server-only";
+import { resolveTxt } from "node:dns/promises";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { cleanLandingLabel, cleanSiteDomain, domainHosts, guessApex, pointingRecord, recordName, siteUrls, type SiteDomain, type SiteUrls } from "@/engine/siteAddress";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { cleanLandingLabel, cleanSiteDomain, domainHosts, guessApex, hasOwnershipToken, ownershipHost, ownershipRecord, pointingRecord, recordName, siteUrls, type SiteDomain, type SiteUrls } from "@/engine/siteAddress";
 
 /**
  * The owner's own domain for the website and landing pages. Each host (example.com, www, go.)
  * is added to this app's Vercel project, which issues its certificate; the owner adds the DNS
  * records shown. Links switch to the domain only once Vercel says every host works, so nothing
  * shared before then breaks.
+ *
+ * A host is only served once the business proved it controls the domain (TXT `_one-verify.<domain>`
+ * with its token; `site_hosts`), so nobody can take over a domain by typing it first, or claim
+ * www./go. of someone else's. Slug and domain columns are written only through the
+ * connect/disconnect/verify functions (supabase/migrations/20261223000000_site_hosts.sql).
  *
  * Server env: VERCEL_API_TOKEN, VERCEL_PROJECT_ID, VERCEL_TEAM_ID (optional). Without them the
  * domain is saved and its records shown, and someone adds the hosts in Vercel by hand.
@@ -25,21 +32,25 @@ export interface SiteDomainState extends SiteDomain {
   hosts: HostState[];
   /** False when this server can't add domains itself (no Vercel token). */
   automatic: boolean;
+  /** The ownership TXT record was found (the domain is this business's). */
+  owned: boolean;
+  /** Another business already serves this domain. */
+  taken: boolean;
 }
 
-type Row = { slug: string; site_domain: string | null; site_domain_landing: string; site_domain_root: boolean; site_domain_status: string | null };
+type Row = { slug: string; site_domain: string | null; site_domain_landing: string; site_domain_root: boolean; site_domain_status: string | null; site_domain_token: string };
 
 const env = () => ({ appUrl: process.env.NEXT_PUBLIC_APP_URL ?? "", siteDomain: process.env.SITE_DOMAIN?.toLowerCase() || undefined });
 
-const toDomain = (r: Row): SiteDomain | null => (r.site_domain ? { domain: r.site_domain, landing: r.site_domain_landing, root: r.site_domain_root, verified: r.site_domain_status === "verified" } : null);
+const toDomain = (r: Omit<Row, "site_domain_token">): SiteDomain | null => (r.site_domain ? { domain: r.site_domain, landing: r.site_domain_landing, root: r.site_domain_root, verified: r.site_domain_status === "verified" } : null);
 
 async function load(db: SupabaseClient, businessId: string): Promise<Row | null> {
-  const { data } = await db.from("booking_pages").select("slug, site_domain, site_domain_landing, site_domain_root, site_domain_status").eq("business_id", businessId).maybeSingle();
+  const { data } = await db.from("booking_pages").select("slug, site_domain, site_domain_landing, site_domain_root, site_domain_status, site_domain_token").eq("business_id", businessId).maybeSingle();
   return (data as Row | null) ?? null;
 }
 
 /** The website's and landing pages' live addresses (the owner's domain once it works). */
-export function urlsFor(row: Row): SiteUrls {
+export function urlsFor(row: Omit<Row, "site_domain_token">): SiteUrls {
   return siteUrls(row.slug, env(), toDomain(row));
 }
 
@@ -83,16 +94,47 @@ async function hostState(call: ReturnType<typeof vercel>, h: { host: string; kin
   return { ...h, ok: verified && !misconfigured, records: [...(misconfigured ? [pointing] : []), ...(verified ? [] : txt)] };
 }
 
-/** The domain, each host's status and the records still missing (fresh from Vercel). */
+/** Whether the domain's ownership TXT record holds this business's token (fresh DNS lookup). */
+async function ownsDomain(domain: string, token: string): Promise<boolean> {
+  const txt = await resolveTxt(ownershipHost(domain)).catch(() => [] as string[][]);
+  return hasOwnershipToken(txt, token);
+}
+
+/**
+ * The domain, each host's status and the records still missing (fresh from DNS and Vercel).
+ * Once the ownership record is found, the hosts are marked verified (and get served); links
+ * switch to the domain once hosting also works.
+ */
 export async function siteDomainState(db: SupabaseClient, businessId: string): Promise<SiteDomainState | null> {
   const row = await load(db, businessId);
   const d = row && toDomain(row);
   if (!row || !d) return null;
   const call = vercel();
-  const hosts = await Promise.all(domainHosts(d).map((h) => hostState(call, h).catch(() => ({ ...h, ok: false, records: [] }))));
-  const verified = !!call && hosts.every((h) => h.ok);
-  if (call && verified !== d.verified) await db.from("booking_pages").update({ site_domain_status: verified ? "verified" : "pending" }).eq("business_id", businessId);
-  return { ...d, verified: call ? verified : d.verified, hosts, automatic: !!call };
+  const admin = createAdminClient("automation");
+  const owned = await ownsDomain(d.domain, row.site_domain_token);
+  let taken = false;
+  if (owned) {
+    const { error } = await admin.rpc("verify_site_domain", { p_business_id: businessId });
+    if (error) taken = error.code === "23505";
+    if (error && !taken) throw new Error(`Couldn’t verify the domain: ${error.message}`);
+  }
+  const proof = owned ? [] : [ownershipRecord(d.domain, row.site_domain_token)];
+  const hosts = await Promise.all(
+    domainHosts(d).map(async (h) => {
+      const s = await hostState(call, h).catch(() => ({ ...h, ok: false, records: [] as HostState["records"] }));
+      return { ...s, ok: s.ok && owned && !taken, records: [...proof, ...s.records] };
+    }),
+  );
+  // Without a Vercel token someone switches hosts on by hand and marks the domain verified.
+  const verified = owned && !taken && (call ? hosts.every((h) => h.ok) : d.verified);
+  if (call && verified !== d.verified) await admin.from("booking_pages").update({ site_domain_status: verified ? "verified" : "pending" }).eq("business_id", businessId);
+  return { ...d, verified, hosts, automatic: !!call, owned, taken };
+}
+
+/** Takes hosts no business claims any more off the Vercel project. */
+async function release(call: ReturnType<typeof vercel>, hosts: unknown) {
+  if (!call || !Array.isArray(hosts)) return;
+  for (const host of hosts) if (typeof host === "string") await call("DELETE", `/v9/projects/{project}/domains/${host}`).catch(() => undefined);
 }
 
 /** Connects (or changes) the domain: saves it and adds its hosts to the Vercel project. */
@@ -104,21 +146,21 @@ export async function connectSiteDomain(db: SupabaseClient, businessId: string, 
   const landing = !input.root && guessApex(domain) !== domain ? "" : cleanLandingLabel(input.landing ?? "");
   // "" is valid (on the domain itself); only null means the label can't be used.
   if (landing === null) throw new Error("The landing pages’ subdomain can use letters, numbers and dashes — like go or offers");
-  const old = await load(db, businessId);
-  if (!old) throw new Error("Only owners and admins can connect a domain");
-  const call = vercel();
-  const before = toDomain(old);
   const next = { domain, landing, root: input.root };
-  // Hosts this change drops come off the project; new ones go on.
-  const keep = new Set(domainHosts(next).map((h) => h.host));
-  if (call && before) for (const h of domainHosts(before)) if (!keep.has(h.host)) await call("DELETE", `/v9/projects/{project}/domains/${h.host}`).catch(() => undefined);
-  const { error } = await db.from("booking_pages").update({ site_domain: domain, site_domain_landing: landing, site_domain_root: input.root, site_domain_status: "pending" }).eq("business_id", businessId);
-  if (error) throw new Error(/duplicate|unique/i.test(error.message) ? "That domain is already connected to another business." : `Couldn’t save the domain: ${error.message}`);
+  const hosts = domainHosts(next);
+  // The database checks the role, records the hosts (unverified until the TXT record is found)
+  // and says which old hosts nobody claims any more.
+  const { data: dropped, error } = await db.rpc("connect_site_domain", { p_business_id: businessId, p_domain: domain, p_landing: landing, p_root: input.root, p_hosts: hosts });
+  if (error) throw new Error(error.code === "42501" ? "Only owners and admins can connect a domain" : `Couldn’t save the domain: ${error.message}`);
+  const call = vercel();
+  await release(call, dropped);
   if (call) {
-    for (const h of domainHosts(next)) {
+    for (const h of hosts) {
       const r = await call("POST", "/v10/projects/{project}/domains", { name: h.host });
-      const code = (r.json.error as { code?: string } | undefined)?.code;
-      if (!r.ok && r.status !== 409 && code !== "domain_already_in_use_by_project" && code !== "domain_already_exists") {
+      // Already on this project (another business claims it too, or a retry) is fine: only the
+      // business that proves ownership gets it served. In use anywhere else (another Vercel
+      // account or project) is an error.
+      if (!r.ok && !(r.status === 409 && (await call("GET", `/v9/projects/{project}/domains/${h.host}`)).ok)) {
         const msg = (r.json.error as { message?: string } | undefined)?.message;
         throw new Error(`Couldn’t add ${h.host}: ${msg ?? `error ${r.status}`}`);
       }
@@ -127,9 +169,7 @@ export async function connectSiteDomain(db: SupabaseClient, businessId: string, 
 }
 
 export async function disconnectSiteDomain(db: SupabaseClient, businessId: string): Promise<void> {
-  const row = await load(db, businessId);
-  const d = row && toDomain(row);
-  const call = vercel();
-  if (d && call) for (const h of domainHosts(d)) await call("DELETE", `/v9/projects/{project}/domains/${h.host}`).catch(() => undefined);
-  await db.from("booking_pages").update({ site_domain: null, site_domain_status: null }).eq("business_id", businessId);
+  const { data: dropped, error } = await db.rpc("disconnect_site_domain", { p_business_id: businessId });
+  if (error) throw new Error(`Couldn’t disconnect the domain: ${error.message}`);
+  await release(vercel(), dropped);
 }

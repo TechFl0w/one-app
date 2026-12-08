@@ -86,9 +86,12 @@ export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { 
               </li>
             ))}
           </ul>
-          {!state.verified && records.length > 0 && (
+          {state.taken && (
+            <p className="border-t border-line px-4 py-3 text-[13px] text-warn">Another business on One App already uses {state.domain}. If it’s yours, remove it from that business first (or contact support).</p>
+          )}
+          {!state.verified && !state.taken && records.length > 0 && (
             <div className="border-t border-line p-4">
-              <p className="mb-2 text-[13px] text-muted">Add these at your domain provider (GoDaddy, Namecheap, Cloudflare…), then come back to this tab — it checks again each time. DNS can take up to an hour.</p>
+              <p className="mb-2 text-[13px] text-muted">Add these at your domain provider (GoDaddy, Namecheap, Cloudflare…), then come back to this tab — it checks again each time. DNS can take up to an hour. The TXT record proves the domain is yours; keep it in place.</p>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-[13px]">
                   <thead className="text-faint">

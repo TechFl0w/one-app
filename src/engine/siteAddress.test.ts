@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanLandingLabel, cleanSiteDomain, domainHosts, guessApex, pointingRecord, sitePath, siteUrls } from "./siteAddress";
+import { cleanLandingLabel, cleanSiteDomain, domainHosts, guessApex, hasOwnershipToken, ownershipRecord, pointingRecord, sitePath, siteUrls } from "./siteAddress";
 
 const env = { appUrl: "https://app.oneapp.com/" };
 const custom = { domain: "vanchiro.com", landing: "go", root: true, verified: true };
@@ -76,5 +76,20 @@ describe("sitePath", () => {
   it("sends the bare landing subdomain to the website", () => {
     expect(sitePath("landing", "van-chiro", "/", "https://vanchiro.com", { root: true })).toEqual({ redirect: "https://vanchiro.com" });
     expect(sitePath("landing", "van-chiro", "/headaches", "https://vanchiro.com")).toEqual({ rewrite: "/s/van-chiro/headaches" });
+  });
+});
+
+describe("domain ownership", () => {
+  const token = "0123456789abcdef0123456789abcdef";
+  it("asks for a TXT record named relative to the registered domain", () => {
+    expect(ownershipRecord("vanchiro.com", token)).toEqual({ type: "TXT", name: "_one-verify", value: `one-verify=${token}` });
+    expect(ownershipRecord("offers.vanchiro.co.uk", token)).toEqual({ type: "TXT", name: "_one-verify.offers", value: `one-verify=${token}` });
+  });
+  it("accepts only this business's token, also when split into chunks", () => {
+    expect(hasOwnershipToken([["v=spf1 -all"], ["one-verify=", token]], token)).toBe(true);
+    expect(hasOwnershipToken([[`one-verify=${token}`]], "ffffffffffffffffffffffffffffffff")).toBe(false);
+    expect(hasOwnershipToken([[`one-verify=${token}x`]], token)).toBe(false);
+    expect(hasOwnershipToken([], token)).toBe(false);
+    expect(hasOwnershipToken([["one-verify="]], "")).toBe(false);
   });
 });
