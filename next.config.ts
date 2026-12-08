@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 // Version of the sandbox scripts (built by scripts/build-sandbox.mjs before next): their URLs carry
 // it, so browsers can cache them for good and still get each new build.
@@ -8,6 +8,13 @@ const sandboxVersion = (() => {
   const h = createHash("sha256");
   for (const f of ["public/sandbox/runtime.js", "public/sandbox/tailwind.js", "public/sandbox/kit.css"]) if (existsSync(f)) h.update(readFileSync(f));
   return h.digest("hex").slice(0, 12);
+})();
+
+// The newest migration this build expects the database to have (shown by /api/health).
+const schemaVersion = (() => {
+  const dir = "supabase/migrations";
+  if (!existsSync(dir)) return "";
+  return readdirSync(dir).filter((f) => /^\d+_.*\.sql$/.test(f)).map((f) => f.split("_")[0]).sort().at(-1) ?? "";
 })();
 
 const nextConfig: NextConfig = {
@@ -21,7 +28,7 @@ const nextConfig: NextConfig = {
   // Screen styles are compiled on the server from these stylesheets.
   outputFileTracingIncludes: { "/**": ["./node_modules/typescript/lib/lib.*.d.ts", "./src/sandbox/tailwind-theme.css", "./node_modules/tailwindcss/*.css"] },
   // OAuth discovery for the MCP server (RFC 9728) lives under /.well-known.
-  env: { NEXT_PUBLIC_SANDBOX_VERSION: sandboxVersion },
+  env: { NEXT_PUBLIC_SANDBOX_VERSION: sandboxVersion, ONE_SCHEMA_VERSION: schemaVersion },
   async headers() {
     return [{ source: "/sandbox/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] }];
   },

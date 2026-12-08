@@ -15,6 +15,7 @@ const RAW_ADMIN_CLIENT = [
   "src/app/api/cron/automations/route.ts",
   "src/app/api/cron/integrity/route.ts",
   "src/app/api/fn/kit/route.ts",
+  "src/app/api/health/route.ts",
   "src/app/api/test/businesses/\\[id\\]/clock/route.ts",
   "src/app/api/test/businesses/\\[id\\]/outbox/route.ts",
   "src/app/api/test/businesses/\\[id\\]/route.ts",

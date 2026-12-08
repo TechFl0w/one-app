@@ -57,6 +57,7 @@ const TABLES: Record<string, "members" | "server"> = {
   integrity_findings: "server",
   integrity_checks: "server",
   rate_limits: "server",
+  system_heartbeats: "server",
   records: "members",
   site_hosts: "server",
   site_page_stats: "members",
@@ -67,7 +68,7 @@ const TABLES: Record<string, "members" | "server"> = {
 };
 
 /** Tables with no business_id: who may see them. */
-const PLATFORM_TABLES = new Set(["businesses", "platform_learnings", "public_ai_usage"]);
+const PLATFORM_TABLES = new Set(["businesses", "platform_learnings", "public_ai_usage", "system_heartbeats"]);
 
 /**
  * SECURITY DEFINER functions (they bypass RLS) that signed-in users or visitors may call, and why
