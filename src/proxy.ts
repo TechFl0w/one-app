@@ -30,7 +30,9 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     if (site?.kind === "forward" && site.forward_to) {
       // An old landing address: the same page on the current one, ad tracking parameters and all.
       // Temporary (307), so browsers don't remember it if the address is ever used again.
-      return NextResponse.redirect(forwardUrl(site.forward_to, path, request.nextUrl.search), 307);
+      // Its front page goes straight to the landing page it opens (go.example.com/headache).
+      const front = (path === "/" || path === "") && site.landing_home ? `/${site.landing_home}` : path;
+      return NextResponse.redirect(forwardUrl(site.forward_to, front, request.nextUrl.search), 307);
     }
     if (site && site.kind !== "forward") {
       if (path.startsWith("/book/") || path.startsWith("/_next/") || path.startsWith("/api/")) return NextResponse.next();
