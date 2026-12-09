@@ -139,6 +139,22 @@ Connect already lets businesses take payments; what's missing is our own billing
 33. **Stripe Tax** for our subscriptions; Connect platform profile, live-mode activation, and the
     `PLATFORM_FEE_PERCENT` decision.
 
+**Status (code done; decisions and Stripe setup next — `docs/go-live.md` step 5):**
+- 28: `src/billing/plans.ts` — Starter and Pro with **placeholder limits** and a 14-day trial, no card needed.
+  Prices come from Stripe by lookup key. `subscriptions` (one per business, server-written) and `stripe_events`.
+  Billing is off until `ONE_BILLING=on`.
+- 29: Settings › Billing — plan cards, Checkout (trial days carry over), the Customer Portal. Owner only.
+- 30: `entitlements` (`src/billing/entitlements.ts`, derived on read) and the guards in `src/server/billing.ts`:
+  a lapsed plan makes the business **read-only** (records, setup, imports, messages, automations) — never
+  deleted; customer payments still land. Pro-only: own website domain, WhatsApp. A banner across the app.
+- 31: the webhook skips handled events, refuses the other mode, syncs plan subscriptions out-of-order safely,
+  notifies the owner of failed payments, and turns payments off on `account.application.deauthorized`.
+- 32: the plan's monthly AI amount, then bought credit (`src/billing/allowance.ts`).
+- 33: Stripe Tax on our subscriptions with `ONE_STRIPE_TAX=on`.
+- **Decisions needed:** plan names, prices, limits (people, AI per month, which features), trial length,
+  `PLATFORM_FEE_PERCENT`. **Not built yet:** seat limits apply once team invites exist (`assertSeatFree` is
+  ready); one trial per owner (today each new business gets its own trial).
+
 ## Phase 4 — Legal and trust (before public sign-up)
 34. Terms, privacy policy, DPA for businesses (we process their customers' data), sub-processor list.
 35. Cookie consent for sites that load tracking pixels (`SiteTracking.tsx`).

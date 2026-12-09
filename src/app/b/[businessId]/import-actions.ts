@@ -1,5 +1,6 @@
 "use server";
 
+import { assertWritable } from "@/server/billing";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { commitChangeSet, getCurrentBlueprint } from "@/server/blueprints";
@@ -31,6 +32,7 @@ export async function importSpreadsheet(businessId: string, req: ImportRequest):
     const dateOrder: DateOrder = req.dateOrder === "dmy" ? "dmy" : "mdy";
     const supabase = await createClient({ source: "import" });
     let bp = await getCurrentBlueprint(supabase, businessId);
+    await assertWritable(businessId);
     let table: Table;
     let mapping: (string | null)[];
     let pageId: string | undefined;

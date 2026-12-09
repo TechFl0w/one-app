@@ -75,6 +75,10 @@ export function checkEnv(env: Env = process.env): EnvReport {
   if (!prod && stripeModes.includes("live")) errors.push("Stripe: live keys outside production — use test keys in previews and locally");
   if (prod && /^pk_test_/.test(env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "")) errors.push("Clerk: a development instance in production");
   if (prod && set(env.TEST_API_TOKEN)) errors.push("TEST_API_TOKEN must not be set in production (it opens the test API)");
+  // One App's own billing needs Stripe; production without it gives everything away (a warning, so a soft launch can run free).
+  if (set(env.ONE_BILLING) && env.ONE_BILLING !== "on") errors.push("ONE_BILLING should be on, or not set");
+  if (env.ONE_BILLING === "on" && !set(env.STRIPE_SECRET_KEY)) errors.push("ONE_BILLING is on but Stripe isn't set up (STRIPE_SECRET_KEY)");
+  if (prod && env.ONE_BILLING !== "on") warnings.push("Billing is off (ONE_BILLING): every business has everything for free");
   if (prod && set(env.ONE_LOCAL_FUNCTION_RUNNER)) errors.push("ONE_LOCAL_FUNCTION_RUNNER must not be set in production (generated code would run outside the sandbox)");
 
   if (set(env.NEXT_PUBLIC_APP_URL) && set(env.SITE_DOMAIN)) {

@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { log } from "@/lib/log";
-import { entitlementsFor, PlanLimitError, ReadOnlyError, type Entitlements, type SubscriptionRow } from "@/billing/entitlements";
+import { entitlementsFor, planNotice, PlanLimitError, ReadOnlyError, type Entitlements, type SubscriptionRow } from "@/billing/entitlements";
 import { billingEnabled, PLANS, TRIAL_DAYS, type PlanId } from "@/billing/plans";
 
 /**
@@ -74,4 +74,21 @@ export async function assertSeatFree(businessId: string, current: number): Promi
   if (e.readOnly) throw new ReadOnlyError();
   if (e.seats === null || current < e.seats) return;
   throw new PlanLimitError(`Your plan includes ${e.seats} ${e.seats === 1 ? "person" : "people"}. Upgrade in Settings › Billing to add more.`);
+}
+
+/** Businesses whose plan has lapsed, for background jobs that loop over every business (service-role `admin`). */
+export async function lockedBusinesses(admin: SupabaseClient, now = new Date()): Promise<Set<string>> {
+  if (!billingEnabled()) return new Set();
+  const { data, error } = await admin.from("subscriptions").select(`business_id, ${COLUMNS}`).limit(100000);
+  if (error) {
+    log.error("billing.locked_unavailable", {}, error);
+    return new Set();
+  }
+  return new Set(((data ?? []) as (SubscriptionRow & { business_id: string })[]).filter((r) => entitlementsFor(r, { enabled: true, now }).readOnly).map((r) => r.business_id));
+}
+
+/** For the banner across the app. */
+export async function planBanner(businessId: string): Promise<{ notice: string | null; readOnly: boolean; standing: Entitlements["standing"] }> {
+  const e = await getEntitlements(businessId);
+  return { notice: planNotice(e), readOnly: e.readOnly, standing: e.standing };
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { assertWritable } from "./billing";
 import { componentsOn, restorePageOps, touchesPage } from "@/engine/pageHistory";
 import { checkReferences } from "@/codegen/references";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -104,6 +105,8 @@ async function commit(
   undoes?: string,
   recordChanges: RecordChange[] = [],
 ): Promise<string> {
+  // UI edits, the assistant, undo and restores all come through here.
+  await assertWritable(businessId);
   const { data, error } = await supabase.rpc("commit_blueprint_version", {
     p_business_id: businessId,
     p_expected_version: expectedVersion,

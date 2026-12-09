@@ -49,4 +49,11 @@ describe("environment check", () => {
       expect.stringMatching(/live keys outside production/),
     ]);
   });
+
+  it("billing needs Stripe; production without billing only warns", () => {
+    expect(checkEnv({ ...PROD, ONE_BILLING: "on" }).warnings.join()).not.toMatch(/Billing is off/);
+    expect(checkEnv(PROD).warnings).toContain("Billing is off (ONE_BILLING): every business has everything for free");
+    expect(checkEnv({ ...PROD, ONE_BILLING: "yes" }).errors).toContain("ONE_BILLING should be on, or not set");
+    expect(checkEnv({ VERCEL_ENV: "preview", ONE_BILLING: "on" }).errors).toContain("ONE_BILLING is on but Stripe isn't set up (STRIPE_SECRET_KEY)");
+  });
 });

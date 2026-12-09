@@ -75,10 +75,25 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 - [ ] Staging uses test mode; production uses live mode (activate the account, Connect platform profile).
 - [ ] Connect → settings: platform name, icon, branding colour; country `STRIPE_DEFAULT_COUNTRY`.
 - [ ] Webhook 1 — **Connected accounts**, URL `https://app.oneapp.com/api/webhooks/stripe`, events:
-      `account.updated`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
-      `checkout.session.expired`, `charge.refunded` → `STRIPE_WEBHOOK_SECRET`.
+      `account.updated`, `account.application.deauthorized`, `checkout.session.completed`,
+      `checkout.session.async_payment_succeeded`, `checkout.session.expired`, `charge.refunded`,
+      `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`,
+      `customer.subscription.deleted` → `STRIPE_WEBHOOK_SECRET`.
 - [ ] Webhook 2 — **Your account**, same URL, events `checkout.session.completed`,
-      `checkout.session.async_payment_succeeded` (AI credit purchases) → `STRIPE_PLATFORM_WEBHOOK_SECRET`.
+      `checkout.session.async_payment_succeeded` (AI credit), `customer.subscription.created`,
+      `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`,
+      `customer.subscription.resumed`, `invoice.payment_failed` (plans) → `STRIPE_PLATFORM_WEBHOOK_SECRET`.
+- [ ] **Our plans** (Settings › Billing; `src/billing/plans.ts`): Product catalog → a product per plan with a
+      monthly price whose **lookup key** is `one_starter_monthly` / `one_pro_monthly`. Change a price by
+      making a new price and moving the lookup key to it ("transfer lookup key").
+- [ ] Settings → Billing → **Customer portal**: allow updating payment method, viewing invoices,
+      cancelling (at period end), and switching between the plan products.
+- [ ] Settings → Billing → **Subscriptions and emails**: Smart Retries on; after all retries fail, mark the
+      subscription **unpaid** (the business turns read-only — never deleted); send emails for failed
+      payments and expiring cards.
+- [ ] Tax: Stripe Tax → register where we must collect, then `ONE_STRIPE_TAX=on`.
+- [ ] Turn billing on: `ONE_BILLING=on`. Every business without a plan gets a fresh 14-day trial from
+      that moment (the first time it's opened, or the next nightly job).
 - [ ] Keys → `STRIPE_SECRET_KEY`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`. Decide `PLATFORM_FEE_PERCENT`.
 - [ ] Test: a booking deposit end to end in staging; send a test event from the dashboard to prod.
 

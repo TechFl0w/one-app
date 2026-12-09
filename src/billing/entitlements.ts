@@ -81,3 +81,11 @@ export class PlanLimitError extends Error {
     this.name = "PlanLimitError";
   }
 }
+
+/** The one line the app shows across the top, if any: a lapsed or failing plan, a stop date, a trial in its last 3 days. */
+export function planNotice(e: Entitlements, now = new Date()): string | null {
+  if (e.message) return e.message;
+  if (e.standing !== "trial" || !e.trialEndsAt) return null;
+  const days = Math.ceil((new Date(e.trialEndsAt).getTime() - now.getTime()) / 86_400_000);
+  return days <= 3 ? `Your free trial ends in ${days} ${days === 1 ? "day" : "days"}. Choose a plan to keep everything running.` : null;
+}

@@ -1,4 +1,5 @@
 import "server-only";
+import { assertFeature } from "./billing";
 import { resolveTxt } from "node:dns/promises";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { tenantDb } from "@/lib/supabase/tenant";
@@ -146,6 +147,7 @@ export async function connectSiteDomain(db: SupabaseClient, businessId: string, 
   const landing = !input.root && guessApex(domain) !== domain ? "" : cleanLandingLabel(input.landing ?? "");
   // "" is valid (on the domain itself); only null means the label can't be used.
   if (landing === null) throw new Error("The landing pages’ subdomain can use letters, numbers and dashes — like go or offers");
+  await assertFeature(businessId, "customDomain");
   const next = { domain, landing, root: input.root };
   const hosts = domainHosts(next);
   // The database checks the role, records the hosts (unverified until the TXT record is found)

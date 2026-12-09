@@ -2,6 +2,7 @@
 
 import { publicSite } from "@/server/site";
 import { RecordError } from "@/engine/records";
+import { getEntitlements } from "@/server/billing";
 import { optInValues } from "@/integrations/consent";
 import { leadSource, sourceField } from "@/engine/site";
 import { countSiteEvent } from "@/server/siteStats";
@@ -15,6 +16,7 @@ export async function submitContact(slug: string, _prev: { ok?: boolean; message
   const s = await publicSite(slug);
   const c = s?.blueprint.site?.contact;
   if (!s || !c) return { message: "This form isn’t available right now." };
+  if ((await getEntitlements(s.businessId)).readOnly) return { message: "This form isn’t available right now." };
   if (!(await publicAllowed(s.businessId, "contact", LIMITS.contactPerVisitor, LIMITS.contactPerBusiness))) return { message: "Too many messages from here just now. Please wait a few minutes and try again." };
   const name = String(form.get("name") ?? "").trim().slice(0, 100);
   const email = String(form.get("email") ?? "").trim().slice(0, 200);

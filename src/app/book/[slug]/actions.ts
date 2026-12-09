@@ -4,6 +4,7 @@ import { availableSlots, bookSlot, catalog, daysWithSlots } from "@/booking/serv
 import { memoryBackend } from "@/agent/memoryBackend";
 import { demoBlueprint, demoRecords } from "@/demo/salon";
 import { RecordError } from "@/engine/records";
+import { ReadOnlyError } from "@/billing/entitlements";
 import { publicBooking } from "@/server/bookingPage";
 import { headers } from "next/headers";
 import { tenantDb } from "@/lib/supabase/tenant";
@@ -30,7 +31,9 @@ async function resolve(slug: string) {
   return r ? { ...r, demo: false } : null;
 }
 
-const fail = (e: unknown) => ({ error: e instanceof RecordError ? e.message : "Something went wrong. Please try again." });
+const fail = (e: unknown) => ({
+  error: e instanceof ReadOnlyError ? "Online booking is paused right now. Please contact the business directly." : e instanceof RecordError ? e.message : "Something went wrong. Please try again.",
+});
 
 export async function loadCatalog(slug: string) {
   const r = await resolve(slug);

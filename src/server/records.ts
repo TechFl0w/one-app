@@ -1,5 +1,6 @@
 import "server-only";
 import { tenantDb } from "@/lib/supabase/tenant";
+import { assertWritable } from "./billing";
 import { after } from "next/server";
 import { assignNumber } from "@/engine/documents";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -95,6 +96,7 @@ export async function createRecord(
   tableId: string,
   input: unknown,
 ): Promise<RecordRow> {
+  await assertWritable(businessId);
   const bp = await getCurrentBlueprint(supabase, businessId);
   const table = tableOrThrow(bp, tableId);
   // Quotes and invoices get the next number when they're created without one.
@@ -152,6 +154,7 @@ export async function updateRecord(
   opts: { confirmed?: boolean } = {},
 ): Promise<RecordRow> {
   checkId(recordId);
+  await assertWritable(businessId);
   const bp = await getCurrentBlueprint(supabase, businessId);
   const table = tableOrThrow(bp, tableId);
   const patch = validateRecordInput(table, await fillInput(table, input, loader(supabase, businessId)), "update");
@@ -188,6 +191,7 @@ export async function deleteRecord(
 ): Promise<void> {
   checkId(recordId);
   if (!opts.confirmed) throw new RecordError("needs_confirmation", "Deleting a record needs confirmation");
+  await assertWritable(businessId);
   const { data, error } = await supabase
     .from("records")
     .delete()

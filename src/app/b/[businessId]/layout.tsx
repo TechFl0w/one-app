@@ -7,6 +7,7 @@ import { ShareBooking } from "@/components/booking/ShareBooking";
 import { ensureBookingPage } from "@/server/bookingPage";
 import { forBrowser } from "@/server/clientBlueprint";
 import { getBusinessContext } from "@/server/context";
+import { planBanner } from "@/server/billing";
 import { supabaseStore } from "@/server/store";
 import { withComputed } from "@/engine/computed";
 import { menuCounts } from "@/engine/menuCounts";
@@ -54,6 +55,9 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
   const todo = [takesMoney && account !== undefined && !account?.chargesEnabled, !blueprint.site && !blueprint.scheduling].filter(Boolean).length;
   // The chat panel opens on the owner's most recent chat.
   const { id: chatId, transcript } = userId ? await loadConversation(supabase, businessId, userId).catch(() => ({ id: null, transcript: [] })) : { id: null, transcript: [] };
+  // The plan: a lapsed or failing plan, a stop date, or a trial in its last days.
+  const plan = await planBanner(businessId);
+  const planNotice = plan.notice;
   return (
     <AppShell
       sandbox={{
@@ -122,6 +126,15 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
         </div>
       }
     >
+      {planNotice && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-line bg-card px-4 py-2.5 text-sm">
+          <span className={`font-medium ${plan.readOnly ? "text-bad" : "text-warn"}`}>{plan.readOnly ? "Read-only" : plan.standing === "trial" ? "Trial" : "Billing"}</span>
+          <span className="flex-1">{planNotice}</span>
+          <Link href={`/b/${businessId}/settings/billing`} className="font-medium text-accent hover:underline">
+            {plan.readOnly ? "Choose a plan" : "Billing"}
+          </Link>
+        </div>
+      )}
       {children}
     </AppShell>
   );
