@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, FileSpreadsheet } from "lucide-react";
+import { ChevronRight, Download, FileSpreadsheet } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { aiAllowanceLeft, usageThisMonth } from "@/server/ownerChat";
 import { AI_MODELS, aiModelInfo, resolveAiModel } from "@/agent/models";
@@ -109,6 +109,14 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
           <span className="flex-1"><span className="block text-sm font-medium">Import a spreadsheet</span><span className="block text-[13px] text-muted">Bring in clients, products, anything</span></span>
           <ChevronRight className="h-4 w-4 text-faint" />
         </Link>
+        {manager && (
+          // A plain link: the browser downloads the zip as it's built.
+          <a href={`${base}/export`} download className="flex items-center gap-3 border-t border-line px-4 py-3 hover:bg-ink/[0.025]">
+            <Download className="h-4 w-4 text-muted" />
+            <span className="flex-1"><span className="block text-sm font-medium">Download everything</span><span className="block text-[13px] text-muted">Every table (spreadsheet and JSON), files, messages and the setup, in one .zip</span></span>
+            <ChevronRight className="h-4 w-4 text-faint" />
+          </a>
+        )}
       </section>
 
       {role?.role === "owner" && (

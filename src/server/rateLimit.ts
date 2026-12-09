@@ -22,6 +22,8 @@ export const LIMITS = {
   mcpPerBusiness: { limit: 600, windowSeconds: 60 },
   /** Inbound webhooks to one generated function. */
   hookPerFunction: { limit: 120, windowSeconds: 60 },
+  /** Whole-business exports (heavy). */
+  exportsPerBusiness: { limit: 6, windowSeconds: 3600 },
   /** Outbound messages per business per day. */
   emailsPerDay: { limit: Number(process.env.ONE_MAX_EMAILS_PER_DAY ?? 500), windowSeconds: 86400 },
   messagesPerDay: { limit: Number(process.env.ONE_MAX_MESSAGES_PER_DAY ?? 300), windowSeconds: 86400 },
