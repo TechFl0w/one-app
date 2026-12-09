@@ -56,4 +56,13 @@ describe("environment check", () => {
     expect(checkEnv({ ...PROD, ONE_BILLING: "yes" }).errors).toContain("ONE_BILLING should be on, or not set");
     expect(checkEnv({ VERCEL_ENV: "preview", ONE_BILLING: "on" }).errors).toContain("ONE_BILLING is on but Stripe isn't set up (STRIPE_SECRET_KEY)");
   });
+
+  it("production warns while the legal pages are placeholders or drafts", () => {
+    const w = checkEnv(PROD).warnings.join("\n");
+    expect(w).toMatch(/LEGAL_ENTITY_NAME, SUPPORT_EMAIL, SECURITY_EMAIL not set/);
+    expect(w).toMatch(/LEGAL_REVIEWED/);
+    const done = checkEnv({ ...PROD, LEGAL_ENTITY_NAME: "X Ltd", SUPPORT_EMAIL: "s@x.co", SECURITY_EMAIL: "sec@x.co", LEGAL_REVIEWED: "on" }).warnings.join();
+    expect(done).not.toMatch(/Legal/);
+    expect(checkEnv({ VERCEL_ENV: "preview" }).warnings.join()).not.toMatch(/Legal/);
+  });
 });

@@ -14,6 +14,7 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 ## 0. Decisions
 - [ ] App domain, site domain, mail subdomains (`mail.` to send, `in.` to receive).
 - [ ] Who are the platform admins (`PLATFORM_ADMIN_EMAILS`).
+- [ ] Legal entity, registered address and governing law → `LEGAL_ENTITY_NAME`, `LEGAL_ADDRESS`, `LEGAL_JURISDICTION`.
 - [ ] Hosting regions: Supabase region = Vercel function region (e.g. both `us-east-1` / `iad1`, or both Canada).
 
 ## 1. Supabase (one project per environment)
@@ -35,6 +36,10 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 - [ ] Configure → OAuth applications → **dynamic client registration** on (Claude.ai / ChatGPT connect to the MCP server).
 - [ ] Security: **bot protection** on sign-up; block disposable emails; require **two-step sign-in**
       at least for the platform admins (Clerk → Multi-factor).
+- [ ] Legal → **require express consent** to legal documents: Terms `https://app.oneapp.com/legal/terms`,
+      Privacy `https://app.oneapp.com/legal/privacy`.
+- [ ] User & authentication → turn **off** "Allow users to delete their accounts" (ours in Settings checks for owned businesses first).
+- [ ] Webhooks → endpoint `https://app.oneapp.com/api/webhooks/clerk`, event `user.deleted` → `CLERK_WEBHOOK_SIGNING_SECRET`.
 - [ ] Keys: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (`pk_live_…` in prod — a `pk_test_` key stops prod) and `CLERK_SECRET_KEY`.
 
 ## 3. Vercel
@@ -127,6 +132,9 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
       1–5 min, alert on non-200. It's red when the database is unreachable, migrations are behind the
       deployed code, or a cron job is late (automations > 20 min, integrity > 26 h).
       For details: `curl -H "Authorization: Bearer $CRON_SECRET" https://app.oneapp.com/api/health`.
+- [ ] Public status page on the same monitor (e.g. `status.oneapp.com`) → `STATUS_PAGE_URL`.
+- [ ] Mailboxes: support, privacy and security (can be aliases of one inbox) → `SUPPORT_EMAIL`, `PRIVACY_EMAIL`,
+      `SECURITY_EMAIL`. With `SECURITY_EMAIL` set, `/.well-known/security.txt` is served (it expires yearly: redeploy at least once a year).
 - [ ] Vercel → Cron Jobs: both jobs listed and running. Vercel → Logs: lines are JSON with `business_id`.
 - [ ] Control center › Integrity after the first nightly run: no findings.
 
@@ -138,7 +146,10 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 - [ ] Connect Claude.ai to a business's MCP server (OAuth).
 - [ ] Restore drill done once (`docs/backups.md`).
 - [ ] Pen test booked against staging (`docs/pentest-scope.md`).
-- [ ] Phase 4 legal pages live (terms, privacy, DPA).
+- [ ] Legal texts (`src/app/legal/*`) reviewed by a lawyer for our jurisdiction — DPA transfer terms (SCCs) included —
+      then `LEGAL_REVIEWED=on` (removes the draft notice). Add the backup storage provider to `SUBPROCESSORS`
+      (`src/legal/company.ts`). The pages are built at deploy time: redeploy after changing these variables.
+- [ ] No `[placeholder]` left on `/legal/*`; production start logs no "Legal" warnings.
 
 ## Incident basics
 - Roll back: Vercel → Deployments → previous → **Promote**. Migrations are additive, so the old app runs on the new schema.

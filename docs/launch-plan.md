@@ -162,6 +162,13 @@ Connect already lets businesses take payments; what's missing is our own billing
     businesses purged from backups after the retention period.
 37. Status page, support address, security contact (`/.well-known/security.txt`).
 
+**Status:** built. Draft legal pages at `/legal` (terms, privacy, DPA, sub-processors, security) read the company
+details from env and say "draft" until `LEGAL_REVIEWED=on`; sign-up shows the agreement line. Visitors can change
+their cookie choice on business sites. Settings › Download everything (zip of records, files, blueprint, messages);
+business deletion cancels the plan, removes files and logs the deletion so a restored backup can be re-purged
+(`docs/backups.md`); account deletion in Settings and via Clerk's `user.deleted` webhook. Left for go-live
+(`docs/go-live.md`): lawyer review, company details, mailboxes, status page.
+
 ## Phase 5 — Bring your own Supabase (after launch)
 **Recommendation:** don't ship this at launch. Isolation in the shared database, enforced by Phase 1's tests, is
 the stronger guarantee for most businesses. Each separate database adds a project we have to migrate,

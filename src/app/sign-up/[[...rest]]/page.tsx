@@ -8,7 +8,7 @@ import { AuthShell } from "@/components/auth/AuthShell";
  */
 export default function SignUpPage() {
   return (
-    <AuthShell>
+    <AuthShell signUp>
       <SignUp path="/sign-up" routing="path" signInUrl="/login" forceRedirectUrl="/" signInForceRedirectUrl="/" />
     </AuthShell>
   );

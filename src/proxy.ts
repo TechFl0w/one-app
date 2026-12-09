@@ -45,6 +45,8 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     return res;
   }
   if (path === "/demo" || path.startsWith("/demo/") || path.startsWith("/book/") || path.startsWith("/s/") || path.startsWith("/d/") || path === "/paid") return NextResponse.next();
+  // Terms, privacy and the security contact are for everyone, signed in or not.
+  if (path.startsWith("/legal") || path.startsWith("/.well-known/security.txt")) return NextResponse.next();
   // Cron routes (CRON_SECRET) and webhooks (signatures) authenticate themselves, not with a session.
   if (path.startsWith("/api/cron/") || path.startsWith("/api/webhooks/") || path.startsWith("/api/hooks/") || path.startsWith("/api/cal/") || path.startsWith("/api/test/") || path === "/api/fn/kit" || path === "/api/health") return NextResponse.next(); // signed or token, no session
   // Sandbox runtime files for generated components (static, public).

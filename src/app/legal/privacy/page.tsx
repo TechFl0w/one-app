@@ -1,0 +1,100 @@
+import Link from "next/link";
+import { company } from "@/legal/company";
+import { H1, H2, List, P } from "@/legal/Prose";
+
+export const metadata = { title: "Privacy policy — One App" };
+
+export default function PrivacyPage() {
+  const c = company();
+  return (
+    <>
+      <H1>Privacy policy</H1>
+      <P>
+        This explains what personal data {c.name} (“we”) handles in One App, why, and your choices. It covers business owners and their staff who use One App, and people who visit our own
+        pages. If you’re a customer of a business that uses One App, see “If you’re a customer of a business” below.
+      </P>
+
+      <H2>What we collect</H2>
+      <List
+        items={[
+          "Account details: your name, email address and sign-in details (handled by our sign-in provider, Clerk).",
+          "Your business’s data: everything you and your team put in — records, files, messages, your website, settings.",
+          "Billing details: your plan and invoices. Card numbers go straight to Stripe; we never see or store them.",
+          "Usage and technical data: pages and actions used, request logs, error reports (without record contents), and how much of the AI assistant you’ve used.",
+          "What you send us: support emails and feedback.",
+        ]}
+      />
+
+      <H2>Why we use it</H2>
+      <List
+        items={[
+          "To run One App for you and keep it secure (our contract with you).",
+          "To bill you for your plan, and keep records that tax law requires (legal obligation).",
+          "To fix problems, prevent abuse and improve One App (our legitimate interest; never by reading your business’s records unless you ask us to help).",
+          "To send you service messages — billing, security, changes to these terms. We only send you marketing if you agree, and you can stop it at any time.",
+        ]}
+      />
+
+      <H2>The AI assistant</H2>
+      <P>
+        When you use the assistant, your message and the records it needs to answer are sent to Anthropic, which runs the AI model. Under its commercial terms Anthropic doesn’t use this data to
+        train its models.
+      </P>
+
+      <H2>Cookies</H2>
+      <P>
+        One App itself uses only the cookies it needs to work: keeping you signed in and remembering settings like dark mode. We don’t use advertising cookies. A business’s own website on One App
+        loads ad-tracking pixels (Meta, Google, TikTok) only if the business turned them on <em>and</em> the visitor accepts; visitors can change their mind with the “Cookie settings” link at the
+        bottom of the site.
+      </P>
+
+      <H2>Who we share it with</H2>
+      <P>
+        Only with the companies that help us run One App (our <Link className="underline" href="/legal/subprocessors">sub-processors</Link>), under contracts that require them to protect it, and
+        when the law requires us to. We don’t sell personal data.
+      </P>
+
+      <H2>Where it’s kept</H2>
+      <P>
+        Our providers may process data outside your country, including in the United States. Where the law needs it, we use safeguards such as the European Commission’s standard contractual
+        clauses.
+      </P>
+
+      <H2>How long we keep it</H2>
+      <List
+        items={[
+          "Your business’s data: for as long as the business exists in One App. When you delete it, it’s removed at once from the live system and disappears from our backups within 35 days.",
+          "Your account: until you delete it (Settings › Your account › Delete my account).",
+          "Request logs and error reports: about 30 days.",
+          "Billing records: as long as tax law requires (usually 6–7 years).",
+        ]}
+      />
+
+      <H2>How we protect it</H2>
+      <P>
+        Each business’s data is kept apart by the database itself and checked by automated tests on every change; everything is encrypted in transit and at rest. More on our{" "}
+        <Link className="underline" href="/legal/security">security page</Link>.
+      </P>
+
+      <H2>Your rights</H2>
+      <P>
+        Depending on where you live (for example under PIPEDA in Canada or the GDPR in the EU and UK), you can ask to see, correct, export or delete your personal data, object to some uses, or
+        withdraw consent. Most of this you can do yourself in One App. Otherwise email {c.privacyEmail}; we’ll answer within 30 days. You can also complain to your data protection authority.
+      </P>
+
+      <H2>If you’re a customer of a business</H2>
+      <P>
+        Businesses use One App to manage their bookings, customers and messages. For that data the business decides what’s collected and why, and we handle it on its behalf. Please contact the
+        business first about your data; if you can’t reach them, email {c.privacyEmail} and we’ll help.
+      </P>
+
+      <H2>Children</H2>
+      <P>One App is for businesses and isn’t meant for anyone under 16.</P>
+
+      <H2>Changes and contact</H2>
+      <P>
+        We’ll post changes here and tell account holders about important ones. Questions: {c.privacyEmail} · {c.name}, {c.address}.
+      </P>
+    </>
+  );
+}

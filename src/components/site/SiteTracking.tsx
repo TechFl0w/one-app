@@ -125,9 +125,20 @@ export function SiteTracking({ tracking }: { tracking?: Tracking }) {
     } catch {
       // Without storage the choice lasts for this page.
     }
+    // Taking back a "yes": the pixels already loaded, so start the page again without them.
+    if (v === "no" && consent === "yes") return window.location.reload();
     setChoice(v);
   };
-  if (!ask || consent === "yes" || consent === "no" || consent === "pending") return null;
+  if (!ask || consent === "pending") return null;
+  if (consent === "yes" || consent === "no")
+    return (
+      <p className="py-4 text-center text-xs">
+        {/* Visitors can change their mind any time (privacy policy). */}
+        <button type="button" className="text-muted underline hover:text-ink" onClick={() => setChoice("ask")}>
+          Cookie settings
+        </button>
+      </p>
+    );
   return (
     <div role="dialog" aria-label="Cookies" className="fixed inset-x-0 bottom-0 z-50 p-3 sm:p-4">
       <div className="card mx-auto flex max-w-2xl flex-col gap-3 p-4 text-sm sm:flex-row sm:items-center">

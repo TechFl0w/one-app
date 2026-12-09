@@ -5,6 +5,7 @@ import { aiAllowanceLeft, usageThisMonth } from "@/server/ownerChat";
 import { AI_MODELS, aiModelInfo, resolveAiModel } from "@/agent/models";
 import { getClaims } from "@/lib/auth";
 import { AccountCard } from "@/components/auth/AccountCard";
+import { LegalLinks } from "@/components/legal/LegalLinks";
 import { AiModelForm, BusinessForm, DeleteAccountForm, DeleteBusinessForm } from "@/components/settings/SettingsForms";
 import { deleteMyAccount } from "@/app/account-actions";
 import { buyAiCredit, deleteBusiness, saveAiModel, saveBusiness } from "../settings-actions";
@@ -130,6 +131,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
         </section>
       )}
 
+      <LegalLinks />
     </div>
   );
 }
