@@ -25,16 +25,18 @@ export interface SiteDomainState extends SiteDomain {
   hosts: HostState[];
   /** False when this server can't add domains itself (no Vercel token). */
   automatic: boolean;
+  /** The landing page the landing address's front page opens (its id); null: the only one, if just one. */
+  front: string | null;
 }
 
-type Row = { slug: string; site_domain: string | null; site_domain_landing: string; site_domain_root: boolean; site_domain_status: string | null };
+type Row = { slug: string; site_domain: string | null; site_domain_landing: string; site_domain_root: boolean; site_domain_status: string | null; site_domain_front?: string | null };
 
 const env = () => ({ appUrl: process.env.NEXT_PUBLIC_APP_URL ?? "", siteDomain: process.env.SITE_DOMAIN?.toLowerCase() || undefined });
 
 const toDomain = (r: Row): SiteDomain | null => (r.site_domain ? { domain: r.site_domain, landing: r.site_domain_landing, root: r.site_domain_root, verified: r.site_domain_status === "verified" } : null);
 
 async function load(db: SupabaseClient, businessId: string): Promise<Row | null> {
-  const { data } = await db.from("booking_pages").select("slug, site_domain, site_domain_landing, site_domain_root, site_domain_status").eq("business_id", businessId).maybeSingle();
+  const { data } = await db.from("booking_pages").select("slug, site_domain, site_domain_landing, site_domain_root, site_domain_status, site_domain_front").eq("business_id", businessId).maybeSingle();
   return (data as Row | null) ?? null;
 }
 
@@ -92,11 +94,11 @@ export async function siteDomainState(db: SupabaseClient, businessId: string): P
   const hosts = await Promise.all(domainHosts(d).map((h) => hostState(call, h).catch(() => ({ ...h, ok: false, records: [] }))));
   const verified = !!call && hosts.every((h) => h.ok);
   if (call && verified !== d.verified) await db.from("booking_pages").update({ site_domain_status: verified ? "verified" : "pending" }).eq("business_id", businessId);
-  return { ...d, verified: call ? verified : d.verified, hosts, automatic: !!call };
+  return { ...d, verified: call ? verified : d.verified, hosts, automatic: !!call, front: row.site_domain_front ?? null };
 }
 
 /** Connects (or changes) the domain: saves it and adds its hosts to the Vercel project. */
-export async function connectSiteDomain(db: SupabaseClient, businessId: string, input: { domain: string; landing: string; root: boolean }): Promise<void> {
+export async function connectSiteDomain(db: SupabaseClient, businessId: string, input: { domain: string; landing: string; root: boolean; front?: string | null }): Promise<void> {
   const domain = cleanSiteDomain(input.domain);
   if (!domain) throw new Error("That doesn’t look like a domain — something like vanchiro.com");
   // A subdomain without the main website (it lives on Wix, Squarespace…) is only for landing
@@ -104,6 +106,7 @@ export async function connectSiteDomain(db: SupabaseClient, businessId: string, 
   const landing = !input.root && guessApex(domain) !== domain ? "" : cleanLandingLabel(input.landing ?? "");
   // "" is valid (on the domain itself); only null means the label can't be used.
   if (landing === null) throw new Error("The landing pages’ subdomain can use letters, numbers and dashes — like go or offers");
+  const front = input.front && /^lp_[a-z0-9_]{1,40}$/.test(input.front) ? input.front : null;
   const old = await load(db, businessId);
   if (!old) throw new Error("Only owners and admins can connect a domain");
   const call = vercel();
@@ -112,7 +115,7 @@ export async function connectSiteDomain(db: SupabaseClient, businessId: string, 
   // Hosts this change drops come off the project; new ones go on.
   const keep = new Set(domainHosts(next).map((h) => h.host));
   if (call && before) for (const h of domainHosts(before)) if (!keep.has(h.host)) await call("DELETE", `/v9/projects/{project}/domains/${h.host}`).catch(() => undefined);
-  const { error } = await db.from("booking_pages").update({ site_domain: domain, site_domain_landing: landing, site_domain_root: input.root, site_domain_status: "pending" }).eq("business_id", businessId);
+  const { error } = await db.from("booking_pages").update({ site_domain: domain, site_domain_landing: landing, site_domain_root: input.root, site_domain_front: front, site_domain_status: "pending" }).eq("business_id", businessId);
   if (error) throw new Error(/duplicate|unique/i.test(error.message) ? "That domain is already connected to another business." : `Couldn’t save the domain: ${error.message}`);
   if (call) {
     for (const h of domainHosts(next)) {

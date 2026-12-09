@@ -12,7 +12,7 @@ type State = { ok?: boolean; message?: string };
  * on go.example.com/<page> — or only landing pages, on a subdomain of a site that lives elsewhere
  * (offers.example.com/<page>). Until every record works, links keep using the One App address.
  */
-export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { state: SiteDomainState | null; oneAppUrl: string; connect: (prev: State, form: FormData) => Promise<State>; disconnect: () => Promise<void> }) {
+export function SiteDomainSettings({ state, pages, oneAppUrl, connect, disconnect }: { state: SiteDomainState | null; pages: { id: string; slug: string; title: string }[]; oneAppUrl: string; connect: (prev: State, form: FormData) => Promise<State>; disconnect: () => Promise<void> }) {
   const [res, submit, pending] = useActionState(connect, {});
   const [domain, setDomain] = useState(state?.domain ?? "");
   const [root, setRoot] = useState(state?.root ?? true);
@@ -50,6 +50,18 @@ export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { 
                 <span className="num shrink-0 text-sm text-muted">.{clean ?? "domain"}</span>
               </div>
               <p className="mt-1 text-[12px] text-faint">Empty: on the domain itself.</p>
+            </div>
+          )}
+          {pages.length > 0 && (
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="d-front">Front page of the landing address</label>
+              <select id="d-front" name="front" className="input" defaultValue={state?.front && pages.some((p) => p.id === state.front) ? state.front : ""}>
+                <option value="">{pages.length === 1 ? `Automatic (${pages[0].title})` : root ? "Automatic (your main website)" : "Automatic (the website home)"}</option>
+                {pages.map((p) => (
+                  <option key={p.id} value={p.id}>{p.title} (/{p.slug})</option>
+                ))}
+              </select>
+              <p className="mt-1 text-[12px] text-faint">The page people see when they open the landing address without a /page.</p>
             </div>
           )}
           <label className="flex items-start gap-2 text-sm sm:col-span-2">

@@ -80,7 +80,7 @@ export async function connectDomain(businessId: string, _prev: DomainResult, for
   if (!db) return { message: "Only owners and admins can connect a domain." };
   const { connectSiteDomain } = await import("@/server/siteDomain");
   try {
-    await connectSiteDomain(db, businessId, { domain: String(form.get("domain") ?? ""), landing: String(form.get("landing") ?? ""), root: form.get("root") === "on" });
+    await connectSiteDomain(db, businessId, { domain: String(form.get("domain") ?? ""), landing: String(form.get("landing") ?? ""), root: form.get("root") === "on", front: String(form.get("front") ?? "") || null });
   } catch (e) {
     return { message: e instanceof Error ? e.message : "Couldn’t connect the domain." };
   }
