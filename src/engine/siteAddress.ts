@@ -145,3 +145,43 @@ export function isAppAddress(host: string, env: { appUrl?: string; siteDomain?: 
   const apex = guessApex(host);
   return own.includes(apex);
 }
+
+/** A connected domain as the Website › Domain screen sees it (fresh from the hosting). */
+export interface DomainSnapshot extends SiteDomain {
+  hosts: { host: string; kind: "home" | "landing"; ok: boolean; records: { type: string; name: string; value: string }[] }[];
+  forwards: { host: string; ok: boolean }[];
+  /** False when the hosting can't add addresses by itself (support switches them on). */
+  automatic: boolean;
+  /** The landing page the bare landing address opens (its id), if chosen. */
+  front: string | null;
+}
+
+/**
+ * The domain setup in plain words for the owner's assistant: what each address does now, what's
+ * missing, and what to do about it — so it diagnoses from facts, never guesses DNS.
+ */
+export function explainDomain(d: DomainSnapshot | null, pages: { id: string; slug: string; title: string }[]): { summary: string; addresses: { address: string; does: string; working: boolean; add_records?: { type: string; name: string; value: string }[] }[]; problems: string[]; landing_links: Record<string, string> } {
+  if (!d) return { summary: "No domain connected: the website and landing pages are on One App's address (Website › Domain connects one).", addresses: [], problems: [], landing_links: {} };
+  const land = landingHost(d);
+  const frontPage = pages.find((p) => p.id === d.front) ?? (pages.length === 1 ? pages[0] : undefined);
+  const front = frontPage ? `opens the landing page "${frontPage.title}" (/${frontPage.slug})` : d.root ? "opens the main website" : "opens the website's home page (no front page chosen)";
+  const addresses = [
+    ...d.hosts.map((h) => ({
+      address: h.host,
+      does: h.kind === "home" ? (h.host === land ? `main website; landing pages at ${land}/<page>` : "main website") : `landing pages at ${h.host}/<page>; the bare address ${front}`,
+      working: h.ok,
+      ...(h.ok ? {} : { add_records: h.records }),
+    })),
+    ...d.forwards.map((f) => ({ address: f.host, does: d.verified ? `old landing address: forwards each visit to the same page on ${land}` : `old landing address: shows the landing pages until ${land} works, then forwards there`, working: f.ok })),
+  ];
+  const problems: string[] = [];
+  const missing = d.hosts.filter((h) => !h.ok);
+  if (missing.length) problems.push(`Not working yet: ${missing.map((h) => h.host).join(", ")}. The owner adds the records listed for it at their domain provider (exactly as shown on Website › Domain); DNS can take up to an hour. Until then links use the old address.`);
+  if (!d.automatic) problems.push(`These addresses must also be switched on at One App's hosting by support: ${d.hosts.map((h) => h.host).join(", ")}.`);
+  if (!d.root && !d.landing && guessApex(d.domain) === d.domain) problems.push(`Landing pages are set on ${d.domain} itself while the main website lives elsewhere: that would move their main website. Fix: put "go" in "Landing pages on" and Save.`);
+  if (pages.length > 1 && !frontPage) problems.push(`The bare address ${land} shows the website home, not a landing page. If an ad links there, pick "Front page of the landing address" on Website › Domain.`);
+  const broken = d.forwards.filter((f) => !f.ok);
+  if (broken.length) problems.push(`Old address${broken.length > 1 ? "es" : ""} ${broken.map((f) => f.host).join(", ")} no longer point here, so old links to them fail. The owner restores the record at their domain provider, or removes the address on Website › Domain.`);
+  const summary = `${d.domain}: ${d.verified ? "live" : "waiting for DNS"}. Landing pages at ${land}/<page>${d.root ? `; main website on ${d.domain}` : "; main website lives elsewhere (untouched)"}.`;
+  return { summary, addresses, problems, landing_links: Object.fromEntries(pages.map((p) => [p.slug, `https://${land}/${p.slug}`])) };
+}

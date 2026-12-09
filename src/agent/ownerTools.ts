@@ -582,6 +582,19 @@ export const OWNER_TOOLS: OwnerTool[] = [
   }),
 
   tool({
+    name: "domain_status",
+    description: "The owner's own domain for the website and landing pages, checked live with the hosting: each address and what it does, whether it works, the exact DNS records still missing, old addresses that forward, the landing page the bare address opens, and problems with how to fix them. Use it whenever the owner asks about their domain, a link that opens the wrong page, a 404, DNS or records, before answering.",
+    input: z.strictObject({}),
+    risk: "read",
+    run: async (b) => {
+      if (!b.siteDomain) return { note: "Domain status isn't available here." };
+      const { explainDomain } = await import("@/engine/siteAddress");
+      const pages = ((await b.blueprint()).site?.pages ?? []).map((p) => ({ id: p.id, slug: p.slug, title: p.title }));
+      return { ...explainDomain(await b.siteDomain(), pages), note: "Settings live on Website › Domain (the owner changes them there). Quote records exactly as given; never invent any." };
+    },
+  }),
+
+  tool({
     name: "list_payments",
     description: "Recent payments (deposits, payment links, subscriptions) with status.",
     input: z.strictObject({ limit: z.int().min(1).max(50).optional() }),
