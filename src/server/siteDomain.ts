@@ -120,7 +120,8 @@ export async function connectSiteDomain(db: SupabaseClient, businessId: string, 
   const next = { domain, landing, root: input.root };
   // Old landing addresses stay on (they forward to the new one, so ads keep working); other
   // hosts this change drops come off the project; new ones go on.
-  const forwards = forwardedHosts(before, next, old.site_domain_forwards ?? []);
+  // Only addresses that were live are kept: one that never worked has no links to keep.
+  const forwards = forwardedHosts(before?.verified ? before : null, next, old.site_domain_forwards ?? []);
   const keep = new Set([...domainHosts(next).map((h) => h.host), ...forwards]);
   const had = [...(before ? domainHosts(before).map((h) => h.host) : []), ...(old.site_domain_forwards ?? [])];
   if (call) for (const host of had) if (!keep.has(host)) await call("DELETE", `/v9/projects/{project}/domains/${host}`).catch(() => undefined);
