@@ -19,6 +19,9 @@ export function SiteDomainSettings({ state, pages, oneAppUrl, connect, disconnec
   const clean = cleanSiteDomain(domain);
   // A subdomain without the main website is only for landing pages: they go on it directly (the server does the same).
   const onlyLanding = !!clean && !root && guessApex(clean) !== clean;
+  // Main website elsewhere on a top-level domain: the landing pages need their own subdomain
+  // (on the domain itself they'd take over the main website).
+  const needsLabel = !!clean && !root && guessApex(clean) === clean;
   const missing = state?.hosts.flatMap((h) => h.records) ?? [];
   const landingNow = state ? (state.landing ? `${state.landing}.${state.domain}` : state.domain) : "";
   // The same record can be asked for by two hosts (a TXT check): list it once.
@@ -32,7 +35,7 @@ export function SiteDomainSettings({ state, pages, oneAppUrl, connect, disconnec
             Until you connect one, your website is at <span className="num text-ink">{oneAppUrl.replace(/^https?:\/\//, "")}</span> and landing pages under it. With your domain, your website is at <span className="num text-ink">yourdomain.com</span> and each landing page at <span className="num text-ink">go.yourdomain.com/page</span>. Website on Wix or Squarespace? Enter a subdomain (like <span className="num text-ink">offers.yourdomain.com</span>) and turn off the main website below.
           </p>
         </div>
-        <div className="grid gap-4 p-5 sm:grid-cols-[1fr_10rem]">
+        <div className="grid gap-4 p-5 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="d-domain">Domain</label>
             <input id="d-domain" name="domain" className="input num" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="vanchiro.com" autoComplete="off" spellCheck={false} required />
@@ -47,10 +50,10 @@ export function SiteDomainSettings({ state, pages, oneAppUrl, connect, disconnec
             <div>
               <label className="label" htmlFor="d-landing">Landing pages on</label>
               <div className="flex items-center gap-1">
-                <input id="d-landing" name="landing" className="input num" defaultValue={state ? state.landing : "go"} placeholder="(none)" autoComplete="off" spellCheck={false} />
-                <span className="num shrink-0 text-sm text-muted">.{clean ?? "domain"}</span>
+                <input id="d-landing" name="landing" className="input num w-28 shrink-0" defaultValue={state ? state.landing || (state.root ? "" : "go") : "go"} placeholder={needsLabel ? "go" : "(none)"} required={needsLabel} autoComplete="off" spellCheck={false} />
+                <span className="num min-w-0 truncate text-sm text-muted" title={`.${clean ?? "domain"}`}>.{clean ?? "domain"}</span>
               </div>
-              <p className="mt-1 text-[12px] text-faint">Empty: on the domain itself.</p>
+              <p className="mt-1 text-[12px] text-faint">{needsLabel ? "Like go or offers. Your main website stays where it is." : "Empty: on the domain itself."}</p>
             </div>
           )}
           {pages.length > 0 && (
