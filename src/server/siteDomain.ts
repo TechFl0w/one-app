@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { cleanLandingLabel, cleanSiteDomain, domainHosts, guessApex, pointingRecord, recordName, siteUrls, type SiteDomain, type SiteUrls } from "@/engine/siteAddress";
+import { cleanLandingLabel, cleanSiteDomain, domainHosts, forwardedHosts, guessApex, pointingRecord, recordName, siteUrls, type SiteDomain, type SiteUrls } from "@/engine/siteAddress";
 
 /**
  * The owner's own domain for the website and landing pages. Each host (example.com, www, go.)
@@ -27,16 +27,18 @@ export interface SiteDomainState extends SiteDomain {
   automatic: boolean;
   /** The landing page the landing address's front page opens (its id); null: the only one, if just one. */
   front: string | null;
+  /** Old landing addresses: they show the pages until the new address is live, then forward to it. */
+  forwards: HostState[];
 }
 
-type Row = { slug: string; site_domain: string | null; site_domain_landing: string; site_domain_root: boolean; site_domain_status: string | null; site_domain_front?: string | null };
+type Row = { slug: string; site_domain: string | null; site_domain_landing: string; site_domain_root: boolean; site_domain_status: string | null; site_domain_front?: string | null; site_domain_forwards?: string[] };
 
 const env = () => ({ appUrl: process.env.NEXT_PUBLIC_APP_URL ?? "", siteDomain: process.env.SITE_DOMAIN?.toLowerCase() || undefined });
 
 const toDomain = (r: Row): SiteDomain | null => (r.site_domain ? { domain: r.site_domain, landing: r.site_domain_landing, root: r.site_domain_root, verified: r.site_domain_status === "verified" } : null);
 
 async function load(db: SupabaseClient, businessId: string): Promise<Row | null> {
-  const { data } = await db.from("booking_pages").select("slug, site_domain, site_domain_landing, site_domain_root, site_domain_status, site_domain_front").eq("business_id", businessId).maybeSingle();
+  const { data } = await db.from("booking_pages").select("slug, site_domain, site_domain_landing, site_domain_root, site_domain_status, site_domain_front, site_domain_forwards").eq("business_id", businessId).maybeSingle();
   return (data as Row | null) ?? null;
 }
 
@@ -92,9 +94,11 @@ export async function siteDomainState(db: SupabaseClient, businessId: string): P
   if (!row || !d) return null;
   const call = vercel();
   const hosts = await Promise.all(domainHosts(d).map((h) => hostState(call, h).catch(() => ({ ...h, ok: false, records: [] }))));
+  // Old addresses only need to keep pointing here; their state doesn't hold the new one back.
+  const forwards = await Promise.all((row.site_domain_forwards ?? []).map((host) => hostState(call, { host, kind: "landing" }).catch(() => ({ host, kind: "landing" as const, ok: false, records: [] }))));
   const verified = !!call && hosts.every((h) => h.ok);
   if (call && verified !== d.verified) await db.from("booking_pages").update({ site_domain_status: verified ? "verified" : "pending" }).eq("business_id", businessId);
-  return { ...d, verified: call ? verified : d.verified, hosts, automatic: !!call, front: row.site_domain_front ?? null };
+  return { ...d, verified: call ? verified : d.verified, hosts, automatic: !!call, front: row.site_domain_front ?? null, forwards };
 }
 
 /** Connects (or changes) the domain: saves it and adds its hosts to the Vercel project. */
@@ -112,10 +116,13 @@ export async function connectSiteDomain(db: SupabaseClient, businessId: string, 
   const call = vercel();
   const before = toDomain(old);
   const next = { domain, landing, root: input.root };
-  // Hosts this change drops come off the project; new ones go on.
-  const keep = new Set(domainHosts(next).map((h) => h.host));
-  if (call && before) for (const h of domainHosts(before)) if (!keep.has(h.host)) await call("DELETE", `/v9/projects/{project}/domains/${h.host}`).catch(() => undefined);
-  const { error } = await db.from("booking_pages").update({ site_domain: domain, site_domain_landing: landing, site_domain_root: input.root, site_domain_front: front, site_domain_status: "pending" }).eq("business_id", businessId);
+  // Old landing addresses stay on (they forward to the new one, so ads keep working); other
+  // hosts this change drops come off the project; new ones go on.
+  const forwards = forwardedHosts(before, next, old.site_domain_forwards ?? []);
+  const keep = new Set([...domainHosts(next).map((h) => h.host), ...forwards]);
+  const had = [...(before ? domainHosts(before).map((h) => h.host) : []), ...(old.site_domain_forwards ?? [])];
+  if (call) for (const host of had) if (!keep.has(host)) await call("DELETE", `/v9/projects/{project}/domains/${host}`).catch(() => undefined);
+  const { error } = await db.from("booking_pages").update({ site_domain: domain, site_domain_landing: landing, site_domain_root: input.root, site_domain_front: front, site_domain_forwards: forwards, site_domain_status: "pending" }).eq("business_id", businessId);
   if (error) throw new Error(/duplicate|unique/i.test(error.message) ? "That domain is already connected to another business." : `Couldn’t save the domain: ${error.message}`);
   if (call) {
     for (const h of domainHosts(next)) {
@@ -133,6 +140,16 @@ export async function disconnectSiteDomain(db: SupabaseClient, businessId: strin
   const row = await load(db, businessId);
   const d = row && toDomain(row);
   const call = vercel();
-  if (d && call) for (const h of domainHosts(d)) await call("DELETE", `/v9/projects/{project}/domains/${h.host}`).catch(() => undefined);
-  await db.from("booking_pages").update({ site_domain: null, site_domain_status: null }).eq("business_id", businessId);
+  if (d && call) for (const host of [...domainHosts(d).map((h) => h.host), ...(row.site_domain_forwards ?? [])]) await call("DELETE", `/v9/projects/{project}/domains/${host}`).catch(() => undefined);
+  await db.from("booking_pages").update({ site_domain: null, site_domain_status: null, site_domain_forwards: [] }).eq("business_id", businessId);
+}
+
+/** Stops forwarding one old landing address: it comes off the project and stops working. */
+export async function dropForward(db: SupabaseClient, businessId: string, host: string): Promise<void> {
+  const row = await load(db, businessId);
+  if (!row?.site_domain_forwards?.includes(host)) return;
+  const { error } = await db.from("booking_pages").update({ site_domain_forwards: row.site_domain_forwards.filter((h) => h !== host) }).eq("business_id", businessId);
+  if (error) throw new Error(`Couldn’t save: ${error.message}`);
+  const call = vercel();
+  if (call) await call("DELETE", `/v9/projects/{project}/domains/${host}`).catch(() => undefined);
 }

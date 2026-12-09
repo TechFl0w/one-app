@@ -97,3 +97,13 @@ export async function disconnectDomain(businessId: string): Promise<void> {
   const { revalidatePath } = await import("next/cache");
   revalidatePath(`/b/${businessId}`, "layout");
 }
+
+/** Stops forwarding an old landing address (links to it stop working). */
+export async function stopForwarding(businessId: string, host: string): Promise<void> {
+  const db = await ownerDb(businessId);
+  if (!db) return;
+  const { dropForward } = await import("@/server/siteDomain");
+  await dropForward(db, businessId, String(host).toLowerCase());
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+}

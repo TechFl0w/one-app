@@ -2,7 +2,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { clerkMiddleware } from "@clerk/nextjs/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { isClerkConfigured } from "@/lib/clerkEnv";
-import { sitePath } from "@/engine/siteAddress";
+import { forwardUrl, sitePath } from "@/engine/siteAddress";
 
 // Open to signed-out visitors, but still run through Clerk so they can see who is signed in:
 // sign-in pages, onboarding, and the MCP server (it checks its own OAuth / personal tokens).
@@ -27,7 +27,12 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // The owner's own domain: example.com / www (the website) and go.example.com (landing pages).
   if (!isAppHost(host, siteDomain)) {
     const site = await siteForHost(host);
-    if (site) {
+    if (site?.kind === "forward" && site.forward_to) {
+      // An old landing address: the same page on the current one, ad tracking parameters and all.
+      // Temporary (307), so browsers don't remember it if the address is ever used again.
+      return NextResponse.redirect(forwardUrl(site.forward_to, path, request.nextUrl.search), 307);
+    }
+    if (site && site.kind !== "forward") {
       if (path.startsWith("/book/") || path.startsWith("/_next/") || path.startsWith("/api/")) return NextResponse.next();
       const home = site.root ? `https://${site.domain}` : `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}/s/${site.slug}`;
       const to = sitePath(site.kind, site.slug, path, home, { landingHome: site.landing_home, root: site.root });
@@ -67,7 +72,7 @@ function isAppHost(host: string, siteDomain?: string): boolean {
   }
 }
 
-type HostSite = { slug: string; kind: "home" | "landing"; domain: string; root: boolean; landing_home?: string | null };
+type HostSite = { slug: string; kind: "home" | "landing" | "forward"; domain: string; root: boolean; landing_home?: string | null; forward_to?: string | null };
 const hostCache = new Map<string, { at: number; site: HostSite | null }>();
 
 /** Which business site a custom domain belongs to (cached for a minute per server instance). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanLandingLabel, cleanSiteDomain, domainHosts, guessApex, pointingRecord, sitePath, siteUrls } from "./siteAddress";
+import { cleanLandingLabel, cleanSiteDomain, domainHosts, forwardedHosts, forwardUrl, guessApex, MAX_FORWARDS, pointingRecord, sitePath, siteUrls } from "./siteAddress";
 
 const env = { appUrl: "https://app.oneapp.com/" };
 const custom = { domain: "vanchiro.com", landing: "go", root: true, verified: true };
@@ -76,5 +76,36 @@ describe("sitePath", () => {
   it("sends the bare landing subdomain to the website", () => {
     expect(sitePath("landing", "van-chiro", "/", "https://vanchiro.com", { root: true })).toEqual({ redirect: "https://vanchiro.com" });
     expect(sitePath("landing", "van-chiro", "/headaches", "https://vanchiro.com")).toEqual({ rewrite: "/s/van-chiro/headaches" });
+  });
+});
+
+describe("forwardedHosts", () => {
+  const headaches = { domain: "headaches.dralexadykun.com", landing: "", root: false };
+  const go = { domain: "dralexadykun.com", landing: "go", root: false };
+  it("keeps the old landing address when it changes", () => {
+    expect(forwardedHosts(headaches, go)).toEqual(["headaches.dralexadykun.com"]);
+  });
+  it("keeps earlier ones, newest first, without duplicates", () => {
+    expect(forwardedHosts(go, { ...go, landing: "offers" }, ["headaches.dralexadykun.com"])).toEqual(["go.dralexadykun.com", "headaches.dralexadykun.com"]);
+    expect(forwardedHosts(headaches, go, ["headaches.dralexadykun.com"])).toEqual(["headaches.dralexadykun.com"]);
+  });
+  it("drops an address that's in use again", () => {
+    expect(forwardedHosts(go, headaches, ["headaches.dralexadykun.com"])).toEqual(["go.dralexadykun.com"]);
+  });
+  it("keeps nothing when nothing moved, and never website hosts", () => {
+    expect(forwardedHosts(go, go)).toEqual([]);
+    expect(forwardedHosts({ domain: "vanchiro.com", landing: "go", root: true }, { domain: "vanchiro.com", landing: "go", root: false })).toEqual([]);
+    expect(forwardedHosts(null, go)).toEqual([]);
+  });
+  it("keeps at most MAX_FORWARDS", () => {
+    const many = Array.from({ length: 20 }, (_, i) => `l${i}.example.com`);
+    expect(forwardedHosts(headaches, go, many)).toHaveLength(MAX_FORWARDS);
+  });
+});
+
+describe("forwardUrl", () => {
+  it("keeps the page and the ad's tracking parameters", () => {
+    expect(forwardUrl("go.dralexadykun.com", "/headache", "?utm_source=fb&fbclid=1")).toBe("https://go.dralexadykun.com/headache?utm_source=fb&fbclid=1");
+    expect(forwardUrl("go.dralexadykun.com", "/")).toBe("https://go.dralexadykun.com/");
   });
 });
