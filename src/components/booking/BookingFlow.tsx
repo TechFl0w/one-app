@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { toWebImage } from "@/lib/heic";
 import { ArrowLeft, CalendarCheck, CalendarPlus, Check, ChevronLeft, ChevronRight, Clock, Loader2, MapPin, Phone, User } from "lucide-react";
 import type { Catalog, CatalogField, CatalogService } from "@/booking/service";
 import type { WeeklyHours } from "@/schema/blueprint";
@@ -556,9 +557,11 @@ function DocUpload({ slug, field, name, label }: { slug: string; field: string; 
   const [file, setFile] = useState<{ path: string; name: string } | null>(null);
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
   const [msg, setMsg] = useState<string | null>(null);
-  const pick = async (f: File) => {
+  const pick = async (picked: File) => {
     setState("busy");
     setMsg(null);
+    // Apple photos (HEIC/HEIF) become JPEG so the business can open them on any device.
+    const f = await toWebImage(picked).catch(() => picked);
     const t = await requirementUploadTarget(slug, field, f.name, f.size, f.type);
     if ("error" in t) {
       setState("error");

@@ -30,7 +30,7 @@ export function isBusinessFilePath(businessId: string, path: string): boolean {
 }
 
 export const isImageFile = (f: { mime?: string; name?: string } | null | undefined) =>
-  !!f && (f.mime?.startsWith("image/") || /\.(png|jpe?g|gif|webp|avif|heic)$/i.test(f.name ?? ""));
+  !!f && (f.mime?.startsWith("image/") || /\.(png|jpe?g|gif|webp|avif|heic|heif)$/i.test(f.name ?? ""));
 export const isVideoFile = (f: { mime?: string; name?: string } | null | undefined) =>
   !!f && (f.mime?.startsWith("video/") || /\.(mp4|mov|m4v|webm)$/i.test(f.name ?? ""));
 /** Photos and videos: what shows as a picture. */

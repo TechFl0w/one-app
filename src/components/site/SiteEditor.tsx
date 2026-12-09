@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toWebImage } from "@/lib/heic";
 import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2 } from "lucide-react";
 import { useEditOptional } from "@/components/edit/editContext";
 import type { Site, SitePage, SiteSection } from "@/schema/blueprint";
@@ -33,7 +34,9 @@ export function SiteEditor({ site, upload, photos, page }: { /** A landing page 
   if (!edit) return null;
   const set = (i: number, patch: Partial<SiteSection>) => setSections((x) => x.map((s, n) => (n === i ? ({ ...s, ...patch } as SiteSection) : s)));
   const move = (i: number, d: -1 | 1) => setSections((x) => { const c = [...x]; [c[i], c[i + d]] = [c[i + d], c[i]]; return c; });
-  const photo = async (f: File): Promise<Img | null> => {
+  const photo = async (picked: File): Promise<Img | null> => {
+    const f = await toWebImage(picked).catch((e: Error) => { setMsg({ text: e.message, bad: true }); return null; });
+    if (!f) return null;
     const t = await upload(f.name, f.size, f.type);
     if ("error" in t) { setMsg({ text: t.error, bad: true }); return null; }
     const r = await fetch(t.url, { method: "PUT", body: f, headers: { "content-type": f.type } }).catch(() => null);

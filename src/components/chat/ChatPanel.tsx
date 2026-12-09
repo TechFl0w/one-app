@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
+import { toWebImage } from "@/lib/heic";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowUp, Check, History, ImagePlus, SquarePen, Sparkles, Trash2, X } from "lucide-react";
 import type { ChatImage } from "@/agent/ownerAgent";
@@ -630,8 +631,9 @@ function Resolved({ value }: { value: NonNullable<ChatItem["resolved"]> }) {
 }
 
 /** Scales an image down (longest side 1280px, JPEG) so a few fit in one message. */
-async function shrinkImage(file: File): Promise<(ChatImage & { url: string }) | null> {
+async function shrinkImage(picked: File): Promise<(ChatImage & { url: string }) | null> {
   try {
+    const file = await toWebImage(picked);
     // createImageBitmap where available; an <img> otherwise (older Safari, some formats).
     const bitmap: { width: number; height: number } & CanvasImageSource = await createImageBitmap(file).catch(
       () =>
