@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { siteIconUrl } from "@/engine/siteIcon";
 import { publicSite, signPhotos } from "@/server/site";
 import { catalog as loadCatalog } from "@/booking/service";
 import { SiteView } from "@/components/site/SiteView";
@@ -64,6 +65,8 @@ export async function siteMetadata(slug: string, pageSlug?: string): Promise<Met
   const url = page ? s.urls.landing(page.slug) : s.urls.home;
   const ended = page && offerState(page, b.timezone).state === "ended";
   return {
+    // The business's own tab icon, on every address the site has.
+    icons: { icon: appUrl() ? siteIconUrl(appUrl(), slug, bp.version) : `/s/${slug}/icon` },
     title: page ? `${ended ? "Offer ended" : page.title} · ${b.name}` : title,
     description,
     ...(page?.noindex || ended ? { robots: { index: false, follow: false } } : {}),

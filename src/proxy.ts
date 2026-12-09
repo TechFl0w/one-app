@@ -70,10 +70,13 @@ const isAppHost = (host: string, siteDomain?: string) => isAppAddress(host, { ap
 type HostSite = { slug: string; kind: "home" | "landing" | "forward"; domain: string; root: boolean; landing_home?: string | null; forward_to?: string | null };
 const hostCache = new Map<string, { at: number; site: HostSite | null }>();
 
-/** Which business site a custom domain belongs to (cached for a minute per server instance). */
+/**
+ * Which business site a custom domain belongs to, cached per server instance: a minute for a
+ * site, 10 seconds for "none" (so a domain just saved on Website › Domain works almost at once).
+ */
 async function siteForHost(host: string): Promise<HostSite | null> {
   const hit = hostCache.get(host);
-  if (hit && Date.now() - hit.at < 60_000) return hit.site;
+  if (hit && Date.now() - hit.at < (hit.site ? 60_000 : 10_000)) return hit.site;
   if (!isSupabaseConfigured()) return null;
   let site: HostSite | null = null;
   try {
