@@ -47,6 +47,12 @@ Then check:
   show, an uploaded file opens (after restoring files).
 - Write down how long it took. Delete the scratch project afterwards — it holds real customer data.
 
+## Deleted data and restores
+Deleting a business or an account is logged in `deletion_log` (ids only). Backups keep deleted data
+until they expire: 7 days of PITR, 35 days of nightly dumps — after that it's gone everywhere
+(`gone_from_backups_at`). **After any restore**, first copy `deletion_log` from the current database,
+then delete again in the restored one every business and account logged after the backup was taken.
+
 ## Restoring one business
 Restore the dump into a scratch database as above, then copy that business's rows across with
 `business_id = '<id>'` filters (records, blueprints, automations, …), in the same order as the

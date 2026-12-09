@@ -97,6 +97,11 @@ function scopedBucket(client: SupabaseClient, bucket: string, businessId: string
   const check = (path: unknown) => {
     if (typeof path !== "string" || !isBusinessFilePath(businessId, path)) throw new TenantScopeError("Refused: a file outside this business's folder");
   };
+  // A folder inside the business's own: "<id>", "<id>/<table>" or "<id>/<table>/<file id>".
+  const checkFolder = (path: unknown) => {
+    const parts = typeof path === "string" ? path.split("/") : [];
+    if (parts[0] !== businessId || parts.length > 3 || parts.some((p) => !p || p === "." || p === "..")) throw new TenantScopeError("Refused: a folder outside this business's");
+  };
   return new Proxy(b, {
     get(target, prop, receiver) {
       const v = Reflect.get(target, prop, receiver);
@@ -104,6 +109,7 @@ function scopedBucket(client: SupabaseClient, bucket: string, businessId: string
       const name = String(prop);
       return (...args: unknown[]) => {
         if (STORAGE_PATH_METHODS.has(name)) check(args[0]);
+        else if (name === "list") checkFolder(args[0]);
         else if (name === "remove" || name === "createSignedUrls") (Array.isArray(args[0]) ? args[0] : [args[0]]).forEach(check);
         else if (name === "move" || name === "copy") [args[0], args[1]].forEach(check);
         else throw new TenantScopeError(`Refused: storage.${name} on a tenant client`);

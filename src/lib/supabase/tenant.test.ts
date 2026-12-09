@@ -66,6 +66,9 @@ describe("tenant client", () => {
     expect(() => files.createSignedUrl(`${A}/../${B}/a.png`, 60)).toThrow(TenantScopeError);
     expect(() => files.remove([`${A}/tbl_x/f1/a.png`, `${B}/tbl_x/f1/a.png`])).toThrow(TenantScopeError);
     expect(() => files.list(B)).toThrow(TenantScopeError);
+    expect(() => files.list(`${A}/../${B}`)).toThrow(TenantScopeError);
+    expect(() => files.list("")).toThrow(TenantScopeError);
+    await files.list(`${A}/tbl_x`);
     await files.createSignedUrl(`${A}/tbl_x/f1/a.png`, 60);
     expect(calls.at(-1)?.url.pathname).toContain(`/storage/v1/object/sign/record-files/${A}/tbl_x/f1/a.png`);
   });

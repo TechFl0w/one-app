@@ -10,6 +10,7 @@ import { getClaims } from "@/lib/auth";
 import { creditCheckout } from "@/server/aiCredit";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { requireRole } from "@/server/access";
+import { finishDeletion, releaseOutside } from "@/server/deletion";
 
 export type FormResult = { ok?: boolean; message?: string };
 const fail = (e: unknown): FormResult => ({ ok: false, message: e instanceof Error ? e.message : "Couldn’t save." });
@@ -60,9 +61,12 @@ export async function deleteBusiness(businessId: string, _prev: FormResult, form
     ]);
     if (subs.count) return { ok: false, message: "Stop its recurring charges first (Settings → Payments), so nobody keeps being charged." };
     if (lines.count || twilio.count) return { ok: false, message: "Remove its WhatsApp & texts number first (Settings → WhatsApp & texts), so it stops costing money." };
+    // Our own plan is stopped first: a deleted business is never charged again.
+    const { planCancelled } = await releaseOutside(businessId);
     const { data, error } = await supabase.from("businesses").delete().eq("id", businessId).select("id");
     if (error) throw new Error(error.message);
     if (!data?.length) return { ok: false, message: "Only the owner can delete the business." };
+    await finishDeletion(businessId, { planCancelled });
   } catch (e) {
     return fail(e);
   }

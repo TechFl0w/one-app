@@ -5,7 +5,8 @@ import { aiAllowanceLeft, usageThisMonth } from "@/server/ownerChat";
 import { AI_MODELS, aiModelInfo, resolveAiModel } from "@/agent/models";
 import { getClaims } from "@/lib/auth";
 import { AccountCard } from "@/components/auth/AccountCard";
-import { AiModelForm, BusinessForm, DeleteBusinessForm } from "@/components/settings/SettingsForms";
+import { AiModelForm, BusinessForm, DeleteAccountForm, DeleteBusinessForm } from "@/components/settings/SettingsForms";
+import { deleteMyAccount } from "@/app/account-actions";
 import { buyAiCredit, deleteBusiness, saveAiModel, saveBusiness } from "../settings-actions";
 import { CREDIT_PACKS, creditFromReturn, creditPrice, creditsForSale } from "@/server/aiCredit";
 import { tenantDb } from "@/lib/supabase/tenant";
@@ -35,6 +36,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
       <section className="card">
         <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Your account</h2>
         <AccountCard />
+        <DeleteAccountForm remove={deleteMyAccount} />
       </section>
 
       {manager && (
