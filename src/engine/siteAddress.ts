@@ -110,3 +110,22 @@ export function sitePath(kind: "home" | "landing", slug: string, path: string, h
   }
   return { rewrite: front ? `/s/${slug}` : `/s/${slug}${path}` };
 }
+
+/** At most this many old landing addresses keep forwarding. */
+export const MAX_FORWARDS = 10;
+
+/**
+ * Old landing addresses that keep working after the landing address changes: every landing host
+ * the domain had before (and still-forwarded ones), minus the hosts it uses now. Newest first.
+ * Website hosts aren't kept: when the main website moves off, its DNS points elsewhere.
+ */
+export function forwardedHosts(before: Pick<SiteDomain, "domain" | "landing" | "root"> | null, next: Pick<SiteDomain, "domain" | "landing" | "root">, previous: string[] = []): string[] {
+  const now = new Set(domainHosts(next).map((h) => h.host));
+  const dropped = before ? domainHosts(before).filter((h) => h.kind === "landing").map((h) => h.host) : [];
+  return [...new Set([...dropped, ...previous])].filter((h) => !now.has(h)).slice(0, MAX_FORWARDS);
+}
+
+/** Where a visit to an old landing address goes: the same page on the current one. */
+export function forwardUrl(to: string, path: string, search = ""): string {
+  return `https://${to}${path.startsWith("/") ? path : `/${path}`}${search}`;
+}
