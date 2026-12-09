@@ -57,6 +57,8 @@ const TABLES: Record<string, "members" | "server"> = {
   integrity_findings: "server",
   integrity_checks: "server",
   rate_limits: "server",
+  stripe_events: "server",
+  subscriptions: "members",
   system_heartbeats: "server",
   records: "members",
   site_hosts: "server",
@@ -109,6 +111,8 @@ type V = unknown | ((salt: string) => unknown);
 const OVERRIDES: Record<string, Record<string, V>> = {
   agent_pending_actions: { status: "pending", origin: "chat" },
   ai_credits: { amount_usd: 5 },
+  stripe_events: { id: () => `evt_${hex(16)}`, type: "test" },
+  subscriptions: { status: "trial", plan: null, stripe_customer_id: null, stripe_subscription_id: null },
   ai_usage: { model: "test" },
   api_tokens: { token_hash: () => hex(64), name: "Test" },
   automation_jobs: { status: "queued" },

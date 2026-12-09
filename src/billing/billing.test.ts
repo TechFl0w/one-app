@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { aiAllowance } from "./allowance";
+import { entitlementsFor, type SubscriptionRow } from "./entitlements";
+import { billingEnabled, planForLookupKey, PLANS } from "./plans";
+
+const now = new Date("2026-12-09T12:00:00Z");
+const row = (r: Partial<SubscriptionRow>): SubscriptionRow => ({ status: "trial", plan: null, trial_end: null, current_period_end: null, cancel_at_period_end: false, ...r });
+const on = { enabled: true, now, env: {} };
+
+describe("entitlements", () => {
+  it("allows everything when billing is off", () => {
+    const e = entitlementsFor(row({ status: "canceled" }), { enabled: false, now });
+    expect(e).toMatchObject({ standing: "off", readOnly: false, seats: null, aiMonthlyUsd: null, customDomain: true, whatsapp: true });
+  });
+
+  it("gives the trial until it ends, then read-only — never less data, just no changes", () => {
+    expect(entitlementsFor(null, on)).toMatchObject({ standing: "trial", readOnly: false, seats: 3, whatsapp: false });
+    expect(entitlementsFor(row({ trial_end: "2026-12-20T00:00:00Z" }), on)).toMatchObject({ standing: "trial", readOnly: false });
+    const ended = entitlementsFor(row({ trial_end: "2026-12-01T00:00:00Z" }), on);
+    expect(ended).toMatchObject({ standing: "ended", readOnly: true });
+    expect(ended.message).toMatch(/nothing has been deleted/);
+  });
+
+  it("gives a paid plan its limits, keeps past-due writable with a warning", () => {
+    expect(entitlementsFor(row({ status: "active", plan: "pro" }), on)).toMatchObject({ standing: "active", plan: "pro", seats: 10, whatsapp: true, readOnly: false, message: null });
+    expect(entitlementsFor(row({ status: "trialing", plan: "starter" }), on)).toMatchObject({ standing: "active", seats: 2 });
+    const due = entitlementsFor(row({ status: "past_due", plan: "pro" }), on);
+    expect(due).toMatchObject({ standing: "past_due", readOnly: false });
+    expect(due.message).toMatch(/payment/);
+    expect(entitlementsFor(row({ status: "active", plan: "pro", cancel_at_period_end: true, current_period_end: "2027-01-09T00:00:00Z" }), on).message).toBe("Your plan stops on 2027-01-09.");
+  });
+
+  it("is read-only once Stripe gives up or the plan is cancelled", () => {
+    for (const status of ["unpaid", "canceled", "incomplete_expired", "paused", "something_new"]) {
+      expect(entitlementsFor(row({ status, plan: "pro" }), on).readOnly).toBe(true);
+    }
+    expect(entitlementsFor(row({ status: "incomplete", trial_end: "2026-12-20T00:00:00Z" }), on).readOnly).toBe(false);
+    expect(entitlementsFor(row({ status: "incomplete" }), on).readOnly).toBe(true);
+  });
+
+  it("treats an unknown plan id as the smallest plan", () => {
+    expect(entitlementsFor(row({ status: "active", plan: "gold" }), on)).toMatchObject({ plan: "starter", seats: PLANS.starter.seats });
+  });
+});
+
+describe("plans", () => {
+  it("finds plans by Stripe lookup key and needs both the switch and Stripe", () => {
+    expect(planForLookupKey("one_pro_monthly")).toBe("pro");
+    expect(planForLookupKey("other")).toBeNull();
+    expect(billingEnabled({ ONE_BILLING: "on", STRIPE_SECRET_KEY: "sk_test_x" })).toBe(true);
+    expect(billingEnabled({ ONE_BILLING: "on" })).toBe(false);
+    expect(billingEnabled({ STRIPE_SECRET_KEY: "sk_test_x" })).toBe(false);
+  });
+});
+
+describe("AI allowance", () => {
+  const u = (at: string, cost: number) => ({ at, cost });
+
+  it("billing off: the free amount once, plus credit", () => {
+    expect(aiAllowance({ usage: [u("2026-10-01T00:00:00Z", 3), u("2026-12-01T00:00:00Z", 4)], credits: 10, monthly: null, legacyFree: 5, now })).toEqual({ total: 15, used: 7, left: 8 });
+  });
+
+  it("monthly amount resets each month; credit only pays for what went beyond it", () => {
+    const usage = [u("2026-10-05T00:00:00Z", 8), u("2026-11-05T00:00:00Z", 3), u("2026-12-02T00:00:00Z", 4)];
+    // October went 3 over the 5 included: 3 of the 10 credit spent. November stayed within.
+    expect(aiAllowance({ usage, credits: 10, monthly: 5, legacyFree: 5, now })).toEqual({ total: 12, used: 4, left: 8 });
+  });
+
+  it("never goes below zero", () => {
+    expect(aiAllowance({ usage: [u("2026-11-05T00:00:00Z", 50), u("2026-12-02T00:00:00Z", 9)], credits: 10, monthly: 5, legacyFree: 5, now })).toEqual({ total: 5, used: 9, left: 0 });
+  });
+});

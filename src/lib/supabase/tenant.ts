@@ -26,6 +26,7 @@ const TENANT_TABLES: Record<string, string> = {
   agent_pending_actions: "business_id",
   ai_credits: "business_id",
   ai_usage: "business_id",
+  subscriptions: "business_id",
   api_tokens: "business_id",
   audit_log: "business_id",
   automation_jobs: "business_id",
