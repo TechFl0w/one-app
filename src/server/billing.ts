@@ -92,3 +92,20 @@ export async function planBanner(businessId: string): Promise<{ notice: string |
   const e = await getEntitlements(businessId);
   return { notice: planNotice(e), readOnly: e.readOnly, standing: e.standing };
 }
+
+/** Nightly: businesses nobody has opened since billing was switched on start their trial too. */
+export async function startMissingTrials(admin: SupabaseClient, now = new Date()): Promise<number> {
+  if (!billingEnabled()) return 0;
+  const [{ data: all, error: e1 }, { data: have, error: e2 }] = await Promise.all([
+    admin.from("businesses").select("id").limit(100000),
+    admin.from("subscriptions").select("business_id").limit(100000),
+  ]);
+  if (e1 || e2) throw new Error(`Could not list businesses for trials: ${(e1 ?? e2)!.message}`);
+  const started = new Set((have ?? []).map((r) => r.business_id as string));
+  const missing = (all ?? []).map((r) => r.id as string).filter((id) => !started.has(id));
+  if (!missing.length) return 0;
+  const trialEnd = new Date(now.getTime() + TRIAL_DAYS * 86_400_000).toISOString();
+  const { error } = await admin.from("subscriptions").upsert(missing.map((business_id) => ({ business_id, status: "trial", trial_end: trialEnd })), { onConflict: "business_id", ignoreDuplicates: true });
+  if (error) throw new Error(`Could not start trials: ${error.message}`);
+  return missing.length;
+}

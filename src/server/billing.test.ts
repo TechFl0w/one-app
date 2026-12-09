@@ -72,4 +72,16 @@ describe("billing guards", () => {
     const admin = { from: () => ({ select: () => ({ limit: async () => ({ data: rows, error: null }) }) }) };
     expect([...(await billing.lockedBusinesses(admin as never))].sort()).toEqual(["b", "c"]);
   });
+
+  it("starts trials nightly for businesses nobody opened", async () => {
+    const upserts: Record<string, unknown>[][] = [];
+    const admin = {
+      from: (t: string) => ({
+        select: () => ({ limit: async () => ({ data: t === "businesses" ? [{ id: "a" }, { id: "b" }] : [{ business_id: "a" }], error: null }) }),
+        upsert: async (rows: Record<string, unknown>[]) => (upserts.push(rows), { error: null }),
+      }),
+    };
+    expect(await billing.startMissingTrials(admin as never)).toBe(1);
+    expect(upserts[0]).toEqual([expect.objectContaining({ business_id: "b", status: "trial" })]);
+  });
 });

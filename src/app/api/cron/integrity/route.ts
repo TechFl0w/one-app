@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isCronRequest } from "@/lib/cronAuth";
 import { log } from "@/lib/log";
 import { stampHeartbeat } from "@/server/health";
+import { startMissingTrials } from "@/server/billing";
 import { integrityTick } from "@/server/integrity";
 
 export const maxDuration = 60;
@@ -14,7 +15,8 @@ export async function GET(request: NextRequest) {
   }
   try {
     const admin = createAdminClient();
-    const result = await integrityTick(admin);
+    const trialsStarted = await startMissingTrials(admin);
+    const result = { ...(await integrityTick(admin)), trialsStarted };
     await stampHeartbeat(admin, "integrity", result as Record<string, unknown>);
     return NextResponse.json(result);
   } catch (e) {
