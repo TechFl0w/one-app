@@ -110,6 +110,8 @@ export async function connectSiteDomain(db: SupabaseClient, businessId: string, 
   const landing = !input.root && guessApex(domain) !== domain ? "" : cleanLandingLabel(input.landing ?? "");
   // "" is valid (on the domain itself); only null means the label can't be used.
   if (landing === null) throw new Error("The landing pages’ subdomain can use letters, numbers and dashes — like go or offers");
+  // On the top-level domain itself they'd take over the main website, which lives elsewhere.
+  if (!landing && !input.root && guessApex(domain) === domain) throw new Error(`Pick a subdomain for the landing pages, like go (go.${domain}). Your main website stays where it is.`);
   const front = input.front && /^lp_[a-z0-9_]{1,40}$/.test(input.front) ? input.front : null;
   const old = await load(db, businessId);
   if (!old) throw new Error("Only owners and admins can connect a domain");
