@@ -1,6 +1,7 @@
 "use client";
 
 import { isImageFile, isVideoFile, maxBytesFor, sizeLabel } from "@/lib/files";
+import { isHeicFile, jpegName, toWebImage } from "@/lib/heic";
 import { unwrap } from "@/sandbox/result";
 import type { SandboxBridge, SandboxFile } from "@/sandbox/protocol";
 
@@ -17,7 +18,11 @@ const MAX_EDGE = 2400;
 type Progress = (fraction: number) => void;
 
 /** Uploads one picked/dropped/pasted file for a file field and returns the value to save. */
-export async function uploadRecordFile(bridge: SandboxBridge, table: string, field: string, file: Blob, name: string, onProgress?: Progress): Promise<SandboxFile> {
+export async function uploadRecordFile(bridge: SandboxBridge, table: string, field: string, original: Blob, originalName: string, onProgress?: Progress): Promise<SandboxFile> {
+  // Apple photos (HEIC/HEIF) become JPEG first: only Safari can show them.
+  const heic = isHeicFile({ type: original.type, name: originalName });
+  const file = heic ? await toWebImage(new File([original], originalName, { type: original.type })) : original;
+  const name = heic ? jpegName(originalName) : originalName;
   if (!bridge.uploadTarget) throw new Error("Files can’t be saved here (the demo doesn’t store files).");
   const meta = { name: name.slice(0, 255) || "file", mime: file.type || guessMime(name) };
   if (isImageFile(meta) && !/gif|svg/.test(meta.mime ?? "")) {
@@ -129,7 +134,7 @@ const extOf = (mime: string) => (mime === "image/png" ? "png" : mime === "image/
 const renameExt = (name: string, ext: string) => `${name.replace(/\.[a-z0-9]{2,5}$/i, "")}.${ext}`;
 function guessMime(name: string): string | undefined {
   const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase();
-  return ext ? ({ jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", gif: "image/gif", mp4: "video/mp4", mov: "video/quicktime", m4v: "video/mp4", webm: "video/webm", pdf: "application/pdf" } as Record<string, string>)[ext] : undefined;
+  return ext ? ({ jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif", gif: "image/gif", mp4: "video/mp4", mov: "video/quicktime", m4v: "video/mp4", webm: "video/webm", pdf: "application/pdf" } as Record<string, string>)[ext] : undefined;
 }
 
 export async function recordFileUrl(bridge: SandboxBridge, path: string): Promise<string> {

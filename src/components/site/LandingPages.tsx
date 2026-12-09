@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { toWebImage } from "@/lib/heic";
 import Link from "next/link";
 import QRCode from "qrcode";
 import { Copy, Download, ExternalLink, ImagePlus, Megaphone, Pencil, Plus, Search, Share2, Trash2 } from "lucide-react";
@@ -228,7 +229,9 @@ function PageDialog({ bp, page, photos, upload, onClose, onSaved }: { bp: Bluepr
   const autoSlug = slugTouched ? slug : title ? landingSlug(title, bp) : "";
   const taken = (bp.site?.pages ?? []).some((p) => p.slug === autoSlug && p.id !== page?.id) || RESERVED_PAGE_SLUGS.includes(autoSlug);
 
-  const pick = async (f: File | undefined) => {
+  const pick = async (picked: File | undefined) => {
+    if (!picked) return;
+    const f = await toWebImage(picked).catch((e: Error) => { setErr(e.message); return null; });
     if (!f) return;
     const t = await upload(f.name, f.size, f.type);
     if ("error" in t) return setErr(t.error);
