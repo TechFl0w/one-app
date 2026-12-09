@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanLandingLabel, cleanSiteDomain, domainHosts, forwardedHosts, forwardUrl, guessApex, MAX_FORWARDS, pointingRecord, sitePath, siteUrls } from "./siteAddress";
+import { cleanLandingLabel, cleanSiteDomain, domainHosts, forwardedHosts, forwardUrl, guessApex, isAppAddress, MAX_FORWARDS, pointingRecord, sitePath, siteUrls } from "./siteAddress";
 
 const env = { appUrl: "https://app.oneapp.com/" };
 const custom = { domain: "vanchiro.com", landing: "go", root: true, verified: true };
@@ -107,5 +107,15 @@ describe("forwardUrl", () => {
   it("keeps the page and the ad's tracking parameters", () => {
     expect(forwardUrl("go.dralexadykun.com", "/headache", "?utm_source=fb&fbclid=1")).toBe("https://go.dralexadykun.com/headache?utm_source=fb&fbclid=1");
     expect(forwardUrl("go.dralexadykun.com", "/")).toBe("https://go.dralexadykun.com/");
+  });
+});
+
+describe("isAppAddress", () => {
+  const env = { appUrl: "https://app.tailorwaves.com", siteDomain: "sites.tailorwaves.com" };
+  it("is the app on its own domain, previews and local dev", () => {
+    for (const h of ["app.tailorwaves.com", "tailorwaves.com", "www.tailorwaves.com", "sites.tailorwaves.com", "van-chiro.sites.tailorwaves.com", "one-app-git-main.vercel.app", "localhost", "127.0.0.1", ""]) expect(isAppAddress(h, env)).toBe(true);
+  });
+  it("never treats an owner's domain as the app", () => {
+    for (const h of ["go.dralexadykun.com", "dralexadykun.com", "headaches.dralexadykun.com", "tailorwaves.com.evil.com"]) expect(isAppAddress(h, env)).toBe(false);
   });
 });

@@ -129,3 +129,19 @@ export function forwardedHosts(before: Pick<SiteDomain, "domain" | "landing" | "
 export function forwardUrl(to: string, path: string, search = ""): string {
   return `https://${to}${path.startsWith("/") ? path : `/${path}`}${search}`;
 }
+
+/**
+ * The app's own addresses: local dev, IPs, Vercel previews, and anything on the app's or the shared
+ * site domain's registered domain (app.example.com, www.example.com, sites.example.com…). Every
+ * other host is an owner's domain, which only ever shows a business's site (or "not found").
+ */
+export function isAppAddress(host: string, env: { appUrl?: string; siteDomain?: string }): boolean {
+  if (!host || host === "localhost" || /^[0-9.]+$/.test(host) || host.endsWith(".vercel.app") || host.endsWith(".localhost")) return true;
+  let app = "";
+  try {
+    app = new URL(env.appUrl ?? "").hostname.toLowerCase();
+  } catch {}
+  const own = [app, env.siteDomain?.toLowerCase() ?? ""].filter(Boolean).map((h) => guessApex(h));
+  const apex = guessApex(host);
+  return own.includes(apex);
+}
