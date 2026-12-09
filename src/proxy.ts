@@ -2,7 +2,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { clerkMiddleware } from "@clerk/nextjs/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { isClerkConfigured } from "@/lib/clerkEnv";
-import { forwardUrl, sitePath } from "@/engine/siteAddress";
+import { forwardUrl, isAppAddress, sitePath } from "@/engine/siteAddress";
 
 // Open to signed-out visitors, but still run through Clerk so they can see who is signed in:
 // sign-in pages, onboarding, and the MCP server (it checks its own OAuth / personal tokens).
@@ -30,7 +30,9 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     if (site?.kind === "forward" && site.forward_to) {
       // An old landing address: the same page on the current one, ad tracking parameters and all.
       // Temporary (307), so browsers don't remember it if the address is ever used again.
-      return NextResponse.redirect(forwardUrl(site.forward_to, path, request.nextUrl.search), 307);
+      // Its front page goes straight to the landing page it opens (go.example.com/headache).
+      const front = (path === "/" || path === "") && site.landing_home ? `/${site.landing_home}` : path;
+      return NextResponse.redirect(forwardUrl(site.forward_to, front, request.nextUrl.search), 307);
     }
     if (site && site.kind !== "forward") {
       if (path.startsWith("/book/") || path.startsWith("/_next/") || path.startsWith("/api/")) return NextResponse.next();
@@ -41,6 +43,8 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
       url.pathname = to.rewrite;
       return NextResponse.rewrite(url);
     }
+    // An owner's domain that isn't (or is no longer) connected to a site: never One App itself.
+    return new NextResponse("This address isn’t set up yet.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   }
   // The demo and the onboarding preview run without a session or database.
   // /demo?type=mechanic picks which business type the demo shows (remembered in a cookie).
@@ -61,16 +65,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   return withClerk(request, event);
 }
 
-/** The app's own addresses (and previews, local dev, the shared site domain): never a business's domain. */
-function isAppHost(host: string, siteDomain?: string): boolean {
-  if (!host || host === "localhost" || /^[0-9.]+$/.test(host) || host.endsWith(".vercel.app") || host.endsWith(".localhost")) return true;
-  if (siteDomain && (host === siteDomain || host.endsWith(`.${siteDomain}`))) return true;
-  try {
-    return host === new URL(process.env.NEXT_PUBLIC_APP_URL ?? "").hostname.toLowerCase();
-  } catch {
-    return false;
-  }
-}
+const isAppHost = (host: string, siteDomain?: string) => isAppAddress(host, { appUrl: process.env.NEXT_PUBLIC_APP_URL, siteDomain });
 
 type HostSite = { slug: string; kind: "home" | "landing" | "forward"; domain: string; root: boolean; landing_home?: string | null; forward_to?: string | null };
 const hostCache = new Map<string, { at: number; site: HostSite | null }>();
