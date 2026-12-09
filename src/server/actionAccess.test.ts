@@ -72,6 +72,7 @@ vi.mock("@/server/mailchimp");
 vi.mock("@/server/emailDomain");
 vi.mock("@/server/mcp");
 vi.mock("@/server/aiCredit");
+vi.mock("@/server/billingStripe");
 vi.mock("@/server/documents");
 vi.mock("@/server/ownerChat");
 vi.mock("@/agent/ownerAgent", async (orig) => ({ ...(await orig<object>()), runOwnerTurn: vi.fn(), runConfirmedAction: vi.fn() }));
@@ -108,6 +109,7 @@ import * as mailchimp from "@/server/mailchimp";
 import * as emailDomain from "@/server/emailDomain";
 import * as mcp from "@/server/mcp";
 import * as aiCredit from "@/server/aiCredit";
+import * as billingStripe from "@/server/billingStripe";
 import * as ownerChat from "@/server/ownerChat";
 import * as code from "@/app/b/[businessId]/code-actions";
 import * as emailActions from "@/app/b/[businessId]/email-actions";
@@ -121,6 +123,7 @@ import * as sandbox from "@/app/b/[businessId]/sandbox-actions";
 import * as appearance from "@/app/b/[businessId]/appearance-actions";
 import * as importActions from "@/app/b/[businessId]/import-actions";
 import * as notification from "@/app/b/[businessId]/notification-actions";
+import * as billing from "@/app/b/[businessId]/billing-actions";
 
 const form = (o: Record<string, string>) => {
   const f = new FormData();
@@ -155,6 +158,9 @@ const GUARDED: Record<string, Guarded> = {
   "payment.refundPaymentAction": viaSpy(payments.refundPayment, () => payment.refundPaymentAction(BIZ, "pay_1")),
   "payment.stopRecurringAction": viaSpy(payments.cancelSubscription, () => payment.stopRecurringAction(BIZ, "pay_1")),
   "settings.deleteBusiness": viaTenant(() => settings.deleteBusiness(BIZ, {}, form({ confirm: "Biz" })), ["owner"]),
+  // Money for One App itself: the owner only.
+  "billing.choosePlan": viaSpy(billingStripe.planCheckout, () => billing.choosePlan(BIZ, form({ plan: "pro" })), ["owner"]),
+  "billing.openBillingPortal": viaSpy(billingStripe.portalSession, () => billing.openBillingPortal(BIZ), ["owner"]),
   "settings.buyAiCredit": viaSpy(aiCredit.creditCheckout, () => settings.buyAiCredit(BIZ, form({ credit: "10" }))),
   "whatsapp.findNumbers": viaSpy(whatsapp.searchNumbers, () => wa.findNumbers(BIZ, "CA")),
   "whatsapp.buyNumberAction": viaSpy(whatsapp.buyNumber, () => wa.buyNumberAction(BIZ, "+16045551234")),
@@ -194,7 +200,7 @@ const USER_CLIENT_ONLY = new Set([
   ...Object.keys(sandbox).filter((k) => k !== "sandboxDocumentLink").map((k) => `sandbox.${k}`),
 ]);
 
-const MODULES = { code, email: emailActions, marketing, mcp: mcpActions, payment, settings, whatsapp: wa, chat, sandbox, appearance, import: importActions, notification };
+const MODULES = { billing, code, email: emailActions, marketing, mcp: mcpActions, payment, settings, whatsapp: wa, chat, sandbox, appearance, import: importActions, notification };
 
 describe("owner server actions", () => {
   beforeEach(() => {

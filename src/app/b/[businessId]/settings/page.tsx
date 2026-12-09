@@ -9,6 +9,7 @@ import { AiModelForm, BusinessForm, DeleteBusinessForm } from "@/components/sett
 import { buyAiCredit, deleteBusiness, saveAiModel, saveBusiness } from "../settings-actions";
 import { CREDIT_PACKS, creditFromReturn, creditPrice, creditsForSale } from "@/server/aiCredit";
 import { tenantDb } from "@/lib/supabase/tenant";
+import { getEntitlements } from "@/server/billing";
 
 /** Settings: your account, the business, and everything it's connected to. */
 export default async function SettingsPage({ params, searchParams }: PageProps<"/b/[businessId]/settings">) {
@@ -23,6 +24,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   const [usage, allowance] = manager ? await Promise.all([usageThisMonth(supabase, businessId), aiAllowanceLeft(supabase, businessId).catch(() => null)]) : [null, null];
   const { data: biz } = manager ? await supabase.from("businesses").select("ai_model").eq("id", businessId).maybeSingle() : { data: null };
   const model = resolveAiModel(biz?.ai_model);
+  const plan = await getEntitlements(businessId);
   const base = `/b/${businessId}`;
 
 
@@ -73,7 +75,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
                 <div className="h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="AI credit used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(1, allowance.used / (allowance.total || 1)) * 100)}>
                   <div className={`h-full rounded-full ${allowance.left < 0.05 ? "bg-bad" : "bg-accent"}`} style={{ width: `${Math.min(100, (allowance.used / (allowance.total || 1)) * 100)}%` }} />
                 </div>
-                <p className="mt-1.5 text-[13px] text-muted">{allowance.left < 0.05 ? "Used up — the assistant is paused and customer messages come to your Inbox until you add credit. Everything you built keeps working." : `Free AI building is included with your app; replies to customers use it too.${creditsForSale() ? " Add credit any time to keep going." : " Buying more credit isn’t switched on yet (it needs Stripe set up on the server)."}`}</p>
+                <p className="mt-1.5 text-[13px] text-muted">{allowance.left < 0.05 ? "Used up — the assistant is paused and customer messages come to your Inbox until you add credit. Everything you built keeps working." : `${plan.aiMonthlyUsd !== null ? `$${plan.aiMonthlyUsd} of assistant use is included each month with your plan; bought credit is used after that.` : "Free AI building is included with your app."} Replies to customers use it too.${creditsForSale() ? " Add credit any time to keep going." : " Buying more credit isn’t switched on yet (it needs Stripe set up on the server)."}`}</p>
                 {bought && (
                   <p className="mt-2 rounded-md bg-accent-tint px-3 py-2 text-[13px] text-accent" role="status">
                     {bought.added ? <>Thanks — <span className="num">${bought.added}</span> of AI credit added.</> : bought.paid ? "That credit is already added." : "The payment hasn’t gone through yet; the credit is added as soon as it does."}
