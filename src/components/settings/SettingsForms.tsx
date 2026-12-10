@@ -93,7 +93,7 @@ export function DeleteBusinessForm({ name, remove }: { name: string; remove: Act
   return (
     <form action={action} className="grid gap-3">
       <p className="text-sm">
-        This deletes <b className="font-semibold">{name}</b> and everything in it — records, pages, files and history — for everyone, and stops its One App plan. It can’t be undone. Download everything first (Data, above) if you may want it.
+        This deletes <b className="font-semibold">{name}</b> and everything in it — records, pages, files and history — for everyone, and stops its Tailor Waves plan. It can’t be undone. Download everything first (Data, above) if you may want it.
       </p>
       <label className="block">
         <span className="label">Type the business name to confirm</span>

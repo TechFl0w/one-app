@@ -48,7 +48,7 @@ describe("blueprint format versions", () => {
   it("a blueprint from a newer version of the app is a clear error, not a crash", () => {
     const r = Blueprint.safeParse({ ...built(), formatVersion: BLUEPRINT_FORMAT + 1 });
     expect(r.success).toBe(false);
-    expect(r.error?.issues[0].message).toMatch(/newer version of One App/);
+    expect(r.error?.issues[0].message).toMatch(/newer version of Tailor Waves/);
   });
 
   it("every template still parses in the current format", () => {

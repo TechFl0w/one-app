@@ -7,7 +7,7 @@ import { log } from "@/lib/log";
 /**
  * Stripe webhooks (a Connect endpoint, so events from connected accounts arrive here too).
  * Verified with STRIPE_WEBHOOK_SECRET; events already handled are skipped (stripe_events). A second
- * endpoint for One App's own account (plans, AI credit) points here too, with its own secret in
+ * endpoint for Tailor Waves' own account (plans, AI credit) points here too, with its own secret in
  * STRIPE_PLATFORM_WEBHOOK_SECRET. See src/server/stripeWebhook.ts.
  */
 export async function POST(request: NextRequest) {

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { company } from "@/legal/company";
 import { H1, H2, List, P } from "@/legal/Prose";
 
-export const metadata = { title: "Privacy policy — One App" };
+export const metadata = { title: "Privacy policy — Tailor Waves" };
 
 export default function PrivacyPage() {
   const c = company();
@@ -10,8 +10,8 @@ export default function PrivacyPage() {
     <>
       <H1>Privacy policy</H1>
       <P>
-        This explains what personal data {c.name} (“we”) handles in One App, why, and your choices. It covers business owners and their staff who use One App, and people who visit our own
-        pages. If you’re a customer of a business that uses One App, see “If you’re a customer of a business” below.
+        This explains what personal data {c.name} (“we”) handles in Tailor Waves, why, and your choices. It covers business owners and their staff who use Tailor Waves, and people who visit our own
+        pages. If you’re a customer of a business that uses Tailor Waves, see “If you’re a customer of a business” below.
       </P>
 
       <H2>What we collect</H2>
@@ -28,42 +28,45 @@ export default function PrivacyPage() {
       <H2>Why we use it</H2>
       <List
         items={[
-          "To run One App for you and keep it secure (our contract with you).",
+          "To run Tailor Waves for you and keep it secure (our contract with you).",
           "To bill you for your plan, and keep records that tax law requires (legal obligation).",
-          "To fix problems, prevent abuse and improve One App (our legitimate interest; never by reading your business’s records unless you ask us to help).",
+          "To fix problems, prevent abuse and improve Tailor Waves (our legitimate interest; never by reading your business’s records unless you ask us to help).",
           "To send you service messages — billing, security, changes to these terms. We only send you marketing if you agree, and you can stop it at any time.",
         ]}
       />
 
       <H2>The AI assistant</H2>
       <P>
-        When you use the assistant, your message and the records it needs to answer are sent to Anthropic, which runs the AI model. Under its commercial terms Anthropic doesn’t use this data to
-        train its models.
+        When you use the assistant, your message, earlier messages in that chat, your business’s setup and the records it reads to answer are sent to Anthropic, which runs the AI model. If a
+        business turns on its customer assistant, a customer’s messages to that business, and the business details it needs to answer (opening hours, services, free times), are sent the same way.
+        Under its commercial terms Anthropic doesn’t use this data to train its models and keeps it only for a limited time for safety monitoring. We keep the chats in Tailor Waves, so you can
+        read them back, until you delete them or the business. We don’t use your data to train AI models, and the assistant never sees data from other businesses.
       </P>
 
       <H2>Cookies</H2>
       <P>
-        One App itself uses only the cookies it needs to work: keeping you signed in and remembering settings like dark mode. We don’t use advertising cookies. A business’s own website on One App
+        Tailor Waves itself uses only the cookies it needs to work: keeping you signed in and remembering settings like dark mode. We don’t use advertising cookies. A business’s own website on Tailor Waves
         loads ad-tracking pixels (Meta, Google, TikTok) only if the business turned them on <em>and</em> the visitor accepts; visitors can change their mind with the “Cookie settings” link at the
         bottom of the site.
       </P>
 
       <H2>Who we share it with</H2>
       <P>
-        Only with the companies that help us run One App (our <Link className="underline" href="/legal/subprocessors">sub-processors</Link>), under contracts that require them to protect it, and
+        Only with the companies that help us run Tailor Waves (our <Link className="underline" href="/legal/subprocessors">sub-processors</Link>), under contracts that require them to protect it, and
         when the law requires us to. We don’t sell personal data.
       </P>
 
       <H2>Where it’s kept</H2>
       <P>
-        Our providers may process data outside your country, including in the United States. Where the law needs it, we use safeguards such as the European Commission’s standard contractual
-        clauses.
+        We’re based in Canada. Our providers store and process data in Canada and in other countries, mainly the United States, where it may be accessible to courts and authorities under local
+        law. We choose providers that protect it to a standard comparable to Canadian law, under contract. For people in the EU or UK, transfers rely on the standard contractual clauses (or the UK
+        equivalent) or the EU–US Data Privacy Framework.
       </P>
 
       <H2>How long we keep it</H2>
       <List
         items={[
-          "Your business’s data: for as long as the business exists in One App. When you delete it, it’s removed at once from the live system and disappears from our backups within 35 days.",
+          "Your business’s data: for as long as the business exists in Tailor Waves. When you delete it, it’s removed at once from the live system and disappears from our backups within 35 days.",
           "Your account: until you delete it (Settings › Your account › Delete my account).",
           "Request logs and error reports: about 30 days.",
           "Billing records: as long as tax law requires (usually 6–7 years).",
@@ -78,18 +81,18 @@ export default function PrivacyPage() {
 
       <H2>Your rights</H2>
       <P>
-        Depending on where you live (for example under PIPEDA in Canada or the GDPR in the EU and UK), you can ask to see, correct, export or delete your personal data, object to some uses, or
-        withdraw consent. Most of this you can do yourself in One App. Otherwise email {c.privacyEmail}; we’ll answer within 30 days. You can also complain to your data protection authority.
+        Depending on where you live (for example under PIPEDA and British Columbia’s PIPA in Canada, US state privacy laws, or the GDPR in the EU and UK), you can ask to see, correct, export or delete your personal data, object to some uses, or
+        withdraw consent. Most of this you can do yourself in Tailor Waves. Otherwise email {c.privacyEmail}; we’ll answer within 30 days. You can also complain to a privacy regulator, such as the Office of the Information and Privacy Commissioner for British Columbia.
       </P>
 
       <H2>If you’re a customer of a business</H2>
       <P>
-        Businesses use One App to manage their bookings, customers and messages. For that data the business decides what’s collected and why, and we handle it on its behalf. Please contact the
+        Businesses use Tailor Waves to manage their bookings, customers and messages. For that data the business decides what’s collected and why, and we handle it on its behalf. Please contact the
         business first about your data; if you can’t reach them, email {c.privacyEmail} and we’ll help.
       </P>
 
       <H2>Children</H2>
-      <P>One App is for businesses and isn’t meant for anyone under 16.</P>
+      <P>Tailor Waves is for businesses and isn’t meant for anyone under 16.</P>
 
       <H2>Changes and contact</H2>
       <P>

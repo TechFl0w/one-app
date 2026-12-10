@@ -33,7 +33,7 @@ export const formatOf = (raw: unknown): number => {
 export function upgradeBlueprint(raw: unknown, steps: Record<number, (bp: Json) => Json> = UPGRADES, target = BLUEPRINT_FORMAT): unknown {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
   let from = formatOf(raw);
-  if (from > target) throw new BlueprintFormatError(`This setup was saved by a newer version of One App (format ${from}); reload the page.`);
+  if (from > target) throw new BlueprintFormatError(`This setup was saved by a newer version of Tailor Waves (format ${from}); reload the page.`);
   let bp = raw as Json;
   while (from < target) {
     const step = steps[from];

@@ -1,14 +1,14 @@
 import { company, SUBPROCESSORS } from "@/legal/company";
 import { H1, P } from "@/legal/Prose";
 
-export const metadata = { title: "Sub-processors — One App" };
+export const metadata = { title: "Sub-processors — Tailor Waves" };
 
 export default function SubprocessorsPage() {
   const c = company();
   return (
     <>
       <H1>Sub-processors</H1>
-      <P>The companies that process business data for One App. We announce changes here at least 30 days before they take effect.</P>
+      <P>The companies that process business data for Tailor Waves. We announce changes here at least 30 days before they take effect.</P>
       <div className="card overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-line text-[13px] text-muted">

@@ -21,7 +21,7 @@ import { mcpBusinessUrl, resourceMetadataUrl } from "@/mcp/urls";
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function unauthorized(req: Request, businessId: string | undefined, message = "Sign in to One App to connect.") {
+function unauthorized(req: Request, businessId: string | undefined, message = "Sign in to Tailor Waves to connect.") {
   return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32001, message }, id: null }), {
     status: 401,
     headers: {
@@ -41,10 +41,10 @@ async function viaOAuth(token: string, businessId: string): Promise<{ backend: O
   let userId: string;
   try {
     const t = await (await clerkClient()).idPOAuthAccessToken.verify(token);
-    if (t.revoked || t.expired || !t.subject) return "Your sign-in expired. Reconnect One App in your AI app.";
+    if (t.revoked || t.expired || !t.subject) return "Your sign-in expired. Reconnect Tailor Waves in your AI app.";
     userId = t.subject;
   } catch {
-    return "Your sign-in expired. Reconnect One App in your AI app.";
+    return "Your sign-in expired. Reconnect Tailor Waves in your AI app.";
   }
   const admin = createAdminClient("mcp");
   const { data: m } = await admin.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId).maybeSingle();

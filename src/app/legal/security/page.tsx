@@ -1,14 +1,14 @@
 import { company } from "@/legal/company";
 import { H1, H2, List, P } from "@/legal/Prose";
 
-export const metadata = { title: "Security — One App" };
+export const metadata = { title: "Security — Tailor Waves" };
 
 export default function SecurityPage() {
   const c = company();
   return (
     <>
       <H1>Security</H1>
-      <P>Keeping every business’s data apart and safe is the first thing One App is built around.</P>
+      <P>Keeping every business’s data apart and safe is the first thing Tailor Waves is built around.</P>
 
       <H2>How we protect data</H2>
       <List

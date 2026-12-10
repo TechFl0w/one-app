@@ -57,11 +57,9 @@ describe("environment check", () => {
     expect(checkEnv({ VERCEL_ENV: "preview", ONE_BILLING: "on" }).errors).toContain("ONE_BILLING is on but Stripe isn't set up (STRIPE_SECRET_KEY)");
   });
 
-  it("production warns while the legal pages are placeholders or drafts", () => {
-    const w = checkEnv(PROD).warnings.join("\n");
-    expect(w).toMatch(/Legal pages: LEGAL_JURISDICTION, LEGAL_ADDRESS, LEGAL_COMPANY_NUMBER not set/);
-    expect(w).toMatch(/LEGAL_REVIEWED/);
-    const done = checkEnv({ ...PROD, LEGAL_JURISDICTION: "England and Wales", LEGAL_ADDRESS: "1 St", LEGAL_COMPANY_NUMBER: "123", LEGAL_REVIEWED: "on" }).warnings.join();
+  it("production warns while the legal pages are drafts", () => {
+    expect(checkEnv(PROD).warnings.join("\n")).toMatch(/LEGAL_REVIEWED/);
+    const done = checkEnv({ ...PROD, LEGAL_REVIEWED: "on" }).warnings.join();
     expect(done).not.toMatch(/Legal/);
     expect(checkEnv({ VERCEL_ENV: "preview" }).warnings.join()).not.toMatch(/Legal/);
   });

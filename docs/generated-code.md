@@ -39,7 +39,7 @@ shown to the owner. Size limits keep bundles small.
   the kit and Tailwind (browser build), and is cached across businesses. A component is a few KB.
 - The only way out is `postMessage` to the host. The host (`SandboxFrame`) checks every request and
   runs it as the signed-in user (RLS applies) — or against the demo store. Risky requests (delete)
-  show One App's own confirmation outside the frame.
+  show Tailor Waves' own confirmation outside the frame.
 - The frame reports its height; the host sizes it. A crash shows an error inside that block only.
 
 ## Websites in any look
@@ -47,7 +47,7 @@ shown to the owner. Size limits keep bundles small.
 The public website (`blueprint.site`) has quick fixed sections (hero, services, team…) and
 **custom sections**: `{ type: "custom", component: "cmp_…", props?, images?, fonts? }`, written by the
 assistant with `write_component` + `site: { section, wholePage?, after?, images?, fonts? }`. With
-`wholePage` the component is the whole site and `site.chrome: "none"` hides One App's top bar and
+`wholePage` the component is the whole site and `site.chrome: "none"` hides Tailor Waves' top bar and
 footer, so a design (e.g. a landing page mockup) is reproduced as it is, not squeezed into templates.
 To change one part (the owner's comment on the header, a button), the assistant uses `edit_component`
 (exact find/replace edits, compiled and checked like `write_component`) instead of rewriting the
@@ -77,7 +77,7 @@ The self-check pictures it in Settings › Website.
 ### Landing pages
 
 `site.pages[]`: `{ id: "lp_…", slug, title, description?, image?, sections, chrome?, noindex?, endsOn? }`, at
-`/s/<site>/<slug>` (or `<site>.oneapp.site/<slug>`). Ops `putSitePage` / `removeSitePage` (safe,
+`/s/<site>/<slug>` (or `<site>.tailorwaves.site/<slug>`). Ops `putSitePage` / `removeSitePage` (safe,
 undoable); `write_component` with `site.page` designs one (a new page is made). Section ids are unique
 across the whole site. Each page has its own title, link-preview text and picture (`/s/<site>/og?page=…`
 redirects to a freshly signed photo, because social apps fetch it whenever they like). Forms send the
@@ -106,8 +106,8 @@ kept in their browser. Mapping: `src/engine/tracking.ts` (tested).
 - `blueprint.functions[]`: `{ id: "fn_…", label, source, compiled, hosts[], webhook? }`. Saving one is
   a risky change (needs the owner's confirmation); so is a test run.
 - Each run is a fresh Vercel Sandbox micro-VM (`src/functions/runner.ts`) running the harness
-  (`src/functions/harness.ts`). Its firewall allows only One App and the function's `hosts`.
-- **No secrets inside the VM.** Calls to One App's kit API (`/api/fn/kit`) get the run's one-time
+  (`src/functions/harness.ts`). Its firewall allows only Tailor Waves and the function's `hosts`.
+- **No secrets inside the VM.** Calls to Tailor Waves' kit API (`/api/fn/kit`) get the run's one-time
   token added by the firewall; it maps to one business and expires with the run. API keys the
   owner saved are encrypted in Supabase Vault (`business_secrets` holds name/host/header/prefix and
   the Vault id; `set_business_secret` / `business_secret_values` are service-role only) and swapped
@@ -128,9 +128,9 @@ kept in their browser. Mapping: `src/engine/tracking.ts` (tested).
 One small typed API for generated code — the same surface as the owner agent's tools:
 records (list/get/create/update/delete), the business's tables and fields, navigation, toasts,
 current user, and UI primitives (Card, Button, Badge, Collapsible, Tabs, Field inputs…).
-Generated code calls the kit; the kit calls One App; One App enforces permissions.
+Generated code calls the kit; the kit calls Tailor Waves; Tailor Waves enforces permissions.
 
-Add/edit screens: `openRecordForm({ table, recordId?, fields?, defaults? })` asks One App to
+Add/edit screens: `openRecordForm({ table, recordId?, fields?, defaults? })` asks Tailor Waves to
 open its own modal form over the whole page (a frame can only draw inside its own box). Kit
 dropdowns and calendars close on selection, outside click, Escape, and only one is open at a time.
 Rules every generated screen follows (modals for add/edit, clickable rows, empty states…):

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { company, companyGaps, SUBPROCESSORS } from "./company";
+import { company, SUBPROCESSORS } from "./company";
 import { GET } from "@/app/.well-known/security.txt/route";
 
 describe("company details", () => {
-  it("defaults to Building Waves Tech Ltd trading as Tailor Waves, without an address", () => {
+  it("defaults to Building Waves Tech Ltd trading as Tailor Waves, in BC, without an address", () => {
     const c = company({});
     expect(c.name).toBe("Building Waves Tech Ltd (trading as Tailor Waves)");
     expect(c.who).toBe("Tailor Waves is a trading name of Building Waves Tech Ltd");
@@ -11,14 +11,14 @@ describe("company details", () => {
     expect(c.supportEmail).toBe("hello@buildingwaves.tech");
     expect(c.privacyEmail).toBe("hello@buildingwaves.tech");
     expect(c.securityEmail).toBe("hello@buildingwaves.tech");
-    expect(c.jurisdiction).toMatch(/^\[/);
+    expect(c.jurisdiction).toMatch(/British Columbia/);
+    expect(c.courts).toBe("the courts of British Columbia");
     expect(c.reviewed).toBe(false);
-    expect(companyGaps({})).toEqual(["LEGAL_JURISDICTION", "LEGAL_ADDRESS", "LEGAL_COMPANY_NUMBER"]);
   });
   it("the env overrides; blanks don't", () => {
     const c = company({ LEGAL_ENTITY_NAME: " X Ltd ", LEGAL_TRADING_NAME: "", LEGAL_COMPANY_NUMBER: "123", LEGAL_ADDRESS: "1 St, London", SUPPORT_EMAIL: "s@x.co", SECURITY_EMAIL: "sec@x.co", LEGAL_REVIEWED: "on" });
     expect(c.name).toBe("X Ltd (trading as Tailor Waves)");
-    expect(c.who).toBe("Tailor Waves is a trading name of X Ltd, company number 123, registered office 1 St, London");
+    expect(c.who).toBe("Tailor Waves is a trading name of X Ltd, incorporation number 123, registered office 1 St, London");
     expect(c.privacyEmail).toBe("s@x.co");
     expect(c.securityEmail).toBe("sec@x.co");
     expect(c.reviewed).toBe(true);

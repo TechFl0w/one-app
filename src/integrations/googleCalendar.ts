@@ -113,7 +113,7 @@ export async function deleteEvent(token: string, calendarId: string, recordId: s
 }
 
 /**
- * Busy times in the calendar between two instants, without the events One App wrote itself
+ * Busy times in the calendar between two instants, without the events Tailor Waves wrote itself
  * (those are bookings, already counted).
  */
 export async function busyTimes(token: string, calendarId: string, from: string, to: string, fetcher?: typeof fetch): Promise<{ start: number; end: number }[]> {

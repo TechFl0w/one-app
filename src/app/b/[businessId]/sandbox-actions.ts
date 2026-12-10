@@ -41,7 +41,7 @@ export async function sandboxCreate(businessId: string, table: string, data: Rec
 }
 export async function sandboxUpdate(businessId: string, table: string, id: string, data: Record<string, unknown>, confirmed = false) {
   return bridged(async () => {
-    // Amount changes need confirmation (engine/risk.ts); `confirmed` is only sent by One App's own
+    // Amount changes need confirmation (engine/risk.ts); `confirmed` is only sent by Tailor Waves' own
     // dialog in the host page after the owner said yes, never by the screen's code.
     return view(await updateRecord(await createClient(), businessId, table, id, data, { confirmed: confirmed === true }));
   });
@@ -56,7 +56,7 @@ export async function sandboxComponent(businessId: string, componentId: string) 
   });
 }
 
-/** The host only calls this after the owner pressed Delete in One App's own dialog. */
+/** The host only calls this after the owner pressed Delete in Tailor Waves' own dialog. */
 export async function sandboxRemove(businessId: string, table: string, id: string) {
   return bridged(async () => {
     await deleteRecord(await createClient(), businessId, table, id, { confirmed: true });

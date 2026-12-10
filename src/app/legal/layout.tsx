@@ -2,7 +2,7 @@ import Link from "next/link";
 import { SettingsTabs } from "@/components/settings/SettingsTabs";
 import { company, LEGAL_VERSION } from "@/legal/company";
 
-export const metadata = { title: "Legal — One App" };
+export const metadata = { title: "Legal — Tailor Waves" };
 
 /** Terms, privacy, the DPA, sub-processors and security: public, with a tab menu across the top. */
 export default function LegalLayout({ children }: { children: React.ReactNode }) {
@@ -17,7 +17,7 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
   return (
     <div className="min-h-full bg-ground px-4 py-10">
       <div className="mx-auto max-w-3xl">
-        <Link href="/" className="text-sm font-semibold">One App</Link>
+        <Link href="/" className="text-sm font-semibold">Tailor Waves</Link>
       </div>
       <div className="mt-6">
         <SettingsTabs tabs={tabs} />

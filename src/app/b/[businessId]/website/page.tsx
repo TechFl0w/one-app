@@ -32,7 +32,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   // Custom sections whose static copy (for search engines) is missing or old: the preview saves a new one.
   const stale = page && site ? await staleSnapshots(supabase, businessId, blueprint) : {};
   const base = `/b/${businessId}/website`;
-  // Live addresses: the owner's own domain once it works, else One App's.
+  // Live addresses: the owner's own domain once it works, else Tailor Waves'.
   const urls = page ? await siteUrlsFor(supabase, businessId) : null;
   const domain = page && view === "domain" ? await siteDomainState(supabase, businessId).catch(() => null) : null;
   // Which page the editors show: the home page, or a landing page (?page=lp_…).

@@ -110,7 +110,7 @@ function useRecords(query: Query) {
 
 /**
  * A load error is never shown as an empty list: unless the component reads `error` itself, the
- * error goes to the frame's error card (with Retry), and One App shows it too.
+ * error goes to the frame's error card (with Retry), and Tailor Waves shows it too.
  */
 function useErrorGuard<S extends { error: string | null }>(state: S, reload: () => void) {
   const handled = useRef(false);
@@ -166,7 +166,7 @@ const navigate = (pageId: string) => void call("navigate", pageId);
 const openRecord = (table: string, recordId: string) => void call("record.open", table, recordId);
 /** "1 tenant", "3 tenants" (or a given plural: plural(n, "person", "people")). */
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-/** Add/edit screen as a modal drawn by One App over the whole page. Resolves the saved record, or null if cancelled. */
+/** Add/edit screen as a modal drawn by Tailor Waves over the whole page. Resolves the saved record, or null if cancelled. */
 async function openRecordForm(opts: { table: string; recordId?: string; fields?: string[]; title?: string; submitLabel?: string; defaults?: Record<string, unknown> }) {
   const r = await call<SandboxRecord | null>("form.open", opts);
   // Refresh even when nothing came back: the record may have been deleted from the form.
@@ -670,7 +670,7 @@ function useFileUrl(value: unknown): string | null {
   const f = asFileValue(value);
   return usePathUrl(f ? (isVideo(f) ? f.poster : f.path) : undefined);
 }
-/** Opens a file (a lease, a receipt) in a new tab, from One App. */
+/** Opens a file (a lease, a receipt) in a new tab, from Tailor Waves. */
 function openFile(value: unknown) {
   const f = asFileValue(value);
   if (f) void call("files.open", f.path);

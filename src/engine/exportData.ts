@@ -83,7 +83,7 @@ export function zipPathForFile(path: string, name: string): string {
 
 export function exportReadme(bp: Blueprint, counts: { tables: Record<string, number>; files: number; filesSkipped: number }, at: Date): string {
   const lines = [
-    `${bp.business.name} — everything in One App, exported ${at.toISOString().slice(0, 16).replace("T", " ")} UTC.`,
+    `${bp.business.name} — everything in Tailor Waves, exported ${at.toISOString().slice(0, 16).replace("T", " ")} UTC.`,
     "",
     "tables/<name>.csv    each table for a spreadsheet: one row per record, values as you see them.",
     "                     Links to other records show the linked record's id (its \"id\" column).",

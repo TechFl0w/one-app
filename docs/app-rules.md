@@ -11,14 +11,14 @@ The owner can ask for something else; the rules are in the owner agent's prompt
 - **Sensible forms:** name/title first, required fields early, at most ~8 fields, prefilled from
   context (the client/room/date being viewed).
 - **Edit and delete everywhere:** every record shown can be opened, changed and deleted (the
-  record pop-up has Delete; amount changes are confirmed by One App). Standard tables too.
+  record pop-up has Delete; amount changes are confirmed by Tailor Waves). Standard tables too.
 - **Rows open details.** Clicking a row or card shows the record. No dead buttons or links.
 - **Lists:** search when there can be more than ~10 items, a sensible default sort, a friendly
   empty state with the add button, a spinner while loading.
 - **Formatting:** statuses/choices as coloured badges (option colours), money with
   `formatMoney`, dates with `formatDate`, links with `recordLabel` — never raw ids.
 - **Real data:** totals and counts from records, never hardcoded; sample data goes in records.
-- **Safe changes:** deleting via `records.remove` (One App confirms); feedback via toast; lists
+- **Safe changes:** deleting via `records.remove` (Tailor Waves confirms); feedback via toast; lists
   refresh themselves.
 - **One primary action** per screen, top right; destructive actions secondary and red.
 - **Phones:** columns stack below `md`, tables become cards or scroll, tap targets ≥ 40px.

@@ -3,7 +3,7 @@
  * - on the owner's own domain once it's connected and working: the website at example.com (and
  *   www.example.com), landing pages on one subdomain, go.example.com/<page> — or on the domain
  *   itself (landing ""), e.g. offers.example.com/<page> when the main site lives elsewhere;
- * - else on One App's site domain (SITE_DOMAIN): <slug>.oneapp.site and <slug>.oneapp.site/<page>;
+ * - else on Tailor Waves' site domain (SITE_DOMAIN): <slug>.tailorwaves.site and <slug>.tailorwaves.site/<page>;
  * - else on the app itself: <app>/s/<slug> and <app>/s/<slug>/<page>.
  * Pure: the server passes in the environment and the business's domain settings.
  */
@@ -83,7 +83,7 @@ export function recordName(host: string, apex: string): string {
 /**
  * Proof that the business controls the domain: a TXT record `_one-verify.<domain>` holding its
  * token. Hosting (Vercel) only checks which *account* owns a domain, and every business shares
- * One App's, so without this the first business to type a domain would get its traffic.
+ * Tailor Waves', so without this the first business to type a domain would get its traffic.
  */
 export const ownershipHost = (domain: string) => `_one-verify.${domain}`;
 export const ownershipValue = (token: string) => `one-verify=${token}`;
@@ -118,7 +118,7 @@ export function cleanLandingLabel(input: string): string | null {
  * Where a request to a site host goes inside the app (proxy rewrites). `kind` comes from the
  * host lookup: "home" serves the website, "landing" serves landing pages. A landing host's own
  * front page shows its only landing page (`landingHome`); with several, the main website when it's
- * on the owner's domain, else the website right there (visitors never land on a One App address).
+ * on the owner's domain, else the website right there (visitors never land on a Tailor Waves address).
  */
 export function sitePath(kind: "home" | "landing", slug: string, path: string, homeUrl: string, opts: { landingHome?: string | null; root?: boolean } = {}): { rewrite: string } | { redirect: string } {
   const front = path === "/" || path === "";

@@ -28,7 +28,7 @@ const obj = (v: unknown) => {
 /**
  * Hosts one generated component in a sandboxed frame and answers its requests. Every request is
  * validated here and run through `bridge` (as the signed-in user, or the demo). Deleting asks for
- * confirmation in One App's own dialog, which the frame can't draw or skip.
+ * confirmation in Tailor Waves' own dialog, which the frame can't draw or skip.
  */
 export function SandboxFrame({
   compiled,
@@ -70,7 +70,7 @@ export function SandboxFrame({
   }, [crash]);
   const [toast, setToast] = useState<string | null>(null);
   const [form, setForm] = useState<{ request: RecordFormRequest; resolve: (r: SandboxRecord | null) => void } | null>(null);
-  // One App's own confirmation dialog (deleting, changing amounts): the frame can't draw or skip it.
+  // Tailor Waves' own confirmation dialog (deleting, changing amounts): the frame can't draw or skip it.
   const [confirm, setConfirm] = useState<{ title: string; body: string; yes: string; danger?: boolean; resolve: (ok: boolean) => void } | null>(null);
   const ask = (c: Omit<NonNullable<typeof confirm>, "resolve">) => new Promise<boolean>((resolve) => setConfirm({ ...c, resolve }));
   const themeKey = JSON.stringify(theme ?? null);
@@ -155,13 +155,13 @@ export function SandboxFrame({
             break;
           }
           case "form.open": {
-            // Add/edit screens are a real modal over the whole page, drawn by One App.
+            // Add/edit screens are a real modal over the whole page, drawn by Tailor Waves.
             const request = parseFormRequest(a[0], schema);
             value = await new Promise<SandboxRecord | null>((resolve) => setForm({ request, resolve }));
             break;
           }
           case "files.upload": {
-            // A screen hands over a file the owner picked; One App uploads it for that field.
+            // A screen hands over a file the owner picked; Tailor Waves uploads it for that field.
             const table = str(a[0], "table");
             const field = str(a[1], "field");
             if (schema.tables.find((t) => t.id === table)?.fields.find((f) => f.id === field)?.type !== "file") throw new Error("invalid: That isn’t a file field");
@@ -177,7 +177,7 @@ export function SandboxFrame({
             break;
           }
           case "files.open":
-            // Leases, receipts…: opened by One App in a new tab (the frame can't open windows).
+            // Leases, receipts…: opened by Tailor Waves in a new tab (the frame can't open windows).
             window.open(await recordFileUrl(bridge, str(a[0], "path").slice(0, 500)), "_blank", "noopener");
             value = true;
             break;
@@ -194,7 +194,7 @@ export function SandboxFrame({
             break;
           }
           case "files.view": {
-            // Photos and videos open full screen in One App (swipe through, videos play).
+            // Photos and videos open full screen in Tailor Waves (swipe through, videos play).
             const files = asFiles(a[0]).slice(0, 100).map((f) => ({ ...f, path: f.path.slice(0, 500) }));
             if (!files.length) throw new Error("invalid: No files");
             viewer?.open(files, typeof a[1] === "number" ? a[1] : 0, bridge);

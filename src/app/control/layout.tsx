@@ -2,16 +2,16 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { requirePlatformAdmin } from "@/server/control";
 
-export const metadata: Metadata = { title: "Control center · One App", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Control center · Tailor Waves", robots: { index: false, follow: false } };
 
-/** One App's own control center: every app users built, and what the system learns from them. */
+/** Tailor Waves' own control center: every app users built, and what the system learns from them. */
 export default async function ControlLayout({ children }: LayoutProps<"/control">) {
   const { email } = await requirePlatformAdmin();
   return (
     <div className="flex min-h-full flex-1 flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b border-line bg-ink px-4 py-2.5 text-sm text-ground md:px-8">
         <Link href="/control" className="mr-4 font-semibold">
-          One App · Control center
+          Tailor Waves · Control center
         </Link>
         <Link href="/control" className="rounded-md px-3 py-1 hover:bg-ground/10">
           Apps

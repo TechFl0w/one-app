@@ -10,7 +10,7 @@ type State = { ok?: boolean; message?: string };
 /**
  * Website › Domain: the owner's own domain. The website on example.com (and www), landing pages
  * on go.example.com/<page> — or only landing pages, on a subdomain of a site that lives elsewhere
- * (offers.example.com/<page>). Until every record works, links keep using the One App address.
+ * (offers.example.com/<page>). Until every record works, links keep using the Tailor Waves address.
  */
 export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { state: SiteDomainState | null; oneAppUrl: string; connect: (prev: State, form: FormData) => Promise<State>; disconnect: () => Promise<void> }) {
   const [res, submit, pending] = useActionState(connect, {});
@@ -63,7 +63,7 @@ export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { 
         </div>
         <div className="flex justify-end gap-2 border-t border-line px-4 py-3">
           {state && (
-            <button type="button" className="btn-ghost" onClick={() => confirm(`Disconnect ${state.domain}? Links go back to the One App address.`) && disconnect()}>
+            <button type="button" className="btn-ghost" onClick={() => confirm(`Disconnect ${state.domain}? Links go back to the Tailor Waves address.`) && disconnect()}>
               Disconnect
             </button>
           )}
@@ -87,7 +87,7 @@ export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { 
             ))}
           </ul>
           {state.taken && (
-            <p className="border-t border-line px-4 py-3 text-[13px] text-warn">Another business on One App already uses {state.domain}. If it’s yours, remove it from that business first (or contact support).</p>
+            <p className="border-t border-line px-4 py-3 text-[13px] text-warn">Another business on Tailor Waves already uses {state.domain}. If it’s yours, remove it from that business first (or contact support).</p>
           )}
           {!state.verified && !state.taken && records.length > 0 && (
             <div className="border-t border-line p-4">
@@ -111,7 +111,7 @@ export function SiteDomainSettings({ state, oneAppUrl, connect, disconnect }: { 
             </div>
           )}
           {!state.automatic && (
-            <p className="border-t border-line px-4 py-3 text-[13px] text-muted">This address isn’t switched on at One App’s hosting yet, so it shows a “not found” page even with the right records. Ask support to switch on {state.hosts.map((h) => h.host).join(", ")} after you add the records.</p>
+            <p className="border-t border-line px-4 py-3 text-[13px] text-muted">This address isn’t switched on at Tailor Waves’ hosting yet, so it shows a “not found” page even with the right records. Ask support to switch on {state.hosts.map((h) => h.host).join(", ")} after you add the records.</p>
           )}
         </section>
       )}

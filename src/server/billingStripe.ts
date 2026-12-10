@@ -8,7 +8,7 @@ import { clearEntitlements, startTrial } from "./billing";
 import { syncSubscription } from "./stripeWebhook";
 
 /**
- * Paying for One App (launch plan items 29 and 33), on One App's own Stripe account: Checkout to
+ * Paying for Tailor Waves (launch plan items 29 and 33), on Tailor Waves' own Stripe account: Checkout to
  * start a plan, the Customer Portal for everything after (card, plan change, invoices, cancel).
  * Callers check the person is the owner first.
  */

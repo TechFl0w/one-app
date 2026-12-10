@@ -82,7 +82,7 @@ export async function undoHistoryEntry(
   if (!data) throw new ChangeSetError("not_found", "History entry not found");
   // The stored inverse speaks the blueprint format of its day; don't replay it on a newer one.
   const { data: made } = await supabase.from("blueprints").select("format:json->formatVersion").eq("business_id", businessId).eq("version", data.to_version).maybeSingle();
-  if (formatOf({ formatVersion: made?.format }) !== BLUEPRINT_FORMAT) throw new ChangeSetError("invalid", "This change was made before an update to One App and can’t be undone");
+  if (formatOf({ formatVersion: made?.format }) !== BLUEPRINT_FORMAT) throw new ChangeSetError("invalid", "This change was made before an update to Tailor Waves and can’t be undone");
   const inverse = ChangeSet.safeParse(data.inverse);
   if (!inverse.success) throw new ChangeSetError("invalid", "This change cannot be undone");
 

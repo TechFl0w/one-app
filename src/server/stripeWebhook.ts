@@ -53,7 +53,7 @@ async function applyBillingUpdate(admin: SupabaseClient, u: BillingUpdate, event
       if (!businessId) return { result: "unknown customer", businessId: null };
       const when = u.nextAttempt ? ` We’ll try again on ${u.nextAttempt.slice(0, 10)}.` : "";
       await admin.from("notifications").upsert(
-        { business_id: businessId, key: `billing-failed:${u.invoiceId}`, message: `Your One App payment didn’t go through.${when} Update your card in Settings › Billing so your plan keeps running.`, link: { page: "billing" } },
+        { business_id: businessId, key: `billing-failed:${u.invoiceId}`, message: `Your Tailor Waves payment didn’t go through.${when} Update your card in Settings › Billing so your plan keeps running.`, link: { page: "billing" } },
         { onConflict: "business_id,key", ignoreDuplicates: true },
       );
       clearEntitlements(businessId);
@@ -110,7 +110,7 @@ export async function syncSubscription(admin: SupabaseClient, u: Extract<Billing
   return { result: `subscription ${u.status}`, businessId };
 }
 
-/** A business disconnected its Stripe account from One App: payments are off until they reconnect. */
+/** A business disconnected its Stripe account from Tailor Waves: payments are off until they reconnect. */
 async function deauthorized(admin: SupabaseClient, accountId: string | undefined): Promise<{ result: string; businessId: string | null }> {
   if (!accountId) return { result: "ignored", businessId: null };
   const { data } = await admin

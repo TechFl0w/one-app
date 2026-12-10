@@ -5,7 +5,7 @@ deployment **refuses to start** while a required setting is missing or wrong (th
 `src/lib/env.ts`; the Vercel build log or the first request shows what to fix), and `/api/health`
 turns red while the database, migrations or cron jobs are off.
 
-Placeholders below: `oneapp.com` = our domain, `app.oneapp.com` = the app, `oneapp.site` = business
+Placeholders below: `tailorwaves.com` = our domain, `app.tailorwaves.com` = the app, `tailorwaves.site` = business
 websites (must be a **separate registrable domain**, not a subdomain of the app — keeps customer sites
 off our cookies). Replace with the real names.
 
@@ -14,9 +14,8 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 ## 0. Decisions
 - [ ] App domain, site domain, mail subdomains (`mail.` to send, `in.` to receive).
 - [ ] Who are the platform admins (`PLATFORM_ADMIN_EMAILS`).
-- [ ] Legal details: Building Waves Tech Ltd trading as Tailor Waves (defaults in `src/legal/company.ts`). Still to set:
-      `LEGAL_COMPANY_NUMBER`, `LEGAL_JURISDICTION` (where the company is registered), `LEGAL_ADDRESS` (registered office —
-      UK law requires it on the website; a registered-office service keeps a home address off it).
+- [x] Legal details: Building Waves Tech Ltd trading as Tailor Waves, BC law (defaults in `src/legal/company.ts`). Optional:
+      `LEGAL_COMPANY_NUMBER` (BC incorporation number), `LEGAL_ADDRESS` — both left off the pages when unset.
 - [ ] Hosting regions: Supabase region = Vercel function region (e.g. both `us-east-1` / `iad1`, or both Canada).
 
 ## 1. Supabase (one project per environment)
@@ -30,7 +29,7 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 
 ## 2. Clerk
 - [ ] Staging: the current development instance is fine.
-- [ ] Production: **Create production instance** on `oneapp.com`. Add the DNS records Clerk lists
+- [ ] Production: **Create production instance** on `tailorwaves.com`. Add the DNS records Clerk lists
       (`clerk.`, `accounts.`, `clkmail.`, DKIM) and wait for them to verify.
 - [ ] Sign-in methods: Google, Apple, email code. Paths: sign-in `/login`, sign-up `/sign-up`.
       Production Google/Apple sign-in need **our own** OAuth credentials (Clerk shows the redirect URI).
@@ -38,15 +37,15 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 - [ ] Configure → OAuth applications → **dynamic client registration** on (Claude.ai / ChatGPT connect to the MCP server).
 - [ ] Security: **bot protection** on sign-up; block disposable emails; require **two-step sign-in**
       at least for the platform admins (Clerk → Multi-factor).
-- [ ] Legal → **require express consent** to legal documents: Terms `https://app.oneapp.com/legal/terms`,
-      Privacy `https://app.oneapp.com/legal/privacy`.
+- [ ] Legal → **require express consent** to legal documents: Terms `https://app.tailorwaves.com/legal/terms`,
+      Privacy `https://app.tailorwaves.com/legal/privacy`.
 - [ ] User & authentication → turn **off** "Allow users to delete their accounts" (ours in Settings checks for owned businesses first).
-- [ ] Webhooks → endpoint `https://app.oneapp.com/api/webhooks/clerk`, event `user.deleted` → `CLERK_WEBHOOK_SIGNING_SECRET`.
+- [ ] Webhooks → endpoint `https://app.tailorwaves.com/api/webhooks/clerk`, event `user.deleted` → `CLERK_WEBHOOK_SIGNING_SECRET`.
 - [ ] Keys: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (`pk_live_…` in prod — a `pk_test_` key stops prod) and `CLERK_SECRET_KEY`.
 
 ## 3. Vercel
-- [ ] Domains: `app.oneapp.com` (production). `oneapp.com` → redirect to the marketing site or `app.`.
-- [ ] Site domain: add `oneapp.site` **and** `*.oneapp.site`. The wildcard certificate needs the
+- [ ] Domains: `app.tailorwaves.com` (production). `tailorwaves.com` → redirect to the marketing site or `app.`.
+- [ ] Site domain: add `tailorwaves.site` **and** `*.tailorwaves.site`. The wildcard certificate needs the
       domain's **nameservers moved to Vercel** (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`).
 - [ ] Settings → Deployment Protection: protect **Preview** deployments (Vercel auth).
 - [ ] Settings → Functions: region matching Supabase.
@@ -58,9 +57,9 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 
 | Variable | Production | Preview (staging) |
 |---|---|---|
-| `NEXT_PUBLIC_APP_URL` | `https://app.oneapp.com` | staging URL |
-| `SITE_DOMAIN` | `oneapp.site` | a second cheap domain, e.g. `oneapp-staging.site` |
-| `EMAIL_SEND_DOMAIN` / `EMAIL_INBOUND_DOMAIN` | `mail.oneapp.com` / `in.oneapp.com` | staging subdomains |
+| `NEXT_PUBLIC_APP_URL` | `https://app.tailorwaves.com` | staging URL |
+| `SITE_DOMAIN` | `tailorwaves.site` | a second cheap domain, e.g. `oneapp-staging.site` |
+| `EMAIL_SEND_DOMAIN` / `EMAIL_INBOUND_DOMAIN` | `mail.tailorwaves.com` / `in.tailorwaves.com` | staging subdomains |
 | `CRON_SECRET`, `ONE_VISITOR_SALT` | new random | different random |
 | `PLATFORM_ADMIN_EMAILS` | admins | admins |
 | Clerk, Supabase, Anthropic | prod keys | staging keys |
@@ -71,17 +70,17 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 - [ ] Deploy. If it doesn't start, the log lists each missing/wrong variable.
 
 ## 4. Email (Resend)
-- [ ] Domains → add `mail.oneapp.com`; add its SPF, DKIM and return-path records; verify.
-- [ ] DMARC on `oneapp.com`: `_dmarc TXT "v=DMARC1; p=quarantine; rua=mailto:dmarc@oneapp.com"`.
-- [ ] Inbound: add `in.oneapp.com` as a receiving domain (MX records Resend lists).
-- [ ] Webhooks → `https://app.oneapp.com/api/webhooks/resend`, event `email.received` → `RESEND_WEBHOOK_SECRET`.
+- [ ] Domains → add `mail.tailorwaves.com`; add its SPF, DKIM and return-path records; verify.
+- [ ] DMARC on `tailorwaves.com`: `_dmarc TXT "v=DMARC1; p=quarantine; rua=mailto:dmarc@tailorwaves.com"`.
+- [ ] Inbound: add `in.tailorwaves.com` as a receiving domain (MX records Resend lists).
+- [ ] Webhooks → `https://app.tailorwaves.com/api/webhooks/resend`, event `email.received` → `RESEND_WEBHOOK_SECRET`.
 - [ ] API key (sending access) → `RESEND_API_KEY`.
 - [ ] Per-business daily cap: `ONE_MAX_EMAILS_PER_DAY` (default 500).
 
 ## 5. Stripe
 - [ ] Staging uses test mode; production uses live mode (activate the account, Connect platform profile).
 - [ ] Connect → settings: platform name, icon, branding colour; country `STRIPE_DEFAULT_COUNTRY`.
-- [ ] Webhook 1 — **Connected accounts**, URL `https://app.oneapp.com/api/webhooks/stripe`, events:
+- [ ] Webhook 1 — **Connected accounts**, URL `https://app.tailorwaves.com/api/webhooks/stripe`, events:
       `account.updated`, `account.application.deauthorized`, `checkout.session.completed`,
       `checkout.session.async_payment_succeeded`, `checkout.session.expired`, `charge.refunded`,
       `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`,
@@ -106,17 +105,17 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 
 ## 6. WhatsApp (Twilio + Meta) — can follow after launch
 - [ ] Twilio: production account, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`.
-- [ ] The app sets each sender's webhook to `https://app.oneapp.com/api/webhooks/twilio`; senders made
+- [ ] The app sets each sender's webhook to `https://app.tailorwaves.com/api/webhooks/twilio`; senders made
       before the domain change need it updated in Twilio (Messaging → Senders → WhatsApp).
 - [ ] Meta: app on the production domain (App domains, privacy policy URL), WhatsApp Embedded Signup
       configuration → `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_META_CONFIG_ID` (+ Twilio partner solution id).
 - [ ] Daily cap: `ONE_MAX_MESSAGES_PER_DAY` (default 300).
 
 ## 7. Google Calendar and Mailchimp
-- [ ] Google Cloud: OAuth client (web), redirect URI `https://app.oneapp.com/api/integrations/google/callback`,
-      authorised domain `oneapp.com`, scopes for Calendar. **Start OAuth verification now** — it takes
+- [ ] Google Cloud: OAuth client (web), redirect URI `https://app.tailorwaves.com/api/integrations/google/callback`,
+      authorised domain `tailorwaves.com`, scopes for Calendar. **Start OAuth verification now** — it takes
       weeks; until then only listed test users can connect. → `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
-- [ ] Mailchimp: register an app, redirect URI `https://app.oneapp.com/api/integrations/mailchimp/callback`
+- [ ] Mailchimp: register an app, redirect URI `https://app.tailorwaves.com/api/integrations/mailchimp/callback`
       → `MAILCHIMP_CLIENT_ID`, `MAILCHIMP_CLIENT_SECRET`.
 
 ## 8. GitHub
@@ -130,11 +129,11 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 ## 9. Monitoring
 - [ ] Sentry: create a project (platform: Node) → `SENTRY_DSN`. Only the error, route and scrubbed
       path are sent — no headers, bodies or tokens (`src/lib/errorReport.ts`). Set an alert on new issues.
-- [ ] Uptime monitor (Better Stack, UptimeRobot, …): `GET https://app.oneapp.com/api/health` every
+- [ ] Uptime monitor (Better Stack, UptimeRobot, …): `GET https://app.tailorwaves.com/api/health` every
       1–5 min, alert on non-200. It's red when the database is unreachable, migrations are behind the
       deployed code, or a cron job is late (automations > 20 min, integrity > 26 h).
-      For details: `curl -H "Authorization: Bearer $CRON_SECRET" https://app.oneapp.com/api/health`.
-- [ ] Public status page on the same monitor (e.g. `status.oneapp.com`) → `STATUS_PAGE_URL`.
+      For details: `curl -H "Authorization: Bearer $CRON_SECRET" https://app.tailorwaves.com/api/health`.
+- [ ] Public status page on the same monitor (e.g. `status.tailorwaves.com`) → `STATUS_PAGE_URL`.
 - [ ] Mailboxes: all default to hello@buildingwaves.tech. Set `PRIVACY_EMAIL` / `SECURITY_EMAIL` to split them later.
       `/.well-known/security.txt` gives the security address and expires yearly: redeploy at least once a year.
 - [ ] Vercel → Cron Jobs: both jobs listed and running. Vercel → Logs: lines are JSON with `business_id`.
@@ -144,7 +143,7 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 - [ ] `/api/health` 200 on production.
 - [ ] Sign up a fresh account on production, build an app, make a booking with a real card (refund it),
       receive and reply to an email.
-- [ ] A business website at `<slug>.oneapp.site` loads over https; a custom domain connects.
+- [ ] A business website at `<slug>.tailorwaves.site` loads over https; a custom domain connects.
 - [ ] Connect Claude.ai to a business's MCP server (OAuth).
 - [ ] Restore drill done once (`docs/backups.md`).
 - [ ] Pen test booked against staging (`docs/pentest-scope.md`).

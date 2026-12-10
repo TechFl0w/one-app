@@ -2,7 +2,7 @@ import Link from "next/link";
 import { company } from "@/legal/company";
 import { H1, H2, List, P } from "@/legal/Prose";
 
-export const metadata = { title: "Data processing terms — One App" };
+export const metadata = { title: "Data processing terms — Tailor Waves" };
 
 export default function DpaPage() {
   const c = company();
@@ -11,19 +11,19 @@ export default function DpaPage() {
       <H1>Data processing terms</H1>
       <P>
         These terms are part of the <Link className="underline" href="/legal/terms">terms of service</Link>. They apply to personal data about your customers, staff and contacts that you put into
-        One App (“your data”). For your data you are the controller and {c.name} is your processor.
+        Tailor Waves (“your data”). For your data you are the controller and {c.name} is your processor.
       </P>
 
       <H2>1. What we do with your data</H2>
       <P>
-        We process your data only to provide One App to you — storing it, showing it, running your automations, sending the messages you set up, and the other features you use — and on your
-        documented instructions, which are these terms and how you use and set up One App. If we think an instruction breaks the law, we’ll tell you.
+        We process your data only to provide Tailor Waves to you — storing it, showing it, running your automations, sending the messages you set up, and the other features you use — and on your
+        documented instructions, which are these terms and how you use and set up Tailor Waves. If we think an instruction breaks the law, we’ll tell you.
       </P>
 
       <H2>2. People who can see it</H2>
       <P>
-        Only our staff who need to, to run and support One App, and only under a duty of confidentiality. We look at a business’s records only when the business asks us to, or when it’s needed
-        to keep One App secure or to meet a legal obligation.
+        Only our staff who need to, to run and support Tailor Waves, and only under a duty of confidentiality. We look at a business’s records only when the business asks us to, or when it’s needed
+        to keep Tailor Waves secure or to meet a legal obligation.
       </P>
 
       <H2>3. Security</H2>
@@ -47,7 +47,7 @@ export default function DpaPage() {
 
       <H2>5. Helping you</H2>
       <P>
-        One App gives you the tools to answer your customers’ requests yourself: find, correct, export and delete their records. If you need more help with a request, a data protection impact
+        Tailor Waves gives you the tools to answer your customers’ requests yourself: find, correct, export and delete their records. If you need more help with a request, a data protection impact
         assessment or a regulator, we’ll provide it as far as we reasonably can.
       </P>
 
@@ -71,9 +71,13 @@ export default function DpaPage() {
 
       <H2>9. Transfers</H2>
       <P>
-        Where your data goes to a country without an adequacy decision, the standard contractual clauses (or the equivalent for your country) apply between us, and between us and our
-        sub-processors.
+        We’re based in Canada and your data may be processed in Canada, the United States and the other countries on the sub-processor list. We protect it there to a standard comparable to
+        Canadian law, under written contracts with our sub-processors. If you’re in the EU or UK, the standard contractual clauses (or the UK addendum) apply between us where your data goes to
+        a country without an adequacy decision, alongside the EU–US Data Privacy Framework where a sub-processor is certified.
       </P>
+
+      <H2>10. Liability</H2>
+      <P>These terms are part of our terms of service; the limits on liability there apply to everything under these terms too, to the extent the law allows.</P>
 
       <H2>Contact</H2>
       <P>{c.privacyEmail}</P>

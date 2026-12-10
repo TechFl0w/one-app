@@ -101,7 +101,7 @@ const log = (...a) => console.log("•", ...a);
   await p.waitForTimeout(800);
   assert.equal(await height(), closed, "and shrinks back when it closes");
 
-  // Add screens are One App's own modal over the whole page.
+  // Add screens are Tailor Waves' own modal over the whole page.
   await frame.getByRole("button", { name: "Add booking" }).click();
   const dialog = p.locator("dialog[open]");
   await dialog.getByText("New booking").waitFor();

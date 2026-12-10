@@ -158,7 +158,7 @@ const GUARDED: Record<string, Guarded> = {
   "payment.refundPaymentAction": viaSpy(payments.refundPayment, () => payment.refundPaymentAction(BIZ, "pay_1")),
   "payment.stopRecurringAction": viaSpy(payments.cancelSubscription, () => payment.stopRecurringAction(BIZ, "pay_1")),
   "settings.deleteBusiness": viaTenant(() => settings.deleteBusiness(BIZ, {}, form({ confirm: "Biz" })), ["owner"]),
-  // Money for One App itself: the owner only.
+  // Money for Tailor Waves itself: the owner only.
   "billing.choosePlan": viaSpy(billingStripe.planCheckout, () => billing.choosePlan(BIZ, form({ plan: "pro" })), ["owner"]),
   "billing.openBillingPortal": viaSpy(billingStripe.portalSession, () => billing.openBillingPortal(BIZ), ["owner"]),
   "settings.buyAiCredit": viaSpy(aiCredit.creditCheckout, () => settings.buyAiCredit(BIZ, form({ credit: "10" }))),

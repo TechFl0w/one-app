@@ -1,5 +1,5 @@
 /**
- * What One App sells (launch plan item 28). Prices live in Stripe, found by each plan's lookup key
+ * What Tailor Waves sells (launch plan item 28). Prices live in Stripe, found by each plan's lookup key
  * (Stripe → Product catalog → price → "Lookup key"), so a price change needs no deploy. What each
  * plan *allows* lives here, because the code enforces it.
  *
@@ -70,7 +70,7 @@ export function limitLines(l: PlanLimits): string[] {
   return [
     l.seats === null ? "Unlimited team members" : l.seats === 1 ? "Just you" : `Up to ${l.seats} people`,
     l.aiMonthlyUsd === null ? "Assistant included" : `$${l.aiMonthlyUsd} of assistant use a month`,
-    l.customDomain ? "Your own website domain" : "Website on a One App address",
+    l.customDomain ? "Your own website domain" : "Website on a Tailor Waves address",
     l.whatsapp ? "WhatsApp and texts" : "Email only (no WhatsApp line)",
   ];
 }

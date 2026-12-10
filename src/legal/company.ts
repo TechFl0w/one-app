@@ -1,5 +1,5 @@
 /**
- * Who runs One App, for the legal pages, the security contact and support links (launch plan
+ * Who runs Tailor Waves, for the legal pages, the security contact and support links (launch plan
  * items 34 and 37). Unset values show as a visible [placeholder] so a draft can't pass as final.
  */
 type Env = Record<string, string | undefined>;
@@ -11,6 +11,8 @@ const DEFAULTS = {
   LEGAL_ENTITY_NAME: "Building Waves Tech Ltd",
   LEGAL_TRADING_NAME: "Tailor Waves",
   SUPPORT_EMAIL: "hello@buildingwaves.tech",
+  LEGAL_JURISDICTION: "the Province of British Columbia and the federal laws of Canada that apply there",
+  LEGAL_COURTS: "the courts of British Columbia",
 };
 
 export function company(env: Env = process.env) {
@@ -19,21 +21,23 @@ export function company(env: Env = process.env) {
   const trading = get(e, "LEGAL_TRADING_NAME");
   const number = get(e, "LEGAL_COMPANY_NUMBER");
   const address = get(e, "LEGAL_ADDRESS");
-  const jurisdiction = v(e, "LEGAL_JURISDICTION", "Governing law, e.g. England and Wales");
+  const jurisdiction = v(e, "LEGAL_JURISDICTION", "Governing law");
+  const courts = v(e, "LEGAL_COURTS", "Courts");
   const supportEmail = v(e, "SUPPORT_EMAIL", "support email");
   return {
-    product: "One App",
+    product: "Tailor Waves",
     /** How the texts name us: "Building Waves Tech Ltd (trading as Tailor Waves)". */
     name: trading ? `${entity} (trading as ${trading})` : entity,
     entity,
     /** The full identification line: entity, number, where registered, registered office (when given). */
     who: [
       trading ? `${trading} is a trading name of ${entity}` : entity,
-      number && `company number ${number}`,
+      number && `incorporation number ${number}`,
       address && `registered office ${address}`,
     ].filter(Boolean).join(", "),
     address: address ?? null,
     jurisdiction,
+    courts,
     supportEmail,
     privacyEmail: get(e, "PRIVACY_EMAIL") ?? supportEmail,
     securityEmail: get(e, "SECURITY_EMAIL") ?? supportEmail,
@@ -43,18 +47,8 @@ export function company(env: Env = process.env) {
   };
 }
 
-/** Details still missing for launch (shown as warnings at production start). */
-export function companyGaps(env: Env = process.env): string[] {
-  const c = company(env);
-  const gaps: string[] = [];
-  if (!get(env, "LEGAL_JURISDICTION")) gaps.push("LEGAL_JURISDICTION");
-  if (!c.address) gaps.push("LEGAL_ADDRESS");
-  if (!get(env, "LEGAL_COMPANY_NUMBER")) gaps.push("LEGAL_COMPANY_NUMBER");
-  return gaps;
-}
-
 /** Bump when a text changes in substance; shown on the pages and stored with consent. */
-export const LEGAL_VERSION = "2026-12-09";
+export const LEGAL_VERSION = "2026-12-10";
 
 /** Services that process business data for us. Shown on /legal/subprocessors and referenced by the DPA. */
 export const SUBPROCESSORS: { name: string; purpose: string; data: string; location: string; when?: string }[] = [
@@ -62,7 +56,7 @@ export const SUBPROCESSORS: { name: string; purpose: string; data: string; locat
   { name: "Supabase Inc.", purpose: "Database and file storage", data: "All business data and files", location: "The region of our database project" },
   { name: "Clerk Inc.", purpose: "Sign-in and accounts", data: "Names, email addresses, sign-in details of owners and staff", location: "United States" },
   { name: "Anthropic PBC", purpose: "The AI assistant", data: "What's sent to the assistant: messages and the records it reads", location: "United States" },
-  { name: "Stripe, Inc. / Stripe Payments Europe Ltd.", purpose: "Payments and One App billing", data: "Payment details, amounts, customer names and emails", location: "United States, Ireland" },
+  { name: "Stripe, Inc. / Stripe Payments Europe Ltd.", purpose: "Payments and Tailor Waves billing", data: "Payment details, amounts, customer names and emails", location: "United States, Ireland" },
   { name: "Resend Inc.", purpose: "Sending and receiving email", data: "Email addresses and message contents", location: "United States" },
   { name: "Twilio Inc.", purpose: "WhatsApp and text messages", data: "Phone numbers and message contents", location: "United States", when: "When a business turns on WhatsApp & texts" },
   { name: "Meta Platforms, Inc.", purpose: "WhatsApp Business", data: "Phone numbers and message contents", location: "United States, Ireland", when: "When a business turns on WhatsApp" },

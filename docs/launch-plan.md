@@ -10,7 +10,7 @@ launch, nothing in Phase 4 does. Each item ends with tests and a short PR, as in
 - **Stripe Connect works** (businesses charge their customers). The platform itself charges nothing except AI credit packs:
   no plans, trial, paywall or customer portal.
 - **No production domain.** `NEXT_PUBLIC_APP_URL` drives most links; email falls back to `buildingwaves.tech`;
-  `<slug>.oneapp.site` is coded (`SITE_DOMAIN`) but not set up.
+  `<slug>.tailorwaves.site` is coded (`SITE_DOMAIN`) but not set up.
 - **Ops gaps:** no error monitoring, no rate limiting, no staging, migrations applied by hand, e2e not in CI,
   no terms/privacy, no account deletion or data export.
 
@@ -126,7 +126,7 @@ so the database must enforce them too.
 - 27: Playwright e2e runs in CI (`scripts/e2e-local.sh`).
 - 18, 19, 21, 22: account work — `docs/go-live.md`.
 
-## Phase 3 — Stripe: charging for One App
+## Phase 3 — Stripe: charging for Tailor Waves
 Connect already lets businesses take payments; what's missing is our own billing.
 28. **Plans and trial** (decision needed: prices, limits, trial length). Stripe Products/Prices; `subscriptions`
     table (one per business), written only by the webhook.

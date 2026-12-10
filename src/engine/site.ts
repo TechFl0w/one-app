@@ -205,7 +205,7 @@ function placeSection<T extends { sections: SiteSection[]; chrome?: "standard" |
 
 /**
  * The home page with a component shown as a section: `wholePage` makes it the whole page (its own
- * nav and footer, so One App's are hidden); otherwise it replaces the section with that id, or is
+ * nav and footer, so Tailor Waves' are hidden); otherwise it replaces the section with that id, or is
  * added after `after` (else at the end). A business without a website gets one, made from its setup.
  */
 export function withSiteSection(bp: Blueprint, component: string, at: SiteSectionTarget, props?: Record<string, unknown>): Site {

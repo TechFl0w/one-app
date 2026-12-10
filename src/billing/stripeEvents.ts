@@ -2,7 +2,7 @@ import type Stripe from "stripe";
 import { isPlanId, planForLookupKey, type PlanId } from "./plans";
 
 /**
- * Stripe events about One App's own plans (launch plan item 31), as plain updates. Pure.
+ * Stripe events about Tailor Waves' own plans (launch plan item 31), as plain updates. Pure.
  * They come from our own account (no `event.account`) and carry `metadata.kind = "one_plan"` on the
  * subscription, so a business's own customers' subscriptions (Connect) are never mistaken for ours.
  */

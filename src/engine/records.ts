@@ -422,7 +422,7 @@ export function assertFilesInBusiness(table: Table, data: Record<string, unknown
     for (const item of items) {
       const paths = [item?.path, ...(item?.poster !== undefined ? [item.poster] : [])];
       if (paths.some((p) => typeof p !== "string" || !isBusinessFilePath(businessId, p))) {
-        throw new RecordError("invalid", `${f.label}: upload the file in One App first`, [{ field: f.id, message: "must be a file uploaded to this business" }]);
+        throw new RecordError("invalid", `${f.label}: upload the file in Tailor Waves first`, [{ field: f.id, message: "must be a file uploaded to this business" }]);
       }
     }
   }

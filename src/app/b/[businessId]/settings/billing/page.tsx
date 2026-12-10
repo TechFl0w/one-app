@@ -41,7 +41,7 @@ export default async function BillingPage({ params, searchParams }: PageProps<"/
     <div className="mx-auto max-w-3xl space-y-5">
       <div>
         <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Billing</h1>
-        <p className="mt-1 text-sm text-muted">Your One App plan. Payments your customers make to you are under Payments.</p>
+        <p className="mt-1 text-sm text-muted">Your Tailor Waves plan. Payments your customers make to you are under Payments.</p>
       </div>
 
       <section className="card">

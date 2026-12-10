@@ -1,6 +1,6 @@
 # Mechanic shop: analysis
 
-What an independent repair shop (1–10 bays) runs on day to day, and how One App covers it. The
+What an independent repair shop (1–10 bays) runs on day to day, and how Tailor Waves covers it. The
 template `src/templates/mechanic.ts` builds this. It is the foundation every mechanic starts from;
 the owner can then change any screen's design (by asking the assistant) without touching the data
 or the rules underneath.
