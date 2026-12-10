@@ -45,7 +45,7 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 
 ## 3. Vercel
 - [ ] Domains: `app.tailorwaves.com` (production). `tailorwaves.com` → redirect to the marketing site or `app.`.
-- [ ] Site domain: add `tailorwaves.site` **and** `*.tailorwaves.site`. The wildcard certificate needs the
+- [ ] Site domain (bought): add `tailorwaves.site` **and** `*.tailorwaves.site`. The wildcard certificate needs the
       domain's **nameservers moved to Vercel** (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`).
 - [ ] Settings → Deployment Protection: protect **Preview** deployments (Vercel auth).
 - [ ] Settings → Functions: region matching Supabase.
@@ -58,7 +58,7 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 | Variable | Production | Preview (staging) |
 |---|---|---|
 | `NEXT_PUBLIC_APP_URL` | `https://app.tailorwaves.com` | staging URL |
-| `SITE_DOMAIN` | `tailorwaves.site` | a second cheap domain, e.g. `oneapp-staging.site` |
+| `SITE_DOMAIN` | `tailorwaves.site` | leave unset (staging sites at `<staging URL>/s/<slug>`) |
 | `EMAIL_SEND_DOMAIN` / `EMAIL_INBOUND_DOMAIN` | `mail.tailorwaves.com` / `in.tailorwaves.com` | staging subdomains |
 | `CRON_SECRET`, `ONE_VISITOR_SALT` | new random | different random |
 | `PLATFORM_ADMIN_EMAILS` | admins | admins |
