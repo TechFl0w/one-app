@@ -87,12 +87,25 @@ async function hostState(call: ReturnType<typeof vercel>, h: { host: string; kin
   if (!call) return { ...h, ok: false, records: [pointingRecord(h.host)] };
   const [p, c] = await Promise.all([call("GET", `/v9/projects/{project}/domains/${h.host}`), call("GET", `/v6/domains/${h.host}/config`)]);
   const apex = typeof p.json.apexName === "string" && p.json.apexName ? p.json.apexName : guessApex(h.host);
-  const pointing = pointingRecord(h.host, apex);
+  const pointing = pointingRecord(h.host, apex, recommendedTarget(c.json));
   const verification = Array.isArray(p.json.verification) ? (p.json.verification as { type: string; domain: string; value: string }[]) : [];
   const txt = verification.map((v) => ({ type: v.type, name: recordName(v.domain, apex), value: v.value }));
   const verified = p.ok && p.json.verified === true;
   const misconfigured = !c.ok || c.json.misconfigured !== false;
   return { ...h, ok: verified && !misconfigured, records: [...(misconfigured ? [pointing] : []), ...(verified ? [] : txt)] };
+}
+
+/** Vercel's current recommended records for this project (rank 1), else the long-standing defaults. */
+function recommendedTarget(config: Record<string, unknown>): { ip: string; cname: string } {
+  type Rec = { rank?: number; value?: unknown };
+  const best = (list: unknown) => (Array.isArray(list) ? (list as Rec[]).slice().sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99))[0]?.value : undefined);
+  const ipValue = best(config.recommendedIPv4);
+  const ip = Array.isArray(ipValue) ? ipValue[0] : ipValue;
+  const cname = best(config.recommendedCNAME);
+  return {
+    ip: typeof ip === "string" && ip ? ip : "76.76.21.21",
+    cname: typeof cname === "string" && cname ? cname.replace(/\.$/, "") : "cname.vercel-dns.com",
+  };
 }
 
 /** Whether the domain's ownership TXT record holds this business's token (fresh DNS lookup). */

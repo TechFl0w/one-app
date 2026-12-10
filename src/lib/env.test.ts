@@ -63,4 +63,11 @@ describe("environment check", () => {
     expect(done).not.toMatch(/Legal/);
     expect(checkEnv({ VERCEL_ENV: "preview" }).warnings.join()).not.toMatch(/Legal/);
   });
+
+  it("warns when business sites sit under the app's own domain", () => {
+    const base = { ...PROD, NEXT_PUBLIC_APP_URL: "https://app.tailorwaves.com" };
+    expect(checkEnv({ ...base, SITE_DOMAIN: "sites.tailorwaves.com" }).warnings.join()).toMatch(/shares the app's domain/);
+    expect(checkEnv({ ...base, SITE_DOMAIN: "tailorwaves.site" }).warnings.join()).not.toMatch(/shares the app's domain/);
+    expect(checkEnv({ ...base, SITE_DOMAIN: undefined, SITE_DOMAIN_PREVIOUS: "sites.tailorwaves.com" }).errors).toContain("SITE_DOMAIN_PREVIOUS needs SITE_DOMAIN (where the old addresses redirect to)");
+  });
 });

@@ -46,7 +46,9 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 ## 3. Vercel
 - [ ] Domains: `app.tailorwaves.com` (production). `tailorwaves.com` → redirect to the marketing site or `app.`.
 - [ ] Site domain (bought): add `tailorwaves.site` (no redirect — **not** the www redirect Vercel suggests) **and**
-      `*.tailorwaves.site`; remove `www.tailorwaves.site`. The app sends the bare domain to the app itself. The wildcard certificate needs the
+      `*.tailorwaves.site`; remove `www.tailorwaves.site`. The app sends the bare domain to the app itself.
+      Moving from `sites.tailorwaves.com`: set `SITE_DOMAIN=tailorwaves.site` and `SITE_DOMAIN_PREVIOUS=sites.tailorwaves.com`
+      (old addresses redirect); keep the old domains in Vercel until search engines and links have caught up. The wildcard certificate needs the
       domain's **nameservers moved to Vercel** (`ns1.vercel-dns.com`, `ns2.vercel-dns.com`).
 - [ ] Settings → Deployment Protection: protect **Preview** deployments (Vercel auth).
 - [ ] Settings → Functions: region matching Supabase.

@@ -89,7 +89,10 @@ export function checkEnv(env: Env = process.env): EnvReport {
     const app = env.NEXT_PUBLIC_APP_URL!.replace(/^https?:\/\//, "").toLowerCase();
     const site = env.SITE_DOMAIN!.toLowerCase();
     if (app === site || app.endsWith(`.${site}`)) errors.push("SITE_DOMAIN must not be the app's domain or a parent of it (business sites would share the app's cookies)");
+    else if (app.split(".").slice(-2).join(".") === site.split(".").slice(-2).join("."))
+      warnings.push("SITE_DOMAIN shares the app's domain: sign-in cookies on that domain reach business sites — use a separate domain (e.g. tailorwaves.site)");
   }
+  if (set(env.SITE_DOMAIN_PREVIOUS) && !set(env.SITE_DOMAIN)) errors.push("SITE_DOMAIN_PREVIOUS needs SITE_DOMAIN (where the old addresses redirect to)");
   return { errors, warnings };
 }
 

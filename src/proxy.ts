@@ -15,6 +15,14 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // /s/<slug>; its booking page stays at /book/<slug> on the same host.
   const siteDomain = process.env.SITE_DOMAIN?.toLowerCase();
   const host = (request.headers.get("host") ?? "").toLowerCase().split(":")[0];
+  // Sites moved to a new site domain: <slug>.<SITE_DOMAIN_PREVIOUS>/<path> → <slug>.<SITE_DOMAIN>/<path>.
+  const previous = process.env.SITE_DOMAIN_PREVIOUS?.toLowerCase();
+  if (previous && siteDomain && host.endsWith(`.${previous}`)) {
+    const slug = host.slice(0, -previous.length - 1);
+    if (/^[a-z0-9][a-z0-9-]{2,39}$/.test(slug) && !isReservedSiteSlug(slug)) {
+      return NextResponse.redirect(`https://${slug}.${siteDomain}${path}${request.nextUrl.search}`, 308);
+    }
+  }
   // The site domain itself (and www) is no one's site: send visitors to the app.
   if (siteDomain && (host === siteDomain || host === `www.${siteDomain}`)) {
     const app = process.env.NEXT_PUBLIC_APP_URL;
