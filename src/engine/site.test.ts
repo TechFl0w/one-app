@@ -67,7 +67,7 @@ describe("custom website sections (any design)", () => {
   const bp = { ...demoBlueprint, components: [comp, other], site: defaultSite(demoBlueprint) };
   const apply = (site: ReturnType<typeof withSiteSection>) => applyChangeSet(bp, { baseVersion: bp.version, source: "ai", ops: [{ op: "setSite", site }] }).blueprint;
 
-  it("a whole-page design replaces every section and hides One App's top bar and footer", () => {
+  it("a whole-page design replaces every section and hides Tailor Waves' top bar and footer", () => {
     const site = withSiteSection(bp, "cmp_landing", { section: "sec_page", wholePage: true, fonts: ["Space Grotesk"] });
     expect(site.sections).toEqual([{ id: "sec_page", type: "custom", component: "cmp_landing", fonts: ["Space Grotesk"] }]);
     expect(site.chrome).toBe("none");

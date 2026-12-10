@@ -1,4 +1,6 @@
 import "server-only";
+import { tenantDb } from "@/lib/supabase/tenant";
+import { assertWritable } from "./billing";
 import { after } from "next/server";
 import { assignNumber } from "@/engine/documents";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -12,6 +14,7 @@ import {
   assertFilesInBusiness,
   tableOrThrow,
   validateRecordInput,
+  recordSaveError,
 } from "@/engine/records";
 import { getCurrentBlueprint } from "./blueprints";
 import { addComputed, loadAllVia, queryWithComputed } from "@/engine/computed";
@@ -93,6 +96,7 @@ export async function createRecord(
   tableId: string,
   input: unknown,
 ): Promise<RecordRow> {
+  await assertWritable(businessId);
   const bp = await getCurrentBlueprint(supabase, businessId);
   const table = tableOrThrow(bp, tableId);
   // Quotes and invoices get the next number when they're created without one.
@@ -108,7 +112,7 @@ export async function createRecord(
     .insert({ business_id: businessId, table_id: tableId, data })
     .select("id, data, created_at, updated_at")
     .single();
-  if (error) throw new Error(`Could not save record: ${error.message}`);
+  if (error) throw recordSaveError(table, error);
   // With computed values, so callers (screens, the assistant) see the status the record now has.
   const [view] = await addComputed(bp, tableId, [toView(bp, tableId, row as Row)], loadAllVia(supabaseStore(supabase, businessId), bp));
   calendarAfterWrite(bp, businessId, tableId, view.id, (row as Row).data, null);
@@ -126,14 +130,13 @@ function calendarAfterWrite(bp: Blueprint, businessId: string, tableId: string, 
   if (!booking && !client) return;
   try {
     after(async () => {
-      const { createAdminClient } = await import("@/lib/supabase/admin");
-      if (booking) {
+            if (booking) {
         const { syncBooking } = await import("./googleCalendar");
-        await syncBooking(createAdminClient(), bp, businessId, recordId, data, before).catch((e) => console.error("calendar sync", e));
+        await syncBooking(tenantDb(businessId), bp, businessId, recordId, data, before).catch((e) => console.error("calendar sync", e));
       }
       if (client) {
         const { syncContact } = await import("./mailchimp");
-        await syncContact(createAdminClient(), bp, businessId, tableId, data, before).catch((e) => console.error("mailchimp sync", e));
+        await syncContact(tenantDb(businessId), bp, businessId, tableId, data, before).catch((e) => console.error("mailchimp sync", e));
       }
     });
   } catch {
@@ -151,6 +154,7 @@ export async function updateRecord(
   opts: { confirmed?: boolean } = {},
 ): Promise<RecordRow> {
   checkId(recordId);
+  await assertWritable(businessId);
   const bp = await getCurrentBlueprint(supabase, businessId);
   const table = tableOrThrow(bp, tableId);
   const patch = validateRecordInput(table, await fillInput(table, input, loader(supabase, businessId)), "update");
@@ -169,7 +173,7 @@ export async function updateRecord(
     p_unset: unset,
   });
   const row = (rows as Row[] | null)?.[0];
-  if (error) throw new Error(`Could not save record: ${error.message}`);
+  if (error) throw recordSaveError(table, error);
   if (!row) throw new RecordError("not_found", "Record not found");
   // With computed values, so callers (screens, the assistant) see the status the record now has.
   const [view] = await addComputed(bp, tableId, [toView(bp, tableId, row as Row)], loadAllVia(supabaseStore(supabase, businessId), bp));
@@ -187,6 +191,7 @@ export async function deleteRecord(
 ): Promise<void> {
   checkId(recordId);
   if (!opts.confirmed) throw new RecordError("needs_confirmation", "Deleting a record needs confirmation");
+  await assertWritable(businessId);
   const { data, error } = await supabase
     .from("records")
     .delete()

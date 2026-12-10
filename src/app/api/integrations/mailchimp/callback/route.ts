@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { accountMetadata, exchangeCode } from "@/integrations/mailchimp";
 import { mailchimpRedirectUri, readState, saveConnection } from "@/server/mailchimp";
 
@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   try {
     const token = await exchangeCode(code, mailchimpRedirectUri(state.origin));
     const account = await accountMetadata(token);
-    await saveConnection(createAdminClient(), { businessId: state.businessId, userId: state.userId, token, account });
+    await saveConnection(tenantDb(state.businessId), { businessId: state.businessId, userId: state.userId, token, account });
     return back("connected");
   } catch (e) {
     console.error("mailchimp connect", e);

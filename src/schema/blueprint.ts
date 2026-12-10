@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BLUEPRINT_FORMAT, BlueprintFormatError, upgradeBlueprint } from "./blueprintFormat";
 import { compiledFormula, formulaFields, FormulaError } from "@/engine/formula";
 
 /**
@@ -66,6 +67,11 @@ const fieldBase = {
    * the activity log like any other.
    */
   sensitive: z.boolean().optional(),
+  /**
+   * No two records may share a value (text and email ignore case and spaces, phones compare
+   * digits). Enforced by the database; text, email, phone and number fields only.
+   */
+  unique: z.boolean().optional(),
   /**
    * Filled in from the record a link points to when that link is chosen (still editable): a
    * labour line's price from the chosen rate, a job's address from its client.
@@ -598,7 +604,7 @@ export const Host = z.string().regex(/^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/).max(2
 
 /**
  * Server code the AI wrote for this business (docs/generated-code.md): runs in an isolated VM,
- * reaches only `hosts` (plus One App's own API), and gets the business's API keys injected by the
+ * reaches only `hosts` (plus Tailor Waves' own API), and gets the business's API keys injected by the
  * VM's firewall — the code never sees them.
  */
 export const ServerFunction = z.strictObject({
@@ -708,7 +714,7 @@ export type DocumentDef = z.infer<typeof DocumentDef>;
 
 /**
  * Work or charges that repeat while a plan runs: rent every week, a membership every month, a
- * cleaning every 2 weeks on Tuesday at 9. One App creates each record ahead of time (leadDays),
+ * cleaning every 2 weeks on Tuesday at 9. Tailor Waves creates each record ahead of time (leadDays),
  * from the start until the end, only while `when` holds (signed, not cancelled) — never twice
  * for one date, and a visit that was deleted (skipped) isn't made again. Future records follow
  * edits to the plan (copied fields, amount) and are removed when the plan ends or stops.
@@ -821,7 +827,7 @@ export const Site = z.strictObject({
   title: z.string().max(80).optional(),
   description: z.string().max(200).optional(),
   sections: z.array(SiteSection).max(24),
-  /** One App's top bar and footer around the sections; "none" when a custom section brings its own. */
+  /** Tailor Waves' top bar and footer around the sections; "none" when a custom section brings its own. */
   chrome: z.enum(["standard", "none"]).optional(),
   /** The home page's link-preview picture. */
   image: SiteImage.optional(),
@@ -839,6 +845,8 @@ export const Site = z.strictObject({
 export type Site = z.infer<typeof Site>;
 
 const BlueprintShape = z.strictObject({
+  /** Shape of this JSON (schema/blueprintFormat.ts); set on every parse. */
+  formatVersion: z.literal(BLUEPRINT_FORMAT).optional(),
   version: z.int().min(1),
   business: BusinessInfo,
   tables: z.array(Table),
@@ -855,8 +863,11 @@ const BlueprintShape = z.strictObject({
   site: Site.optional(),
 });
 
+/** Field types that can be marked unique (one comparable value each). */
+export const UNIQUE_TYPES = new Set(["text", "email", "phone", "number"]);
+
 /** Full blueprint with referential-integrity checks. */
-export const Blueprint = BlueprintShape.superRefine((bp, ctx) => {
+const CheckedBlueprint = BlueprintShape.superRefine((bp, ctx) => {
   const issue = (path: (string | number)[], message: string) =>
     ctx.addIssue({ code: "custom", path, message });
 
@@ -877,6 +888,9 @@ export const Blueprint = BlueprintShape.superRefine((bp, ctx) => {
     const fieldIds = new Set<string>();
     t.fields.forEach((f, fi) => {
       if (fieldIds.has(f.id)) issue(["tables", ti, "fields", fi, "id"], `duplicate field id ${f.id}`);
+      if (f.unique && (!UNIQUE_TYPES.has(f.type) || isComputedField(f) || ("multiple" in f && f.multiple))) {
+        issue(["tables", ti, "fields", fi, "unique"], `${f.label}: only text, email, phone and number fields can be unique`);
+      }
       fieldIds.add(f.id);
       if (f.type === "link" && !tables.has(f.to)) {
         issue(["tables", ti, "fields", fi, "to"], `links to unknown table ${f.to}`);
@@ -1075,6 +1089,17 @@ export const Blueprint = BlueprintShape.superRefine((bp, ctx) => {
 
   if (bp.scheduling) checkScheduling(bp.scheduling, tables, issue);
 });
+
+/** A blueprint as stored or sent: older formats are upgraded first, then checked. */
+export const Blueprint = z.preprocess((raw, ctx) => {
+  try {
+    return upgradeBlueprint(raw);
+  } catch (e) {
+    if (!(e instanceof BlueprintFormatError)) throw e;
+    ctx.addIssue({ code: "custom", message: e.message, path: ["formatVersion"] });
+    return raw;
+  }
+}, CheckedBlueprint);
 export type Blueprint = z.infer<typeof Blueprint>;
 
 /** Every role in the scheduling section must point at a real table/field of the right type. */

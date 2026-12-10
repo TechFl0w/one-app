@@ -13,7 +13,7 @@ import { memoryBackend } from "@/agent/memoryBackend";
 import { defaultSite, newLandingPage, offerState, siteCode, siteCurrency, sitePhotoPaths, tagline } from "@/engine/site";
 import { countVisit, submitContact } from "./actions";
 import { siteSnapshots } from "@/server/siteSnapshots";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import type { Blueprint, SiteSection } from "@/schema/blueprint";
 import { headers } from "next/headers";
 import { siteUrls } from "@/engine/siteAddress";
@@ -97,7 +97,7 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
   const photos = s.demo ? {} : await signPhotos(s.businessId, sitePhotoPaths(bp, cat));
   const currency = siteCurrency(bp);
   // Custom sections as real HTML (search engines, first paint); the live sections load over them.
-  const snapshots = s.demo ? {} : await siteSnapshots(createAdminClient("public"), s.businessId, bp, photos);
+  const snapshots = s.demo ? {} : await siteSnapshots(tenantDb(s.businessId, "public"), s.businessId, bp, photos);
   // Fonts a custom section's design uses, for its snapshot (shadow roots use the page's fonts).
   const sectionFonts = [...new Set(sections.flatMap((x) => (x.type === "custom" ? (x.fonts ?? []) : [])))].filter((f) => /^[A-Za-z0-9 ]{2,40}$/.test(f));
   const theme = bp.theme;

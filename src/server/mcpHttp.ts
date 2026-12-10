@@ -3,11 +3,13 @@ import { clerkClient } from "@clerk/nextjs/server";
 import { isClerkConfigured } from "@/lib/clerkEnv";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { TOKEN_PREFIX } from "@/mcp/tokens";
 import { buildMcpServer } from "@/mcp/server";
 import { approvalsUrl, requestApproval, verifyToken } from "./mcp";
 import { supabaseOwnerBackend } from "./ownerBackend";
+import { allow, LIMITS } from "./rateLimit";
 import type { OwnerBackend, PendingAction } from "@/agent/types";
 import { mcpBusinessUrl, resourceMetadataUrl } from "@/mcp/urls";
 
@@ -19,7 +21,7 @@ import { mcpBusinessUrl, resourceMetadataUrl } from "@/mcp/urls";
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function unauthorized(req: Request, businessId: string | undefined, message = "Sign in to One App to connect.") {
+function unauthorized(req: Request, businessId: string | undefined, message = "Sign in to Tailor Waves to connect.") {
   return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32001, message }, id: null }), {
     status: 401,
     headers: {
@@ -34,23 +36,25 @@ function unauthorized(req: Request, businessId: string | undefined, message = "S
  * and names the person; they must be an owner or admin of the business in the URL. Calls then run
  * like a personal access token's (service role, scoped to that business, approvals in their name).
  */
-async function viaOAuth(token: string, businessId: string): Promise<{ backend: OwnerBackend; approve: (a: PendingAction) => Promise<{ approvalUrl: string }> } | string> {
+async function viaOAuth(token: string, businessId: string): Promise<{ backend: OwnerBackend; approve: (a: PendingAction) => Promise<{ approvalUrl: string }>; db: ReturnType<typeof tenantDb> } | string> {
   if (!isClerkConfigured()) return "Sign-in for AI apps isn’t switched on for this server yet.";
   let userId: string;
   try {
     const t = await (await clerkClient()).idPOAuthAccessToken.verify(token);
-    if (t.revoked || t.expired || !t.subject) return "Your sign-in expired. Reconnect One App in your AI app.";
+    if (t.revoked || t.expired || !t.subject) return "Your sign-in expired. Reconnect Tailor Waves in your AI app.";
     userId = t.subject;
   } catch {
-    return "Your sign-in expired. Reconnect One App in your AI app.";
+    return "Your sign-in expired. Reconnect Tailor Waves in your AI app.";
   }
   const admin = createAdminClient("mcp");
   const { data: m } = await admin.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId).maybeSingle();
   if (!m || !["owner", "admin"].includes(m.role)) return "Only owners and admins of this business can connect AI apps.";
   const owner = { tokenId: "oauth", businessId, userId };
+  const db = tenantDb(businessId, "mcp"); // the AI app works on this business only
   return {
-    backend: supabaseOwnerBackend(admin, businessId, { verifiedManager: true }),
-    approve: (a) => requestApproval(admin, owner, a),
+    backend: supabaseOwnerBackend(db, businessId, { verifiedManager: true }),
+    approve: (a) => requestApproval(db, owner, a),
+    db,
   };
 }
 
@@ -63,17 +67,26 @@ export async function handleMcp(req: Request, pathBusinessId?: string): Promise<
 
   let backend: OwnerBackend;
   let approve: (a: PendingAction) => Promise<{ approvalUrl: string }>;
+  let businessId: string;
+  let scoped: ReturnType<typeof tenantDb>;
   if (bearer.startsWith(TOKEN_PREFIX)) {
     const admin = createAdminClient("mcp");
     const owner = await verifyToken(admin, bearer);
     if (!owner || (pathBusinessId && owner.businessId !== pathBusinessId)) return unauthorized(req, pathBusinessId, "Invalid token.");
-    backend = supabaseOwnerBackend(admin, owner.businessId, { verifiedManager: true });
-    approve = (a) => requestApproval(admin, owner, a);
+    businessId = owner.businessId;
+    const db = tenantDb(owner.businessId, "mcp"); // the token's business only
+    scoped = db;
+    backend = supabaseOwnerBackend(db, owner.businessId, { verifiedManager: true });
+    approve = (a) => requestApproval(db, owner, a);
   } else {
     if (!pathBusinessId) return unauthorized(req, undefined, `Use your business’s own server URL (${mcpBusinessUrl(new URL(req.url).origin, "<business id>")}), shown under Connect AI apps.`);
     const r = await viaOAuth(bearer, pathBusinessId);
     if (typeof r === "string") return unauthorized(req, pathBusinessId, r);
-    ({ backend, approve } = r);
+    ({ backend, approve, db: scoped } = r);
+    businessId = pathBusinessId;
+  }
+  if (!(await allow(scoped, businessId, "mcp", LIMITS.mcpPerBusiness))) {
+    return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "Too many requests: slow down and try again in a minute." }, id: null }), { status: 429, headers: { "content-type": "application/json", "retry-after": "60" } });
   }
 
   const server = buildMcpServer({ backend, requestApproval: approve });

@@ -1,14 +1,13 @@
 import "server-only";
 import { cache } from "react";
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Blueprint, type Field } from "@/schema/blueprint";
 import { insightsFrom, learnedAdvice, withLearnedFields, type HistoryEntry, type Insight } from "@/engine/learning";
-import { getClaims } from "@/lib/auth";
+import { getClaims, verifiedEmail } from "@/lib/auth";
 
 /**
- * The control center: One App's own people see every app their users built (setup only — never
+ * The control center: Tailor Waves' own people see every app their users built (setup only — never
  * a business's records), what owners change after setup, and approve what the system learns.
  * Access: signed-in users whose email is in PLATFORM_ADMIN_EMAILS.
  */
@@ -21,9 +20,9 @@ export const platformAdmins = () =>
 
 /** The signed-in platform admin, or a 404 for everyone else (the page doesn't exist for them). */
 export const requirePlatformAdmin = cache(async (): Promise<{ userId: string; email: string }> => {
-  const supabase = await createClient();
-  const { data } = await getClaims({ email: true });
-  const email = String(data?.claims.email ?? "").toLowerCase();
+  // Only a *verified* email counts: anyone can add an unverified address to their account.
+  const [{ data }, verified] = await Promise.all([getClaims(), verifiedEmail()]);
+  const email = String(verified ?? "").toLowerCase();
   const userId = data?.claims.sub as string | undefined;
   if (!userId || !email || !platformAdmins().includes(email)) notFound();
   return { userId, email };
@@ -188,4 +187,16 @@ export async function withLearnings(bp: Blueprint): Promise<Blueprint> {
   if (!fields.length) return bp;
   const next = withLearnedFields(bp, fields);
   return Blueprint.safeParse(next).success ? next : bp;
+}
+
+/** Integrity check results (launch plan item 15): businesses with findings first, with names. */
+export async function loadIntegrity(businessId?: string) {
+  await requirePlatformAdmin();
+  const admin = createAdminClient();
+  const { integrityOverview, integrityFindings } = await import("./integrity");
+  const [overview, { data: names }] = await Promise.all([integrityOverview(admin), admin.from("businesses").select("id, name").limit(5000)]);
+  const name = new Map((names ?? []).map((b) => [b.id as string, b.name as string]));
+  const rows = overview.map((o) => ({ ...o, name: name.get(o.businessId) ?? o.businessId }));
+  const findings = businessId && rows.some((r) => r.businessId === businessId) ? await integrityFindings(admin, businessId) : [];
+  return { rows, unchecked: Math.max(0, name.size - rows.length), findings };
 }

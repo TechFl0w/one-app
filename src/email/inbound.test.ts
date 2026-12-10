@@ -12,7 +12,7 @@ function deps(overrides: Partial<InboundDeps> = {}) {
   const forwarded: InboxRow[] = [];
   const d: InboundDeps = {
     settingsBySlug: async (slug) => (slug === "glass-co" ? settings : null),
-    fetchEmail: async () => ({ from: "Ava <ava@example.com>", to: ["glass-co@in.buildingwaves.tech"], subject: "Order question", text: "Is it in stock?", html: "<p>Is it in stock?</p>", created_at: "2026-11-24T10:00:00Z" }),
+    fetchEmail: async () => ({ from: "Ava <ava@example.com>", to: ["glass-co@in.one-app.test"], subject: "Order question", text: "Is it in stock?", html: "<p>Is it in stock?</p>", created_at: "2026-11-24T10:00:00Z" }),
     saveInbox: async (row) => {
       if (stored.some((s) => s.providerId === row.providerId)) return false;
       stored.push(row);
@@ -26,7 +26,7 @@ function deps(overrides: Partial<InboundDeps> = {}) {
   return { d, stored, forwarded };
 }
 
-const event = { email_id: "em_1", created_at: "2026-11-24T10:00:00Z", from: "ava@example.com", to: ["glass-co@in.buildingwaves.tech"], subject: "Order question" };
+const event = { email_id: "em_1", created_at: "2026-11-24T10:00:00Z", from: "ava@example.com", to: ["glass-co@in.one-app.test"], subject: "Order question" };
 
 describe("inbound email", () => {
   it("stores the full message in the right business and forwards it once", async () => {
@@ -39,7 +39,7 @@ describe("inbound email", () => {
 
   it("ignores mail for unknown addresses and doesn't forward the owner's own mail", async () => {
     const { d: deps1 } = deps();
-    expect(await handleReceived({ ...event, to: ["nobody@in.buildingwaves.tech"] }, deps1, d)).toMatchObject({ status: "ignored" });
+    expect(await handleReceived({ ...event, to: ["nobody@in.one-app.test"] }, deps1, d)).toMatchObject({ status: "ignored" });
     expect(await handleReceived({ ...event, to: ["glass-co@elsewhere.com"] }, deps1, d)).toMatchObject({ status: "ignored" });
     const { d: deps2, forwarded } = deps({ fetchEmail: async () => ({ from: "owner@gmail.com", to: [], subject: null, text: "x", html: null, created_at: "2026-11-24T10:00:00Z" }) });
     expect(await handleReceived(event, deps2, d)).toMatchObject({ status: "stored", forwarded: false });

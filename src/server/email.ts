@@ -1,4 +1,6 @@
 import "server-only";
+import { getEntitlements } from "./billing";
+import { allow, LIMITS } from "./rateLimit";
 import { isTestBusiness } from "./testMode";
 import { createHash, randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -64,6 +66,7 @@ export async function sendEmail(
   settings: EmailSettings,
   msg: { to: string; subject: string; text: string; replyTo?: string; key: string },
 ): Promise<{ sent: true } | { sent: false; reason: string }> {
+  if ((await getEntitlements(settings.businessId)).readOnly) return { sent: false, reason: "The business is read-only: its plan has ended" };
   const email = composeEmail(settings, emailDomains(), msg);
   const ins = await admin
     .from("outbound_messages")
@@ -81,6 +84,11 @@ export async function sendEmail(
     return { sent: true };
   }
 
+  // A daily cap per business, so a runaway automation (or a compromised account) can't spam.
+  if (!(await allow(admin, settings.businessId, "email:day", LIMITS.emailsPerDay))) {
+    await mark({ status: "skipped", error: "Daily email limit reached" });
+    return { sent: false, reason: `This business has sent its ${LIMITS.emailsPerDay.limit} emails for today; the rest wait until tomorrow. Contact support if you need more.` };
+  }
   const resend = resendClient();
   if (!resend) {
     await mark({ status: "skipped", error: "RESEND_API_KEY not set" });

@@ -46,7 +46,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
   pick?: (sectionId: string, picked: PickedElement & { clientX: number; clientY: number }) => void;
 }) {
   const bare = (chrome ?? bp.site?.chrome) === "none";
-  // One custom section without One App's bar and footer is the whole website: it scrolls itself.
+  // One custom section without Tailor Waves' bar and footer is the whole website: it scrolls itself.
   const fullPage = bare && sections.length === 1 && sections[0].type === "custom";
   const money = moneyFmt(currency);
   /** The owner's words: plain text on the live site, click-to-type while editing. */

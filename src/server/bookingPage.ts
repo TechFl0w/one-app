@@ -2,7 +2,9 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Blueprint } from "@/schema/blueprint";
 import { slugify } from "@/email/compose";
+import { isReservedSiteSlug } from "@/engine/siteAddress";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { supabaseOwnerBackend } from "./ownerBackend";
 
 export interface BookingPage {
@@ -25,7 +27,8 @@ export async function ensureBookingPage(db: SupabaseClient, businessId: string, 
   if (error) throw new Error(`Could not load booking page: ${error.message}`);
   if (data) return toPage(data as Row);
   const base = slugify(name);
-  for (const slug of [base, `${base}-${Math.random().toString(36).slice(2, 6)}`, `${base}-${Math.random().toString(36).slice(2, 8)}`]) {
+  // The slug is also the site's address (<slug>.tailorwaves.site): reserved names always get a suffix.
+  for (const slug of [...(isReservedSiteSlug(base) ? [] : [base]), `${base}-${Math.random().toString(36).slice(2, 6)}`, `${base}-${Math.random().toString(36).slice(2, 8)}`]) {
     const ins = await db.from("booking_pages").insert({ business_id: businessId, slug }).select("*").single();
     if (!ins.error) return toPage(ins.data as Row);
     if (ins.error.code !== "23505") throw new Error(`Could not set up the booking page: ${ins.error.message}`);
@@ -48,8 +51,10 @@ export async function publicBooking(slug: string) {
   const { data } = await admin.from("booking_pages").select("*").eq("slug", slug).eq("enabled", true).maybeSingle();
   if (!data) return null;
   const page = toPage(data as Row);
-  const { data: bp } = await admin.from("current_blueprints").select("json").eq("business_id", page.businessId).maybeSingle();
+  // Found the business by its public slug; from here on everything is locked to it.
+  const db = tenantDb(page.businessId, "public");
+  const { data: bp } = await db.from("current_blueprints").select("json").maybeSingle();
   const blueprint = bp ? Blueprint.safeParse(bp.json) : null;
   if (!blueprint?.success || !blueprint.data.scheduling) return null;
-  return { page, blueprint: blueprint.data, backend: supabaseOwnerBackend(admin, page.businessId) };
+  return { page, blueprint: blueprint.data, backend: supabaseOwnerBackend(db, page.businessId) };
 }

@@ -22,6 +22,10 @@ describe.skipIf(!testDbUrl)("booking slots", () => {
     t = await setupTestDb();
     owner = await t.newUser();
     biz = await t.createBusiness(owner, "Salon", demoBlueprint);
+    // The people bookings link to (links must point at real records of the business).
+    for (const id of [MAI, PRIYA]) {
+      await t.asCommit(owner, (c) => c.query("insert into public.records (id, business_id, table_id, data) values ($1, $2, $3, '{}')", [id, biz, demoBlueprint.scheduling!.practitioners.table]));
+    }
   });
 
   afterAll(async () => {

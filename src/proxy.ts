@@ -2,7 +2,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { clerkMiddleware } from "@clerk/nextjs/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { isClerkConfigured } from "@/lib/clerkEnv";
-import { forwardUrl, isAppAddress, sitePath } from "@/engine/siteAddress";
+import { forwardUrl, isAppAddress, isReservedSiteSlug, sitePath } from "@/engine/siteAddress";
 
 // Open to signed-out visitors, but still run through Clerk so they can see who is signed in:
 // sign-in pages, onboarding, and the MCP server (it checks its own OAuth / personal tokens).
@@ -11,12 +11,26 @@ const PUBLIC_PATHS = ["/login", "/sign-up", "/start", "/api/mcp", "/api/oauth-me
 /** Routes the request: public pages and self-authenticating APIs pass; the rest needs a Clerk session. */
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
   const path = request.nextUrl.pathname;
-  // Business websites on their own address: <slug>.<SITE_DOMAIN> (e.g. mila.oneapp.site) shows
+  // Business websites on their own address: <slug>.<SITE_DOMAIN> (e.g. mila.tailorwaves.site) shows
   // /s/<slug>; its booking page stays at /book/<slug> on the same host.
   const siteDomain = process.env.SITE_DOMAIN?.toLowerCase();
   const host = (request.headers.get("host") ?? "").toLowerCase().split(":")[0];
+  // Sites moved to a new site domain: <slug>.<SITE_DOMAIN_PREVIOUS>/<path> → <slug>.<SITE_DOMAIN>/<path>.
+  const previous = process.env.SITE_DOMAIN_PREVIOUS?.toLowerCase();
+  if (previous && siteDomain && host.endsWith(`.${previous}`)) {
+    const slug = host.slice(0, -previous.length - 1);
+    if (/^[a-z0-9][a-z0-9-]{2,39}$/.test(slug) && !isReservedSiteSlug(slug)) {
+      return NextResponse.redirect(`https://${slug}.${siteDomain}${path}${request.nextUrl.search}`, 308);
+    }
+  }
+  // The site domain itself (and www) is no one's site: send visitors to the app.
+  if (siteDomain && (host === siteDomain || host === `www.${siteDomain}`)) {
+    const app = process.env.NEXT_PUBLIC_APP_URL;
+    return app ? NextResponse.redirect(app, 308) : new NextResponse("Not found", { status: 404 });
+  }
   if (siteDomain && host.endsWith(`.${siteDomain}`)) {
     const slug = host.slice(0, -siteDomain.length - 1);
+    if (isReservedSiteSlug(slug)) return new NextResponse("Not found", { status: 404 });
     if (/^[a-z0-9][a-z0-9-]{2,39}$/.test(slug) && !path.startsWith("/book/") && !path.startsWith("/_next/") && !path.startsWith("/api/")) {
       const to = request.nextUrl.clone();
       to.pathname = path === "/" ? `/s/${slug}` : `/s/${slug}${path}`;
@@ -43,7 +57,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
       url.pathname = to.rewrite;
       return NextResponse.rewrite(url);
     }
-    // An owner's domain that isn't (or is no longer) connected to a site: never One App itself.
+    // An owner's domain that isn't (or is no longer) connected to a site: never Tailor Waves itself.
     return new NextResponse("This address isn’t set up yet.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   }
   // The demo and the onboarding preview run without a session or database.
@@ -54,8 +68,10 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     return res;
   }
   if (path === "/demo" || path.startsWith("/demo/") || path.startsWith("/book/") || path.startsWith("/s/") || path.startsWith("/d/") || path === "/paid") return NextResponse.next();
+  // Terms, privacy and the security contact are for everyone, signed in or not.
+  if (path.startsWith("/legal") || path.startsWith("/.well-known/security.txt")) return NextResponse.next();
   // Cron routes (CRON_SECRET) and webhooks (signatures) authenticate themselves, not with a session.
-  if (path.startsWith("/api/cron/") || path.startsWith("/api/webhooks/") || path.startsWith("/api/hooks/") || path.startsWith("/api/cal/") || path.startsWith("/api/test/") || path === "/api/fn/kit" || path === "/api/site/click") return NextResponse.next(); // signed or token, no session
+  if (path.startsWith("/api/cron/") || path.startsWith("/api/webhooks/") || path.startsWith("/api/hooks/") || path.startsWith("/api/cal/") || path.startsWith("/api/test/") || path === "/api/fn/kit" || path === "/api/site/click" || path === "/api/health") return NextResponse.next(); // signed or token, no session
   // Sandbox runtime files for generated components (static, public).
   if (path.startsWith("/sandbox/")) return NextResponse.next();
   // Without Supabase and Clerk configured (local dev), only the demo works.

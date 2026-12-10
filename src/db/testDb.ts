@@ -16,6 +16,11 @@ export interface TestDb {
   asCommit<T>(uid: string, fn: (c: Client) => Promise<T>): Promise<T>;
   newUser(): Promise<string>;
   createBusiness(uid: string, name: string, blueprint?: unknown): Promise<string>;
+  /**
+   * Declares a table's fields for a business, as its blueprint would (records may only hold
+   * fields of their table: check_record_values). Types as in the blueprint: "text", "number"…
+   */
+  defineTable(businessId: string, tableId: string, fields: Record<string, string>): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -63,6 +68,13 @@ export async function setupTestDb(): Promise<TestDb> {
         const r = await c.query("select public.create_business($1, 'other', 'UTC', $2::jsonb) as id", [name, JSON.stringify(bp)]);
         return r.rows[0].id as string;
       });
+    },
+    async defineTable(businessId, tableId, fields) {
+      const spec = Object.fromEntries(Object.entries(fields).map(([id, type]) => [id, { type, multiple: false }]));
+      await db.query(
+        "insert into public.record_fields (business_id, table_id, fields) values ($1, $2, $3) on conflict (business_id, table_id) do update set fields = public.record_fields.fields || excluded.fields",
+        [businessId, tableId, JSON.stringify(spec)],
+      );
     },
     async close() {
       await db.end();

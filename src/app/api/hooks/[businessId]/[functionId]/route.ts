@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { getCurrentBlueprint } from "@/server/blueprints";
 import { runFunction } from "@/server/functions";
+import { allow, LIMITS } from "@/server/rateLimit";
 
 /**
  * Inbound webhooks for generated server functions marked `webhook: true`. The function itself
@@ -14,9 +15,10 @@ const PASS_HEADERS = /^(content-type|user-agent|x-[a-z0-9-]+|stripe-signature|we
 async function handle(req: Request, ctx: RouteContext<"/api/hooks/[businessId]/[functionId]">) {
   const { businessId, functionId } = await ctx.params;
   if (!UUID.test(businessId) || !/^fn_[a-z0-9_]{1,60}$/.test(functionId)) return new NextResponse("Not found", { status: 404 });
-  const admin = createAdminClient("automation");
+  const admin = tenantDb(businessId, "automation");
   const bp = await getCurrentBlueprint(admin, businessId).catch(() => null);
   if (!bp?.functions?.some((f) => f.id === functionId && f.webhook)) return new NextResponse("Not found", { status: 404 });
+  if (!(await allow(admin, businessId, `hook:${functionId}`, LIMITS.hookPerFunction))) return NextResponse.json({ error: "Too many requests" }, { status: 429, headers: { "retry-after": "60" } });
 
   const url = new URL(req.url);
   const body = req.method === "GET" || req.method === "HEAD" ? "" : (await req.text()).slice(0, 200_000);

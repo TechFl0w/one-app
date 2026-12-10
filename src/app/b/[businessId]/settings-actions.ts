@@ -8,7 +8,9 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getClaims } from "@/lib/auth";
 import { creditCheckout } from "@/server/aiCredit";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
+import { requireRole } from "@/server/access";
+import { finishDeletion, releaseOutside } from "@/server/deletion";
 
 export type FormResult = { ok?: boolean; message?: string };
 const fail = (e: unknown): FormResult => ({ ok: false, message: e instanceof Error ? e.message : "Couldn’t save." });
@@ -47,10 +49,11 @@ export async function saveBusiness(businessId: string, _prev: FormResult, form: 
  */
 export async function deleteBusiness(businessId: string, _prev: FormResult, form: FormData): Promise<FormResult> {
   try {
-    const supabase = await createClient();
+    // Owners only, checked before the service role reads anything.
+    const { supabase } = await requireRole(businessId, ["owner"], "Only the owner can delete the business.");
     const bp = await getCurrentBlueprint(supabase, businessId);
     if (String(form.get("confirm") ?? "").trim() !== bp.business.name.trim()) return { ok: false, message: `Type “${bp.business.name}” exactly to confirm.` };
-    const admin = createAdminClient("public");
+    const admin = tenantDb(businessId, "public");
     const [subs, lines, twilio] = await Promise.all([
       admin.from("payments").select("id", { count: "exact", head: true }).eq("business_id", businessId).eq("kind", "subscription").is("parent_id", null).in("subscription_status", ["active", "past_due"]),
       admin.from("whatsapp_lines").select("business_id", { count: "exact", head: true }).eq("business_id", businessId),
@@ -58,9 +61,12 @@ export async function deleteBusiness(businessId: string, _prev: FormResult, form
     ]);
     if (subs.count) return { ok: false, message: "Stop its recurring charges first (Settings → Payments), so nobody keeps being charged." };
     if (lines.count || twilio.count) return { ok: false, message: "Remove its WhatsApp & texts number first (Settings → WhatsApp & texts), so it stops costing money." };
+    // Our own plan is stopped first: a deleted business is never charged again.
+    const { planCancelled } = await releaseOutside(businessId);
     const { data, error } = await supabase.from("businesses").delete().eq("id", businessId).select("id");
     if (error) throw new Error(error.message);
     if (!data?.length) return { ok: false, message: "Only the owner can delete the business." };
+    await finishDeletion(businessId, { planCancelled });
   } catch (e) {
     return fail(e);
   }

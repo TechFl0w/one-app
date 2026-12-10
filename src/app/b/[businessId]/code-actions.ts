@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { getClaims } from "@/lib/auth";
 
 async function requireManager(businessId: string) {
@@ -30,7 +30,7 @@ export async function saveApiKey(businessId: string, _prev: KeyState, form: Form
     if (!value) return { ok: false, message: "Paste the key." };
     const prefix = prefixRaw === "none" ? "" : prefixRaw || "Bearer ";
     // The value goes straight into Supabase Vault (encrypted); only the server can read it back.
-    const { error } = await createAdminClient().rpc("set_business_secret", { bid: businessId, p_name: name, p_host: host, p_header: header, p_prefix: prefix, p_value: value });
+    const { error } = await tenantDb(businessId).rpc("set_business_secret", { bid: businessId, p_name: name, p_host: host, p_header: header, p_prefix: prefix, p_value: value });
     if (error) return { ok: false, message: error.message };
     revalidatePath(`/b/${businessId}/settings/code`);
     return { ok: true, message: `Saved ${name}.` };
@@ -41,6 +41,6 @@ export async function saveApiKey(businessId: string, _prev: KeyState, form: Form
 
 export async function removeApiKey(businessId: string, name: string) {
   await requireManager(businessId);
-  await createAdminClient().from("business_secrets").delete().eq("business_id", businessId).eq("name", name);
+  await tenantDb(businessId).from("business_secrets").delete().eq("business_id", businessId).eq("name", name);
   revalidatePath(`/b/${businessId}/settings/code`);
 }

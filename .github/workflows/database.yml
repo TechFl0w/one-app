@@ -1,0 +1,46 @@
+name: Database migrations
+# Applies supabase/migrations to staging on every push to main, and to production when a release is
+# published (the "production" environment should require an approval in GitHub settings).
+# Migrations must work with the app version before them too (add first, remove later), because the
+# database moves before Vercel finishes deploying the new app. /api/health shows any gap.
+on:
+  push:
+    branches: [main]
+    paths: [supabase/migrations/**]
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: staging or production
+        required: true
+        default: staging
+
+concurrency:
+  group: database-${{ github.event_name == 'release' && 'production' || inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    environment: ${{ (github.event_name == 'release' || inputs.target == 'production') && 'production' || 'staging' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Check the migrations apply to an empty database first
+        run: |
+          npm ci
+          npm run test:db -- src/db/isolation.dbtest.ts
+      - name: Apply
+        env:
+          # Settings → Environments → <env> → secrets: the database connection string (session pooler, port 5432).
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          test -n "$SUPABASE_DB_URL" || { echo "SUPABASE_DB_URL is not set for this environment"; exit 1; }
+          supabase db push --db-url "$SUPABASE_DB_URL" --include-all

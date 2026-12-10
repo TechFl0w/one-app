@@ -3,7 +3,7 @@
  * - on the owner's own domain once it's connected and working: the website at example.com (and
  *   www.example.com), landing pages on one subdomain, go.example.com/<page> — or on the domain
  *   itself (landing ""), e.g. offers.example.com/<page> when the main site lives elsewhere;
- * - else on One App's site domain (SITE_DOMAIN): <slug>.oneapp.site and <slug>.oneapp.site/<page>;
+ * - else on Tailor Waves' site domain (SITE_DOMAIN): <slug>.tailorwaves.site and <slug>.tailorwaves.site/<page>;
  * - else on the app itself: <app>/s/<slug> and <app>/s/<slug>/<page>.
  * Pure: the server passes in the environment and the business's domain settings.
  */
@@ -32,6 +32,18 @@ export interface SiteUrls {
 }
 
 const trim = (u: string) => u.replace(/\/$/, "");
+
+/**
+ * Subdomains of the site domain no business gets (www.tailorwaves.site, login.tailorwaves.site…):
+ * they'd look official or be taken for the platform's own. New booking slugs skip them; the proxy
+ * serves none of them as a site.
+ */
+export const RESERVED_SITE_SLUGS = new Set([
+  "www", "app", "api", "admin", "mail", "email", "smtp", "imap", "login", "signin", "sign-in", "signup", "sign-up", "account",
+  "accounts", "auth", "oauth", "clerk", "support", "help", "status", "security", "billing", "pay", "payment", "payments", "checkout",
+  "docs", "blog", "dashboard", "staging", "dev", "test", "demo", "tailorwaves", "tailor-waves", "official", "verify", "secure",
+]);
+export const isReservedSiteSlug = (slug: string) => RESERVED_SITE_SLUGS.has(slug.toLowerCase());
 
 export function siteUrls(slug: string, env: SiteEnv, custom?: SiteDomain | null): SiteUrls {
   const shared = env.siteDomain ? `https://${slug}.${env.siteDomain}` : `${trim(env.appUrl)}/s/${slug}`;
@@ -80,6 +92,24 @@ export function recordName(host: string, apex: string): string {
   return host.endsWith(`.${apex}`) ? host.slice(0, -apex.length - 1) : host;
 }
 
+/**
+ * Proof that the business controls the domain: a TXT record `_one-verify.<domain>` holding its
+ * token. Hosting (Vercel) only checks which *account* owns a domain, and every business shares
+ * Tailor Waves', so without this the first business to type a domain would get its traffic.
+ */
+export const ownershipHost = (domain: string) => `_one-verify.${domain}`;
+export const ownershipValue = (token: string) => `one-verify=${token}`;
+
+export function ownershipRecord(domain: string, token: string, apex: string = guessApex(domain)): { type: string; name: string; value: string } {
+  return { type: "TXT", name: recordName(ownershipHost(domain), apex), value: ownershipValue(token) };
+}
+
+/** Whether TXT answers (as `dns.resolveTxt` returns them: chunks per record) hold the token. */
+export function hasOwnershipToken(txt: string[][], token: string): boolean {
+  if (!/^[a-f0-9]{32}$/.test(token)) return false;
+  return txt.some((chunks) => chunks.join("").trim() === ownershipValue(token));
+}
+
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/;
 const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
@@ -100,7 +130,7 @@ export function cleanLandingLabel(input: string): string | null {
  * Where a request to a site host goes inside the app (proxy rewrites). `kind` comes from the
  * host lookup: "home" serves the website, "landing" serves landing pages. A landing host's own
  * front page shows its only landing page (`landingHome`); with several, the main website when it's
- * on the owner's domain, else the website right there (visitors never land on a One App address).
+ * on the owner's domain, else the website right there (visitors never land on a Tailor Waves address).
  */
 export function sitePath(kind: "home" | "landing", slug: string, path: string, homeUrl: string, opts: { landingHome?: string | null; root?: boolean } = {}): { rewrite: string } | { redirect: string } {
   const front = path === "/" || path === "";
@@ -161,7 +191,7 @@ export interface DomainSnapshot extends SiteDomain {
  * missing, and what to do about it — so it diagnoses from facts, never guesses DNS.
  */
 export function explainDomain(d: DomainSnapshot | null, pages: { id: string; slug: string; title: string }[]): { summary: string; addresses: { address: string; does: string; working: boolean; add_records?: { type: string; name: string; value: string }[] }[]; problems: string[]; landing_links: Record<string, string> } {
-  if (!d) return { summary: "No domain connected: the website and landing pages are on One App's address (Website › Domain connects one).", addresses: [], problems: [], landing_links: {} };
+  if (!d) return { summary: "No domain connected: the website and landing pages are on Tailor Waves' address (Website › Domain connects one).", addresses: [], problems: [], landing_links: {} };
   const land = landingHost(d);
   const frontPage = pages.find((p) => p.id === d.front) ?? (pages.length === 1 ? pages[0] : undefined);
   const front = frontPage ? `opens the landing page "${frontPage.title}" (/${frontPage.slug})` : d.root ? "opens the main website" : "opens the website's home page (no front page chosen)";
@@ -177,7 +207,7 @@ export function explainDomain(d: DomainSnapshot | null, pages: { id: string; slu
   const problems: string[] = [];
   const missing = d.hosts.filter((h) => !h.ok);
   if (missing.length) problems.push(`Not working yet: ${missing.map((h) => h.host).join(", ")}. The owner adds the records listed for it at their domain provider (exactly as shown on Website › Domain); DNS can take up to an hour. Until then links use the old address.`);
-  if (!d.automatic) problems.push(`These addresses must also be switched on at One App's hosting by support: ${d.hosts.map((h) => h.host).join(", ")}.`);
+  if (!d.automatic) problems.push(`These addresses must also be switched on at Tailor Waves' hosting by support: ${d.hosts.map((h) => h.host).join(", ")}.`);
   if (!d.root && !d.landing && guessApex(d.domain) === d.domain) problems.push(`Landing pages are set on ${d.domain} itself while the main website lives elsewhere: that would move their main website. Fix: put "go" in "Landing pages on" and Save.`);
   if (pages.length > 1 && !frontPage) problems.push(`The bare address ${land} shows the website home, not a landing page. If an ad links there, pick "Front page of the landing address" on Website › Domain.`);
   const broken = d.forwards.filter((f) => !f.ok);

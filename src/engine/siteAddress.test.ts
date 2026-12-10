@@ -1,32 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { cleanLandingLabel, cleanSiteDomain, domainHosts, explainDomain, forwardedHosts, forwardUrl, guessApex, isAppAddress, MAX_FORWARDS, pointingRecord, sitePath, siteUrls } from "./siteAddress";
+import { cleanLandingLabel, cleanSiteDomain, domainHosts, explainDomain, forwardedHosts, forwardUrl, guessApex, hasOwnershipToken, isAppAddress, MAX_FORWARDS, ownershipRecord, pointingRecord, sitePath, siteUrls } from "./siteAddress";
 
-const env = { appUrl: "https://app.oneapp.com/" };
+const env = { appUrl: "https://app.tailorwaves.com/" };
 const custom = { domain: "vanchiro.com", landing: "go", root: true, verified: true };
 
 describe("siteUrls", () => {
   it("uses the app's own address by default", () => {
     const u = siteUrls("van-chiro", env);
-    expect(u.home).toBe("https://app.oneapp.com/s/van-chiro");
-    expect(u.landing("headaches")).toBe("https://app.oneapp.com/s/van-chiro/headaches");
+    expect(u.home).toBe("https://app.tailorwaves.com/s/van-chiro");
+    expect(u.landing("headaches")).toBe("https://app.tailorwaves.com/s/van-chiro/headaches");
   });
   it("uses the site domain when set", () => {
-    const u = siteUrls("van-chiro", { ...env, siteDomain: "oneapp.site" });
-    expect(u.home).toBe("https://van-chiro.oneapp.site");
-    expect(u.landing("headaches")).toBe("https://van-chiro.oneapp.site/headaches");
+    const u = siteUrls("van-chiro", { ...env, siteDomain: "tailorwaves.site" });
+    expect(u.home).toBe("https://van-chiro.tailorwaves.site");
+    expect(u.landing("headaches")).toBe("https://van-chiro.tailorwaves.site/headaches");
   });
   it("puts landing pages on the owner's subdomain once verified", () => {
     const u = siteUrls("van-chiro", env, custom);
     expect(u.home).toBe("https://vanchiro.com");
     expect(u.landing("headaches")).toBe("https://go.vanchiro.com/headaches");
   });
-  it("keeps the One App address for the website when it lives elsewhere", () => {
+  it("keeps the Tailor Waves address for the website when it lives elsewhere", () => {
     const u = siteUrls("van-chiro", env, { ...custom, root: false });
-    expect(u.home).toBe("https://app.oneapp.com/s/van-chiro");
+    expect(u.home).toBe("https://app.tailorwaves.com/s/van-chiro");
     expect(u.landing("headaches")).toBe("https://go.vanchiro.com/headaches");
   });
   it("ignores a domain that isn't working yet", () => {
-    expect(siteUrls("van-chiro", env, { ...custom, verified: false }).landing("x")).toBe("https://app.oneapp.com/s/van-chiro/x");
+    expect(siteUrls("van-chiro", env, { ...custom, verified: false }).landing("x")).toBe("https://app.tailorwaves.com/s/van-chiro/x");
   });
 });
 
@@ -66,7 +66,7 @@ describe("domains", () => {
 describe("sitePath", () => {
   it("shows a landing-only domain's one landing page at its front", () => {
     expect(sitePath("landing", "van-chiro", "/", "https://app/s/van-chiro", { landingHome: "headache" })).toEqual({ rewrite: "/s/van-chiro/headache" });
-    // Several pages and the main site elsewhere: the website, on the owner's domain (no redirect to One App).
+    // Several pages and the main site elsewhere: the website, on the owner's domain (no redirect to Tailor Waves).
     expect(sitePath("landing", "van-chiro", "/", "https://app/s/van-chiro", { root: false })).toEqual({ rewrite: "/s/van-chiro" });
   });
   it("serves the website and its pages", () => {
@@ -76,6 +76,29 @@ describe("sitePath", () => {
   it("sends the bare landing subdomain to the website", () => {
     expect(sitePath("landing", "van-chiro", "/", "https://vanchiro.com", { root: true })).toEqual({ redirect: "https://vanchiro.com" });
     expect(sitePath("landing", "van-chiro", "/headaches", "https://vanchiro.com")).toEqual({ rewrite: "/s/van-chiro/headaches" });
+  });
+});
+
+describe("domain ownership", () => {
+  const token = "0123456789abcdef0123456789abcdef";
+  it("asks for a TXT record named relative to the registered domain", () => {
+    expect(ownershipRecord("vanchiro.com", token)).toEqual({ type: "TXT", name: "_one-verify", value: `one-verify=${token}` });
+    expect(ownershipRecord("offers.vanchiro.co.uk", token)).toEqual({ type: "TXT", name: "_one-verify.offers", value: `one-verify=${token}` });
+  });
+  it("accepts only this business's token, also when split into chunks", () => {
+    expect(hasOwnershipToken([["v=spf1 -all"], ["one-verify=", token]], token)).toBe(true);
+    expect(hasOwnershipToken([[`one-verify=${token}`]], "ffffffffffffffffffffffffffffffff")).toBe(false);
+    expect(hasOwnershipToken([[`one-verify=${token}x`]], token)).toBe(false);
+    expect(hasOwnershipToken([], token)).toBe(false);
+    expect(hasOwnershipToken([["one-verify="]], "")).toBe(false);
+  });
+});
+
+describe("reserved site addresses", () => {
+  it("keeps platform-looking names off the site domain", async () => {
+    const { isReservedSiteSlug } = await import("./siteAddress");
+    for (const s of ["www", "login", "Support", "tailorwaves", "status"]) expect(isReservedSiteSlug(s)).toBe(true);
+    expect(isReservedSiteSlug("van-chiro")).toBe(false);
   });
 });
 

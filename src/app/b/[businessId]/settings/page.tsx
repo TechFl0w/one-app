@@ -1,21 +1,24 @@
 import Link from "next/link";
-import { ChevronRight, FileSpreadsheet } from "lucide-react";
+import { ChevronRight, Download, FileSpreadsheet } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { aiAllowanceLeft, usageThisMonth } from "@/server/ownerChat";
 import { AI_MODELS, aiModelInfo, resolveAiModel } from "@/agent/models";
 import { getClaims } from "@/lib/auth";
 import { AccountCard } from "@/components/auth/AccountCard";
-import { AiModelForm, BusinessForm, DeleteBusinessForm } from "@/components/settings/SettingsForms";
+import { LegalLinks } from "@/components/legal/LegalLinks";
+import { AiModelForm, BusinessForm, DeleteAccountForm, DeleteBusinessForm } from "@/components/settings/SettingsForms";
+import { deleteMyAccount } from "@/app/account-actions";
 import { buyAiCredit, deleteBusiness, saveAiModel, saveBusiness } from "../settings-actions";
 import { CREDIT_PACKS, creditFromReturn, creditPrice, creditsForSale } from "@/server/aiCredit";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
+import { getEntitlements } from "@/server/billing";
 
 /** Settings: your account, the business, and everything it's connected to. */
 export default async function SettingsPage({ params, searchParams }: PageProps<"/b/[businessId]/settings">) {
   const { businessId } = await params;
   // Back from buying AI credit: check the payment with Stripe and add it (once).
   const returned = (await searchParams).credit;
-  const bought = typeof returned === "string" && creditsForSale() ? await creditFromReturn(createAdminClient("public"), businessId, returned).catch((e) => (console.error("ai credit return", e), null)) : null;
+  const bought = typeof returned === "string" && creditsForSale() ? await creditFromReturn(tenantDb(businessId, "public"), businessId, returned).catch((e) => (console.error("ai credit return", e), null)) : null;
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const { data } = await getClaims();
   const { data: role } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", data?.claims.sub ?? "").maybeSingle();
@@ -23,6 +26,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   const [usage, allowance] = manager ? await Promise.all([usageThisMonth(supabase, businessId), aiAllowanceLeft(supabase, businessId).catch(() => null)]) : [null, null];
   const { data: biz } = manager ? await supabase.from("businesses").select("ai_model").eq("id", businessId).maybeSingle() : { data: null };
   const model = resolveAiModel(biz?.ai_model);
+  const plan = await getEntitlements(businessId);
   const base = `/b/${businessId}`;
 
 
@@ -33,6 +37,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
       <section className="card">
         <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Your account</h2>
         <AccountCard />
+        <DeleteAccountForm remove={deleteMyAccount} />
       </section>
 
       {manager && (
@@ -73,7 +78,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
                 <div className="h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="AI credit used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(1, allowance.used / (allowance.total || 1)) * 100)}>
                   <div className={`h-full rounded-full ${allowance.left < 0.05 ? "bg-bad" : "bg-accent"}`} style={{ width: `${Math.min(100, (allowance.used / (allowance.total || 1)) * 100)}%` }} />
                 </div>
-                <p className="mt-1.5 text-[13px] text-muted">{allowance.left < 0.05 ? "Used up — the assistant is paused and customer messages come to your Inbox until you add credit. Everything you built keeps working." : `Free AI building is included with your app; replies to customers use it too.${creditsForSale() ? " Add credit any time to keep going." : " Buying more credit isn’t switched on yet (it needs Stripe set up on the server)."}`}</p>
+                <p className="mt-1.5 text-[13px] text-muted">{allowance.left < 0.05 ? "Used up — the assistant is paused and customer messages come to your Inbox until you add credit. Everything you built keeps working." : `${plan.aiMonthlyUsd !== null ? `$${plan.aiMonthlyUsd} of assistant use is included each month with your plan; bought credit is used after that.` : "Free AI building is included with your app."} Replies to customers use it too.${creditsForSale() ? " Add credit any time to keep going." : " Buying more credit isn’t switched on yet (it needs Stripe set up on the server)."}`}</p>
                 {bought && (
                   <p className="mt-2 rounded-md bg-accent-tint px-3 py-2 text-[13px] text-accent" role="status">
                     {bought.added ? <>Thanks — <span className="num">${bought.added}</span> of AI credit added.</> : bought.paid ? "That credit is already added." : "The payment hasn’t gone through yet; the credit is added as soon as it does."}
@@ -107,6 +112,14 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
           <span className="flex-1"><span className="block text-sm font-medium">Import a spreadsheet</span><span className="block text-[13px] text-muted">Bring in clients, products, anything</span></span>
           <ChevronRight className="h-4 w-4 text-faint" />
         </Link>
+        {manager && (
+          // A plain link: the browser downloads the zip as it's built.
+          <a href={`${base}/export`} download className="flex items-center gap-3 border-t border-line px-4 py-3 hover:bg-ink/[0.025]">
+            <Download className="h-4 w-4 text-muted" />
+            <span className="flex-1"><span className="block text-sm font-medium">Download everything</span><span className="block text-[13px] text-muted">Every table (spreadsheet and JSON), files, messages and the setup, in one .zip</span></span>
+            <ChevronRight className="h-4 w-4 text-faint" />
+          </a>
+        )}
       </section>
 
       {role?.role === "owner" && (
@@ -118,6 +131,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
         </section>
       )}
 
+      <LegalLinks />
     </div>
   );
 }

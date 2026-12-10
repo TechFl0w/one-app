@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { commitChangeSet, getCurrentBlueprint } from "@/server/blueprints";
 import { cancelSubscription, createCheckout, ensureAccount, onboardingSession, refreshAccount, refundPayment } from "@/server/payments";
 import { getClaims } from "@/lib/auth";
@@ -21,14 +21,14 @@ async function requireManager(businessId: string) {
 /** Client secret for Stripe's embedded onboarding (creates the connected account on first use). */
 export async function paymentsOnboardingSecret(businessId: string): Promise<string> {
   const { email } = await requireManager(businessId);
-  const admin = createAdminClient();
+  const admin = tenantDb(businessId);
   const acct = await ensureAccount(admin, businessId, { email, country: process.env.STRIPE_DEFAULT_COUNTRY });
   return onboardingSession(acct.accountId);
 }
 
 export async function refreshPaymentsStatus(businessId: string) {
   await requireManager(businessId);
-  await refreshAccount(createAdminClient(), businessId);
+  await refreshAccount(tenantDb(businessId), businessId);
   revalidatePath(`/b/${businessId}/settings/payments`);
 }
 
@@ -70,7 +70,7 @@ export async function createPaymentLink(
     const email = input.email?.trim();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: "That email address doesn’t look right." };
     const bp = await getCurrentBlueprint(supabase, businessId);
-    const { url } = await createCheckout(createAdminClient(), {
+    const { url } = await createCheckout(tenantDb(businessId), {
       businessId,
       kind: input.repeat === "once" ? "payment" : "subscription",
       ...(input.repeat === "once" ? {} : { interval: input.repeat }),
@@ -92,7 +92,7 @@ export async function createPaymentLink(
 export async function refundPaymentAction(businessId: string, paymentId: string): Promise<ActionResult> {
   try {
     await requireManager(businessId);
-    await refundPayment(createAdminClient(), businessId, paymentId);
+    await refundPayment(tenantDb(businessId), businessId, paymentId);
     revalidatePath(`/b/${businessId}/settings/payments`);
     return { ok: true };
   } catch (e) {
@@ -104,7 +104,7 @@ export async function refundPaymentAction(businessId: string, paymentId: string)
 export async function stopRecurringAction(businessId: string, paymentId: string): Promise<ActionResult> {
   try {
     await requireManager(businessId);
-    await cancelSubscription(createAdminClient(), businessId, paymentId);
+    await cancelSubscription(tenantDb(businessId), businessId, paymentId);
     revalidatePath(`/b/${businessId}/settings/payments`);
     return { ok: true };
   } catch (e) {

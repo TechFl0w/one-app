@@ -1,4 +1,6 @@
 import "server-only";
+import { assertFeature, assertWritable } from "./billing";
+import { allow, LIMITS } from "./rateLimit";
 import { alertConnectionBroken } from "./connectionAlerts";
 import { turnedOff } from "@/integrations/health";
 import { isTestBusiness } from "./testMode";
@@ -91,6 +93,7 @@ export async function sendWhatsApp(
   content: OutboundBody,
   opts: { author: "agent" | "owner" | "automation"; key?: string; preview?: string },
 ): Promise<{ sid: string }> {
+  await assertWritable(businessId);
   const line = await getLine(admin, businessId);
   if (!line?.phone || line.status !== "online") throw new Error("WhatsApp isn’t connected for this business yet");
   if (opts.key) {
@@ -103,6 +106,9 @@ export async function sendWhatsApp(
       const prev = await admin.from("outbound_messages").select("status, provider_id").eq("business_id", businessId).eq("key", opts.key).single();
       if (prev.data?.status === "sent") return { sid: prev.data.provider_id };
     }
+  }
+  if (!(await allow(admin, businessId, "messages:day", LIMITS.messagesPerDay))) {
+    throw new Error(`This business has sent its ${LIMITS.messagesPerDay.limit} WhatsApp messages for today. Contact support if you need more.`);
   }
   const msg = await (await businessTwilio(admin, businessId)).messages.create({
     from: waAddress(line.phone),
@@ -200,6 +206,7 @@ export async function searchNumbers(country: "CA" | "US", areaCode?: number) {
 }
 
 export async function buyNumber(admin: SupabaseClient, businessId: string, phone: string, label: string) {
+  await assertFeature(businessId, "whatsapp");
   const existing = await getLine(admin, businessId);
   if (existing?.phone) throw new Error("This business already has a WhatsApp number");
   // Bought in the business's own sub-account, with replies coming to our webhook.
@@ -212,6 +219,7 @@ export async function buyNumber(admin: SupabaseClient, businessId: string, phone
 
 /** After Meta's Embedded Signup returns the WhatsApp Business Account id: register the sender. */
 export async function registerSender(admin: SupabaseClient, businessId: string, wabaId: string, displayName: string) {
+  await assertFeature(businessId, "whatsapp");
   const line = await getLine(admin, businessId);
   if (!line?.phone) throw new Error("Get a number first");
   // The SDK sends this object as-is, so it uses the API's snake_case field names.
@@ -285,6 +293,7 @@ export async function approvedTemplate(admin: SupabaseClient, businessId: string
  * With a `key`, sent at most once (automations retry).
  */
 export async function sendSms(admin: SupabaseClient, businessId: string, to: string, body: string, opts: { key?: string; author?: "agent" | "owner" | "automation" } = {}): Promise<{ sid: string }> {
+  await assertWritable(businessId);
   if (await isTestBusiness(admin, businessId)) {
     await admin.from("outbound_messages").upsert({ business_id: businessId, key: opts.key ?? `sms:${Date.now()}`, channel: "sms", to_address: to, body_text: body.slice(0, 2000), status: "captured" }, { onConflict: "business_id,key", ignoreDuplicates: true });
     return { sid: "captured" };

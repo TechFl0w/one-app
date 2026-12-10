@@ -1,6 +1,6 @@
 /**
  * A business's browser-tab icon when it has neither an icon nor a logo: its first letter, white
- * on its accent colour (rounded square). Never One App's or the framework's icon.
+ * on its accent colour (rounded square). Never Tailor Waves' or the framework's icon.
  */
 export function letterIcon(name: string, accent?: string): string {
   const letter = [...(name.trim().match(/[\p{L}\p{N}]/u)?.[0] ?? "•")][0].toUpperCase();

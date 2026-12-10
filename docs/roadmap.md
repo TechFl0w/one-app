@@ -63,7 +63,7 @@ margin, invoice a period (`document.bill`), only sent invoices owed, Stripe prom
 editing, grouped automations, private fields, starter icons; one-page website (`blueprint.site`,
 `/s/<slug>`); Integrations page, calendar feeds, accounting CSV, SMS; test API (docs/testing-api.md).
 
-Still to do: design studio; `<business>.oneapp.site` (needs the domain);
+Still to do: design studio; `<business>.tailorwaves.site` (needs the domain);
 two-way Google/Outlook sync and QuickBooks/Xero sync (need OAuth apps). Done since: editing site text in place
 (Settings › Website › On the page), and commenting on it — click anything, also inside custom sections, pin a
 comment, send them all to the assistant with the section id, element and CSS path; websites in any look (custom sections from a design, crawlable

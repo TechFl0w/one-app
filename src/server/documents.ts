@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Blueprint, DocumentDef } from "@/schema/blueprint";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { acceptPatch, documentById, documentFor, loadDocument, makeInvoiceFromQuote, paymentRecord, type DocView } from "@/engine/documents";
 import { supabaseOwnerBackend } from "./ownerBackend";
 import { isoDate, localToday } from "@/engine/dates";
@@ -40,13 +41,15 @@ export async function publicDocument(token: string, opts: { viewed?: boolean } =
   const admin = createAdminClient("public");
   const { data: link } = await admin.from("document_links").select("business_id, document_id, record_id").eq("token", token).maybeSingle();
   if (!link) return null;
-  const bp = await getCurrentBlueprint(admin, link.business_id);
+  // Found the business by the link's token; from here on everything is locked to it.
+  const db = tenantDb(link.business_id, "public");
+  const bp = await getCurrentBlueprint(db, link.business_id);
   const def = documentById(bp, link.document_id);
   if (!def) return null;
-  const store = withComputed(supabaseStore(admin, link.business_id), bp);
+  const store = withComputed(supabaseStore(db, link.business_id), bp);
   const [rec] = await store.getMany(def.table, [link.record_id]);
   if (!rec) return null;
-  if (opts.viewed) await admin.from("document_links").update({ last_viewed_at: new Date().toISOString() }).eq("token", token);
+  if (opts.viewed) await db.from("document_links").update({ last_viewed_at: new Date().toISOString() }).eq("token", token);
   return { view: await loadDocument(bp, def, rec, store, todayIn(bp)), def, businessId: link.business_id, bp };
 }
 
@@ -56,8 +59,7 @@ export async function decideFromLink(token: string, decision: "accept" | "declin
   if (!doc) throw new Error("This link no longer works.");
   if (!doc.view.canAccept) throw new Error(doc.view.state === "expired" ? "This quote has expired — ask for a new one." : "This quote can’t be changed anymore.");
   if (decision === "accept" && name.trim().length < 2) throw new Error("Type your name to accept.");
-  const admin = createAdminClient("public");
-  await updateRecord(admin, doc.businessId, doc.def.table, doc.view.id, acceptPatch(doc.def, decision, name, todayIn(doc.bp)), { confirmed: true });
+  await updateRecord(tenantDb(doc.businessId, "public"), doc.businessId, doc.def.table, doc.view.id, acceptPatch(doc.def, decision, name, todayIn(doc.bp)), { confirmed: true });
   return (await publicDocument(token))!.view;
 }
 
@@ -66,7 +68,7 @@ export async function payFromLink(token: string): Promise<string> {
   const doc = await publicDocument(token);
   if (!doc) throw new Error("This link no longer works.");
   if (!doc.view.canPay) throw new Error(doc.view.state === "paid" ? "This invoice is already paid — thank you!" : "This invoice can’t be paid online.");
-  const { url } = await createCheckout(createAdminClient("public"), {
+  const { url } = await createCheckout(tenantDb(doc.businessId, "public"), {
     kind: "payment",
     amount: Math.round((doc.view.balance ?? doc.view.total) * 100) / 100,
     currency: doc.view.business.currency,
@@ -101,7 +103,7 @@ export async function sendDocument(supabase: SupabaseClient, businessId: string,
   const def = documentFor(bp, tableId);
   if (!def) throw new Error("This isn’t a quote or invoice.");
   await getRecord(supabase, businessId, tableId, recordId, bp); // the caller can see it (RLS)
-  const admin = createAdminClient();
+  const admin = tenantDb(businessId);
   const token = await ensureDocumentLink(admin, businessId, def.id, recordId);
   const store = withComputed(supabaseStore(supabase, businessId), bp);
   const [rec] = await store.getMany(tableId, [recordId]);

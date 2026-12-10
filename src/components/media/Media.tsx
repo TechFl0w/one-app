@@ -9,7 +9,7 @@ import { asFiles, filesSupported, recordFileUrl, uploadRecordFile } from "@/comp
 import { useSandbox } from "@/components/sandbox/SandboxProvider";
 
 /**
- * Photos and video, everywhere in One App: thumbnails (videos show their still frame and a play
+ * Photos and video, everywhere in Tailor Waves: thumbnails (videos show their still frame and a play
  * badge), a full-screen viewer (swipe or arrows; videos play), and an uploader that takes drops,
  * pastes, several files at once and the phone camera, with progress on each.
  */

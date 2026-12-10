@@ -1,3 +1,4 @@
+import { LegalLinks } from "@/components/legal/LegalLinks";
 import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { Wizard } from "@/components/onboarding/Wizard";
@@ -16,7 +17,10 @@ export default async function Start({ searchParams }: { searchParams: Promise<Re
   if (userId && !resume) redirect("/");
   return (
     <main className="flex flex-1 items-start justify-center p-4 py-10">
-      <Wizard build={userId ? buildBusiness : undefined} resume={resume} signUp={clerk} />
+      <div className="flex w-full flex-col items-center gap-6">
+        <Wizard build={userId ? buildBusiness : undefined} resume={resume} signUp={clerk} />
+        <LegalLinks agree={!userId} />
+      </div>
     </main>
   );
 }

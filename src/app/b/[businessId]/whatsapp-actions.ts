@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { inSessionWindow, toE164, verificationCode } from "@/whatsapp/core";
 import { buyNumber, refreshLine, registerSender, searchNumbers, sendWhatsApp, submitStarterTemplates } from "@/server/whatsapp";
 import { ensureEmailSettings } from "@/server/email";
@@ -24,7 +24,7 @@ async function requireManager(businessId: string) {
 /** Twilio's errors in words an owner can act on (the platform's own setup isn't their problem). */
 const msg = (e: unknown) => {
   const m = e instanceof Error ? e.message : "";
-  if (/compliance profile|Trust Hub|KYC/i.test(m)) return "Texting isn’t switched on for One App yet — we’re waiting for our phone provider to approve it. Please try again later.";
+  if (/compliance profile|Trust Hub|KYC/i.test(m)) return "Texting isn’t switched on for Tailor Waves yet — we’re waiting for our phone provider to approve it. Please try again later.";
   if (/not available|no longer available|21422/i.test(m)) return "Someone just took that number — pick another one.";
   return m || "Something went wrong.";
 };
@@ -41,7 +41,7 @@ export async function buyNumberAction(businessId: string, phone: string): Promis
     const bp = await getCurrentBlueprint(supabase, businessId);
     const e164 = toE164(phone);
     if (!e164) return { ok: false, message: "That number doesn’t look right." };
-    await buyNumber(createAdminClient(), businessId, e164, bp.business.name);
+    await buyNumber(tenantDb(businessId), businessId, e164, bp.business.name);
     revalidatePath(settingsPath(businessId));
     return { ok: true };
   } catch (e) {
@@ -54,7 +54,7 @@ export async function connectSenderAction(businessId: string, wabaId: string, di
     await requireManager(businessId);
     if (!/^\d{5,25}$/.test(wabaId.trim())) return { ok: false, message: "The WhatsApp Business Account id is a long number." };
     if (!displayName.trim()) return { ok: false, message: "Add the name customers will see." };
-    await registerSender(createAdminClient(), businessId, wabaId.trim(), displayName.trim().slice(0, 100));
+    await registerSender(tenantDb(businessId), businessId, wabaId.trim(), displayName.trim().slice(0, 100));
     revalidatePath(settingsPath(businessId));
     return { ok: true };
   } catch (e) {
@@ -65,7 +65,7 @@ export async function connectSenderAction(businessId: string, wabaId: string, di
 export async function refreshLineAction(businessId: string): Promise<WaState> {
   try {
     const supabase = await requireManager(businessId);
-    const admin = createAdminClient();
+    const admin = tenantDb(businessId);
     const line = await refreshLine(admin, businessId);
     if (line?.status === "online") {
       const settings = await ensureEmailSettings(supabase, businessId, (await getCurrentBlueprint(supabase, businessId)).business.name);
@@ -88,7 +88,7 @@ export async function replyAction(businessId: string, conversationId: string, bo
     const { data: conv } = await supabase.from("conversations").select("customer_phone, last_inbound_at").eq("business_id", businessId).eq("id", conversationId).maybeSingle();
     if (!conv) return { ok: false, message: "Conversation not found." };
     if (!inSessionWindow(conv.last_inbound_at)) return { ok: false, message: "WhatsApp only allows free replies within 24 hours of the customer’s last message." };
-    await sendWhatsApp(createAdminClient(), businessId, conv.customer_phone, { body: text }, { author: "owner" });
+    await sendWhatsApp(tenantDb(businessId), businessId, conv.customer_phone, { body: text }, { author: "owner" });
     // Replying yourself means you've taken over.
     await supabase.from("conversations").update({ mode: "owner", unread: 0 }).eq("business_id", businessId).eq("id", conversationId);
     revalidatePath(`/b/${businessId}/inbox`);
@@ -125,7 +125,7 @@ export async function conversationMessages(businessId: string, conversationId: s
 /** The latest verification code texted to the business number (last 15 minutes), for connecting WhatsApp. */
 export async function latestCodeAction(businessId: string): Promise<string | null> {
   await requireManager(businessId);
-  const admin = createAdminClient();
+  const admin = tenantDb(businessId);
   const since = new Date(Date.now() - 15 * 60_000).toISOString();
   const { data } = await admin
     .from("conversation_messages")

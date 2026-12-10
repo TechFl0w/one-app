@@ -37,7 +37,7 @@ declare module "@one/kit" {
   export interface Filter { field: string; op: FilterOp; value?: string | number | boolean }
   export interface Query { table: string; filters?: Filter[]; sort?: { field: string; dir: "asc" | "desc" }[]; limit?: number; offset?: number }
 
-  /** computed: worked out by One App (rollups, statuses that follow dates) — read it, never write it. */
+  /** computed: worked out by Tailor Waves (rollups, statuses that follow dates) — read it, never write it. */
   export interface FieldInfo { id: string; label: string; type: string; required?: boolean; computed?: boolean; options?: { id: string; label: string; color?: string }[]; to?: string }
   export interface TableInfo { id: string; label: string; primaryField?: string; fields: FieldInfo[] }
   export interface BusinessInfo { name: string; timezone: string; currency: string }
@@ -60,7 +60,7 @@ declare module "@one/kit" {
     get(table: string, id: string): Promise<RecordRow>;
     create(table: string, data: RecordData): Promise<RecordRow>;
     update(table: string, id: string, data: RecordData): Promise<RecordRow>;
-    /** Asks the owner to confirm (One App shows the dialog). Resolves false if they cancel. */
+    /** Asks the owner to confirm (Tailor Waves shows the dialog). Resolves false if they cancel. */
     remove(table: string, id: string): Promise<boolean>;
   };
   /** Label of a record (its title field; a choice shows its label). If the title is a link (a booking named by its client), show recordLabel of that linked record instead. */
@@ -73,7 +73,7 @@ declare module "@one/kit" {
   /** Open a record's own page (its details and everything linked to it). Clicking a record in a list or card should do this. */
   export function openRecord(table: string, recordId: string): void;
   /**
-   * THE way to add or edit a record: One App opens a modal form over the whole page (validated,
+   * THE way to add or edit a record: Tailor Waves opens a modal form over the whole page (validated,
    * right input per field, linked-record pickers). Resolves the saved record, or null if cancelled.
    * Lists refresh by themselves. defaults prefills a new record (e.g. { fld_client: clientId }).
    * When editing (recordId), the form also offers Delete, and asks before saving an amount change.
@@ -96,7 +96,7 @@ declare module "@one/kit" {
   export function useFileUrl(file: unknown): string | null;
   /** Opens a file (e.g. a lease PDF) in a new tab. */
   export function openFile(file: unknown): void;
-  /** Shows photos and videos full screen in One App (swipe through, videos play). FileImage and Gallery do this on tap. */
+  /** Shows photos and videos full screen in Tailor Waves (swipe through, videos play). FileImage and Gallery do this on tap. */
   export function viewFiles(files: unknown, index?: number): void;
 
   // ---- Online booking (businesses that take bookings) ----
@@ -134,7 +134,7 @@ declare module "@one/kit" {
    */
   export function trackEvent(name: string): void;
 
-  // ---- UI parts (styled like One App; Tailwind classes also work everywhere) ----
+  // ---- UI parts (styled like Tailor Waves; Tailwind classes also work everywhere) ----
   export function Card(props: { title?: ReactNode; actions?: ReactNode; className?: string; children?: ReactNode; padded?: boolean }): JSX.Element;
   export function Button(props: { variant?: "primary" | "ghost" | "danger" | "link"; size?: "sm" | "md"; type?: "button" | "submit"; disabled?: boolean; onClick?: () => void; className?: string; children?: ReactNode }): JSX.Element;
   export function Badge(props: { color?: string; children?: ReactNode; className?: string }): JSX.Element;

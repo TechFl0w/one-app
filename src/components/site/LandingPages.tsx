@@ -113,7 +113,7 @@ export function LandingPages({ bp, siteUrl, editBase, stats, clicks = {}, photos
               <th className="px-4 py-2 font-medium">Page</th>
               <th className="num px-3 py-2 text-right font-medium">Visits</th>
               <th className="num px-3 py-2 text-right font-medium">Leads</th>
-              <th className="num hidden px-3 py-2 text-right font-medium md:table-cell" title="Clicks on booking buttons and links (One App's booking page or a booking site like Jane)">Booking clicks</th>
+              <th className="num hidden px-3 py-2 text-right font-medium md:table-cell" title="Clicks on booking buttons and links (Tailor Waves' booking page or a booking site like Jane)">Booking clicks</th>
               <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Converts</th>
               <th className="px-4 py-2" />
             </tr>

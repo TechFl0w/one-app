@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { commitChangeSet, getCurrentBlueprint } from "@/server/blueprints";
 import { chooseAudience, removeConnection, setAudienceMode, syncAll } from "@/server/mailchimp";
 import { contactSource } from "@/integrations/mailchimp";
@@ -27,7 +27,7 @@ export async function chooseMailchimpAudience(businessId: string, form: FormData
   await requireManager(businessId);
   const listId = String(form.get("list") ?? "");
   try {
-    await chooseAudience(createAdminClient(), businessId, listId);
+    await chooseAudience(tenantDb(businessId), businessId, listId);
   } catch (e) {
     back(businessId, `error:${e instanceof Error ? e.message : "Couldn’t save"}`, "mailchimp");
   }
@@ -39,7 +39,7 @@ export async function setMailchimpMode(businessId: string, form: FormData) {
   const mode = form.get("mode") === "everyone" ? "everyone" : "consent";
   // Sending to everyone needs the owner to say they have permission.
   if (mode === "everyone" && form.get("confirm") !== "on") back(businessId, "error:Tick the box to confirm you have permission to email everyone.", "mailchimp");
-  await setAudienceMode(createAdminClient(), businessId, mode);
+  await setAudienceMode(tenantDb(businessId), businessId, mode);
   revalidatePath(page(businessId));
 }
 
@@ -48,7 +48,7 @@ export async function syncMailchimpNow(businessId: string) {
   const bp = await getCurrentBlueprint(supabase, businessId);
   let msg: string;
   try {
-    const r = await syncAll(createAdminClient(), bp, businessId);
+    const r = await syncAll(tenantDb(businessId), bp, businessId);
     msg = r.errors.length ? `error:${r.errors[0]}` : `synced:${r.sent}:${r.skipped}`;
   } catch (e) {
     msg = `error:${e instanceof Error ? e.message.slice(0, 300) : "Couldn’t reach Mailchimp"}`;
@@ -58,7 +58,7 @@ export async function syncMailchimpNow(businessId: string) {
 
 export async function disconnectMailchimp(businessId: string) {
   await requireManager(businessId);
-  await removeConnection(createAdminClient(), businessId);
+  await removeConnection(tenantDb(businessId), businessId);
   revalidatePath(page(businessId));
 }
 

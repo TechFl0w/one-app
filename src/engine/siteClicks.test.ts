@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { classifyClick, cleanEventName, groupClicks } from "./siteClicks";
 
 describe("classifyClick", () => {
-  it("counts booking: One App's, booking tools and booking words", () => {
+  it("counts booking: Tailor Waves', booking tools and booking words", () => {
     expect(classifyClick("#book", "Book now")).toEqual({ kind: "book", label: "Book now" });
     expect(classifyClick("https://vancouver-chiropractor.janeapp.com/#/staff_member/13", " Book with\n Jane ")).toEqual({ kind: "book", label: "Book with Jane" });
     expect(classifyClick("https://calendly.com/x", "")).toEqual({ kind: "book", label: "calendly.com" });

@@ -14,6 +14,7 @@ describe.skipIf(!testDbUrl)("mcp storage", () => {
     t = await setupTestDb();
     [owner, admin2, staff] = [await t.newUser(), await t.newUser(), await t.newUser()];
     biz = await t.createBusiness(owner, "Salon");
+    await t.defineTable(biz, "tbl_clients", { fld_name: "text" });
     await t.db.query("insert into public.memberships (business_id, user_id, role) values ($1, $2, 'admin'), ($1, $3, 'staff')", [biz, admin2, staff]);
     await t.db.query("insert into public.api_tokens (business_id, user_id, name, token_hash, hint) values ($1, $2, 'Laptop', $3, 'one_ab…cd')", [biz, owner, hash("a")]);
   });
@@ -63,6 +64,7 @@ describe.skipIf(!testDbUrl)("deleting a business", () => {
     try {
       const u = await t2.newUser();
       const b = await t2.createBusiness(u, "Gone");
+      await t2.defineTable(b, "tbl_clients", { fld_name: "text" });
       await t2.db.query("insert into public.records (business_id, table_id, data) values ($1, 'tbl_clients', '{\"fld_name\":\"Ava\"}')", [b]);
       await t2.db.query("delete from public.businesses where id = $1", [b]);
       expect((await t2.db.query("select count(*)::int n from public.records where business_id = $1", [b])).rows[0].n).toBe(0);

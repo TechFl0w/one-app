@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 
 const when = (iso?: string) => (iso ? new Intl.DateTimeFormat("en-CA", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "—");
 
-/** Every app on One App: what it is, how big, how much its owner reshaped it. */
+/** Every app on Tailor Waves: what it is, how big, how much its owner reshaped it. */
 export default async function ControlApps() {
   const apps = await listApps();
   const byType = [...apps.reduce((m, a) => m.set(a.type, (m.get(a.type) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
