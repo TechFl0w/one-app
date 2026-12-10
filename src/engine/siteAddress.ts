@@ -33,6 +33,18 @@ export interface SiteUrls {
 
 const trim = (u: string) => u.replace(/\/$/, "");
 
+/**
+ * Subdomains of the site domain no business gets (www.tailorwaves.site, login.tailorwaves.site…):
+ * they'd look official or be taken for the platform's own. New booking slugs skip them; the proxy
+ * serves none of them as a site.
+ */
+export const RESERVED_SITE_SLUGS = new Set([
+  "www", "app", "api", "admin", "mail", "email", "smtp", "imap", "login", "signin", "sign-in", "signup", "sign-up", "account",
+  "accounts", "auth", "oauth", "clerk", "support", "help", "status", "security", "billing", "pay", "payment", "payments", "checkout",
+  "docs", "blog", "dashboard", "staging", "dev", "test", "demo", "tailorwaves", "tailor-waves", "official", "verify", "secure",
+]);
+export const isReservedSiteSlug = (slug: string) => RESERVED_SITE_SLUGS.has(slug.toLowerCase());
+
 export function siteUrls(slug: string, env: SiteEnv, custom?: SiteDomain | null): SiteUrls {
   const shared = env.siteDomain ? `https://${slug}.${env.siteDomain}` : `${trim(env.appUrl)}/s/${slug}`;
   if (custom?.verified) {

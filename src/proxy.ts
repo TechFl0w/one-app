@@ -2,7 +2,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { clerkMiddleware } from "@clerk/nextjs/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { isClerkConfigured } from "@/lib/clerkEnv";
-import { sitePath } from "@/engine/siteAddress";
+import { isReservedSiteSlug, sitePath } from "@/engine/siteAddress";
 
 // Open to signed-out visitors, but still run through Clerk so they can see who is signed in:
 // sign-in pages, onboarding, and the MCP server (it checks its own OAuth / personal tokens).
@@ -15,8 +15,14 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // /s/<slug>; its booking page stays at /book/<slug> on the same host.
   const siteDomain = process.env.SITE_DOMAIN?.toLowerCase();
   const host = (request.headers.get("host") ?? "").toLowerCase().split(":")[0];
+  // The site domain itself (and www) is no one's site: send visitors to the app.
+  if (siteDomain && (host === siteDomain || host === `www.${siteDomain}`)) {
+    const app = process.env.NEXT_PUBLIC_APP_URL;
+    return app ? NextResponse.redirect(app, 308) : new NextResponse("Not found", { status: 404 });
+  }
   if (siteDomain && host.endsWith(`.${siteDomain}`)) {
     const slug = host.slice(0, -siteDomain.length - 1);
+    if (isReservedSiteSlug(slug)) return new NextResponse("Not found", { status: 404 });
     if (/^[a-z0-9][a-z0-9-]{2,39}$/.test(slug) && !path.startsWith("/book/") && !path.startsWith("/_next/") && !path.startsWith("/api/")) {
       const to = request.nextUrl.clone();
       to.pathname = path === "/" ? `/s/${slug}` : `/s/${slug}${path}`;

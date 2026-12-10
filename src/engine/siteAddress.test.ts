@@ -93,3 +93,11 @@ describe("domain ownership", () => {
     expect(hasOwnershipToken([["one-verify="]], "")).toBe(false);
   });
 });
+
+describe("reserved site addresses", () => {
+  it("keeps platform-looking names off the site domain", async () => {
+    const { isReservedSiteSlug } = await import("./siteAddress");
+    for (const s of ["www", "login", "Support", "tailorwaves", "status"]) expect(isReservedSiteSlug(s)).toBe(true);
+    expect(isReservedSiteSlug("van-chiro")).toBe(false);
+  });
+});
