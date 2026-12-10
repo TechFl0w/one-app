@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { reportEvent, reportLink } from "./clickReporter";
 import type { FrameToHost, HostToFrame, PickedElement, SandboxSchema, SiteData } from "@/sandbox/protocol";
 import type { Theme } from "@/schema/blueprint";
 import { sandboxSrcdoc } from "@/components/sandbox/srcdoc";
@@ -151,8 +152,12 @@ export function SiteFrame({ componentId, title, compiled, css, props, site, them
           if (!r.ok) throw new Error(r.message ?? "Something went wrong. Please try again.");
           if (!preview) track("lead");
           value = r.message ?? "Thanks — we’ll be in touch.";
+        } else if (m.method === "site.jump" || m.method === "site.track") {
+          if (!preview && m.method === "site.jump") reportLink(text(a[0], 200), text(a[1], 80));
+          else if (!preview) reportEvent(text(a[0], 60));
         } else if (m.method === "site.link") {
           const href = text(a[0], 2000);
+          if (!preview) reportLink(href, text(a[1], 80));
           if (preview) value = false; // the editor's preview stays put
           else if (href === "#book") {
             if (!bookHref) throw new Error("Online booking isn’t on.");

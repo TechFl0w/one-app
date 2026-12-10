@@ -107,3 +107,23 @@ export async function stopForwarding(businessId: string, host: string): Promise<
   const { revalidatePath } = await import("next/cache");
   revalidatePath(`/b/${businessId}`, "layout");
 }
+
+/** Sets (or, with null, clears) the website's browser-tab icon. */
+export async function saveSiteIcon(businessId: string, icon: { path: string; name: string } | null): Promise<{ ok?: boolean; message?: string }> {
+  const db = await ownerDb(businessId);
+  if (!db) return { message: "Only owners and admins can change the website." };
+  const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
+  const bp = await getCurrentBlueprint(db, businessId);
+  if (!bp.site) return { message: "Make the website first." };
+  const { favicon: _old, ...rest } = bp.site;
+  void _old;
+  const site = icon ? { ...rest, favicon: { path: String(icon.path).slice(0, 500), name: String(icon.name).slice(0, 255) } } : rest;
+  try {
+    await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: icon ? "Website icon" : "Remove the website icon", ops: [{ op: "setSite", site }] });
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t save." };
+  }
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+  return { ok: true, message: icon ? "Saved. Browsers may show the old icon for a little while." : "Removed." };
+}

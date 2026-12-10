@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanLandingLabel, cleanSiteDomain, domainHosts, forwardedHosts, forwardUrl, guessApex, isAppAddress, MAX_FORWARDS, pointingRecord, sitePath, siteUrls } from "./siteAddress";
+import { cleanLandingLabel, cleanSiteDomain, domainHosts, explainDomain, forwardedHosts, forwardUrl, guessApex, isAppAddress, MAX_FORWARDS, pointingRecord, sitePath, siteUrls } from "./siteAddress";
 
 const env = { appUrl: "https://app.oneapp.com/" };
 const custom = { domain: "vanchiro.com", landing: "go", root: true, verified: true };
@@ -117,5 +117,31 @@ describe("isAppAddress", () => {
   });
   it("never treats an owner's domain as the app", () => {
     for (const h of ["go.dralexadykun.com", "dralexadykun.com", "headaches.dralexadykun.com", "tailorwaves.com.evil.com"]) expect(isAppAddress(h, env)).toBe(false);
+  });
+});
+
+describe("explainDomain", () => {
+  const pages = [{ id: "lp_headache", slug: "headache", title: "Headaches" }, { id: "lp_west", slug: "westendchiro", title: "West End" }];
+  const base = { domain: "dralexadykun.com", landing: "go", root: false, verified: true, automatic: true, front: "lp_headache", hosts: [{ host: "go.dralexadykun.com", kind: "landing" as const, ok: true, records: [] }], forwards: [{ host: "headaches.dralexadykun.com", ok: true }] };
+  it("describes a working setup with its front page, old address and links", () => {
+    const e = explainDomain(base, pages);
+    expect(e.summary).toContain("live");
+    expect(e.problems).toEqual([]);
+    expect(e.addresses[0].does).toContain('"Headaches"');
+    expect(e.addresses[1].does).toContain("forwards each visit");
+    expect(e.landing_links.headache).toBe("https://go.dralexadykun.com/headache");
+  });
+  it("flags missing records, no front page with several pages, and broken old addresses", () => {
+    const e = explainDomain({ ...base, verified: false, front: null, hosts: [{ ...base.hosts[0], ok: false, records: [{ type: "CNAME", name: "go", value: "cname.vercel-dns.com" }] }], forwards: [{ host: "headaches.dralexadykun.com", ok: false }] }, pages);
+    expect(e.addresses[0].add_records).toEqual([{ type: "CNAME", name: "go", value: "cname.vercel-dns.com" }]);
+    expect(e.problems.join(" ")).toMatch(/Not working yet: go\.dralexadykun\.com/);
+    expect(e.problems.join(" ")).toMatch(/Front page of the landing address/);
+    expect(e.problems.join(" ")).toMatch(/no longer point here/);
+  });
+  it("warns when landing pages would take over a main website that lives elsewhere", () => {
+    expect(explainDomain({ ...base, landing: "", hosts: [] }, pages).problems.join(" ")).toMatch(/would move their main website/);
+  });
+  it("says when nothing is connected", () => {
+    expect(explainDomain(null, pages).summary).toMatch(/No domain connected/);
   });
 });

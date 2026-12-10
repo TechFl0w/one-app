@@ -26,7 +26,7 @@ export type HostToFrame =
   /** Website editor: comment mode on/off — the frame highlights what's under the pointer and reports a click as `picked`. */
   | { type: "pick"; on: boolean };
 
-export type CallMethod = "records.list" | "records.get" | "records.create" | "records.update" | "records.remove" | "navigate" | "toast" | "form.open" | "files.upload" | "files.read" | "files.open" | "files.view" | "record.open" | "bookings.freeTimes" | "bookings.book" | "site.contact" | "site.link";
+export type CallMethod = "records.list" | "records.get" | "records.create" | "records.update" | "records.remove" | "navigate" | "toast" | "form.open" | "files.upload" | "files.read" | "files.open" | "files.view" | "record.open" | "bookings.freeTimes" | "bookings.book" | "site.contact" | "site.link" | "site.jump" | "site.track";
 
 /**
  * What a website section can see: only what the public site already shows (the business's

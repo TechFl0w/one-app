@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CLICK_KINDS, CLICK_KIND_LABEL, type PageClicks } from "@/engine/siteClicks";
 import { toWebImage } from "@/lib/heic";
 import Link from "next/link";
 import QRCode from "qrcode";
@@ -32,7 +33,53 @@ const tagged = (url: string, slug: string, c: { source: string; medium: string }
  * Landing pages: one page per offer, campaign or ad, each with its own link and link preview.
  * Visits and leads per page (last 30 days) show which posts and ads work.
  */
-export function LandingPages({ bp, siteUrl, editBase, stats, photos, upload }: { bp: Blueprint; siteUrl: string; editBase: string; stats: Stats; photos: Record<string, string>; upload: Upload }) {
+/** What visitors clicked on each page: buttons and links by kind, and the page's own moments. */
+function ClickBreakdown({ pages, clicks }: { pages: { id: string; title: string }[]; clicks: PageClicks }) {
+  const withClicks = pages.filter((p) => clicks[p.id]?.total);
+  const [pick, setPick] = useState<string | null>(null);
+  const current = withClicks.find((p) => p.id === pick) ?? withClicks[0];
+  return (
+    <section className="card overflow-hidden">
+      <div className="border-b border-line px-4 py-3">
+        <h2 className="text-sm font-semibold">What visitors clicked</h2>
+        <p className="mt-0.5 text-[13px] text-muted">Every button and link on your website and landing pages is counted: booking, calls, emails, directions, other sites, and moments a page reports (like “Quiz started”).</p>
+      </div>
+      {!current ? (
+        <p className="px-4 py-6 text-center text-sm text-muted">No clicks yet. They show here as soon as visitors use your pages.</p>
+      ) : (
+        <>
+          {withClicks.length > 1 && (
+            <div className="flex flex-wrap gap-1.5 border-b border-line px-4 py-2.5 text-sm">
+              {withClicks.map((p) => (
+                <button key={p.id} type="button" onClick={() => setPick(p.id)} aria-pressed={p.id === current.id} className={`rounded-md border px-2.5 py-1 ${p.id === current.id ? "border-accent bg-accent-tint text-ink" : "border-line text-muted hover:text-ink"}`}>
+                  {p.title} <span className="num text-faint">{clicks[p.id].total}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2 px-4 pt-3">
+            {CLICK_KINDS.filter((k) => clicks[current.id].byKind[k]).map((k) => (
+              <span key={k} className="rounded-md bg-ground px-2 py-1 text-xs text-muted">{CLICK_KIND_LABEL[k]} <span className="num text-ink">{clicks[current.id].byKind[k]}</span></span>
+            ))}
+          </div>
+          <table className="mt-2 w-full text-sm">
+            <tbody>
+              {clicks[current.id].items.slice(0, 25).map((it) => (
+                <tr key={`${it.kind}:${it.label}`} className="border-t border-line-soft">
+                  <td className="px-4 py-2">{it.label}</td>
+                  <td className="px-3 py-2"><span className={`rounded px-1.5 py-0.5 text-xs font-medium ${it.kind === "book" ? "bg-accent-tint text-accent" : it.kind === "event" ? "bg-info/10 text-info" : "bg-ink/[0.06] text-muted"}`}>{CLICK_KIND_LABEL[it.kind]}</span></td>
+                  <td className="num px-4 py-2 text-right">{it.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </section>
+  );
+}
+
+export function LandingPages({ bp, siteUrl, editBase, stats, clicks = {}, photos, upload }: { bp: Blueprint; siteUrl: string; editBase: string; stats: Stats; clicks?: PageClicks; photos: Record<string, string>; upload: Upload }) {
   const edit = useEditOptional();
   const pages = useMemo(() => bp.site?.pages ?? [], [bp.site?.pages]);
   const [q, setQ] = useState("");
@@ -66,6 +113,7 @@ export function LandingPages({ bp, siteUrl, editBase, stats, photos, upload }: {
               <th className="px-4 py-2 font-medium">Page</th>
               <th className="num px-3 py-2 text-right font-medium">Visits</th>
               <th className="num px-3 py-2 text-right font-medium">Leads</th>
+              <th className="num hidden px-3 py-2 text-right font-medium md:table-cell" title="Clicks on booking buttons and links (One App's booking page or a booking site like Jane)">Booking clicks</th>
               <th className="hidden px-3 py-2 text-right font-medium sm:table-cell">Converts</th>
               <th className="px-4 py-2" />
             </tr>
@@ -75,6 +123,7 @@ export function LandingPages({ bp, siteUrl, editBase, stats, photos, upload }: {
               <td className="px-4 py-2.5">Home page <span className="text-faint">/</span></td>
               <td className="num px-3 py-2.5 text-right">{home.views}</td>
               <td className="num px-3 py-2.5 text-right">{home.leads}</td>
+              <td className="num hidden px-3 py-2.5 text-right md:table-cell">{clicks.home?.byKind.book ?? 0}</td>
               <td className="num hidden px-3 py-2.5 text-right sm:table-cell">{rate(home)}</td>
               <td />
             </tr>
@@ -92,6 +141,7 @@ export function LandingPages({ bp, siteUrl, editBase, stats, photos, upload }: {
                   </td>
                   <td className="num px-3 py-2.5 text-right">{s.views}</td>
                   <td className="num px-3 py-2.5 text-right">{s.leads}</td>
+                  <td className="num hidden px-3 py-2.5 text-right md:table-cell">{clicks[p.id]?.byKind.book ?? 0}</td>
                   <td className="num hidden px-3 py-2.5 text-right sm:table-cell">{rate(s)}</td>
                   <td className="px-4 py-2.5">
                     <span className="flex justify-end gap-1">
@@ -129,7 +179,9 @@ export function LandingPages({ bp, siteUrl, editBase, stats, photos, upload }: {
         {pages.length > 0 && !shown.length && <p className="px-4 py-6 text-center text-sm text-muted">No landing pages match “{q}”.</p>}
       </div>
       {msg && <p role="status" className="text-[13px] text-accent">{msg}</p>}
-      <p className="text-xs text-faint">Visits and leads are for the last 30 days.</p>
+      <p className="text-xs text-faint">Visits, leads and clicks are for the last 30 days. Each visitor counts once per button per visit.</p>
+
+      <ClickBreakdown pages={[{ id: "home", title: "Home page" }, ...pages.map((p) => ({ id: p.id, title: p.title }))]} clicks={clicks} />
 
       {open && <PageDialog bp={bp} page={open.page} photos={photos} upload={upload} onClose={() => setOpen(null)} onSaved={(t) => { setOpen(null); setMsg(t); }} />}
 

@@ -46,6 +46,17 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
       const { siteUrlsFor } = await import("./siteDomain");
       return siteUrlsFor(supabase, businessId);
     },
+    siteActivity: async (days) => {
+      await manager();
+      const { siteClicks, siteStats } = await import("./siteStats");
+      const [stats, clicks] = await Promise.all([siteStats(supabase, businessId, days), siteClicks(supabase, businessId, days)]);
+      return { stats, clicks };
+    },
+    siteDomain: async () => {
+      await manager();
+      const { siteDomainState } = await import("./siteDomain");
+      return siteDomainState(supabase, businessId);
+    },
     connections: async () => {
       // Imported here: whatsapp.ts imports this file.
       const { getLine, whatsappConfigured } = await import("./whatsapp");

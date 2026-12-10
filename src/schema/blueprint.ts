@@ -825,6 +825,8 @@ export const Site = z.strictObject({
   chrome: z.enum(["standard", "none"]).optional(),
   /** The home page's link-preview picture. */
   image: SiteImage.optional(),
+  /** The browser-tab icon (favicon) of the website, landing pages and booking page; else the logo, else a letter. */
+  favicon: SiteImage.optional(),
   /** Landing pages for offers, campaigns and ads. */
   pages: z.array(SitePage).max(50).optional(),
   /** Ad pixels and analytics (Meta, Google, TikTok): page views, leads and bookings. */

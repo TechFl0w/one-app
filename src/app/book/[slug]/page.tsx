@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { siteIconUrl } from "@/engine/siteIcon";
 import { BookingFlow, type Shop } from "@/components/booking/BookingFlow";
 import { SiteTracking } from "@/components/site/SiteTracking";
 import { loadCatalog } from "./actions";
@@ -13,7 +14,12 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const info = slug === "demo" ? { blueprint: demoBlueprint } : await publicBooking(slug);
   const name = info?.blueprint.business.name;
-  return { title: name ? `Book with ${name}` : "Book an appointment", description: name ? `Book online with ${name}: pick a service and a time that suits you.` : undefined };
+  const app = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+  return {
+    title: name ? `Book with ${name}` : "Book an appointment",
+    description: name ? `Book online with ${name}: pick a service and a time that suits you.` : undefined,
+    ...(name && slug !== "demo" ? { icons: { icon: app ? siteIconUrl(app, slug, info?.blueprint.version) : `/s/${slug}/icon` } } : {}),
+  };
 }
 
 /** Public booking page (no account needed). /book/demo is the sample salon. */
