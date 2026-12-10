@@ -11,6 +11,8 @@ const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "Tailor Waves",
   description: "Describe your business, get a working management system.",
+  // Tailor Waves' own icon; business sites and booking pages set theirs (never the framework's default).
+  icons: { icon: "/one-app-icon.svg" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

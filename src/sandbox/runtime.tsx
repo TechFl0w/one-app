@@ -183,7 +183,9 @@ const useSite = () => useContext(KitContext).site ?? NO_SITE;
 /** Website contact form: adds the visitor as a lead. Resolves the thank-you text; rejects with a message to show. */
 const sendContact = (fields: { name?: string; email?: string; phone?: string; message?: string }) => call<string>("site.contact", fields);
 /** Website: open the booking page. */
-const openBooking = () => void call("site.link", "#book");
+const openBooking = () => void call("site.link", "#book", "Book");
+/** Website: count a moment on the page ("Quiz started", "Video played"); shows with the page's clicks. */
+const trackEvent = (name: string) => void call("site.track", String(name ?? "").slice(0, 60)).catch(() => {});
 
 /**
  * Website sections: ordinary links work. "#section" scrolls the visitor's page to the element with
@@ -196,7 +198,10 @@ function siteLinks(fullPage: boolean) {
     if (!a || e.defaultPrevented) return;
     const href = a.getAttribute("href") ?? "";
     e.preventDefault();
-    if (href === "#book" || !href.startsWith("#")) return void call("site.link", href).catch(() => {});
+    // What the visitor saw on it, so the owner's click counts say "Book with Jane", not a URL.
+    const text = ((a as HTMLElement).innerText || a.getAttribute("aria-label") || a.getAttribute("title") || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (href === "#book" || !href.startsWith("#")) return void call("site.link", href, text).catch(() => {});
+    if (href.length > 1) void call("site.jump", href, text).catch(() => {});
     const el = href.length > 1 ? document.getElementById(decodeURIComponent(href.slice(1))) : document.body;
     if (!el) return;
     // A whole-page site is its own scrolling window (so sticky headers work): scroll here.
@@ -934,7 +939,7 @@ function Board({ table, field, records: rows, renderCard, columns, onCardClick, 
 
 const kit = {
   useRecords, useRecord, useSchema, useProps, records, recordLabel, optionLabel, navigate, openRecord, openRecordForm, toast, plural, formatMoney, formatDate,
-  useSite, sendContact, openBooking,
+  useSite, sendContact, openBooking, trackEvent,
   uploadFile, useFileUrl, openFile, viewFiles, useFreeTimes, bookTime,
   Card, Button, Badge, Collapsible, Tabs, Input, Textarea, Select, DateTimeInput, RecordForm, Spinner, Empty, Icon, FileImage, FileInput, Gallery, Board,
 };

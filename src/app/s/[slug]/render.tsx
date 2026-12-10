@@ -1,9 +1,11 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
+import { siteIconUrl } from "@/engine/siteIcon";
 import { publicSite, signPhotos } from "@/server/site";
 import { catalog as loadCatalog } from "@/booking/service";
 import { SiteView } from "@/components/site/SiteView";
 import { VisitCounter } from "@/components/site/VisitCounter";
+import { ClickTracker } from "@/components/site/ClickTracker";
 import { SiteTracking } from "@/components/site/SiteTracking";
 import { cssDeclarations, themeFontsHref, themeVars } from "@/theme/theme";
 import { demoBlueprint, demoRecords } from "@/demo/salon";
@@ -64,6 +66,8 @@ export async function siteMetadata(slug: string, pageSlug?: string): Promise<Met
   const url = page ? s.urls.landing(page.slug) : s.urls.home;
   const ended = page && offerState(page, b.timezone).state === "ended";
   return {
+    // The business's own tab icon, on every address the site has.
+    icons: { icon: appUrl() ? siteIconUrl(appUrl(), slug, bp.version) : `/s/${slug}/icon` },
     title: page ? `${ended ? "Offer ended" : page.title} · ${b.name}` : title,
     description,
     ...(page?.noindex || ended ? { robots: { index: false, follow: false } } : {}),
@@ -121,6 +125,7 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
       />
       {!s.demo && <SiteTracking tracking={site.tracking} />}
       <VisitCounter pageId={page?.id ?? "home"} count={countVisit.bind(null, slug)} />
+      <ClickTracker slug={slug} pageId={page?.id ?? "home"} />
     </>
   );
 }

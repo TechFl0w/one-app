@@ -2,7 +2,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { clerkMiddleware } from "@clerk/nextjs/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { isClerkConfigured } from "@/lib/clerkEnv";
-import { isReservedSiteSlug, sitePath } from "@/engine/siteAddress";
+import { forwardUrl, isAppAddress, isReservedSiteSlug, sitePath } from "@/engine/siteAddress";
 
 // Open to signed-out visitors, but still run through Clerk so they can see who is signed in:
 // sign-in pages, onboarding, and the MCP server (it checks its own OAuth / personal tokens).
@@ -41,7 +41,14 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // The owner's own domain: example.com / www (the website) and go.example.com (landing pages).
   if (!isAppHost(host, siteDomain)) {
     const site = await siteForHost(host);
-    if (site) {
+    if (site?.kind === "forward" && site.forward_to) {
+      // An old landing address: the same page on the current one, ad tracking parameters and all.
+      // Temporary (307), so browsers don't remember it if the address is ever used again.
+      // Its front page goes straight to the landing page it opens (go.example.com/headache).
+      const front = (path === "/" || path === "") && site.landing_home ? `/${site.landing_home}` : path;
+      return NextResponse.redirect(forwardUrl(site.forward_to, front, request.nextUrl.search), 307);
+    }
+    if (site && site.kind !== "forward") {
       if (path.startsWith("/book/") || path.startsWith("/_next/") || path.startsWith("/api/")) return NextResponse.next();
       const home = site.root ? `https://${site.domain}` : `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}/s/${site.slug}`;
       const to = sitePath(site.kind, site.slug, path, home, { landingHome: site.landing_home, root: site.root });
@@ -50,6 +57,8 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
       url.pathname = to.rewrite;
       return NextResponse.rewrite(url);
     }
+    // An owner's domain that isn't (or is no longer) connected to a site: never Tailor Waves itself.
+    return new NextResponse("This address isn’t set up yet.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   }
   // The demo and the onboarding preview run without a session or database.
   // /demo?type=mechanic picks which business type the demo shows (remembered in a cookie).
@@ -62,7 +71,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   // Terms, privacy and the security contact are for everyone, signed in or not.
   if (path.startsWith("/legal") || path.startsWith("/.well-known/security.txt")) return NextResponse.next();
   // Cron routes (CRON_SECRET) and webhooks (signatures) authenticate themselves, not with a session.
-  if (path.startsWith("/api/cron/") || path.startsWith("/api/webhooks/") || path.startsWith("/api/hooks/") || path.startsWith("/api/cal/") || path.startsWith("/api/test/") || path === "/api/fn/kit" || path === "/api/health") return NextResponse.next(); // signed or token, no session
+  if (path.startsWith("/api/cron/") || path.startsWith("/api/webhooks/") || path.startsWith("/api/hooks/") || path.startsWith("/api/cal/") || path.startsWith("/api/test/") || path === "/api/fn/kit" || path === "/api/site/click" || path === "/api/health") return NextResponse.next(); // signed or token, no session
   // Sandbox runtime files for generated components (static, public).
   if (path.startsWith("/sandbox/")) return NextResponse.next();
   // Without Supabase and Clerk configured (local dev), only the demo works.
@@ -72,24 +81,18 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
   return withClerk(request, event);
 }
 
-/** The app's own addresses (and previews, local dev, the shared site domain): never a business's domain. */
-function isAppHost(host: string, siteDomain?: string): boolean {
-  if (!host || host === "localhost" || /^[0-9.]+$/.test(host) || host.endsWith(".vercel.app") || host.endsWith(".localhost")) return true;
-  if (siteDomain && (host === siteDomain || host.endsWith(`.${siteDomain}`))) return true;
-  try {
-    return host === new URL(process.env.NEXT_PUBLIC_APP_URL ?? "").hostname.toLowerCase();
-  } catch {
-    return false;
-  }
-}
+const isAppHost = (host: string, siteDomain?: string) => isAppAddress(host, { appUrl: process.env.NEXT_PUBLIC_APP_URL, siteDomain });
 
-type HostSite = { slug: string; kind: "home" | "landing"; domain: string; root: boolean; landing_home?: string | null };
+type HostSite = { slug: string; kind: "home" | "landing" | "forward"; domain: string; root: boolean; landing_home?: string | null; forward_to?: string | null };
 const hostCache = new Map<string, { at: number; site: HostSite | null }>();
 
-/** Which business site a custom domain belongs to (cached for a minute per server instance). */
+/**
+ * Which business site a custom domain belongs to, cached per server instance: a minute for a
+ * site, 10 seconds for "none" (so a domain just saved on Website › Domain works almost at once).
+ */
 async function siteForHost(host: string): Promise<HostSite | null> {
   const hit = hostCache.get(host);
-  if (hit && Date.now() - hit.at < 60_000) return hit.site;
+  if (hit && Date.now() - hit.at < (hit.site ? 60_000 : 10_000)) return hit.site;
   if (!isSupabaseConfigured()) return null;
   let site: HostSite | null = null;
   try {

@@ -16,7 +16,8 @@ import { TrackingSettings } from "@/components/site/TrackingSettings";
 import { staleSnapshots } from "@/server/siteSnapshots";
 import { oneAppUrls, siteDomainState, siteUrlsFor } from "@/server/siteDomain";
 import { SiteDomainSettings } from "@/components/site/SiteDomainSettings";
-import { connectDomain, disconnectDomain } from "./actions";
+import { connectDomain, disconnectDomain, saveSiteIcon, stopForwarding } from "./actions";
+import { SiteIconSettings } from "@/components/site/SiteIconSettings";
 
 /** The business's public website: make it, publish or hide it, share its link, edit it; address and phone for it. */
 export default async function WebsiteSettingsPage({ params, searchParams }: { params: Promise<{ businessId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -134,7 +135,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
             <Link href={q("page")} className={tab(view === "page")} aria-current={view === "page" ? "page" : undefined}>On the page</Link>
             <Link href={q("sections")} className={tab(view === "sections")} aria-current={view === "sections" ? "page" : undefined}>Sections</Link>
             <Link href={`/b/${businessId}/landing-pages`} className={tab(false)}>Landing pages{site.pages?.length ? <span className="num ml-1.5 text-faint">{site.pages.length}</span> : null}</Link>
-            <Link href={`${base}?view=details`} className={tab(view === "details")} aria-current={view === "details" ? "page" : undefined}>Address & phone</Link>
+            <Link href={`${base}?view=details`} className={tab(view === "details")} aria-current={view === "details" ? "page" : undefined}>Details</Link>
             <Link href={`${base}?view=domain`} className={tab(view === "domain")} aria-current={view === "domain" ? "page" : undefined}>Domain</Link>
             <Link href={`${base}?view=tracking`} className={tab(view === "tracking")} aria-current={view === "tracking" ? "page" : undefined}>Ads & tracking{site.tracking ? <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent align-middle" aria-label="on" /> : null}</Link>
           </nav>
@@ -153,11 +154,14 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
             </div>
           )}
           {view === "details" ? (
-            details
+            <div className="grid gap-4">
+              {details}
+              <SiteIconSettings key={blueprint.version} icon={site.favicon} preview={`/s/${page.slug}/icon?v=${blueprint.version}`} hasLogo={!!blueprint.business.logo} upload={siteImageTarget.bind(null, businessId)} save={saveSiteIcon.bind(null, businessId)} />
+            </div>
           ) : view === "tracking" ? (
             <TrackingSettings key={blueprint.version} tracking={site.tracking} action={saveTracking.bind(null, businessId)} />
           ) : view === "domain" ? (
-            <SiteDomainSettings state={domain} oneAppUrl={oneAppUrls(page.slug).home} connect={connectDomain.bind(null, businessId)} disconnect={disconnectDomain.bind(null, businessId)} />
+            <SiteDomainSettings state={domain} pages={(site.pages ?? []).map((p) => ({ id: p.id, slug: p.slug, title: p.title }))} oneAppUrl={oneAppUrls(page.slug).home} connect={connectDomain.bind(null, businessId)} disconnect={disconnectDomain.bind(null, businessId)} stopForwarding={stopForwarding.bind(null, businessId)} />
           ) : view === "page" ? (
             // Keyed on the setup version and page: after a save elsewhere, the editor starts from what's saved.
             <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} page={editing} bp={forBrowser(blueprint)} site={site} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(blueprint)} code={siteCode(blueprint, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} />

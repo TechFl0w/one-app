@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanLandingLabel, cleanSiteDomain, domainHosts, guessApex, hasOwnershipToken, ownershipRecord, pointingRecord, sitePath, siteUrls } from "./siteAddress";
+import { cleanLandingLabel, cleanSiteDomain, domainHosts, explainDomain, forwardedHosts, forwardUrl, guessApex, hasOwnershipToken, isAppAddress, MAX_FORWARDS, ownershipRecord, pointingRecord, sitePath, siteUrls } from "./siteAddress";
 
 const env = { appUrl: "https://app.tailorwaves.com/" };
 const custom = { domain: "vanchiro.com", landing: "go", root: true, verified: true };
@@ -99,5 +99,72 @@ describe("reserved site addresses", () => {
     const { isReservedSiteSlug } = await import("./siteAddress");
     for (const s of ["www", "login", "Support", "tailorwaves", "status"]) expect(isReservedSiteSlug(s)).toBe(true);
     expect(isReservedSiteSlug("van-chiro")).toBe(false);
+  });
+});
+
+describe("forwardedHosts", () => {
+  const headaches = { domain: "headaches.dralexadykun.com", landing: "", root: false };
+  const go = { domain: "dralexadykun.com", landing: "go", root: false };
+  it("keeps the old landing address when it changes", () => {
+    expect(forwardedHosts(headaches, go)).toEqual(["headaches.dralexadykun.com"]);
+  });
+  it("keeps earlier ones, newest first, without duplicates", () => {
+    expect(forwardedHosts(go, { ...go, landing: "offers" }, ["headaches.dralexadykun.com"])).toEqual(["go.dralexadykun.com", "headaches.dralexadykun.com"]);
+    expect(forwardedHosts(headaches, go, ["headaches.dralexadykun.com"])).toEqual(["headaches.dralexadykun.com"]);
+  });
+  it("drops an address that's in use again", () => {
+    expect(forwardedHosts(go, headaches, ["headaches.dralexadykun.com"])).toEqual(["go.dralexadykun.com"]);
+  });
+  it("keeps nothing when nothing moved, and never website hosts", () => {
+    expect(forwardedHosts(go, go)).toEqual([]);
+    expect(forwardedHosts({ domain: "vanchiro.com", landing: "go", root: true }, { domain: "vanchiro.com", landing: "go", root: false })).toEqual([]);
+    expect(forwardedHosts(null, go)).toEqual([]);
+  });
+  it("keeps at most MAX_FORWARDS", () => {
+    const many = Array.from({ length: 20 }, (_, i) => `l${i}.example.com`);
+    expect(forwardedHosts(headaches, go, many)).toHaveLength(MAX_FORWARDS);
+  });
+});
+
+describe("forwardUrl", () => {
+  it("keeps the page and the ad's tracking parameters", () => {
+    expect(forwardUrl("go.dralexadykun.com", "/headache", "?utm_source=fb&fbclid=1")).toBe("https://go.dralexadykun.com/headache?utm_source=fb&fbclid=1");
+    expect(forwardUrl("go.dralexadykun.com", "/")).toBe("https://go.dralexadykun.com/");
+  });
+});
+
+describe("isAppAddress", () => {
+  const env = { appUrl: "https://app.tailorwaves.com", siteDomain: "sites.tailorwaves.com" };
+  it("is the app on its own domain, previews and local dev", () => {
+    for (const h of ["app.tailorwaves.com", "tailorwaves.com", "www.tailorwaves.com", "sites.tailorwaves.com", "van-chiro.sites.tailorwaves.com", "one-app-git-main.vercel.app", "localhost", "127.0.0.1", ""]) expect(isAppAddress(h, env)).toBe(true);
+  });
+  it("never treats an owner's domain as the app", () => {
+    for (const h of ["go.dralexadykun.com", "dralexadykun.com", "headaches.dralexadykun.com", "tailorwaves.com.evil.com"]) expect(isAppAddress(h, env)).toBe(false);
+  });
+});
+
+describe("explainDomain", () => {
+  const pages = [{ id: "lp_headache", slug: "headache", title: "Headaches" }, { id: "lp_west", slug: "westendchiro", title: "West End" }];
+  const base = { domain: "dralexadykun.com", landing: "go", root: false, verified: true, automatic: true, front: "lp_headache", hosts: [{ host: "go.dralexadykun.com", kind: "landing" as const, ok: true, records: [] }], forwards: [{ host: "headaches.dralexadykun.com", ok: true }] };
+  it("describes a working setup with its front page, old address and links", () => {
+    const e = explainDomain(base, pages);
+    expect(e.summary).toContain("live");
+    expect(e.problems).toEqual([]);
+    expect(e.addresses[0].does).toContain('"Headaches"');
+    expect(e.addresses[1].does).toContain("forwards each visit");
+    expect(e.landing_links.headache).toBe("https://go.dralexadykun.com/headache");
+  });
+  it("flags missing records, no front page with several pages, and broken old addresses", () => {
+    const e = explainDomain({ ...base, verified: false, front: null, hosts: [{ ...base.hosts[0], ok: false, records: [{ type: "CNAME", name: "go", value: "cname.vercel-dns.com" }] }], forwards: [{ host: "headaches.dralexadykun.com", ok: false }] }, pages);
+    expect(e.addresses[0].add_records).toEqual([{ type: "CNAME", name: "go", value: "cname.vercel-dns.com" }]);
+    expect(e.problems.join(" ")).toMatch(/Not working yet: go\.dralexadykun\.com/);
+    expect(e.problems.join(" ")).toMatch(/Front page of the landing address/);
+    expect(e.problems.join(" ")).toMatch(/no longer point here/);
+  });
+  it("warns when landing pages would take over a main website that lives elsewhere", () => {
+    expect(explainDomain({ ...base, landing: "", hosts: [] }, pages).problems.join(" ")).toMatch(/would move their main website/);
+  });
+  it("says when nothing is connected", () => {
+    expect(explainDomain(null, pages).summary).toMatch(/No domain connected/);
   });
 });

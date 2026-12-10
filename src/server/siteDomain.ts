@@ -3,7 +3,7 @@ import { assertFeature } from "./billing";
 import { resolveTxt } from "node:dns/promises";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { tenantDb } from "@/lib/supabase/tenant";
-import { cleanLandingLabel, cleanSiteDomain, domainHosts, guessApex, hasOwnershipToken, ownershipHost, ownershipRecord, pointingRecord, recordName, siteUrls, type SiteDomain, type SiteUrls } from "@/engine/siteAddress";
+import { cleanLandingLabel, cleanSiteDomain, domainHosts, forwardedHosts, guessApex, hasOwnershipToken, ownershipHost, ownershipRecord, pointingRecord, recordName, siteUrls, type SiteDomain, type SiteUrls } from "@/engine/siteAddress";
 
 /**
  * The owner's own domain for the website and landing pages. Each host (example.com, www, go.)
@@ -14,7 +14,7 @@ import { cleanLandingLabel, cleanSiteDomain, domainHosts, guessApex, hasOwnershi
  * A host is only served once the business proved it controls the domain (TXT `_one-verify.<domain>`
  * with its token; `site_hosts`), so nobody can take over a domain by typing it first, or claim
  * www./go. of someone else's. Slug and domain columns are written only through the
- * connect/disconnect/verify functions (supabase/migrations/20261223000000_site_hosts.sql).
+ * connect/disconnect/verify functions (supabase/migrations/20270102000000_site_hosts.sql).
  *
  * Server env: VERCEL_API_TOKEN, VERCEL_PROJECT_ID, VERCEL_TEAM_ID (optional). Without them the
  * domain is saved and its records shown, and someone adds the hosts in Vercel by hand.
@@ -37,21 +37,35 @@ export interface SiteDomainState extends SiteDomain {
   owned: boolean;
   /** Another business already serves this domain. */
   taken: boolean;
+  /** The landing page the landing address's front page opens (its id); null: the only one, if just one. */
+  front: string | null;
+  /** Old landing addresses: they show the pages until the new address is live, then forward to it. */
+  forwards: HostState[];
 }
 
-type Row = { slug: string; site_domain: string | null; site_domain_landing: string; site_domain_root: boolean; site_domain_status: string | null; site_domain_token: string };
+type Row = {
+  slug: string;
+  site_domain: string | null;
+  site_domain_landing: string;
+  site_domain_root: boolean;
+  site_domain_status: string | null;
+  site_domain_token: string;
+  site_domain_front?: string | null;
+  site_domain_forwards?: string[];
+};
+type UrlRow = Pick<Row, "slug" | "site_domain" | "site_domain_landing" | "site_domain_root" | "site_domain_status">;
 
 const env = () => ({ appUrl: process.env.NEXT_PUBLIC_APP_URL ?? "", siteDomain: process.env.SITE_DOMAIN?.toLowerCase() || undefined });
 
-const toDomain = (r: Omit<Row, "site_domain_token">): SiteDomain | null => (r.site_domain ? { domain: r.site_domain, landing: r.site_domain_landing, root: r.site_domain_root, verified: r.site_domain_status === "verified" } : null);
+const toDomain = (r: UrlRow): SiteDomain | null => (r.site_domain ? { domain: r.site_domain, landing: r.site_domain_landing, root: r.site_domain_root, verified: r.site_domain_status === "verified" } : null);
 
 async function load(db: SupabaseClient, businessId: string): Promise<Row | null> {
-  const { data } = await db.from("booking_pages").select("slug, site_domain, site_domain_landing, site_domain_root, site_domain_status, site_domain_token").eq("business_id", businessId).maybeSingle();
+  const { data } = await db.from("booking_pages").select("slug, site_domain, site_domain_landing, site_domain_root, site_domain_status, site_domain_token, site_domain_front, site_domain_forwards").eq("business_id", businessId).maybeSingle();
   return (data as Row | null) ?? null;
 }
 
 /** The website's and landing pages' live addresses (the owner's domain once it works). */
-export function urlsFor(row: Omit<Row, "site_domain_token">): SiteUrls {
+export function urlsFor(row: UrlRow): SiteUrls {
   return siteUrls(row.slug, env(), toDomain(row));
 }
 
@@ -139,10 +153,14 @@ export async function siteDomainState(db: SupabaseClient, businessId: string): P
       return { ...s, ok: s.ok && owned && !taken, records: [...proof, ...s.records] };
     }),
   );
+  // Old addresses only need to keep pointing here; their state doesn't hold the new one back.
+  const forwards = await Promise.all(
+    (row.site_domain_forwards ?? []).map((host) => hostState(call, { host, kind: "landing" }).catch(() => ({ host, kind: "landing" as const, ok: false, records: [] }))),
+  );
   // Without a Vercel token someone switches hosts on by hand and marks the domain verified.
   const verified = owned && !taken && (call ? hosts.every((h) => h.ok) : d.verified);
   if (call && verified !== d.verified) await admin.from("booking_pages").update({ site_domain_status: verified ? "verified" : "pending" }).eq("business_id", businessId);
-  return { ...d, verified, hosts, automatic: !!call, owned, taken };
+  return { ...d, verified, hosts, automatic: !!call, owned, taken, front: row.site_domain_front ?? null, forwards };
 }
 
 /** Takes hosts no business claims any more off the Vercel project. */
@@ -152,7 +170,7 @@ async function release(call: ReturnType<typeof vercel>, hosts: unknown) {
 }
 
 /** Connects (or changes) the domain: saves it and adds its hosts to the Vercel project. */
-export async function connectSiteDomain(db: SupabaseClient, businessId: string, input: { domain: string; landing: string; root: boolean }): Promise<void> {
+export async function connectSiteDomain(db: SupabaseClient, businessId: string, input: { domain: string; landing: string; root: boolean; front?: string | null }): Promise<void> {
   const domain = cleanSiteDomain(input.domain);
   if (!domain) throw new Error("That doesn’t look like a domain — something like vanchiro.com");
   // A subdomain without the main website (it lives on Wix, Squarespace…) is only for landing
@@ -160,12 +178,21 @@ export async function connectSiteDomain(db: SupabaseClient, businessId: string, 
   const landing = !input.root && guessApex(domain) !== domain ? "" : cleanLandingLabel(input.landing ?? "");
   // "" is valid (on the domain itself); only null means the label can't be used.
   if (landing === null) throw new Error("The landing pages’ subdomain can use letters, numbers and dashes — like go or offers");
+  // On the top-level domain itself they'd take over the main website, which lives elsewhere.
+  if (!landing && !input.root && guessApex(domain) === domain) throw new Error(`Pick a subdomain for the landing pages, like go (go.${domain}). Your main website stays where it is.`);
   await assertFeature(businessId, "customDomain");
+  const front = input.front && /^lp_[a-z0-9_]{1,40}$/.test(input.front) ? input.front : null;
+  const old = await load(db, businessId);
+  if (!old) throw new Error("Only owners and admins can connect a domain");
+  const before = toDomain(old);
   const next = { domain, landing, root: input.root };
   const hosts = domainHosts(next);
-  // The database checks the role, records the hosts (unverified until the TXT record is found)
-  // and says which old hosts nobody claims any more.
-  const { data: dropped, error } = await db.rpc("connect_site_domain", { p_business_id: businessId, p_domain: domain, p_landing: landing, p_root: input.root, p_hosts: hosts });
+  // Old landing addresses stay on (they forward to the new one, so ads keep working). Only
+  // addresses that were live are kept: one that never worked has no links to keep.
+  const forwards = forwardedHosts(before?.verified ? before : null, next, old.site_domain_forwards ?? []);
+  // The database checks the role and that each forward was this business's, records the hosts
+  // (unverified until the TXT record is found) and says which old hosts nobody uses any more.
+  const { data: dropped, error } = await db.rpc("connect_site_domain", { p_business_id: businessId, p_domain: domain, p_landing: landing, p_root: input.root, p_hosts: hosts, p_forwards: forwards, p_front: front });
   if (error) throw new Error(error.code === "42501" ? "Only owners and admins can connect a domain" : `Couldn’t save the domain: ${error.message}`);
   const call = vercel();
   await release(call, dropped);
@@ -186,5 +213,12 @@ export async function connectSiteDomain(db: SupabaseClient, businessId: string, 
 export async function disconnectSiteDomain(db: SupabaseClient, businessId: string): Promise<void> {
   const { data: dropped, error } = await db.rpc("disconnect_site_domain", { p_business_id: businessId });
   if (error) throw new Error(`Couldn’t disconnect the domain: ${error.message}`);
+  await release(vercel(), dropped);
+}
+
+/** Stops forwarding one old landing address: it comes off the project and stops working. */
+export async function dropForward(db: SupabaseClient, businessId: string, host: string): Promise<void> {
+  const { data: dropped, error } = await db.rpc("drop_site_forward", { p_business_id: businessId, p_host: host });
+  if (error) throw new Error(`Couldn’t save: ${error.message}`);
   await release(vercel(), dropped);
 }

@@ -58,6 +58,7 @@ const TENANT_TABLES: Record<string, string> = {
   record_events: "business_id",
   records: "business_id",
   site_page_stats: "business_id",
+  site_page_clicks: "business_id",
   site_snapshots: "business_id",
   twilio_subaccounts: "business_id",
   whatsapp_lines: "business_id",

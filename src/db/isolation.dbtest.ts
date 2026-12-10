@@ -64,6 +64,7 @@ const TABLES: Record<string, "members" | "server"> = {
   records: "members",
   site_hosts: "server",
   site_page_stats: "members",
+  site_page_clicks: "members",
   site_snapshots: "members",
   twilio_subaccounts: "server",
   whatsapp_lines: "members",
@@ -81,6 +82,7 @@ const CALLABLE_DEFINERS: Record<string, { anon?: true; why: string }> = {
   business_secret_names: { why: "checks has_role(owner/admin) for the business; returns names only, never values" },
   connect_site_domain: { why: "checks has_role(owner/admin); hosts must be on the domain; routed only after verify (service role)" },
   disconnect_site_domain: { why: "checks has_role(owner/admin); only removes the caller's business's hosts" },
+  drop_site_forward: { why: "checks has_role(owner/admin); only removes a forward from the caller's business" },
   create_business: { why: "creates a new business owned by the caller; touches no existing business" },
   has_role: { why: "membership check used by policies; answers only for the caller" },
   is_member: { why: "membership check used by policies; answers only for the caller" },
@@ -140,6 +142,7 @@ const OVERRIDES: Record<string, Record<string, V>> = {
   site_hosts: { host: (s: string) => `h${s}.com`, kind: "home" },
   integrity_findings: { kind: "bad_value" },
   site_page_stats: { page_id: "home" },
+  site_page_clicks: { page_id: "home", day: "2026-01-01", kind: "book", label: "Book" },
   site_snapshots: { section_id: "sec_test", key: () => hex(64), html: "" },
   twilio_subaccounts: { account_sid: () => `AC${hex(32)}` },
   whatsapp_lines: { status: "none", phone_e164: () => `+1555${hex(7).replace(/[a-f]/g, "2")}` },
@@ -355,6 +358,7 @@ describe.skipIf(!testDbUrl)("tenant isolation", () => {
       expect(names).toEqual([]);
       expect(await attempt(bob, "select public.next_document_number($1, 'doc_invoice')", [A])).toBe("42501");
       expect(await attempt(bob, "select public.disconnect_site_domain($1)", [A])).toBe("42501");
+      expect(await attempt(bob, "select public.drop_site_forward($1, 'x.a.com')", [A])).toBe("42501");
       expect(await attempt(bob, "select public.connect_site_domain($1, 'a.com', 'go', true, '[{\"host\":\"a.com\",\"kind\":\"home\"}]'::jsonb)", [A])).toBe("42501");
       expect(await attempt(bob, "select public.has_role($1, '{owner}')", [A])).toBe(1);
       expect((await t.as(bob, async (c) => (await c.query("select public.is_member($1) m", [A])).rows[0].m))).toBe(false);
