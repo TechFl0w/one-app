@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bell, Globe, History, Inbox, Megaphone, Plug, Settings, ShieldCheck, Zap } from "lucide-react";
+import { Bell, Globe, History, Inbox, Megaphone, Plug, Settings, ShieldCheck, Zap, BarChart3 } from "lucide-react";
 import { getAccount } from "@/server/payments";
 import QRCode from "qrcode";
 import { AppShell } from "@/components/shell/AppShell";
@@ -110,6 +110,11 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
             <Megaphone className="h-4 w-4" /> Landing pages
             {(blueprint.site?.pages?.length ?? 0) > 0 && <span className="ml-auto num text-[11px] text-faint">{blueprint.site!.pages!.length}</span>}
           </Link>
+          {blueprint.site && (
+            <Link href={`/b/${businessId}/analytics`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
+              <BarChart3 className="h-4 w-4" /> Analytics
+            </Link>
+          )}
           <Link href={`/b/${businessId}/automations`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
             <Zap className="h-4 w-4" /> Automations
           </Link>

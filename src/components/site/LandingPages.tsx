@@ -34,7 +34,7 @@ const tagged = (url: string, slug: string, c: { source: string; medium: string }
  * Visits and leads per page (last 30 days) show which posts and ads work.
  */
 /** What visitors clicked on each page: buttons and links by kind, and the page's own moments. */
-function ClickBreakdown({ pages, clicks }: { pages: { id: string; title: string }[]; clicks: PageClicks }) {
+export function ClickBreakdown({ pages, clicks }: { pages: { id: string; title: string }[]; clicks: PageClicks }) {
   const withClicks = pages.filter((p) => clicks[p.id]?.total);
   const [pick, setPick] = useState<string | null>(null);
   const current = withClicks.find((p) => p.id === pick) ?? withClicks[0];
@@ -179,7 +179,7 @@ export function LandingPages({ bp, siteUrl, editBase, stats, clicks = {}, photos
         {pages.length > 0 && !shown.length && <p className="px-4 py-6 text-center text-sm text-muted">No landing pages match “{q}”.</p>}
       </div>
       {msg && <p role="status" className="text-[13px] text-accent">{msg}</p>}
-      <p className="text-xs text-faint">Visits, leads and clicks are for the last 30 days. Each visitor counts once per button per visit.</p>
+      <p className="text-xs text-faint">Visits, leads and clicks are for the last 30 days. Each visitor counts once per button per visit. Day by day and per page: <Link href={editBase.replace(/\/website$/, "/analytics")} className="text-accent hover:underline">Analytics</Link>.</p>
 
       <ClickBreakdown pages={[{ id: "home", title: "Home page" }, ...pages.map((p) => ({ id: p.id, title: p.title }))]} clicks={clicks} />
 

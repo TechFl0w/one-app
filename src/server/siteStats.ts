@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { groupClicks, type ClickKind, type PageClicks } from "@/engine/siteClicks";
+import type { ClickRow, StatRow } from "@/engine/siteAnalytics";
 
 /** Counts a visit or a lead on a website page ("home" or a landing page id). */
 export async function countSiteEvent(businessId: string, pageId: string, kind: "view" | "lead"): Promise<void> {
@@ -33,4 +34,14 @@ export async function siteClicks(db: SupabaseClient, businessId: string, days = 
   const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
   const { data } = await db.from("site_page_clicks").select("page_id, kind, label, clicks").eq("business_id", businessId).gte("day", since).limit(5000);
   return groupClicks(((data ?? []) as { page_id: string; kind: string; label: string; clicks: number }[]).map((r) => ({ ...r, count: r.clicks })));
+}
+
+/** The stored daily rows for the last `days` days (owners and admins), for the Analytics page. */
+export async function siteActivityRows(db: SupabaseClient, businessId: string, days: number): Promise<{ stats: StatRow[]; clicks: ClickRow[] }> {
+  const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  const [a, b] = await Promise.all([
+    db.from("site_page_stats").select("page_id, day, views, leads").eq("business_id", businessId).gte("day", since).limit(20000),
+    db.from("site_page_clicks").select("page_id, day, kind, label, clicks").eq("business_id", businessId).gte("day", since).limit(20000),
+  ]);
+  return { stats: (a.data ?? []) as StatRow[], clicks: (b.data ?? []) as ClickRow[] };
 }
