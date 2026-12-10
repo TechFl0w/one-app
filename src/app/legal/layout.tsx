@@ -30,7 +30,7 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
         )}
         {children}
         <p className="border-t border-line pt-4 text-[13px] text-muted">
-          Version {LEGAL_VERSION} · {c.name}, {c.address} · Questions: {c.supportEmail}
+          Version {LEGAL_VERSION} · {c.who} · Questions: {c.supportEmail}
           {c.statusUrl && (
             <>
               {" "}· <a href={c.statusUrl} className="underline">System status</a>

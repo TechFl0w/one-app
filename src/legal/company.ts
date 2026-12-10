@@ -3,21 +3,54 @@
  * items 34 and 37). Unset values show as a visible [placeholder] so a draft can't pass as final.
  */
 type Env = Record<string, string | undefined>;
-const v = (env: Env, key: string, placeholder: string) => env[key]?.trim() || `[${placeholder}]`;
+const get = (env: Env, key: string) => env[key]?.trim() || undefined;
+const v = (env: Env, key: string, placeholder: string) => get(env, key) ?? `[${placeholder}]`;
+
+/** Our own details; the env overrides them (e.g. a different entity in another deployment). */
+const DEFAULTS = {
+  LEGAL_ENTITY_NAME: "Building Waves Tech Ltd",
+  LEGAL_TRADING_NAME: "Tailor Waves",
+  SUPPORT_EMAIL: "hello@buildingwaves.tech",
+};
 
 export function company(env: Env = process.env) {
+  const e: Env = { ...DEFAULTS, ...Object.fromEntries(Object.entries(env).filter(([, x]) => x?.trim())) };
+  const entity = v(e, "LEGAL_ENTITY_NAME", "Company legal name");
+  const trading = get(e, "LEGAL_TRADING_NAME");
+  const number = get(e, "LEGAL_COMPANY_NUMBER");
+  const address = get(e, "LEGAL_ADDRESS");
+  const jurisdiction = v(e, "LEGAL_JURISDICTION", "Governing law, e.g. England and Wales");
+  const supportEmail = v(e, "SUPPORT_EMAIL", "support email");
   return {
     product: "One App",
-    name: v(env, "LEGAL_ENTITY_NAME", "Company legal name"),
-    address: v(env, "LEGAL_ADDRESS", "Registered address"),
-    jurisdiction: v(env, "LEGAL_JURISDICTION", "Province or state, country"),
-    supportEmail: v(env, "SUPPORT_EMAIL", "support email"),
-    privacyEmail: env.PRIVACY_EMAIL?.trim() || v(env, "SUPPORT_EMAIL", "privacy email"),
-    securityEmail: v(env, "SECURITY_EMAIL", "security email"),
-    statusUrl: env.STATUS_PAGE_URL?.trim() || null,
+    /** How the texts name us: "Building Waves Tech Ltd (trading as Tailor Waves)". */
+    name: trading ? `${entity} (trading as ${trading})` : entity,
+    entity,
+    /** The full identification line: entity, number, where registered, registered office (when given). */
+    who: [
+      trading ? `${trading} is a trading name of ${entity}` : entity,
+      number && `company number ${number}`,
+      address && `registered office ${address}`,
+    ].filter(Boolean).join(", "),
+    address: address ?? null,
+    jurisdiction,
+    supportEmail,
+    privacyEmail: get(e, "PRIVACY_EMAIL") ?? supportEmail,
+    securityEmail: get(e, "SECURITY_EMAIL") ?? supportEmail,
+    statusUrl: get(e, "STATUS_PAGE_URL") ?? null,
     /** Until a lawyer has reviewed the texts (LEGAL_REVIEWED=on), every page says it's a draft. */
-    reviewed: env.LEGAL_REVIEWED === "on",
+    reviewed: e.LEGAL_REVIEWED === "on",
   };
+}
+
+/** Details still missing for launch (shown as warnings at production start). */
+export function companyGaps(env: Env = process.env): string[] {
+  const c = company(env);
+  const gaps: string[] = [];
+  if (!get(env, "LEGAL_JURISDICTION")) gaps.push("LEGAL_JURISDICTION");
+  if (!c.address) gaps.push("LEGAL_ADDRESS");
+  if (!get(env, "LEGAL_COMPANY_NUMBER")) gaps.push("LEGAL_COMPANY_NUMBER");
+  return gaps;
 }
 
 /** Bump when a text changes in substance; shown on the pages and stored with consent. */

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { companyGaps } from "@/legal/company";
 
 /**
  * Environment check (launch plan item 23). Run at server start (src/instrumentation.ts): in a
@@ -79,10 +80,10 @@ export function checkEnv(env: Env = process.env): EnvReport {
   if (set(env.ONE_BILLING) && env.ONE_BILLING !== "on") errors.push("ONE_BILLING should be on, or not set");
   if (env.ONE_BILLING === "on" && !set(env.STRIPE_SECRET_KEY)) errors.push("ONE_BILLING is on but Stripe isn't set up (STRIPE_SECRET_KEY)");
   if (prod && env.ONE_BILLING !== "on") warnings.push("Billing is off (ONE_BILLING): every business has everything for free");
-  // Legal pages and security.txt read these; without them the pages show placeholders.
+  // Legal pages read these; without them the pages leave the detail out or show a placeholder.
   if (prod) {
-    const legal = ["LEGAL_ENTITY_NAME", "SUPPORT_EMAIL", "SECURITY_EMAIL"].filter((n) => !set(env[n]));
-    if (legal.length) warnings.push(`Legal pages show placeholders (${legal.join(", ")} not set)`);
+    const legal = companyGaps(env);
+    if (legal.length) warnings.push(`Legal pages: ${legal.join(", ")} not set`);
     if (env.LEGAL_REVIEWED !== "on") warnings.push("Legal pages are drafts (LEGAL_REVIEWED): have them reviewed, then set LEGAL_REVIEWED=on");
   }
   if (prod && set(env.ONE_LOCAL_FUNCTION_RUNNER)) errors.push("ONE_LOCAL_FUNCTION_RUNNER must not be set in production (generated code would run outside the sandbox)");

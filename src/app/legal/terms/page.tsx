@@ -95,7 +95,7 @@ export default function TermsPage() {
 
       <H2>12. Contact</H2>
       <P>
-        {c.name}, {c.address}. Email {c.supportEmail}.
+        {c.who}. Email {c.supportEmail}.
       </P>
     </>
   );

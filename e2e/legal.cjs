@@ -19,9 +19,10 @@ const log = (...a) => console.log("•", ...a);
   }
   await p.goto(BASE + "/legal");
   assert.match(p.url(), /\/legal\/terms$/);
-  // 404 when SECURITY_EMAIL isn't set, never a sign-in redirect.
+  // Always served (falls back to the support address), never a sign-in redirect.
   const sec = await fetch(BASE + "/.well-known/security.txt", { redirect: "manual" });
-  assert.ok(sec.status === 200 || sec.status === 404, `security.txt → ${sec.status}`);
+  assert.equal(sec.status, 200, "security.txt");
+  assert.match(await sec.text(), /^Contact: mailto:/m);
   log("ok security.txt", sec.status);
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });

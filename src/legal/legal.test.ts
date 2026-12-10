@@ -1,19 +1,26 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { company, SUBPROCESSORS } from "./company";
+import { company, companyGaps, SUBPROCESSORS } from "./company";
 import { GET } from "@/app/.well-known/security.txt/route";
 
 describe("company details", () => {
-  it("shows visible placeholders until set", () => {
+  it("defaults to Building Waves Tech Ltd trading as Tailor Waves, without an address", () => {
     const c = company({});
-    expect(c.name).toBe("[Company legal name]");
-    expect(c.securityEmail).toBe("[security email]");
-    expect(c.statusUrl).toBeNull();
+    expect(c.name).toBe("Building Waves Tech Ltd (trading as Tailor Waves)");
+    expect(c.who).toBe("Tailor Waves is a trading name of Building Waves Tech Ltd");
+    expect(c.address).toBeNull();
+    expect(c.supportEmail).toBe("hello@buildingwaves.tech");
+    expect(c.privacyEmail).toBe("hello@buildingwaves.tech");
+    expect(c.securityEmail).toBe("hello@buildingwaves.tech");
+    expect(c.jurisdiction).toMatch(/^\[/);
     expect(c.reviewed).toBe(false);
+    expect(companyGaps({})).toEqual(["LEGAL_JURISDICTION", "LEGAL_ADDRESS", "LEGAL_COMPANY_NUMBER"]);
   });
-  it("uses the env and falls back from privacy to support email", () => {
-    const c = company({ LEGAL_ENTITY_NAME: " X Ltd ", SUPPORT_EMAIL: "s@x.co", LEGAL_REVIEWED: "on" });
-    expect(c.name).toBe("X Ltd");
+  it("the env overrides; blanks don't", () => {
+    const c = company({ LEGAL_ENTITY_NAME: " X Ltd ", LEGAL_TRADING_NAME: "", LEGAL_COMPANY_NUMBER: "123", LEGAL_ADDRESS: "1 St, London", SUPPORT_EMAIL: "s@x.co", SECURITY_EMAIL: "sec@x.co", LEGAL_REVIEWED: "on" });
+    expect(c.name).toBe("X Ltd (trading as Tailor Waves)");
+    expect(c.who).toBe("Tailor Waves is a trading name of X Ltd, company number 123, registered office 1 St, London");
     expect(c.privacyEmail).toBe("s@x.co");
+    expect(c.securityEmail).toBe("sec@x.co");
     expect(c.reviewed).toBe(true);
   });
   it("lists every sub-processor once", () => {
@@ -23,15 +30,12 @@ describe("company details", () => {
 
 describe("security.txt", () => {
   afterEach(() => vi.unstubAllEnvs());
-  it("404s without a security contact", async () => {
+  it("serves RFC 9116 fields, falling back to the support address", async () => {
     vi.stubEnv("SECURITY_EMAIL", "");
-    expect(GET().status).toBe(404);
-  });
-  it("serves RFC 9116 fields", async () => {
-    vi.stubEnv("SECURITY_EMAIL", "sec@x.co");
+    vi.stubEnv("SUPPORT_EMAIL", "");
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.x.co/");
     const body = await GET().text();
-    expect(body).toMatch(/^Contact: mailto:sec@x\.co$/m);
+    expect(body).toMatch(/^Contact: mailto:hello@buildingwaves\.tech$/m);
     expect(body).toMatch(/^Expires: \d{4}-\d\d-\d\dT[\d:]+Z$/m);
     expect(body).toContain("Canonical: https://app.x.co/.well-known/security.txt");
     expect(body).toContain("Policy: https://app.x.co/legal/security");

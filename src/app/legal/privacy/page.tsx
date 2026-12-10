@@ -93,7 +93,7 @@ export default function PrivacyPage() {
 
       <H2>Changes and contact</H2>
       <P>
-        We’ll post changes here and tell account holders about important ones. Questions: {c.privacyEmail} · {c.name}, {c.address}.
+        We’ll post changes here and tell account holders about important ones. Questions: {c.privacyEmail} · {c.who}.
       </P>
     </>
   );

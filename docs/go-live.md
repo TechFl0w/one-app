@@ -14,7 +14,9 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 ## 0. Decisions
 - [ ] App domain, site domain, mail subdomains (`mail.` to send, `in.` to receive).
 - [ ] Who are the platform admins (`PLATFORM_ADMIN_EMAILS`).
-- [ ] Legal entity, registered address and governing law → `LEGAL_ENTITY_NAME`, `LEGAL_ADDRESS`, `LEGAL_JURISDICTION`.
+- [ ] Legal details: Building Waves Tech Ltd trading as Tailor Waves (defaults in `src/legal/company.ts`). Still to set:
+      `LEGAL_COMPANY_NUMBER`, `LEGAL_JURISDICTION` (where the company is registered), `LEGAL_ADDRESS` (registered office —
+      UK law requires it on the website; a registered-office service keeps a home address off it).
 - [ ] Hosting regions: Supabase region = Vercel function region (e.g. both `us-east-1` / `iad1`, or both Canada).
 
 ## 1. Supabase (one project per environment)
@@ -133,8 +135,8 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
       deployed code, or a cron job is late (automations > 20 min, integrity > 26 h).
       For details: `curl -H "Authorization: Bearer $CRON_SECRET" https://app.oneapp.com/api/health`.
 - [ ] Public status page on the same monitor (e.g. `status.oneapp.com`) → `STATUS_PAGE_URL`.
-- [ ] Mailboxes: support, privacy and security (can be aliases of one inbox) → `SUPPORT_EMAIL`, `PRIVACY_EMAIL`,
-      `SECURITY_EMAIL`. With `SECURITY_EMAIL` set, `/.well-known/security.txt` is served (it expires yearly: redeploy at least once a year).
+- [ ] Mailboxes: all default to hello@buildingwaves.tech. Set `PRIVACY_EMAIL` / `SECURITY_EMAIL` to split them later.
+      `/.well-known/security.txt` gives the security address and expires yearly: redeploy at least once a year.
 - [ ] Vercel → Cron Jobs: both jobs listed and running. Vercel → Logs: lines are JSON with `business_id`.
 - [ ] Control center › Integrity after the first nightly run: no findings.
 
