@@ -1,3 +1,4 @@
+import type { PageClicks } from "@/engine/siteClicks";
 import type { DomainSnapshot } from "@/engine/siteAddress";
 import type { ExternalBusy } from "@/booking/service";
 import type { Blueprint } from "@/schema/blueprint";
@@ -21,6 +22,8 @@ export interface OwnerBackend {
   bookingPage?(): Promise<{ url: string; enabled: boolean } | null>;
   /** The live addresses of the website and its landing pages (the owner's domain once connected); null when unknown. */
   siteLinks?(): Promise<{ home: string; landing: (pageSlug: string) => string } | null>;
+  /** Visits, leads and clicks per website page ("home" or a landing page id) over the last `days` days. */
+  siteActivity?(days: number): Promise<{ stats: Record<string, { views: number; leads: number }>; clicks: PageClicks }>;
   /** The owner's connected domain as Website › Domain sees it (fresh from the hosting); null when none. */
   siteDomain?(): Promise<DomainSnapshot | null>;
   /** Which outside services are connected, so the assistant asks for one exactly when it's needed. */

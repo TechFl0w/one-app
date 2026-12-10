@@ -5,6 +5,7 @@ import { publicSite, signPhotos } from "@/server/site";
 import { catalog as loadCatalog } from "@/booking/service";
 import { SiteView } from "@/components/site/SiteView";
 import { VisitCounter } from "@/components/site/VisitCounter";
+import { ClickTracker } from "@/components/site/ClickTracker";
 import { SiteTracking } from "@/components/site/SiteTracking";
 import { cssDeclarations, themeFontsHref, themeVars } from "@/theme/theme";
 import { demoBlueprint, demoRecords } from "@/demo/salon";
@@ -124,6 +125,7 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
       />
       {!s.demo && <SiteTracking tracking={site.tracking} />}
       <VisitCounter pageId={page?.id ?? "home"} count={countVisit.bind(null, slug)} />
+      <ClickTracker slug={slug} pageId={page?.id ?? "home"} />
     </>
   );
 }

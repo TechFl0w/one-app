@@ -6,13 +6,13 @@ import { forBrowser } from "@/server/clientBlueprint";
 import { catalog as loadCatalog } from "@/booking/service";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { signPhotos } from "@/server/site";
-import { siteStats } from "@/server/siteStats";
+import { siteClicks, siteStats } from "@/server/siteStats";
 import { siteUrlsFor } from "@/server/siteDomain";
 import { defaultSite, sitePhotoPaths } from "@/engine/site";
 import { LandingPages } from "@/components/site/LandingPages";
 import { siteImageTarget } from "../website/actions";
 
-/** Every landing page (one per offer, campaign or ad) with its live link, visits and leads. */
+/** Every landing page (one per offer, campaign or ad) with its live link, visits, leads and what visitors clicked. */
 export default async function LandingPagesPage({ params }: { params: Promise<{ businessId: string }> }) {
   const { businessId } = await params;
   const { supabase, blueprint } = await getBusinessContext(businessId);
@@ -22,6 +22,7 @@ export default async function LandingPagesPage({ params }: { params: Promise<{ b
   const cat = site && blueprint.scheduling ? await loadCatalog(blueprint, supabaseOwnerBackend(supabase, businessId)).catch(() => null) : null;
   const photos = site ? await signPhotos(businessId, sitePhotoPaths(blueprint, cat)) : {};
   const stats = page && site ? await siteStats(supabase, businessId).catch(() => ({})) : {};
+  const clicks = page && site ? await siteClicks(supabase, businessId).catch(() => ({})) : {};
 
   async function makeSite() {
     "use server";
@@ -54,7 +55,7 @@ export default async function LandingPagesPage({ params }: { params: Promise<{ b
               Your website is switched off, so these pages aren’t public yet. <Link href={`/b/${businessId}/website`} className="text-accent hover:underline">Publish it</Link>
             </p>
           )}
-          <LandingPages bp={forBrowser(blueprint)} siteUrl={urls!.landing("").replace(/\/$/, "")} editBase={`/b/${businessId}/website`} stats={stats} photos={photos} upload={siteImageTarget.bind(null, businessId)} />
+          <LandingPages bp={forBrowser(blueprint)} siteUrl={urls!.landing("").replace(/\/$/, "")} editBase={`/b/${businessId}/website`} stats={stats} clicks={clicks} photos={photos} upload={siteImageTarget.bind(null, businessId)} />
         </>
       )}
     </div>

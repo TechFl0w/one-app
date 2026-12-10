@@ -582,6 +582,25 @@ export const OWNER_TOOLS: OwnerTool[] = [
   }),
 
   tool({
+    name: "site_activity",
+    description: "What visitors do on the website and landing pages over the last N days (default 30): visits, leads (contact forms) and clicks per page — booking clicks (One App's booking page or a booking site like Jane), calls, emails, texts, directions, social, other links, on-page jumps, and the page's own events (trackEvent). Each visitor counts once per button per visit. Use it for any question about how pages perform or what visitors click.",
+    input: z.strictObject({ days: z.int().min(1).max(365).optional() }),
+    risk: "read",
+    run: async (b, i) => {
+      if (!b.siteActivity) return { note: "Website activity isn't available here." };
+      const bp = await b.blueprint();
+      const days = i.days ?? 30;
+      const { stats, clicks } = await b.siteActivity(days);
+      const pages = [{ id: "home", title: "Home page", slug: "" }, ...(bp.site?.pages ?? []).map((p) => ({ id: p.id, title: p.title, slug: p.slug }))];
+      return {
+        days,
+        pages: pages.map((p) => ({ id: p.id, title: p.title, ...(p.slug ? { slug: p.slug } : {}), visits: stats[p.id]?.views ?? 0, leads: stats[p.id]?.leads ?? 0, clicks_by_kind: clicks[p.id]?.byKind ?? {}, top_clicks: (clicks[p.id]?.items ?? []).slice(0, 15) })),
+        note: "Counted automatically on every page since click tracking started; also on Landing pages in the owner's menu.",
+      };
+    },
+  }),
+
+  tool({
     name: "domain_status",
     description: "The owner's own domain for the website and landing pages, checked live with the hosting: each address and what it does, whether it works, the exact DNS records still missing, old addresses that forward, the landing page the bare address opens, and problems with how to fix them. Use it whenever the owner asks about their domain, a link that opens the wrong page, a 404, DNS or records, before answering.",
     input: z.strictObject({}),

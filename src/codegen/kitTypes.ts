@@ -128,6 +128,11 @@ declare module "@one/kit" {
   export function sendContact(fields: { name?: string; email?: string; phone?: string; message?: string }): Promise<string>;
   /** Website: opens the booking page. */
   export function openBooking(): void;
+  /**
+   * Website: counts a moment on the page that isn't a link click ("Quiz started", "Quiz finished",
+   * "Video played"). Link and button clicks are counted automatically. Once per visitor per name.
+   */
+  export function trackEvent(name: string): void;
 
   // ---- UI parts (styled like One App; Tailwind classes also work everywhere) ----
   export function Card(props: { title?: ReactNode; actions?: ReactNode; className?: string; children?: ReactNode; padded?: boolean }): JSX.Element;
