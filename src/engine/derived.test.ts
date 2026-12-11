@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { addComputed, queryWithComputed, resolveDateToken, valueMatches } from "./computed";
 import { Blueprint } from "@/schema/blueprint";
 import { demoBlueprint } from "@/demo/salon";
@@ -64,6 +64,8 @@ describe("statuses that follow dates", () => {
   });
 
   it("filters and sorts by a derived status", async () => {
+    vi.useFakeTimers({ now: new Date("2026-11-25T12:00:00Z"), toFake: ["Date"] }); // the rows' statuses depend on today
+    onTestFinished(() => void vi.useRealTimers());
     const { backend } = memoryBackend({ blueprint: bp, records: rows });
     const active = await backend.query({ table: "tbl_leases", filters: [{ field: "fld_state", op: "neq", value: "opt_ended" }], sort: [{ field: "fld_state", dir: "asc" }] });
     expect(active.records.map((r) => r.id)).toEqual(["e", "a", "b", "c"]);
