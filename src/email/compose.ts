@@ -13,9 +13,9 @@ export interface EmailDomains {
   inbound: string; // e.g. in.example.com
 }
 
-/** Local and test only: production must name its domains (src/lib/env.ts), never fall back. */
+/** Unset domain: production keeps the original shared domains (src/lib/env.ts reports it), elsewhere test ones. */
 function devDomain(env: Record<string, string | undefined>, name: string, fallback: string): string {
-  if (env.NODE_ENV === "production" && (env.VERCEL_ENV === "production" || env.ONE_ENV === "production")) throw new Error(`${name} is not set`);
+  if (env.NODE_ENV === "production" && (env.VERCEL_ENV === "production" || env.ONE_ENV === "production")) return name === "EMAIL_SEND_DOMAIN" ? "mail.buildingwaves.tech" : "in.buildingwaves.tech";
   return fallback;
 }
 

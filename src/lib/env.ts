@@ -101,7 +101,7 @@ export function assertEnv(env: Env = process.env) {
   const { errors, warnings } = checkEnv(env);
   for (const w of warnings) console.warn(`[env] ${w}`);
   if (!errors.length) return;
-  const message = `[env] Fix these settings:\n- ${errors.join("\n- ")}`;
-  if (isProductionDeploy(env)) throw new Error(message);
-  console.error(message);
+  // Logged, never thrown: a missing setting must not take every page (and every customer's
+  // website) offline. The features that need it fail on their own; /api/health reports the list.
+  console.error(`[env] Fix these settings:\n- ${errors.join("\n- ")}`);
 }
