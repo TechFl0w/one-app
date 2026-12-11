@@ -10,7 +10,7 @@ import { createInvoiceFromQuote, documentUrl, ensureDocumentLink, sendDocument }
 import { documentFor, invoiceWork } from "@/engine/documents";
 import { searchEverything } from "@/engine/search";
 import { supabaseStore } from "@/server/store";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { availableSlots, bookSlot, type ExternalBusy } from "@/booking/service";
 import { localLabel } from "@/engine/dates";
 import type { Blueprint } from "@/schema/blueprint";
@@ -41,7 +41,7 @@ export async function sandboxCreate(businessId: string, table: string, data: Rec
 }
 export async function sandboxUpdate(businessId: string, table: string, id: string, data: Record<string, unknown>, confirmed = false) {
   return bridged(async () => {
-    // Amount changes need confirmation (engine/risk.ts); `confirmed` is only sent by One App's own
+    // Amount changes need confirmation (engine/risk.ts); `confirmed` is only sent by Tailor Waves' own
     // dialog in the host page after the owner said yes, never by the screen's code.
     return view(await updateRecord(await createClient(), businessId, table, id, data, { confirmed: confirmed === true }));
   });
@@ -56,7 +56,7 @@ export async function sandboxComponent(businessId: string, componentId: string) 
   });
 }
 
-/** The host only calls this after the owner pressed Delete in One App's own dialog. */
+/** The host only calls this after the owner pressed Delete in Tailor Waves' own dialog. */
 export async function sandboxRemove(businessId: string, table: string, id: string) {
   return bridged(async () => {
     await deleteRecord(await createClient(), businessId, table, id, { confirmed: true });
@@ -103,7 +103,7 @@ export async function sandboxDocumentLink(businessId: string, table: string, id:
     const def = documentFor(bp, table);
     if (!def) throw new Error("This isn’t a quote or invoice.");
     await getRecord(supabase, businessId, table, id, bp); // the caller can see it
-    return documentUrl(await ensureDocumentLink(createAdminClient(), businessId, def.id, id));
+    return documentUrl(await ensureDocumentLink(tenantDb(businessId), businessId, def.id, id));
   });
 }
 export async function sandboxInvoiceFromQuote(businessId: string, table: string, id: string, depositPercent?: number) {

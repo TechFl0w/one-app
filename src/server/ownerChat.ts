@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Message, TurnUsage } from "@/agent/ownerAgent";
 import type { PendingAction } from "@/agent/types";
 import { freeAiAllowanceUsd, lowAllowanceNotice } from "@/agent/models";
+import { aiAllowance } from "@/billing/allowance";
+import { getEntitlements } from "./billing";
 import { chatTitle, MAX_HISTORY_MESSAGES, MAX_TRANSCRIPT_ITEMS, type ChatItem } from "@/agent/transcript";
 
 /** Storage for the owner's conversation and pending confirmations (RLS: own rows only). */
@@ -65,15 +67,18 @@ export async function warnIfAllowanceLow(admin: SupabaseClient, businessId: stri
  * bought or granted, minus everything spent so far. Usage rows can't be deleted from the app.
  */
 export async function aiAllowanceLeft(supabase: SupabaseClient, businessId: string) {
-  const [spent, credits] = await Promise.all([
-    supabase.from("ai_usage").select("cost_usd").eq("business_id", businessId).limit(100000),
+  const [spent, credits, plan] = await Promise.all([
+    supabase.from("ai_usage").select("cost_usd, created_at").eq("business_id", businessId).limit(100000),
     supabase.from("ai_credits").select("amount_usd").eq("business_id", businessId).limit(10000),
+    getEntitlements(businessId),
   ]);
   if (spent.error) throw new Error(`Couldn’t check AI usage: ${spent.error.message}`);
-  const sum = (rows: Record<string, unknown>[] | null, key: string) => (rows ?? []).reduce((a, r) => a + Number(r[key] ?? 0), 0);
-  const total = freeAiAllowanceUsd() + sum(credits.data, "amount_usd");
-  const used = sum(spent.data, "cost_usd");
-  return { total, used, left: Math.max(0, total - used) };
+  return aiAllowance({
+    usage: (spent.data ?? []).map((r) => ({ at: r.created_at as string, cost: Number(r.cost_usd ?? 0) })),
+    credits: (credits.data ?? []).reduce((a, r) => a + Number(r.amount_usd ?? 0), 0),
+    monthly: plan.aiMonthlyUsd,
+    legacyFree: freeAiAllowanceUsd(),
+  });
 }
 
 /** A chat in the owner's list: newest first. */

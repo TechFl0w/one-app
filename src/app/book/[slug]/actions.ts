@@ -4,9 +4,11 @@ import { availableSlots, bookSlot, catalog, daysWithSlots } from "@/booking/serv
 import { memoryBackend } from "@/agent/memoryBackend";
 import { demoBlueprint, demoRecords } from "@/demo/salon";
 import { RecordError } from "@/engine/records";
+import { ReadOnlyError } from "@/billing/entitlements";
 import { publicBooking } from "@/server/bookingPage";
 import { headers } from "next/headers";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
+import { LIMITS, publicAllowed } from "@/server/rateLimit";
 import { createCheckout, getAccount, stripeConfigured } from "@/server/payments";
 import { depositAmount, MIN_CHECKOUT_MINUTES } from "@/payments/core";
 import type { Blueprint } from "@/schema/blueprint";
@@ -29,7 +31,9 @@ async function resolve(slug: string) {
   return r ? { ...r, demo: false } : null;
 }
 
-const fail = (e: unknown) => ({ error: e instanceof RecordError ? e.message : "Something went wrong. Please try again." });
+const fail = (e: unknown) => ({
+  error: e instanceof ReadOnlyError ? "Online booking is paused right now. Please contact the business directly." : e instanceof RecordError ? e.message : "Something went wrong. Please try again.",
+});
 
 export async function loadCatalog(slug: string) {
   const r = await resolve(slug);
@@ -51,7 +55,7 @@ export async function loadAvailability(slug: string, serviceId: string, practiti
   try {
     const r = await resolve(slug);
     if (!r) return fail(new RecordError("not_found", "Not found"));
-    const slots = await availableSlots(r.blueprint, r.backend, { serviceId, practitionerId: practitionerId ?? undefined, kind: kind ?? undefined, days: Math.min(Math.max(days, 1), 60), ...("page" in r ? { externalBusy: googleBusy(createAdminClient("public"), r.page.businessId) } : {}) });
+    const slots = await availableSlots(r.blueprint, r.backend, { serviceId, practitionerId: practitionerId ?? undefined, kind: kind ?? undefined, days: Math.min(Math.max(days, 1), 60), ...("page" in r ? { externalBusy: googleBusy(tenantDb(r.page.businessId, "public"), r.page.businessId) } : {}) });
     return { slots: slots.map((s) => ({ start: s.start, end: s.end, practitionerId: s.practitionerId })) };
   } catch (e) {
     return fail(e);
@@ -91,13 +95,16 @@ export async function submitBooking(
   try {
     const r = await resolve(slug);
     if (!r) return fail(new RecordError("not_found", "Not found"));
+    if ("page" in r && !(await publicAllowed(r.page.businessId, "booking", LIMITS.bookingPerVisitor, LIMITS.bookingPerBusiness))) {
+      return { error: "Too many bookings from here just now. Please wait a few minutes and try again." };
+    }
     const sc = r.blueprint.scheduling!;
     const services = await catalog(r.blueprint, r.backend);
     const service = services.services.find((s) => s.id === req.serviceId);
     // Deposit: only for real businesses with Stripe ready and a deposit rule that yields an amount.
     const price = (req.kind ? service?.variants?.[req.kind]?.price : undefined) ?? service?.price ?? null;
     const deposit = !r.demo && sc.deposit && service ? depositAmount(price, sc.deposit) : null;
-    const account = deposit && "page" in r ? await getAccount(createAdminClient("public"), r.page.businessId) : null;
+    const account = deposit && "page" in r ? await getAccount(tenantDb(r.page.businessId, "public"), r.page.businessId) : null;
     const takeDeposit = !!(deposit && account?.chargesEnabled && stripeConfigured());
     const holdMinutes = Math.max(sc.rules.holdMin, MIN_CHECKOUT_MINUTES) + 1;
     const now = new Date();
@@ -117,12 +124,12 @@ export async function submitBooking(
         optIn: req.optIn === true,
       },
       now,
-      { ...(takeDeposit ? { holdUntil: new Date(now.getTime() + holdMinutes * 60_000) } : {}), ...("page" in r ? { externalBusy: googleBusy(createAdminClient("public"), r.page.businessId) } : {}) },
+      { ...(takeDeposit ? { holdUntil: new Date(now.getTime() + holdMinutes * 60_000) } : {}), ...("page" in r ? { externalBusy: googleBusy(tenantDb(r.page.businessId, "public"), r.page.businessId) } : {}) },
     );
     let checkoutUrl: string | undefined;
     if (takeDeposit && "page" in r && booked.state === "held") {
       const origin = (await headers()).get("origin") ?? process.env.NEXT_PUBLIC_APP_URL ?? "";
-      const checkout = await createCheckout(createAdminClient("public"), {
+      const checkout = await createCheckout(tenantDb(r.page.businessId, "public"), {
         businessId: r.page.businessId,
         tableId: sc.bookings.table,
         recordId: booked.bookingId,
@@ -137,7 +144,7 @@ export async function submitBooking(
       });
       checkoutUrl = checkout.url;
     }
-    const manage = !r.demo && "page" in r ? `/book/${slug}/b/${await ensureBookingLink(createAdminClient("public"), r.page.businessId, booked.bookingId)}` : undefined;
+    const manage = !r.demo && "page" in r ? `/book/${slug}/b/${await ensureBookingLink(tenantDb(r.page.businessId, "public"), r.page.businessId, booked.bookingId)}` : undefined;
     return { ok: true as const, start: booked.slot.start, end: booked.slot.end, practitionerId: booked.slot.practitionerId, confirmed: booked.state === "confirmed", demo: r.demo, checkoutUrl, manage, price: booked.price };
   } catch (e) {
     return fail(e);
@@ -159,10 +166,11 @@ export async function requirementUploadTarget(slug: string, fieldId: string, nam
     const table = req?.on === "for" ? sc.for?.table : req ? sc.clients.table : undefined;
     const f = table ? r.blueprint.tables.find((t) => t.id === table)?.fields.find((x) => x.id === fieldId) : undefined;
     if (!req || !table || f?.type !== "file") return fail(new RecordError("invalid", "That can’t be uploaded here."));
+    if (!(await publicAllowed(r.page.businessId, "upload", LIMITS.uploadPerVisitor))) return fail(new RecordError("invalid", "Too many uploads just now. Please wait a few minutes."));
     const limit = Math.min(maxBytesFor(mime), 15 * 1024 * 1024);
     if (!(size > 0) || size > limit) return fail(new RecordError("invalid", `Files can be up to ${sizeLabel(limit)}.`));
     const path = filePathFor(r.page.businessId, table, String(name ?? "document").slice(0, 120));
-    const { data, error } = await createAdminClient("public").storage.from(FILES_BUCKET).createSignedUploadUrl(path);
+    const { data, error } = await tenantDb(r.page.businessId, "public").storage.from(FILES_BUCKET).createSignedUploadUrl(path);
     if (error || !data) return fail(new Error("upload"));
     return { path, url: data.signedUrl, name: String(name ?? "document").slice(0, 120) };
   } catch (e) {

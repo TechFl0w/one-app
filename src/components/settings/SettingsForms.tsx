@@ -93,7 +93,7 @@ export function DeleteBusinessForm({ name, remove }: { name: string; remove: Act
   return (
     <form action={action} className="grid gap-3">
       <p className="text-sm">
-        This deletes <b className="font-semibold">{name}</b> and everything in it — records, pages, files and history — for everyone. It can’t be undone.
+        This deletes <b className="font-semibold">{name}</b> and everything in it — records, pages, files and history — for everyone, and stops its Tailor Waves plan. It can’t be undone. Download everything first (Data, above) if you may want it.
       </p>
       <label className="block">
         <span className="label">Type the business name to confirm</span>
@@ -102,6 +102,39 @@ export function DeleteBusinessForm({ name, remove }: { name: string; remove: Act
       {r.message && <p className={`text-sm ${r.ok ? "text-accent" : "text-bad"}`} role="status">{r.message}</p>}
       <div className="flex gap-2">
         <button className="btn bg-bad text-on-accent hover:opacity-90" disabled={pending || typed.trim() !== name.trim()}>{pending ? "Deleting…" : "Delete forever"}</button>
+        <button type="button" className="btn-ghost" onClick={() => { setOpen(false); setTyped(""); }}>Keep it</button>
+      </div>
+    </form>
+  );
+}
+
+const ACCOUNT_PHRASE = "delete my account";
+
+/** Deleting your own sign-in: only once you own no businesses (they'd be left without an owner). */
+export function DeleteAccountForm({ remove }: { remove: Action }) {
+  const [r, action, pending] = useActionState(remove, {});
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  if (!open)
+    return (
+      <div className="border-t border-line px-4 py-2">
+        <button type="button" className="btn-ghost px-3 py-1.5 text-sm text-bad" onClick={() => setOpen(true)}>
+          Delete my account…
+        </button>
+      </div>
+    );
+  return (
+    <form action={action} className="grid gap-3 border-t border-line p-4">
+      <p className="text-sm">
+        This deletes your sign-in and removes you from every business you’re part of. Businesses you own must be deleted first. Records you made stay with their business.
+      </p>
+      <label className="block">
+        <span className="label">Type “{ACCOUNT_PHRASE}” to confirm</span>
+        <input name="confirm" className="input" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+      </label>
+      {r.message && <p className={`text-sm ${r.ok ? "text-accent" : "text-bad"}`} role="status">{r.message}</p>}
+      <div className="flex gap-2">
+        <button className="btn bg-bad text-on-accent hover:opacity-90" disabled={pending || typed.trim().toLowerCase() !== ACCOUNT_PHRASE}>{pending ? "Deleting…" : "Delete my account"}</button>
         <button type="button" className="btn-ghost" onClick={() => { setOpen(false); setTyped(""); }}>Keep it</button>
       </div>
     </form>

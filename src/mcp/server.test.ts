@@ -138,7 +138,7 @@ describe("OAuth discovery", () => {
       resource: "https://app.one/api/mcp/b1",
       authorization_servers: ["https://clerk.app.one"],
       bearer_methods_supported: ["header"],
-      resource_name: "One App",
+      resource_name: "Tailor Waves",
     });
   });
 });

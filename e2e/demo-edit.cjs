@@ -14,7 +14,7 @@ const log = (...a) => console.log("•", ...a);
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await p.goto(BASE + "/demo/p/pg_today");
-  await p.getByRole("button", { name: "Edit" }).click();
+  await p.getByRole("button", { name: "Edit", exact: true }).click();
   await p.getByLabel("Page name").fill("Agenda");
   await p.getByLabel("Page name").press("Enter");
   log("sidebar has Agenda:", await p.locator('aside:visible input[aria-label="Rename Agenda"]').count());
@@ -58,7 +58,7 @@ const log = (...a) => console.log("•", ...a);
 
   // risky: remove a field
   await p.goto(BASE + "/demo/p/pg_clients");
-  await p.getByRole("button", { name: "Edit" }).click();
+  await p.getByRole("button", { name: "Edit", exact: true }).click();
   await p.locator('[data-block="blk_clients"]').getByLabel("Block settings").click();
   await p.getByLabel("Remove VIP").click();
   await p.getByLabel("Close").first().click();
@@ -72,7 +72,7 @@ const log = (...a) => console.log("•", ...a);
 
   // invalid: remove a field a block depends on (Bookings amount used by revenue number)
   await p.goto(BASE + "/demo/p/pg_bookings");
-  await p.getByRole("button", { name: "Edit" }).click();
+  await p.getByRole("button", { name: "Edit", exact: true }).click();
   await p.locator('[data-block="blk_board"]').getByLabel("Block settings").click();
   await p.getByLabel("Remove Amount").click();
   await p.waitForSelector('[role="alert"].fixed');
@@ -96,7 +96,7 @@ const log = (...a) => console.log("•", ...a);
   log("menu now:", await p.locator("aside:visible nav a").allTextContents());
   // per-device layout: create a phone layout, make the calendar full width there only
   await p.goto(BASE + "/demo/p/pg_today");
-  await p.getByRole("button", { name: "Edit" }).click();
+  await p.getByRole("button", { name: "Edit", exact: true }).click();
   await p.getByRole("radio", { name: "Phones" }).click();
   await p.getByRole("button", { name: "Create phones layout" }).click();
   assert.equal(await p.locator('[data-layout="device:phone"]').count(), 1);

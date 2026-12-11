@@ -1,0 +1,76 @@
+name: Nightly backup
+# A logical dump of the production database, encrypted and copied to storage outside Supabase
+# (launch plan item 24). This is the second line of defence: Supabase point-in-time recovery is the
+# first. Restore drill: docs/backups.md.
+#
+# Secrets (Settings → Environments → production):
+#   SUPABASE_DB_URL        connection string (session pooler, port 5432); a read-only role is enough
+#   BACKUP_AGE_RECIPIENT   age public key (age1…); the private key is kept offline, never in GitHub
+#   BACKUP_S3_URI          e.g. s3://one-app-backups/prod
+#   BACKUP_S3_ENDPOINT     for R2/B2/other S3-compatible storage (leave empty for AWS)
+#   AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY   write-only key for that bucket
+# Optional, for uploaded files (Supabase Storage → Settings → S3 access keys):
+#   SUPABASE_S3_ENDPOINT / SUPABASE_S3_ACCESS_KEY_ID / SUPABASE_S3_SECRET_ACCESS_KEY
+on:
+  schedule:
+    - cron: "41 7 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 60
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+      BACKUP_S3_URI: ${{ secrets.BACKUP_S3_URI }}
+      BACKUP_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+    steps:
+      - name: Check settings
+        run: |
+          for v in SUPABASE_DB_URL BACKUP_AGE_RECIPIENT BACKUP_S3_URI AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            test -n "${!v}" || { echo "::error::$v is not set for the production environment (docs/backups.md)"; exit 1; }
+          done
+      - name: Install pg_dump 17 and age
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common age
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+      - name: Dump, check and encrypt
+        run: |
+          set -euo pipefail
+          stamp=$(date -u +%Y-%m-%dT%H%MZ)
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" --format=custom --no-owner --no-privileges \
+            --schema=public --schema=one_private --schema=storage --schema=supabase_migrations \
+            --file=db.dump
+          # A dump that can't be listed can't be restored: fail now rather than on the bad day.
+          /usr/lib/postgresql/17/bin/pg_restore --list db.dump > /dev/null
+          age --recipient "$BACKUP_AGE_RECIPIENT" --output "db-$stamp.dump.age" db.dump
+          rm db.dump
+          ls -lh "db-$stamp.dump.age"
+      - name: Upload
+        run: |
+          endpoint=${BACKUP_S3_ENDPOINT:+--endpoint-url $BACKUP_S3_ENDPOINT}
+          aws s3 cp $endpoint "db-$STAMP.dump.age" "$BACKUP_S3_URI/db/db-$STAMP.dump.age"
+      - name: Copy uploaded files
+        env:
+          SRC_ENDPOINT: ${{ secrets.SUPABASE_S3_ENDPOINT }}
+          SRC_KEY: ${{ secrets.SUPABASE_S3_ACCESS_KEY_ID }}
+          SRC_SECRET: ${{ secrets.SUPABASE_S3_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -z "$SRC_ENDPOINT" ]; then echo "::warning::Uploaded files are not backed up (SUPABASE_S3_* not set)"; exit 0; fi
+          mkdir files
+          AWS_ACCESS_KEY_ID=$SRC_KEY AWS_SECRET_ACCESS_KEY=$SRC_SECRET aws s3 sync --endpoint-url "$SRC_ENDPOINT" s3://record-files files --only-show-errors
+          tar -C files -cf - . | age --recipient "$BACKUP_AGE_RECIPIENT" --output "files-$STAMP.tar.age"
+          endpoint=${BACKUP_S3_ENDPOINT:+--endpoint-url $BACKUP_S3_ENDPOINT}
+          aws s3 cp $endpoint "files-$STAMP.tar.age" "$BACKUP_S3_URI/files/files-$STAMP.tar.age"

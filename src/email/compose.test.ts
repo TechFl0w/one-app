@@ -16,9 +16,9 @@ describe("addresses", () => {
   it("sends from the shared domain under the business name, replies to inbound or owner", () => {
     const m = composeEmail(settings, d, { to: "ava@example.com", subject: "Hi\r\nBcc: evil@x.com", text: "Hello" });
     expect(m).toEqual({
-      from: '"Polished Nail Bar" <hello@mail.buildingwaves.tech>',
+      from: '"Polished Nail Bar" <hello@mail.one-app.test>',
       to: "ava@example.com",
-      replyTo: "polished-nail-bar@in.buildingwaves.tech",
+      replyTo: "polished-nail-bar@in.one-app.test",
       subject: "Hi Bcc: evil@x.com",
       text: "Hello",
       headers: { "X-One-Business": "b1" },
@@ -30,9 +30,9 @@ describe("addresses", () => {
 
   it("finds the business from inbound recipients", () => {
     expect(parseAddress('"Ava T" <AVA@Example.com>')).toEqual({ name: "Ava T", email: "ava@example.com" });
-    expect(slugFromRecipients(["someone@else.com", "Shop <polished-nail-bar@in.buildingwaves.tech>"], d)).toBe("polished-nail-bar");
-    expect(slugFromRecipients(["x@in.buildingwaves.tech.evil.com"], d)).toBeNull();
-    expect(inboundAddress("abc", d)).toBe("abc@in.buildingwaves.tech");
+    expect(slugFromRecipients(["someone@else.com", "Shop <polished-nail-bar@in.one-app.test>"], d)).toBe("polished-nail-bar");
+    expect(slugFromRecipients(["x@in.one-app.test.evil.com"], d)).toBeNull();
+    expect(inboundAddress("abc", d)).toBe("abc@in.one-app.test");
   });
 });
 
@@ -82,7 +82,7 @@ describe("own domain", () => {
   it("sends from the business's domain once it's verified", () => {
     const base = { businessId: "b", slug: "mila", fromName: "Studio Mila", replyMode: "inbound" as const, ownerEmail: null, forwardToOwner: false };
     const d = emailDomains({});
-    expect(composeEmail({ ...base, customDomain: "studiomila.ca", fromLocal: "bookings", domainVerified: false }, d, { to: "a@b.co", subject: "Hi", text: "x" }).from).toBe('"Studio Mila" <hello@mail.buildingwaves.tech>');
+    expect(composeEmail({ ...base, customDomain: "studiomila.ca", fromLocal: "bookings", domainVerified: false }, d, { to: "a@b.co", subject: "Hi", text: "x" }).from).toBe('"Studio Mila" <hello@mail.one-app.test>');
     expect(composeEmail({ ...base, customDomain: "studiomila.ca", fromLocal: "bookings", domainVerified: true }, d, { to: "a@b.co", subject: "Hi", text: "x" }).from).toBe('"Studio Mila" <bookings@studiomila.ca>');
   });
 });

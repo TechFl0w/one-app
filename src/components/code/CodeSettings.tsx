@@ -65,7 +65,7 @@ export function CodeSettings({ available, keys, functions, runs, save, remove }:
             {functions.map((f) => (
               <li key={f.id} className="rounded-md border border-line px-3 py-2.5 text-sm">
                 <p className="font-medium">{f.label}</p>
-                <p className="text-[13px] text-muted">Can reach: {f.hosts.join(", ") || "only One App"}</p>
+                <p className="text-[13px] text-muted">Can reach: {f.hosts.join(", ") || "only Tailor Waves"}</p>
                 {f.webhookUrl && (
                   <p className="mt-1 flex items-center gap-2 text-xs text-muted">
                     Webhook: <code className="num truncate">{f.webhookUrl}</code>

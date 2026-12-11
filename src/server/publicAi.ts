@@ -28,7 +28,7 @@ export const today = (now = new Date()) => now.toISOString().slice(0, 10);
 export async function visitorKey(): Promise<string> {
   const h = await headers();
   const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "unknown";
-  const salt = process.env.ONE_VISITOR_SALT ?? process.env.SUPABASE_SECRET_KEY ?? "one-app";
+  const salt = process.env.ONE_VISITOR_SALT ?? process.env.SUPABASE_SECRET_KEY ?? "one-app-dev"; // production requires ONE_VISITOR_SALT (src/lib/env.ts)
   return createHash("sha256").update(`${salt}:${ip}`).digest("hex").slice(0, 32);
 }
 

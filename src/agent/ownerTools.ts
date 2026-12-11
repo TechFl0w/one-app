@@ -583,7 +583,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
 
   tool({
     name: "site_activity",
-    description: "What visitors do on the website and landing pages over the last N days (default 30): visits, leads (contact forms) and clicks per page — booking clicks (One App's booking page or a booking site like Jane), calls, emails, texts, directions, social, other links, on-page jumps, and the page's own events (trackEvent). Each visitor counts once per button per visit. Use it for any question about how pages perform or what visitors click.",
+    description: "What visitors do on the website and landing pages over the last N days (default 30): visits, leads (contact forms) and clicks per page — booking clicks (Tailor Waves' booking page or a booking site like Jane), calls, emails, texts, directions, social, other links, on-page jumps, and the page's own events (trackEvent). Each visitor counts once per button per visit. Use it for any question about how pages perform or what visitors click.",
     input: z.strictObject({ days: z.int().min(1).max(365).optional() }),
     risk: "read",
     run: async (b, i) => {

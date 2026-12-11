@@ -2,7 +2,7 @@ import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { Bot, CalendarDays, CreditCard, FileSpreadsheet, Globe, Mail, MessageCircle, MessageSquare, type Plug } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { getAccount, stripeConfigured } from "@/server/payments";
 import { getLine, whatsappConfigured } from "@/server/whatsapp";
 import { resendClient } from "@/server/email";
@@ -50,16 +50,19 @@ export default async function IntegrationsPage({ params, searchParams }: { param
   const mailchimpMsg = typeof sp.mailchimp === "string" ? sp.mailchimp : undefined;
   const { supabase, blueprint: bp, userId } = await getBusinessContext(businessId);
   const base = `/b/${businessId}`;
-  const admin = createAdminClient();
+  const { data: me } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId ?? "").maybeSingle();
+  const canManage = !!me && ["owner", "admin"].includes(me.role as string);
+  const admin = tenantDb(businessId);
   const [account, line, tokens] = await Promise.all([
     getAccount(supabase, businessId).catch(() => null),
     getLine(supabase, businessId).catch(() => null),
     supabase.from("api_tokens").select("id", { count: "exact", head: true }).eq("business_id", businessId).is("revoked_at", null),
   ]);
   const sc = bp.scheduling;
-  const people = sc ? (await admin.from("records").select("id, data").eq("business_id", businessId).eq("table_id", sc.practitioners.table).limit(50)).data ?? [] : [];
+  // Calendar feed links show every booking with client names: owners and admins only.
+  const people = sc && canManage ? (await admin.from("records").select("id, data").eq("business_id", businessId).eq("table_id", sc.practitioners.table).limit(50)).data ?? [] : [];
   const pTable = sc ? bp.tables.find((t) => t.id === sc.practitioners.table) : undefined;
-  const feeds = sc
+  const feeds = sc && canManage
     ? await Promise.all([
         ensureFeed(admin, businessId, null).then((t) => ({ id: null as string | null, name: "Everyone", url: feedUrl(t) })),
         ...people.map((p) => ensureFeed(admin, businessId, p.id as string).then((t) => ({ id: p.id as string, name: pTable ? recordLabel(pTable, { id: p.id, data: p.data } as never) : "Staff", url: feedUrl(t) }))),
@@ -70,8 +73,6 @@ export default async function IntegrationsPage({ params, searchParams }: { param
   const google = googleConfigured();
   const googleConns = google ? await listConnections(admin, businessId) : [];
   const googleFor = (personId: string | null) => googleConns.find((c) => c.personId === personId);
-  const { data: me } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId ?? "").maybeSingle();
-  const canManage = !!me && ["owner", "admin"].includes(me.role as string);
 
   // Marketing: Mailchimp (connected) and the guided Google / Instagram / Facebook set-ups.
   const mailchimp = mailchimpConfigured();
@@ -90,7 +91,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
     const { data: claims } = await getClaims();
     const { data: m } = await db.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
     if (!m || !["owner", "admin"].includes(m.role)) return;
-    const r = await syncUpcoming(createAdminClient(), current, businessId);
+    const r = await syncUpcoming(tenantDb(businessId), current, businessId);
     const msg = r.errors.length ? `sync_error:${r.errors[0]}` : `synced:${r.bookings}`;
     redirect(`${base}/settings/integrations?google=${encodeURIComponent(msg)}#calendar`);
   }
@@ -101,7 +102,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
     const { data: claims } = await getClaims();
     const { data: m } = await db.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
     if (!m || !["owner", "admin"].includes(m.role)) return;
-    await removeConnection(createAdminClient(), businessId, personId);
+    await removeConnection(tenantDb(businessId), businessId, personId);
     revalidatePath(`${base}/settings/integrations`);
   }
 
@@ -111,7 +112,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
     const { data: claims } = await getClaims();
     const { data: m } = await db.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
     if (!m || !["owner", "admin"].includes(m.role)) return;
-    await resetFeed(createAdminClient(), businessId, personId);
+    await resetFeed(tenantDb(businessId), businessId, personId);
     revalidatePath(`${base}/settings/integrations`);
   }
 

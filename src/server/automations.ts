@@ -24,6 +24,7 @@ import { contactSource } from "@/integrations/mailchimp";
 import { ensureBookingLink, manageUrl } from "./bookingLinks";
 import { documentUrl, ensureDocumentLink } from "./documents";
 import { documentFor } from "@/engine/documents";
+import { lockedBusinesses } from "./billing";
 
 /** {{booking_link}} and {{document_link}}: only looked up when the message uses them. */
 async function links(bp: Blueprint, businessId: string, record: { tableId: string; recordId: string }, text: string, db: SupabaseClient) {
@@ -217,9 +218,15 @@ export async function automationTick(db: SupabaseClient, now = new Date()) {
   const io = supabaseAutomationIO(db);
   const queue = supabaseQueue(db);
 
+  // A business whose plan has lapsed is read-only: its automations and scheduled work wait.
+  const locked = await lockedBusinesses(db, now);
   const events = must(await db.from("record_events").select("*").is("processed_at", null).order("id").limit(500), "load events") as EventRow[];
   let queued = 0;
   for (const e of events) {
+    if (locked.has(e.business_id)) {
+      must(await db.from("record_events").update({ processed_at: now.toISOString() }).eq("id", e.id), "mark event");
+      continue;
+    }
     queued += await enqueueForEvent({ id: String(e.id), businessId: e.business_id, tableId: e.table_id, recordId: e.record_id, kind: e.kind, before: e.before, after: e.after, at: e.at, depth: e.depth ?? 0 }, io, queue);
     // Bookings go to the owner's and staff's Google calendars (new, moved, cancelled).
     const bpNow = await io.blueprint(e.business_id).catch(() => null);
@@ -233,7 +240,7 @@ export async function automationTick(db: SupabaseClient, now = new Date()) {
     must(await db.from("record_events").update({ processed_at: now.toISOString() }).eq("id", e.id), "mark event");
   }
 
-  const current = must(await db.from("current_blueprints").select("business_id, json"), "load blueprints") as { business_id: string; json: unknown }[];
+  const current = (must(await db.from("current_blueprints").select("business_id, json"), "load blueprints") as { business_id: string; json: unknown }[]).filter((c) => !locked.has(c.business_id));
   for (const c of current) {
     const bp = Blueprint.safeParse(c.json);
     if (bp.success && bp.data.automations.some((a) => a.enabled && a.trigger.type === "date_reached")) {

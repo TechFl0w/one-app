@@ -4,7 +4,7 @@ import type { Block, Blueprint, Field, Page, Table } from "@/schema/blueprint";
  * Record pages: every record has its own page (/r/<table>/<record>) with its details and
  * everything linked to it — a car's jobs, a job's lines and payments, a customer's cars. A table
  * gets a designed page when one exists (page.recordOf), else this default one, so every app built
- * on One App has them from the start.
+ * on Tailor Waves has them from the start.
  */
 
 /** The filter value that means "the record this page is about". */

@@ -1,6 +1,7 @@
 import "server-only";
 import { Blueprint } from "@/schema/blueprint";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { supabaseOwnerBackend } from "./ownerBackend";
 import { FILES_BUCKET, isBusinessFilePath } from "@/lib/files";
 import { urlsFor } from "./siteDomain";
@@ -14,16 +15,18 @@ export async function publicSite(slug: string) {
   const admin = createAdminClient("public");
   const { data } = await admin.from("booking_pages").select("business_id, slug, enabled, site_domain, site_domain_landing, site_domain_root, site_domain_status").eq("slug", slug).maybeSingle();
   if (!data) return null;
-  const { data: bp } = await admin.from("current_blueprints").select("json").eq("business_id", data.business_id).maybeSingle();
+  // Found the business by its public slug; from here on everything is locked to it.
+  const db = tenantDb(data.business_id as string, "public");
+  const { data: bp } = await db.from("current_blueprints").select("json").maybeSingle();
   const parsed = bp ? Blueprint.safeParse(bp.json) : null;
   if (!parsed?.success || !parsed.data.site?.enabled) return null;
-  return { blueprint: parsed.data, businessId: data.business_id as string, slug, bookingOn: !!data.enabled && !!parsed.data.scheduling, urls: urlsFor(data), backend: supabaseOwnerBackend(admin, data.business_id as string) };
+  return { blueprint: parsed.data, businessId: data.business_id as string, slug, bookingOn: !!data.enabled && !!parsed.data.scheduling, urls: urlsFor(data), backend: supabaseOwnerBackend(db, data.business_id as string) };
 }
 
 /** Signed links for the site's photos (only files of this business). */
 export async function signPhotos(businessId: string, paths: (string | undefined)[]): Promise<Record<string, string>> {
   const mine = [...new Set(paths.filter((p): p is string => !!p && isBusinessFilePath(businessId, p)))];
   if (!mine.length) return {};
-  const { data } = await createAdminClient("public").storage.from(FILES_BUCKET).createSignedUrls(mine, 3600);
+  const { data } = await tenantDb(businessId, "public").storage.from(FILES_BUCKET).createSignedUrls(mine, 3600);
   return Object.fromEntries((data ?? []).filter((d) => d.path && d.signedUrl).map((d) => [d.path!, d.signedUrl as string]));
 }

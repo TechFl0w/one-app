@@ -12,7 +12,7 @@ import { ALLOWANCE_USED_TEXT } from "@/agent/models";
 import { aiAllowanceLeft, warnIfAllowanceLow, historyForNextTurn, loadConversation, logUsage, loadPending, resolvePending, savePending, saveConversation, listConversations, deleteConversation, renameConversation, type ChatSummary } from "@/server/ownerChat";
 import { undoBlueprintChange } from "./actions";
 import { getClaims } from "@/lib/auth";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 
 /** Chat panel server actions for a real business. The caller is the signed-in user (RLS). */
 
@@ -24,6 +24,10 @@ async function session(businessId: string) {
   const { data } = await getClaims();
   const userId = data?.claims.sub as string | undefined;
   if (!userId) throw new Error("Please sign in again.");
+  // The assistant has the owner's full tool set: owners and admins only (staff can't save its
+  // chats either — RLS on owner_conversations).
+  const { data: m } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId).maybeSingle();
+  if (!m || !["owner", "admin"].includes(m.role as string)) throw new Error("Only owners and admins can use the assistant.");
   return { supabase, userId, backend: supabaseOwnerBackend(supabase, businessId) };
 }
 
@@ -80,7 +84,7 @@ export async function sendOwnerMessage(businessId: string, chatId: string | null
     await logUsage(supabase, businessId, turn.usage);
     // Notifications are written by the server only (service role).
     await Promise.resolve()
-      .then(() => warnIfAllowanceLow(createAdminClient(), businessId, { total: allowance.total, left: allowance.left - turn.usage.costUsd }))
+      .then(() => warnIfAllowanceLow(tenantDb(businessId), businessId, { total: allowance.total, left: allowance.left - turn.usage.costUsd }))
       .catch((e) => console.error("low AI credit warning:", e));
     await savePending(supabase, businessId, turn.pending);
     transcript.push(newItem("assistant", turn.response.text, { response: turn.response }));

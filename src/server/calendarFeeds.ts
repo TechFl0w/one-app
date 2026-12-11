@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { getCurrentBlueprint } from "./blueprints";
 import { supabaseOwnerBackend } from "./ownerBackend";
 import { recordLabel } from "@/engine/blockData";
@@ -39,10 +40,11 @@ export async function feedFor(token: string): Promise<string | null> {
   const admin = createAdminClient("public");
   const { data: feed } = await admin.from("calendar_feeds").select("business_id, person_id").eq("token", token).maybeSingle();
   if (!feed) return null;
-  await admin.from("calendar_feeds").update({ last_read_at: new Date().toISOString() }).eq("token", token);
-  const bp = await getCurrentBlueprint(admin, feed.business_id);
+  const db = tenantDb(feed.business_id, "public"); // found by the feed's token; locked to it from here
+  await db.from("calendar_feeds").update({ last_read_at: new Date().toISOString() }).eq("token", token);
+  const bp = await getCurrentBlueprint(db, feed.business_id);
   const sc = bp.scheduling;
-  const b = supabaseOwnerBackend(admin, feed.business_id);
+  const b = supabaseOwnerBackend(db, feed.business_id);
   if (!sc) return icsFeed(bp.business.name, []);
   const from = new Date(Date.now() - 30 * 86_400_000).toISOString();
   const to = new Date(Date.now() + 365 * 86_400_000).toISOString();

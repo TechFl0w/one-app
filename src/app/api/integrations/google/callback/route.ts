@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { emailFromIdToken, exchangeCode } from "@/integrations/googleCalendar";
 import { googleRedirectUri, readState, saveConnection } from "@/server/googleCalendar";
 
@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
   try {
     const t = await exchangeCode(code, googleRedirectUri(state.origin));
     if (!t.refresh_token) return back("no_offline_access");
-    await saveConnection(createAdminClient(), { businessId: state.businessId, personId: state.personId, userId: state.userId, email: emailFromIdToken(t.id_token), refreshToken: t.refresh_token, accessToken: t.access_token, expiresIn: t.expires_in });
+    await saveConnection(tenantDb(state.businessId), { businessId: state.businessId, personId: state.personId, userId: state.userId, email: emailFromIdToken(t.id_token), refreshToken: t.refresh_token, accessToken: t.access_token, expiresIn: t.expires_in });
     return back("connected");
   } catch (e) {
     console.error("google connect", e);

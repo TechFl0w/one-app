@@ -11,7 +11,7 @@ export type CommitResult =
 export type UndoToken = { historyId: string } | { inverse: ChangeSet };
 
 export function okResult(r: ChangeSetResult, undo: UndoToken): CommitResult {
-  return { ok: true, blueprint: r.blueprint, undo, summary: summarize(r.ops.map((o) => o.description)) };
+  return { ok: true, blueprint: r.blueprint, undo, summary: summarize([...r.ops.map((o) => o.description), ...(r.notes ?? [])]) };
 }
 
 export function errorResult(e: unknown, risky?: string[]): CommitResult {

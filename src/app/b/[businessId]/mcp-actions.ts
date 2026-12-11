@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { createToken, revokeToken } from "@/server/mcp";
 import { loadPending, resolvePending } from "@/server/ownerChat";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
@@ -22,7 +22,7 @@ export async function createTokenAction(businessId: string, name: string): Promi
   try {
     const { uid } = await requireManager(businessId);
     if (!name.trim()) return { message: "Give it a name, like “Claude on my laptop”." };
-    const token = await createToken(createAdminClient(), businessId, uid, name.trim());
+    const token = await createToken(tenantDb(businessId), businessId, uid, name.trim());
     revalidatePath(`/b/${businessId}/settings/connections`);
     return { token };
   } catch (e) {
@@ -32,7 +32,7 @@ export async function createTokenAction(businessId: string, name: string): Promi
 
 export async function revokeTokenAction(businessId: string, id: string) {
   const { uid } = await requireManager(businessId);
-  await revokeToken(createAdminClient(), businessId, uid, id);
+  await revokeToken(tenantDb(businessId), businessId, uid, id);
   revalidatePath(`/b/${businessId}/settings/connections`);
 }
 

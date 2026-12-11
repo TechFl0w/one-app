@@ -38,7 +38,7 @@ export const moneyFmt = (currency: string) => (n: number) => new Intl.NumberForm
 /** A calendar file for the appointment (works with Apple, Google and Outlook calendars). */
 export function icsLink(title: string, start: string, end: string, url?: string) {
   const f = (iso: string) => iso.replace(/[-:]/g, "").replace(/\.\d+/, "");
-  const body = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//One App//Booking//EN", "BEGIN:VEVENT", `UID:${f(start)}@one-app`, `DTSTAMP:${f(new Date().toISOString())}`, `DTSTART:${f(start)}`, `DTEND:${f(end)}`, `SUMMARY:${title.replace(/[,;]/g, " ")}`, ...(url ? [`URL:${url}`] : []), "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  const body = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Tailor Waves//Booking//EN", "BEGIN:VEVENT", `UID:${f(start)}@one-app`, `DTSTAMP:${f(new Date().toISOString())}`, `DTSTART:${f(start)}`, `DTEND:${f(end)}`, `SUMMARY:${title.replace(/[,;]/g, " ")}`, ...(url ? [`URL:${url}`] : []), "END:VEVENT", "END:VCALENDAR"].join("\r\n");
   return `data:text/calendar;charset=utf-8,${encodeURIComponent(body)}`;
 }
 

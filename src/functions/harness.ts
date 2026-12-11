@@ -1,5 +1,5 @@
 /**
- * Files written into the function's VM. The VM has no platform secrets: calls to One App carry no
+ * Files written into the function's VM. The VM has no platform secrets: calls to Tailor Waves carry no
  * credentials from inside — the VM firewall adds this run's token on the way out — and API keys are
  * placeholders the firewall swaps for the real key on the way to that key's host.
  */
@@ -13,7 +13,7 @@ const logs = [];
 async function call(method, args) {
   const res = await fetch(input.kitUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method, args }) });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || ("One App answered " + res.status));
+  if (!res.ok) throw new Error(body.error || ("Tailor Waves answered " + res.status));
   return body.value;
 }
 module.exports = {

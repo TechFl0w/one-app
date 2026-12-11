@@ -6,10 +6,10 @@ import type { OwnerBackend } from "@/agent/types";
 import { ChangeSetError, previewChangeSet } from "@/engine/changeSet";
 import { errorResult, okResult } from "@/engine/commit";
 import { riskyOps } from "@/engine/editing";
-import { commitChangeSet, getCurrentBlueprint } from "./blueprints";
+import { commitChangeSet, conversionNotes, getCurrentBlueprint, loadFieldConversions } from "./blueprints";
 import { createCheckout, cancelSubscription, getAccount, refundPayment, stripeConfigured } from "./payments";
 import { connectionsFrom } from "@/agent/connections";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { createRecord, deleteRecord, getRecord, listRecords, updateRecord } from "./records";
 import { functionsAvailable, runFunction } from "./functions";
 import { getClaims } from "@/lib/auth";
@@ -31,7 +31,7 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
   return {
     blueprint: () => getCurrentBlueprint(supabase, businessId),
     // Calendar connections are server-only data: read with the service role, for this business only.
-    externalBusy: (people, from, to) => googleBusy(createAdminClient(), businessId)(people, from, to),
+    externalBusy: (people, from, to) => googleBusy(tenantDb(businessId), businessId)(people, from, to),
     learnings: async () => (await approvedLearnings((await getCurrentBlueprint(supabase, businessId)).business.type)).advice,
     bookingPage: async () => {
       const bp = await getCurrentBlueprint(supabase, businessId);
@@ -73,7 +73,7 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
           // Payment rows and Stripe calls need the service role; only owners/admins get here.
           async createLink(input) {
             await manager();
-            return createCheckout(createAdminClient(), {
+            return createCheckout(tenantDb(businessId), {
               ...input,
               businessId,
               successUrl: `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}/paid`,
@@ -87,11 +87,11 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
           },
           async refund(paymentId) {
             await manager();
-            await refundPayment(createAdminClient(), businessId, paymentId);
+            await refundPayment(tenantDb(businessId), businessId, paymentId);
           },
           async cancelRecurring(paymentId) {
             await manager();
-            await cancelSubscription(createAdminClient(), businessId, paymentId);
+            await cancelSubscription(tenantDb(businessId), businessId, paymentId);
           },
         }
       : undefined,
@@ -99,12 +99,12 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
       ? {
           async apiKeys() {
             await manager();
-            const { data } = await createAdminClient().from("business_secrets").select("name, host, header").eq("business_id", businessId).order("name");
+            const { data } = await tenantDb(businessId).from("business_secrets").select("name, host, header").eq("business_id", businessId).order("name");
             return data ?? [];
           },
           async test(functionId, input) {
             await manager();
-            const out = await runFunction(createAdminClient(), businessId, functionId, { trigger: "test", input });
+            const out = await runFunction(tenantDb(businessId), businessId, functionId, { trigger: "test", input });
             return out.ok ? { ok: true, value: out.value, logs: out.logs } : { ok: false, error: out.error, logs: out.logs };
           },
         }
@@ -114,7 +114,8 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
         const current = await getCurrentBlueprint(supabase, businessId);
         const p = previewChangeSet(current, cs);
         if (p.ok && p.requiresConfirmation && !confirmed) {
-          return errorResult(new ChangeSetError("needs_confirmation", "Needs confirmation"), riskyOps(p));
+          const conv = await loadFieldConversions(supabase, businessId, current, p.blueprint);
+          return errorResult(new ChangeSetError("needs_confirmation", "Needs confirmation"), [...riskyOps(p), ...conversionNotes(conv, p.blueprint)]);
         }
         const r = await commitChangeSet(supabase, businessId, cs, { confirmed });
         return okResult(r, { historyId: r.historyId });

@@ -101,7 +101,7 @@ const log = (...a) => console.log("•", ...a);
   await p.waitForTimeout(800);
   assert.equal(await height(), closed, "and shrinks back when it closes");
 
-  // Add screens are One App's own modal over the whole page.
+  // Add screens are Tailor Waves' own modal over the whole page.
   await frame.getByRole("button", { name: "Add booking" }).click();
   const dialog = p.locator("dialog[open]");
   await dialog.getByText("New booking").waitFor();
@@ -171,7 +171,7 @@ const log = (...a) => console.log("•", ...a);
   await p.waitForURL(/\/demo\/r\/tbl_clients\/[0-9a-f-]{36}$/);
   await p.getByText("Bookings", { exact: true }).first().waitFor();
   await p.screenshot({ path: `${S}/record-page.png` });
-  await p.locator(".card").getByRole("button", { name: "Edit" }).click();
+  await p.getByRole("button", { name: "Edit client" }).click();
   const pop = p.locator("dialog[open]");
   await pop.getByRole("button", { name: "Delete" }).waitFor();
   await pop.getByRole("button", { name: "Cancel" }).click();

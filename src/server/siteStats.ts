@@ -1,13 +1,13 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { groupClicks, type ClickKind, type PageClicks } from "@/engine/siteClicks";
 import type { ClickRow, StatRow } from "@/engine/siteAnalytics";
 
 /** Counts a visit or a lead on a website page ("home" or a landing page id). */
 export async function countSiteEvent(businessId: string, pageId: string, kind: "view" | "lead"): Promise<void> {
   if (!businessId || !(pageId === "home" || /^lp_[a-z0-9_]{1,40}$/.test(pageId))) return;
-  await createAdminClient("public").rpc("count_site_event", { p_business: businessId, p_page: pageId, p_kind: kind });
+  await tenantDb(businessId, "public").rpc("count_site_event", { p_business: businessId, p_page: pageId, p_kind: kind });
 }
 
 /** Visits and leads per page over the last `days` days (owners and admins; row-level security). */
@@ -26,7 +26,7 @@ export async function siteStats(db: SupabaseClient, businessId: string, days = 3
 /** Counts one click on a website page ("home", "book" or a landing page id). */
 export async function countSiteClick(businessId: string, pageId: string, kind: ClickKind, label: string): Promise<void> {
   if (!businessId || !(pageId === "home" || pageId === "book" || /^lp_[a-z0-9_]{1,40}$/.test(pageId))) return;
-  await createAdminClient("public").rpc("count_site_click", { p_business: businessId, p_page: pageId, p_kind: kind, p_label: label });
+  await tenantDb(businessId, "public").rpc("count_site_click", { p_business: businessId, p_page: pageId, p_kind: kind, p_label: label });
 }
 
 /** What visitors clicked per page over the last `days` days (owners and admins; row-level security). */

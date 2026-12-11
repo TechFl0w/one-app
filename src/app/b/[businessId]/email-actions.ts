@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { tenantDb } from "@/lib/supabase/tenant";
 import { isEmail } from "@/email/compose";
 import { ensureEmailSettings, saveEmailSettings, sendEmail } from "@/server/email";
 import { addDomain, checkDomain, removeDomain } from "@/server/emailDomain";
@@ -35,12 +35,11 @@ export async function saveEmailSettingsAction(businessId: string, _prev: Setting
 /** (prev state, form data) are passed by useActionState and unused here. */
 export async function sendTestEmailAction(businessId: string): Promise<SettingsState> {
   try {
-    const supabase = await createClient();
+    const supabase = await managerDb(businessId);
     const bp = await getCurrentBlueprint(supabase, businessId);
-    // Reading settings as the user proves they're an owner/admin (RLS) before the service role sends.
     const settings = await ensureEmailSettings(supabase, businessId, bp.business.name);
     if (!settings.ownerEmail) return { ok: false, message: "Add your email above and save first." };
-    const r = await sendEmail(createAdminClient(), settings, {
+    const r = await sendEmail(tenantDb(businessId), settings, {
       to: settings.ownerEmail,
       subject: `Test email from ${settings.fromName}`,
       text: `This is how your customers will see emails from ${settings.fromName}.\n\nReply to check where replies end up.`,

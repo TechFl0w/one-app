@@ -1,12 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { applyStripeEvent, stripeClient } from "@/server/payments";
+import { stripeClient } from "@/server/payments";
+import { handleStripeEvent } from "@/server/stripeWebhook";
+import { log } from "@/lib/log";
 
 /**
  * Stripe webhooks (a Connect endpoint, so events from connected accounts arrive here too).
- * Verified with STRIPE_WEBHOOK_SECRET; handling is idempotent, so Stripe's retries are safe.
- * A second endpoint for One App's own account (AI credit owners buy) may point here too, with its
- * own secret in STRIPE_PLATFORM_WEBHOOK_SECRET.
+ * Verified with STRIPE_WEBHOOK_SECRET; events already handled are skipped (stripe_events). A second
+ * endpoint for Tailor Waves' own account (plans, AI credit) points here too, with its own secret in
+ * STRIPE_PLATFORM_WEBHOOK_SECRET. See src/server/stripeWebhook.ts.
  */
 export async function POST(request: NextRequest) {
   const secrets = [process.env.STRIPE_WEBHOOK_SECRET, process.env.STRIPE_PLATFORM_WEBHOOK_SECRET].filter((s): s is string => !!s);
@@ -24,9 +26,10 @@ export async function POST(request: NextRequest) {
   }
   if (!event) return NextResponse.json({ error: "invalid signature" }, { status: 400 });
   try {
-    return NextResponse.json({ ok: true, result: await applyStripeEvent(createAdminClient("public"), event) });
+    const { status, result } = await handleStripeEvent(createAdminClient("public"), event);
+    return NextResponse.json(status === 200 ? { ok: true, result } : { error: result }, { status });
   } catch (e) {
-    console.error(e);
+    log.error("stripe.webhook_failed", { eventId: event.id, type: event.type }, e);
     return NextResponse.json({ error: "failed" }, { status: 500 });
   }
 }
