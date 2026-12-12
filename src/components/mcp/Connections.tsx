@@ -74,6 +74,7 @@ export function Connections({
             {app.steps.map((s) => <li key={s}>{s}</li>)}
           </ol>
           <CopyField label="Address to paste" value={url} />
+          {app.auth === "oauth" && <p className="text-xs text-muted">Asked for a Client ID or Client secret? Leave both empty — you sign in to Tailor Waves instead.</p>}
           {app.phone && (
             <p className="flex gap-2 rounded-md border border-line bg-ground px-3 py-2 text-sm">
               <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
