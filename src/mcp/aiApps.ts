@@ -47,13 +47,14 @@ export const AI_APPS: AiApp[] = [
     id: "muse",
     name: "Muse (Meta)",
     aliases: ["muse", "meta muse", "meta ai"],
-    auth: "token",
+    auth: "oauth",
     steps: [
-      "Create a token below and keep this page open.",
-      "In Muse, say: “Build a custom connector to my Tailor Waves MCP server at <the address below>.”",
-      "When Muse asks for the credential, enter it in its secure form (not the chat): header Authorization, value Bearer followed by your token.",
+      "In Muse, open Add custom connector.",
+      "Paste the address below as the website. Muse adds Tailor Waves' sign-in address (clerk.tailorwaves.com) by itself.",
+      "Leave Client ID and Client secret empty: Tailor Waves doesn't use them.",
+      "Tap Connect, then sign in to Tailor Waves and allow it.",
     ],
-    phone: "Once Muse has built it, the connector works wherever you use Muse, your phone included.",
+    phone: "Once it's connected, Muse can use your business wherever you use Muse, your phone included.",
   },
   {
     id: "dev",
@@ -85,6 +86,7 @@ export function aiAppsGuide(): string {
     .map((a) => `  - ${a.name} (id ${a.id}${a.auth === "token" ? ", needs a personal token made on that page" : ", sign in with Tailor Waves"}): ${a.steps.join(" ")}${a.phone ? ` Phone: ${a.phone}` : ""}${a.note ? ` ${a.note}` : ""}`)
     .join("\n");
   return `- Connecting an AI app (ChatGPT, Claude, Muse, Gemini, Copilot, Perplexity, Claude Code, Cursor… — any AI assistant or chatbot) means letting it use this business: it gets the same tools as you, and risky actions wait under Approvals. "Connect X", "link X to the app", "use the app from X" where X is an AI app — or a name you don't recognise — is this, NOT an API key or a function. Answer straight away: a link to the "Connect AI apps" page for that app (the setup's AI apps line gives it; add ?app=<id>, e.g. [Connect ChatGPT](<link>?app=chatgpt)) and its steps in a short numbered list, plus how to use it on their phone. Never ask for an API key for this and never build anything. Only when X is clearly an outside service whose data should come in or go out (YouTube, Shopify, a supplier's site) is it an API-key connection. If X might be either, ask one short question whose first option is the AI app.
+  Our connection never has a Client ID or Client secret, and the page never shows one: whenever an app asks for them (Muse, Claude's Advanced settings, ChatGPT), they stay empty. Only point to things these steps or the page really show; if the owner says a step doesn't match what they see, believe them, say so plainly, and suggest the token method or telling the Tailor Waves team — don't send them back to look again.
   Steps per app (the page shows the address to paste; for an app not listed, use id other: look in its settings for connectors / MCP, paste the address, sign in or use a token):
 ${apps}`;
 }
