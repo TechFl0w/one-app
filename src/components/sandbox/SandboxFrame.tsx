@@ -1,7 +1,8 @@
 "use client";
 
 import { useDarkMode } from "@/theme/useMode";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { PagePickContext } from "@/components/page/pickContext";
 import { useRouter } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import { RecordQuery } from "@/schema/records";
@@ -81,6 +82,14 @@ export function SandboxFrame({
     init.current = { type: "init", compiled, props, schema, autoHeight };
   }, [compiled, props, schema, autoHeight]);
 
+  // The page's comment mode: clicks in the frame pick what's under them instead of acting.
+  const pick = useContext(PagePickContext);
+  const pickRef = useRef(pick);
+  useEffect(() => {
+    pickRef.current = pick;
+    frame.current?.contentWindow?.postMessage({ type: "pick", on: !!pick } satisfies HostToFrame, "*");
+  }, [pick]);
+
   useEffect(() => {
     const send = (m: HostToFrame) => frame.current?.contentWindow?.postMessage(m, "*");
     const tableLabel = (id: string) => schema.tables.find((t) => t.id === id)?.label ?? "record";
@@ -88,7 +97,17 @@ export function SandboxFrame({
       // Only our own frame; its origin is opaque ("null"), so we match the window instead.
       if (!frame.current || e.source !== frame.current.contentWindow) return;
       const m = e.data;
-      if (m?.type === "ready") return send(init.current);
+      if (m?.type === "ready") {
+        send(init.current);
+        if (pickRef.current) send({ type: "pick", on: true });
+        return;
+      }
+      if (m?.type === "picked") {
+        const t = m.target;
+        if (!pickRef.current || !t || typeof t.x !== "number" || typeof t.y !== "number") return;
+        const r = frame.current.getBoundingClientRect();
+        return pickRef.current({ tag: String(t.tag).slice(0, 20), text: String(t.text ?? "").slice(0, 160), path: String(t.path ?? "").slice(0, 300), x: t.x, y: t.y, clientX: r.left + t.x, clientY: r.top + t.y }, componentId);
+      }
       if (m?.type === "resize") return autoHeight && setHeight(Math.min(Math.max(m.height, 40), 20_000));
       if (m?.type === "crash") return setCrash({ code: init.current.type === "init" ? init.current.compiled : "", message: String(m.message).slice(0, 300) });
       if (m?.type === "captured") {
@@ -236,7 +255,7 @@ export function SandboxFrame({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [bridge, schema, basePath, router, autoHeight, viewer]);
+  }, [bridge, schema, basePath, router, autoHeight, viewer, componentId]);
 
   // Self-check pictures: the frame renders itself to a JPEG on request.
   const captures = useRef(new Map<number, (url: string | null) => void>());
