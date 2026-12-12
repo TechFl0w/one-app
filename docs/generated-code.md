@@ -35,6 +35,12 @@ shown to the owner. Size limits keep bundles small.
 - Rendered in `<iframe sandbox="allow-scripts">` (no `allow-same-origin`): the frame gets an opaque
   origin, so it cannot read our cookies, session or the app's DOM.
 - CSP inside the frame: scripts only from our `/sandbox/` files, `connect-src 'none'` (no network).
+  Pictures: our origin, data/blob, and the platforms' own thumbnail hosts (`MEDIA_IMAGE_HOSTS`:
+  YouTube, Instagram/Facebook, TikTok, Vimeo CDNs), so a post list can show thumbnails. Not any https
+  address: an image request could carry record data out.
+- Outside links: `<a href="https://…">` (and `mailto:`/`tel:`) or `openLink(url)` ask the host
+  (`link.open`), which opens a new tab. A click opens it straight away; a link the screen opens by
+  itself is shown to the owner first (the host checks `navigator.userActivation`).
 - The runtime (`public/sandbox/runtime.js`, built by `scripts/build-sandbox.mjs`) contains React,
   the kit and Tailwind (browser build), and is cached across businesses. A component is a few KB.
 - The only way out is `postMessage` to the host. The host (`SandboxFrame`) checks every request and
@@ -123,6 +129,9 @@ kept in their browser. Mapping: `src/engine/tracking.ts` (tested).
   change (source `function`), carrying a chain depth (`x-one-depth` → `record_events.depth` →
   `automation_jobs.depth` → `function_runs.depth`). From `MAX_CHAIN_DEPTH` (3) hops on, writes are
   tagged `automation` and trigger nothing, so code → automation → code loops end.
+- A run gets 30 seconds. `timeLeft()` says what's left (a few seconds under the hard limit), so
+  long syncs do a batch and return how far they got. Log lines are printed as they happen, so a run
+  that is stopped keeps its log; a stopped run (exit 137) reports "ran past the time limit or out of memory".
 - Runs are logged in `function_runs` (owners see status, logs, errors under Settings → API keys & code).
 - Locally, `ONE_LOCAL_FUNCTION_RUNNER=1` runs functions in a plain Node process (no firewall) for dev/tests.
 

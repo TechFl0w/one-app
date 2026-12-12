@@ -23,8 +23,14 @@ declare module "@one/server" {
    * to that key's host. The real key is never visible to this code.
    */
   export function secret(name: string): string;
-  /** Written to the run log the owner sees. */
+  /** Written to the run log the owner sees (kept even if the run is stopped). */
   export function log(...args: unknown[]): void;
+  /**
+   * Milliseconds this run has left (a run gets about 30 seconds, then it is stopped). Loops over many
+   * items (a channel's videos, an inventory) check it, stop with a few seconds to spare and return
+   * how far they got; the next run carries on. Records written before a stop are kept.
+   */
+  export function timeLeft(): number;
 
   export interface RunContext {
     trigger: "automation" | "webhook" | "test";
