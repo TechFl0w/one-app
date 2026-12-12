@@ -10,7 +10,7 @@ const log = (...a) => console.log("•", ...a);
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage();
-  for (const [path, heading] of [["/legal/terms", /Terms/], ["/legal/privacy", /Privacy/], ["/legal/dpa", /Data processing/], ["/legal/subprocessors", /Sub-processors/], ["/legal/security", /Security/]]) {
+  for (const [path, heading] of [["/legal/terms", /Terms/], ["/legal/privacy", /Privacy/], ["/legal/data-deletion", /Delete your data/], ["/legal/dpa", /Data processing/], ["/legal/subprocessors", /Sub-processors/], ["/legal/security", /Security/]]) {
     const r = await p.goto(BASE + path);
     assert.equal(r.status(), 200, path);
     assert.match(p.url(), new RegExp(path.replace(/\//g, "\\/") + "$"), `${path} redirected to ${p.url()}`);

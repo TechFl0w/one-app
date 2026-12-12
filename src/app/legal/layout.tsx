@@ -10,6 +10,7 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
   const tabs = [
     { href: "/legal/terms", label: "Terms" },
     { href: "/legal/privacy", label: "Privacy" },
+    { href: "/legal/data-deletion", label: "Delete your data" },
     { href: "/legal/dpa", label: "Data processing" },
     { href: "/legal/subprocessors", label: "Sub-processors" },
     { href: "/legal/security", label: "Security" },
