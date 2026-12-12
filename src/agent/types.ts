@@ -40,6 +40,23 @@ export interface OwnerBackend {
   payments?: PaymentsBackend;
   /** Generated server code; missing where it can't run (demo, not configured). */
   functions?: FunctionsBackend;
+  /** The business's YouTube channel; missing where YouTube isn't offered (demo, not configured). */
+  youtube?: YoutubeBackend;
+}
+
+export interface YoutubeBackend {
+  /** Connection, newest totals, daily numbers for `days` days, newest videos, and the upload queue. */
+  overview(days: number): Promise<unknown>;
+  comments(q: { status?: "new" | "answered" | "hidden" | "done" | "all"; videoId?: string; limit?: number }): Promise<{ id: string; video_title: string | null; author_name: string | null; body: string; status: string; published_at: string | null; reply_count: number; like_count: number }[]>;
+  comment(id: string): Promise<{ author_name: string | null; body: string; video_title: string | null } | null>;
+  /** Only called after the owner confirmed (it posts publicly as the channel). */
+  reply(commentId: string, text: string): Promise<{ url: string | null }>;
+  /** Only called after the owner confirmed. */
+  hide(commentId: string): Promise<void>;
+  markDone(commentIds: string[]): Promise<number>;
+  /** Only called after the owner confirmed (it publishes a video). */
+  queueVideo(input: { title: string; description?: string; tags?: string[]; privacy: "public" | "unlisted" | "private"; publishAt?: string | null; madeForKids?: boolean | null; file: { path: string; name: string; size?: number; mime?: string }; recordTable?: string; recordId?: string }): Promise<{ id: string; status: string }>;
+  cancelUpload(postId: string): Promise<{ id: string; status: string }>;
 }
 
 /** Connection status the assistant sees in its setup note ("unavailable": not offered on this server). */

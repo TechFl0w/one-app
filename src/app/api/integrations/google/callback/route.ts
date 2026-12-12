@@ -6,7 +6,7 @@ import { googleRedirectUri, readState, saveConnection } from "@/server/googleCal
 /** Google sends the person back here after they allow access: keep the connection. */
 export async function GET(req: NextRequest) {
   const state = readState(req.nextUrl.searchParams.get("state") ?? "");
-  if (!state) return new Response("This link has expired — connect again from Settings › Integrations.", { status: 400 });
+  if (!state || state.purpose) return new Response("This link has expired — connect again from Settings › Integrations.", { status: 400 });
   const back = (msg: string) => NextResponse.redirect(`${state.origin}/b/${state.businessId}/settings/integrations?google=${msg}#calendar`);
   const code = req.nextUrl.searchParams.get("code");
   if (!code) return back("cancelled");

@@ -18,6 +18,10 @@ import { getClaims } from "@/lib/auth";
 import { mailchimpConfigured, contactSource } from "@/integrations/mailchimp";
 import { audiences as mailchimpAudiences, getStatus as mailchimpStatus } from "@/server/mailchimp";
 import { MailchimpCard } from "@/components/settings/MailchimpCard";
+import { YoutubeCard } from "@/components/settings/YoutubeCard";
+import { youtubeConfigured } from "@/integrations/youtube";
+import { youtubeStatus } from "@/server/youtube";
+import { disconnectYoutubeChannel, syncYoutube } from "../../youtube-actions";
 import { ListingGuides } from "@/components/settings/ListingGuides";
 import { listingProgress } from "@/integrations/listings";
 import { bookingPageUrl, ensureBookingPage } from "@/server/bookingPage";
@@ -48,6 +52,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
   const sp = await searchParams;
   const googleMsg = sp.google;
   const mailchimpMsg = typeof sp.mailchimp === "string" ? sp.mailchimp : undefined;
+  const youtubeMsg = typeof sp.youtube === "string" ? sp.youtube : undefined;
   const { supabase, blueprint: bp, userId } = await getBusinessContext(businessId);
   const base = `/b/${businessId}`;
   const { data: me } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId ?? "").maybeSingle();
@@ -82,6 +87,8 @@ export default async function IntegrationsPage({ params, searchParams }: { param
   const consentLabel = contacts?.consent ? bp.tables.find((t) => t.id === contacts.table)?.fields.find((f) => f.id === contacts.consent)?.label ?? null : null;
   const bookingPage = sc ? await ensureBookingPage(supabase, businessId, bp.business.name).catch(() => null) : null;
   const listings = listingProgress(bp);
+  const youtube = youtubeConfigured();
+  const ytStatus = youtube ? await youtubeStatus(admin, businessId).catch(() => null) : null;
 
   const connectHref = (personId: string | null) => `/api/integrations/google/start?business=${businessId}${personId ? `&person=${personId}` : ""}`;
 
@@ -139,6 +146,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
     { id: "accounting_csv", name: "Spreadsheet export", category: "Accounting", text: "Sent invoices as a spreadsheet for your accountant.", ...(invoices ? { href: "#accounting" } : {}) },
     { id: "google_business", name: "Google Business Profile", category: "Marketing", text: "A Book button on Google Maps and Search, and review requests.", href: "#google-business", action: "Set up" },
     { id: "instagram", name: "Instagram & Facebook", category: "Marketing", text: "Book from your profile and page. Messages in your inbox are coming.", href: "#instagram", action: "Set up" },
+    { id: "youtube", name: "YouTube", category: "Marketing", text: "Post videos, answer comments and see your channel’s stats.", ...(youtube ? { href: "#youtube" } : {}) },
     { id: "mailchimp", name: "Mailchimp", category: "Marketing", text: "Keep your mailing list in step with your clients.", ...(mailchimp ? { href: "#mailchimp" } : {}) },
     { id: "zapier", name: "Zapier / Make", category: "Automation", text: "Connect thousands of other apps with no code." },
     { id: "webhooks", name: "API & webhooks", category: "Automation", text: "Your own code and services, with API keys.", href: `${base}/settings/code` },
@@ -210,6 +218,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
     ...cards.filter((c) => c.health === "attention").map((c) => ({ name: c.title.split(" — ")[0], href: c.href ?? "#" })),
     ...googleConns.filter((c) => !c.ok).map((c) => ({ name: `Google Calendar${c.email ? ` (${c.email})` : ""}`, href: "#calendar" })),
     ...(mcStatus && !mcStatus.ok ? [{ name: "Mailchimp", href: "#mailchimp" }] : []),
+    ...(ytStatus && !ytStatus.ok ? [{ name: `YouTube${ytStatus.channel ? ` (${ytStatus.channel})` : ""}`, href: "#youtube" }] : []),
   ];
 
   return (
@@ -314,6 +323,18 @@ export default async function IntegrationsPage({ params, searchParams }: { param
           syncNow={syncMailchimpNow.bind(null, businessId)}
           disconnect={disconnectMailchimp.bind(null, businessId)}
           addConsentField={addMarketingConsentField.bind(null, businessId)}
+        />
+
+        <YoutubeCard
+          configured={youtube}
+          canManage={canManage}
+          connectHref={`/api/integrations/youtube/start?business=${businessId}`}
+          inboxHref={`${base}/youtube`}
+          status={ytStatus}
+          timezone={bp.business.timezone}
+          msg={youtubeMsg}
+          syncNow={syncYoutube.bind(null, businessId)}
+          disconnect={disconnectYoutubeChannel.bind(null, businessId)}
         />
 
         <ListingGuides

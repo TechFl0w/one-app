@@ -19,7 +19,8 @@ import { z } from "zod";
 import type Anthropic from "@anthropic-ai/sdk";
 import { FieldId, TableId, type Blueprint } from "@/schema/blueprint";
 import { OP_RISK, Operation } from "@/schema/changeSet";
-import { RecordFilter, RecordId } from "@/schema/records";
+import { FileList, FileValue, RecordFilter, RecordId } from "@/schema/records";
+import { isVideoFile } from "@/lib/files";
 import { previewChangeSet, type OpPreview } from "@/engine/changeSet";
 import { recordLabel } from "@/engine/blockData";
 import { makeInvoiceFromQuote, invoiceWork } from "@/engine/documents";
@@ -649,6 +650,104 @@ export const OWNER_TOOLS: OwnerTool[] = [
       await b.payments.cancelRecurring(i.payment_id);
       fx.changed = true;
       return { stopped: i.payment_id };
+    },
+  }),
+
+  tool({
+    name: "youtube_overview",
+    description: "The business's YouTube channel: whether it's connected and working, subscribers, total views, daily views / watch time / subscribers gained and lost for the last N days (default 28), the newest videos with their views, likes and comments, new comments waiting, and the upload queue. Use it for any question about the channel or how videos are doing.",
+    input: z.strictObject({ days: z.int().min(1).max(90).optional() }),
+    risk: "read",
+    run: async (b, i) => {
+      if (!b.youtube) return { note: "YouTube isn't available here." };
+      return b.youtube.overview(i.days ?? 28);
+    },
+  }),
+
+  tool({
+    name: "youtube_comments",
+    description: "Comments on the channel's videos (copied from YouTube every 15 minutes), newest first. status: new (default: waiting for an answer), answered, hidden, done, or all. Each has an id for youtube_comment_action.",
+    input: z.strictObject({ status: z.enum(["new", "answered", "hidden", "done", "all"]).optional(), video_id: z.string().max(40).optional(), limit: z.int().min(1).max(100).optional() }),
+    risk: "read",
+    run: async (b, i) => {
+      if (!b.youtube) return { note: "YouTube isn't available here." };
+      return { comments: await b.youtube.comments({ status: i.status ?? "new", videoId: i.video_id, limit: i.limit ?? 30 }) };
+    },
+  }),
+
+  tool({
+    name: "youtube_comment_action",
+    description: "Act on a YouTube comment: reply (posts publicly as the channel, in the owner's voice; needs text), hide (held for review, so viewers no longer see it; the owner can approve it again in YouTube Studio), or mark_done (only marks it handled in the inbox). Reply and hide need the owner's confirmation. Draft replies from the comment's words; never promise things the owner didn't say.",
+    input: z.strictObject({ comment_ids: z.array(z.uuid()).min(1).max(20), action: z.enum(["reply", "hide", "mark_done"]), text: z.string().min(1).max(2000).optional() }),
+    risk: (i) => (i.action === "mark_done" ? "safe" : "risky"),
+    describeWith: async (i, _bp, b) => {
+      const lines: string[] = [];
+      for (const id of i.comment_ids) {
+        const c = await b.youtube?.comment(id);
+        const who = c ? `${c.author_name ?? "someone"}'s comment “${c.body.slice(0, 80)}${c.body.length > 80 ? "…" : ""}”${c.video_title ? ` on “${c.video_title}”` : ""}` : `comment ${id.slice(0, 8)}`;
+        lines.push(i.action === "reply" ? `Reply publicly on YouTube to ${who}: “${i.text ?? ""}”` : `Hide ${who} on YouTube`);
+      }
+      return lines;
+    },
+    run: async (b, i, fx) => {
+      if (!b.youtube) throw new Error("YouTube isn’t available here.");
+      if (i.action === "mark_done") return { marked_done: await b.youtube.markDone(i.comment_ids) };
+      if (i.action === "reply" && !i.text?.trim()) throw new Error("A reply needs text.");
+      const done: unknown[] = [];
+      for (const id of i.comment_ids) {
+        if (i.action === "reply") done.push({ comment_id: id, replied: true, ...(await b.youtube.reply(id, i.text!)) });
+        else {
+          await b.youtube.hide(id);
+          done.push({ comment_id: id, hidden: true });
+        }
+      }
+      fx.changed = true;
+      return { done };
+    },
+  }),
+
+  tool({
+    name: "youtube_post_video",
+    description: "Upload a video to the business's YouTube channel from a record's file field (the video must already be in the app). privacy: public, unlisted or private; publish_at (ISO time with offset) schedules it — YouTube keeps it private and publishes it then. Title up to 100 characters, no < or >. Only set made_for_kids when the owner said whether it's made for kids. It goes up within minutes, a piece at a time. Always needs the owner's confirmation.",
+    input: z.strictObject({
+      table: TableId,
+      record_id: RecordId,
+      field: FieldId,
+      title: z.string().min(1).max(100),
+      description: z.string().max(5000).optional(),
+      tags: z.array(z.string().min(1).max(100)).max(30).optional(),
+      privacy: z.enum(["public", "unlisted", "private"]),
+      publish_at: z.iso.datetime({ offset: true }).optional(),
+      made_for_kids: z.boolean().optional(),
+    }),
+    risk: "risky",
+    describe: (i, bp) => [
+      `Upload “${i.title}” to YouTube as ${i.publish_at ? `a video that goes public ${localLabel(i.publish_at, bp.business.timezone)}` : i.privacy === "public" ? "a public video, right away" : `an ${i.privacy === "unlisted" ? "unlisted" : "private"} video`}`,
+    ],
+    run: async (b, i, fx) => {
+      if (!b.youtube) throw new Error("YouTube isn’t available here.");
+      const r = await b.getRecord(i.table, i.record_id);
+      const v = r.data[i.field];
+      const files = FileList.safeParse(v).success ? (v as FileValue[]) : FileValue.safeParse(v).success ? [v as FileValue] : [];
+      const file = [...files].reverse().find((f) => isVideoFile(f));
+      if (!file) throw new Error("That field has no video. Add the video to the record first.");
+      const post = await b.youtube.queueVideo({ title: i.title, description: i.description, tags: i.tags, privacy: i.privacy, publishAt: i.publish_at ?? null, madeForKids: i.made_for_kids ?? null, file, recordTable: i.table, recordId: i.record_id });
+      fx.changed = true;
+      return { queued: post.id, status: post.status, note: "It uploads within minutes; youtube_overview shows when it's on YouTube, with its link." };
+    },
+    report: () => "The video is queued and goes up to YouTube within a few minutes.",
+  }),
+
+  tool({
+    name: "youtube_cancel_upload",
+    description: "Stop a video that's waiting or still uploading to YouTube (from youtube_overview's upload queue). A video already on YouTube is changed in YouTube Studio instead.",
+    input: z.strictObject({ upload_id: z.uuid() }),
+    risk: "safe",
+    run: async (b, i, fx) => {
+      if (!b.youtube) throw new Error("YouTube isn’t available here.");
+      const r = await b.youtube.cancelUpload(i.upload_id);
+      fx.changed = true;
+      return { cancelled: r.id };
     },
   }),
 

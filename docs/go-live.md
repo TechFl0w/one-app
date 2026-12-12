@@ -114,10 +114,13 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
       configuration → `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_META_CONFIG_ID` (+ Twilio partner solution id).
 - [ ] Daily cap: `ONE_MAX_MESSAGES_PER_DAY` (default 300).
 
-## 7. Google Calendar and Mailchimp
+## 7. Google Calendar, YouTube and Mailchimp
 - [ ] Google Cloud: OAuth client (web), redirect URI `https://app.tailorwaves.com/api/integrations/google/callback`,
       authorised domain `tailorwaves.com`, scopes for Calendar. **Start OAuth verification now** — it takes
       weeks; until then only listed test users can connect. → `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`.
+- [ ] YouTube (same Google project): enable YouTube Data API v3 and YouTube Analytics API, add redirect URI
+      `https://app.tailorwaves.com/api/integrations/youtube/callback`, add the YouTube scopes to the consent
+      screen and include them in the verification. Request more quota before launch (10,000 units/day shared).
 - [ ] Mailchimp: register an app, redirect URI `https://app.tailorwaves.com/api/integrations/mailchimp/callback`
       → `MAILCHIMP_CLIENT_ID`, `MAILCHIMP_CLIENT_SECRET`.
 

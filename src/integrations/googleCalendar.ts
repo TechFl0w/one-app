@@ -7,13 +7,13 @@ export const GOOGLE_SCOPES = ["openid", "email", "https://www.googleapis.com/aut
 
 export const googleConfigured = () => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 
-/** The consent screen link; `state` comes back to the callback unchanged. */
-export function authUrl(redirectUri: string, state: string): string {
+/** The consent screen link; `state` comes back to the callback unchanged. YouTube asks its own scopes. */
+export function authUrl(redirectUri: string, state: string, scopes: string[] = GOOGLE_SCOPES): string {
   const q = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID ?? "",
     redirect_uri: redirectUri,
     response_type: "code",
-    scope: GOOGLE_SCOPES.join(" "),
+    scope: scopes.join(" "),
     access_type: "offline",
     // Always ask, so Google sends a refresh token even when the person connected before.
     prompt: "consent",

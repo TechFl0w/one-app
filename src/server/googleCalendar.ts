@@ -20,18 +20,18 @@ const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
 export const googleRedirectUri = (origin = appUrl()) => `${origin}/api/integrations/google/callback`;
 
 /** The sign-in round trip carries who is connecting what, signed so it can't be swapped. */
-export function signState(v: { businessId: string; personId: string | null; userId: string; origin: string }): string {
+export function signState(v: { businessId: string; personId: string | null; userId: string; origin: string; purpose?: "youtube" }): string {
   const body = Buffer.from(JSON.stringify({ ...v, at: Date.now() })).toString("base64url");
   const sig = createHmac("sha256", process.env.GOOGLE_CLIENT_SECRET ?? "").update(body).digest("base64url");
   return `${body}.${sig}`;
 }
-export function readState(state: string): { businessId: string; personId: string | null; userId: string; origin: string } | null {
+export function readState(state: string): { businessId: string; personId: string | null; userId: string; origin: string; purpose?: "youtube" } | null {
   const [body, sig] = state.split(".");
   // No secret, no state: an HMAC with an empty key could be forged by anyone.
   if (!body || !sig || !process.env.GOOGLE_CLIENT_SECRET) return null;
   const want = createHmac("sha256", process.env.GOOGLE_CLIENT_SECRET).update(body).digest("base64url");
   if (sig.length !== want.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
-  const v = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { businessId: string; personId: string | null; userId: string; origin: string; at: number };
+  const v = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { businessId: string; personId: string | null; userId: string; origin: string; purpose?: "youtube"; at: number };
   return Date.now() - v.at < 15 * 60_000 ? v : null;
 }
 

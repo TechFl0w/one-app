@@ -13,12 +13,16 @@ import { tenantDb } from "@/lib/supabase/tenant";
 import { createRecord, deleteRecord, getRecord, listRecords, updateRecord } from "./records";
 import { functionsAvailable, runFunction } from "./functions";
 import { getClaims } from "@/lib/auth";
+import { youtubeConfigured } from "@/integrations/youtube";
+import { cancelPost, getComment, hideComment, listComments, listPosts, markCommentsDone, queueVideo, replyComment, youtubeStats, youtubeStatus } from "./youtube";
+
+const youtubeStatsOrNull = (db: SupabaseClient, businessId: string, days: number) => youtubeStats(db, businessId, days).catch(() => null);
 
 async function requireManager(supabase: SupabaseClient, businessId: string) {
   const { data: claims } = await getClaims();
   const uid = (claims?.claims.sub as string | undefined) ?? "";
   const { data } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", uid).maybeSingle();
-  if (!data || !["owner", "admin"].includes(data.role)) throw new Error("Only owners and admins can handle payments");
+  if (!data || !["owner", "admin"].includes(data.role)) throw new Error("Only owners and admins can do this");
 }
 
 /**
@@ -106,6 +110,47 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
             await manager();
             const out = await runFunction(tenantDb(businessId), businessId, functionId, { trigger: "test", input });
             return out.ok ? { ok: true, value: out.value, logs: out.logs } : { ok: false, error: out.error, logs: out.logs };
+          },
+        }
+      : undefined,
+    youtube: youtubeConfigured()
+      ? {
+          // Channel data is server-only: owners and admins, through the service role for this business.
+          async overview(days) {
+            await manager();
+            const db = tenantDb(businessId);
+            const [status, stats, posts] = await Promise.all([youtubeStatus(db, businessId), youtubeStatsOrNull(db, businessId, days), listPosts(db, businessId, 10)]);
+            if (!status) return { connected: false, note: "YouTube isn’t connected. The owner connects the channel in Settings › Integrations › YouTube." };
+            return { connected: true, status, stats, uploads: posts };
+          },
+          async comments(q) {
+            await manager();
+            return listComments(tenantDb(businessId), businessId, q);
+          },
+          async comment(id) {
+            await manager();
+            return getComment(tenantDb(businessId), businessId, id);
+          },
+          async reply(commentId, text) {
+            await manager();
+            return replyComment(tenantDb(businessId), businessId, commentId, text);
+          },
+          async hide(commentId) {
+            await manager();
+            await hideComment(tenantDb(businessId), businessId, commentId);
+          },
+          async markDone(ids) {
+            await manager();
+            return markCommentsDone(tenantDb(businessId), businessId, ids);
+          },
+          async queueVideo(input) {
+            await manager();
+            const { data: claims } = await getClaims();
+            return queueVideo(tenantDb(businessId), businessId, { ...input, userId: (claims?.claims.sub as string | undefined) ?? null });
+          },
+          async cancelUpload(postId) {
+            await manager();
+            return cancelPost(tenantDb(businessId), postId);
           },
         }
       : undefined,
