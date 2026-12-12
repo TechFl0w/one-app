@@ -71,6 +71,7 @@ vi.mock("@/server/whatsapp");
 vi.mock("@/server/mailchimp");
 vi.mock("@/server/emailDomain");
 vi.mock("@/server/mcp");
+vi.mock("@/server/oauthClients");
 vi.mock("@/server/aiCredit");
 vi.mock("@/server/billingStripe");
 vi.mock("@/server/documents");
@@ -108,6 +109,7 @@ import * as whatsapp from "@/server/whatsapp";
 import * as mailchimp from "@/server/mailchimp";
 import * as emailDomain from "@/server/emailDomain";
 import * as mcp from "@/server/mcp";
+import * as oauthClients from "@/server/oauthClients";
 import * as aiCredit from "@/server/aiCredit";
 import * as billingStripe from "@/server/billingStripe";
 import * as ownerChat from "@/server/ownerChat";
@@ -152,6 +154,8 @@ const GUARDED: Record<string, Guarded> = {
   "marketing.disconnectMailchimp": viaTenant(() => marketing.disconnectMailchimp(BIZ)),
   "mcp.createTokenAction": viaSpy(mcp.createToken, () => mcpActions.createTokenAction(BIZ, "Claude")),
   "mcp.revokeTokenAction": viaSpy(mcp.revokeToken, () => mcpActions.revokeTokenAction(BIZ, "tok_1")),
+  "mcp.createOAuthClientAction": viaSpy(oauthClients.createOAuthClient, () => mcpActions.createOAuthClientAction(BIZ, "Muse", "https://agent.meta.ai/api/hatch/oauth/callback")),
+  "mcp.removeOAuthClientAction": viaSpy(oauthClients.removeOAuthClient, () => mcpActions.removeOAuthClientAction(BIZ, "oa_1")),
   "payment.paymentsOnboardingSecret": viaTenant(() => payment.paymentsOnboardingSecret(BIZ)),
   "payment.refreshPaymentsStatus": viaTenant(() => payment.refreshPaymentsStatus(BIZ)),
   "payment.createPaymentLink": viaSpy(payments.createCheckout, () => payment.createPaymentLink(BIZ, { amount: 10, description: "Deposit", repeat: "once" })),
