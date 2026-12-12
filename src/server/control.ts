@@ -5,6 +5,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { Blueprint, type Field } from "@/schema/blueprint";
 import { insightsFrom, learnedAdvice, withLearnedFields, type HistoryEntry, type Insight } from "@/engine/learning";
 import { getClaims, verifiedEmail } from "@/lib/auth";
+import { buildOverview, type Overview } from "@/engine/controlOverview";
+import { entitlementsFor, type SubscriptionRow } from "@/billing/entitlements";
+import { billingEnabled } from "@/billing/plans";
+import { freeAiAllowanceUsd } from "@/agent/models";
 import { builtNotice, groupRequests, type FeatureRequestRow, type RequestGroup, type RequestStatus } from "@/engine/featureRequests";
 
 /**
@@ -247,4 +251,66 @@ export async function setRequestStatus(topic: string, status: RequestStatus, res
     if (noticeError) console.error("built notices:", noticeError.message);
   }
   return { told: businesses.length };
+}
+
+/** Everything the Overview shows, for the last `days` days (and the period before, to compare). */
+export async function loadOverview(days: number): Promise<{ overview: Overview; requests: RequestGroup[]; integrity: { businessId: string; name: string; findings: number; checkedAt: string }[]; pastDue: { id: string; name: string; status: string }[] }> {
+  await requirePlatformAdmin();
+  const admin = createAdminClient();
+  const now = new Date();
+  const since = new Date(now.getTime() - (2 * days + 1) * 86_400_000).toISOString();
+  // Every row, a page at a time (the API returns at most 1,000 per request).
+  const all = async (page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>) => {
+    const rows: Record<string, unknown>[] = [];
+    for (let from = 0; from < 200_000; from += 1000) {
+      const { data, error } = await page(from, from + 999);
+      if (error) throw new Error(`Couldn’t load the overview: ${error.message}`);
+      rows.push(...((data ?? []) as Record<string, unknown>[]));
+      if ((data?.length ?? 0) < 1000) break;
+    }
+    return { data: rows };
+  };
+  const [biz, subs, daily, monthly, credits, checks, requests] = await Promise.all([
+    all((a, b) => admin.from("businesses").select("id, name, type, created_at").order("id").range(a, b)),
+    all((a, b) => admin.from("subscriptions").select("business_id, status, plan, trial_end, current_period_end, cancel_at_period_end").order("business_id").range(a, b)),
+    all((a, b) => admin.rpc("control_ai_daily", { p_since: since }).order("day").order("business_id").order("model").order("customer").range(a, b)),
+    all((a, b) => admin.rpc("control_ai_monthly").order("business_id").order("month").range(a, b)),
+    all((a, b) => admin.from("ai_credits").select("business_id, amount_usd, stripe_session_id, created_at").order("id").range(a, b)),
+    admin.from("integrity_checks").select("business_id, findings, checked_at").gt("findings", 0).order("findings", { ascending: false }).limit(20),
+    loadFeatureRequests(),
+  ]);
+  const businesses = (biz.data ?? []).map((b) => ({ id: b.id as string, name: b.name as string, type: b.type as string, createdAt: b.created_at as string }));
+  const names = new Map(businesses.map((b) => [b.id, b.name]));
+  const subRows = new Map((subs.data ?? []).map((s) => [s.business_id as string, s as unknown as SubscriptionRow]));
+  const enabled = billingEnabled();
+  const markup = Number(process.env.ONE_AI_CREDIT_MARKUP);
+  const overview = buildOverview({
+    now,
+    days,
+    businesses,
+    plans: new Map([...subRows].map(([id, s]) => [id, { plan: s.plan ?? null, status: s.status }])),
+    aiMonthlyFor: (id) => entitlementsFor(subRows.get(id) ?? null, { enabled }).aiMonthlyUsd,
+    aiDaily: ((daily.data ?? []) as Record<string, unknown>[]).map((r) => ({
+      day: String(r.day).slice(0, 10),
+      businessId: r.business_id as string,
+      model: r.model as string,
+      customer: !!r.customer,
+      turns: Number(r.turns),
+      inputTokens: Number(r.input_tokens),
+      outputTokens: Number(r.output_tokens),
+      cacheReadTokens: Number(r.cache_read_tokens),
+      cacheWriteTokens: Number(r.cache_write_tokens),
+      cost: Number(r.cost_usd),
+    })),
+    aiMonthly: ((monthly.data ?? []) as Record<string, unknown>[]).map((r) => ({ businessId: r.business_id as string, month: String(r.month).slice(0, 10), cost: Number(r.cost_usd) })),
+    credits: (credits.data ?? []).map((c) => ({ businessId: c.business_id as string, amount: Number(c.amount_usd), bought: !!c.stripe_session_id, createdAt: c.created_at as string })),
+    creditMarkup: Number.isFinite(markup) && markup >= 1 ? markup : 1,
+    legacyFree: freeAiAllowanceUsd(),
+  });
+  return {
+    overview,
+    requests,
+    integrity: (checks.data ?? []).map((c) => ({ businessId: c.business_id as string, name: names.get(c.business_id as string) ?? "—", findings: Number(c.findings), checkedAt: c.checked_at as string })),
+    pastDue: [...subRows].filter(([, s]) => ["past_due", "unpaid", "incomplete"].includes(s.status)).map(([id, s]) => ({ id, name: names.get(id) ?? "—", status: s.status })),
+  };
 }

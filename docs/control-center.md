@@ -3,7 +3,16 @@
 `/control` is for Tailor Waves' own team (signed-in users whose email is in `PLATFORM_ADMIN_EMAILS`;
 everyone else gets a 404).
 
-- **Apps**: every business, its size (pages, tables, custom screens, automations, records) and how
+- **Overview** (`/control`, the home; 7 / 30 / 90 days, compared with the period before):
+  businesses (new, using the assistant, by kind), plans (paying, trial, past due), AI spend per day
+  (owner assistant vs replies to customers), turns and cost per turn, cache share, spend by model,
+  the top 10 AI users with what's left of this month's allowance, AI credit bought (and what owners
+  paid, at `ONE_AI_CREDIT_MARKUP`) vs given by the team, who is out of credit or under 20%, and a
+  "Needs attention" list (open requests, out of credit, failed payments, data-check findings).
+  AI use is summed in the database (`control_ai_daily`, `control_ai_monthly`, service role only);
+  the numbers are built in `engine/controlOverview.ts` (tested). Spend is our estimate from token
+  counts (`ai_usage.cost_usd`), not Anthropic's invoice.
+- **Apps** (`/control/apps`): every business, its size (pages, tables, custom screens, automations, records) and how
   much its owner and the assistant changed it after setup.
 - **An app**: its pages as layout sketches, its data model and automations, and every change since
   setup (owner / assistant / undo). **Open with sample data** runs the real app (same pages, blocks

@@ -21,6 +21,9 @@
   --info: #2c5aa8;
   --warn: #a0660a;
   --bad: #b4352a;
+  /* Two-series charts (validated for colour-blind separation on --card, light and dark). */
+  --chart-1: #0f8a5f;
+  --chart-2: #2c5aa8;
   /* How much of a choice's own colour its badge text keeps (the rest is ink, for contrast). */
   --badge-mix: 82%;
   /* Overridable by the business's theme (ThemeStyle). */
@@ -48,6 +51,8 @@
   --info: #7ea6ec;
   --warn: #e0a743;
   --bad: #ef7d70;
+  --chart-1: #3fa77f;
+  --chart-2: #6f97e2;
   --badge-mix: 55%;
   color-scheme: dark;
 }
@@ -69,6 +74,8 @@
   --color-info: var(--info);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
   --font-sans: var(--font-body);
   --font-mono: var(--font-figures), ui-monospace, monospace;
   --radius-card: var(--card-radius);

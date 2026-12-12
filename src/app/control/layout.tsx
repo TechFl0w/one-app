@@ -14,6 +14,9 @@ export default async function ControlLayout({ children }: LayoutProps<"/control"
           Tailor Waves · Control center
         </Link>
         <Link href="/control" className="rounded-md px-3 py-1 hover:bg-ground/10">
+          Overview
+        </Link>
+        <Link href="/control/apps" className="rounded-md px-3 py-1 hover:bg-ground/10">
           Apps
         </Link>
         <Link href="/control/learning" className="rounded-md px-3 py-1 hover:bg-ground/10">

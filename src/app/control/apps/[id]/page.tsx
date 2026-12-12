@@ -17,7 +17,7 @@ export default async function ControlApp({ params }: PageProps<"/control/apps/[i
     <main className="mx-auto w-full max-w-[1400px] flex-1 space-y-5 px-4 py-6 md:px-8">
       <div className="flex flex-wrap items-end gap-4">
         <div className="mr-auto">
-          <Link href="/control" className="text-sm text-muted hover:text-ink">‹ Apps</Link>
+          <Link href="/control/apps" className="text-sm text-muted hover:text-ink">‹ Apps</Link>
           <h1 className="text-[22px] font-semibold tracking-[-0.02em]">{business.name}</h1>
           <p className="mt-0.5 text-[13px] text-muted">
             {business.type} · created {when(business.created_at)} · version {bp.version} · {bp.tables.length} tables · {bp.components?.length ?? 0} custom screens · {bp.documents?.length ?? 0} documents

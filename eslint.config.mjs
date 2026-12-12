@@ -23,7 +23,6 @@ const RAW_ADMIN_CLIENT = [
   "src/app/api/webhooks/resend/route.ts",
   "src/app/api/webhooks/stripe/route.ts",
   "src/app/api/webhooks/twilio/route.ts",
-  "src/app/control/page.tsx",
   "src/server/account.ts",
   "src/server/bookingLinks.ts",
   "src/server/bookingPage.ts",
