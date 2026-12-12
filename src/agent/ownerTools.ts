@@ -57,6 +57,8 @@ export interface ToolEffects {
   plan?: BuildPlan;
   /** An API key the owner is asked to paste into a secure box in the chat. */
   keyRequest?: KeyRequest;
+  /** report_missing_feature ran this turn (the check after the turn then has nothing to do). */
+  reportedFeature?: boolean;
 }
 
 export interface OwnerTool<I = unknown> {
@@ -505,7 +507,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
     description:
       "Pass on to the Tailor Waves team something the owner wants that the app can't do yet, so it can be built. Call it whenever you have to say no or only half-do a request because of a platform limit: " +
       "an outside service you can't connect (it needs a sign-in with that service (OAuth), takes its key in the URL, has no API, needs a file or protocol the sandbox can't reach…), a building block, field type, view, automation trigger or kit/server-kit function that doesn't exist, or a limit (time, size) that blocks it. " +
-      "Also when the owner says they wish the app did something. Not for things you can build yourself with blocks, components or server code. " +
+      "Also when the owner says they wish the app did something. Do it yourself, every time: never ask the owner whether to pass it on or tell them to file a request. Not for things you can build yourself with blocks, components or server code. " +
       "Then tell the owner in one sentence that you've passed it on to the team. Write topic short and generic (the service's name for integrations, e.g. \"Instagram\"; otherwise a 2-4 word feature name, e.g. \"Recurring invoices\"), " +
       "and detail/blocker without names, contact details or other personal data.",
     input: z.strictObject({
@@ -515,7 +517,8 @@ export const OWNER_TOOLS: OwnerTool[] = [
       blocker: z.string().max(300).optional().describe("Why it can't be done now (the missing piece)."),
     }),
     risk: "read",
-    run: async (b, i) => {
+    run: async (b, i, fx) => {
+      fx.reportedFeature = true;
       if (!b.featureRequests) return { passedOn: false, note: "Requests can’t be passed on from here; just tell the owner it isn’t possible yet." };
       const r = await b.featureRequests.report({ kind: i.kind, topic: i.topic.trim(), detail: i.detail.trim(), ...(i.blocker?.trim() ? { blocker: i.blocker.trim() } : {}) });
       return r.alreadyAsked ? { passedOn: true, note: "This business already asked for it; the team has it." } : { passedOn: true };

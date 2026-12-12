@@ -287,6 +287,15 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   const startBuild = useEffectEvent(() => {
     if (mode.kind !== "server") return;
     const url = new URL(window.location.href);
+    // A notice's "Ask the assistant" link (?assistant=1): open a fresh chat, where the assistant brings up the news.
+    if (url.searchParams.get("assistant")) {
+      url.searchParams.delete("assistant");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      setChatId(null);
+      setTranscript([]);
+      setOpen(true);
+      return;
+    }
     const about = url.searchParams.get("build")?.trim();
     if (!about) return;
     url.searchParams.delete("build");

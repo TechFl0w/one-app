@@ -23,6 +23,7 @@ describe.skipIf(!testDbUrl)("feature requests", () => {
     await t.asCommit(owner, (c) => c.query(add(), [biz]));
     await expect(t.as(staff, (c) => c.query(add(), [biz]))).rejects.toThrow(/row-level security/);
     await expect(t.as(owner, (c) => c.query(add("done"), [biz]))).rejects.toThrow(/row-level security/);
+    await expect(t.as(owner, (c) => c.query("insert into public.feature_requests (business_id, kind, topic, detail, resolution) values ($1, 'feature', 'X thing', 'y', 'built!')", [biz]))).rejects.toThrow(/row-level security/);
   });
 
   it("doesn't let owners change or delete them", async () => {

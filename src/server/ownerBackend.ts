@@ -10,6 +10,7 @@ import { commitChangeSet, conversionNotes, getCurrentBlueprint, loadFieldConvers
 import { createCheckout, cancelSubscription, getAccount, refundPayment, stripeConfigured } from "./payments";
 import { connectionsFrom } from "@/agent/connections";
 import { tenantDb } from "@/lib/supabase/tenant";
+import { builtNewsFrom } from "@/engine/featureRequests";
 import { createRecord, deleteRecord, getRecord, listRecords, updateRecord } from "./records";
 import { functionsAvailable, runFunction } from "./functions";
 import { getClaims } from "@/lib/auth";
@@ -102,9 +103,20 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
         const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
         const { data: same } = await db.from("feature_requests").select("id").eq("business_id", businessId).ilike("topic", r.topic.replace(/[%_\\]/g, "\\$&")).in("status", ["new", "planned"]).gte("created_at", since).limit(1);
         if (same?.length) return { alreadyAsked: true };
-        const { error } = await db.from("feature_requests").insert({ business_id: businessId, channel: opts.channel ?? "chat", kind: r.kind, topic: r.topic, detail: r.detail, blocker: r.blocker ?? null });
+        const { error } = await db.from("feature_requests").insert({ business_id: businessId, channel: opts.channel ?? "chat", source: r.source ?? "assistant", kind: r.kind, topic: r.topic, detail: r.detail, blocker: r.blocker ?? null });
         if (error) throw new Error(`Couldn’t pass it on: ${error.message}`);
         return { alreadyAsked: false };
+      },
+      async builtNews() {
+        await manager();
+        const since = new Date(Date.now() - 60 * 86_400_000).toISOString();
+        const { data } = await tenantDb(businessId).from("feature_requests").select("id, topic, resolution").eq("business_id", businessId).eq("status", "done").is("told_at", null).gte("decided_at", since).limit(20);
+        return builtNewsFrom((data ?? []) as { id: string; topic: string; resolution: string | null }[]);
+      },
+      async markTold(ids) {
+        if (!ids.length) return;
+        await manager();
+        await tenantDb(businessId).from("feature_requests").update({ told_at: new Date().toISOString() }).eq("business_id", businessId).in("id", ids).is("told_at", null);
       },
     },
     functions: functionsAvailable()

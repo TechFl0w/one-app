@@ -7,12 +7,12 @@ import { errorResult, okResult } from "@/engine/commit";
 import { buildRecordQuery, linkedIds, projectData, RecordError, tableOrThrow, validateRecordInput } from "@/engine/records";
 import { memoryQuery } from "@/engine/store";
 import { addComputed, queryWithComputed } from "@/engine/computed";
-import type { FeatureRequest, OwnerBackend } from "./types";
+import type { BuiltNews, FeatureRequest, OwnerBackend } from "./types";
 import { recordUpdateIsRisky } from "@/engine/risk";
 
 /** OwnerBackend over in-memory state, with the same validation as the real one. Demo + tests. */
 export function memoryBackend(initial: { blueprint: Blueprint; records: RecordRow[] }, newId = () => crypto.randomUUID()) {
-  const state = { blueprint: initial.blueprint, records: [...initial.records], featureRequests: [] as FeatureRequest[] };
+  const state = { blueprint: initial.blueprint, records: [...initial.records], featureRequests: [] as FeatureRequest[], builtNews: [] as BuiltNews[], told: [] as string[] };
   const find = (tableId: string, id: string) => {
     const r = state.records.find((x) => x.tableId === tableId && x.id === id);
     if (!r) throw new RecordError("not_found", "Record not found");
@@ -80,6 +80,10 @@ export function memoryBackend(initial: { blueprint: Blueprint; records: RecordRo
         if (state.featureRequests.some((x) => x.topic.toLowerCase() === r.topic.toLowerCase())) return { alreadyAsked: true };
         state.featureRequests.push(r);
         return { alreadyAsked: false };
+      },
+      builtNews: async () => state.builtNews.filter((n) => !n.ids.some((id) => state.told.includes(id))),
+      async markTold(ids) {
+        state.told.push(...ids);
       },
     },
   };

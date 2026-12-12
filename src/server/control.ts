@@ -5,7 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { Blueprint, type Field } from "@/schema/blueprint";
 import { insightsFrom, learnedAdvice, withLearnedFields, type HistoryEntry, type Insight } from "@/engine/learning";
 import { getClaims, verifiedEmail } from "@/lib/auth";
-import { groupRequests, type FeatureRequestRow, type RequestGroup, type RequestStatus } from "@/engine/featureRequests";
+import { builtNotice, groupRequests, type FeatureRequestRow, type RequestGroup, type RequestStatus } from "@/engine/featureRequests";
 
 /**
  * The control center: Tailor Waves' own people see every app their users built (setup only — never
@@ -207,7 +207,7 @@ export async function loadFeatureRequests(): Promise<RequestGroup[]> {
   await requirePlatformAdmin();
   const admin = createAdminClient();
   const [{ data: rows, error }, { data: votes }] = await Promise.all([
-    admin.from("feature_requests").select("id, business_id, channel, kind, topic, detail, blocker, status, created_at, businesses(name, type)").order("created_at", { ascending: false }).limit(2000),
+    admin.from("feature_requests").select("id, business_id, channel, source, kind, topic, detail, blocker, status, resolution, told_at, created_at, businesses(name, type)").order("created_at", { ascending: false }).limit(2000),
     admin.from("integration_requests").select("integration"),
   ]);
   if (error) throw new Error(`Couldn’t load requests: ${error.message}`);
@@ -215,15 +215,36 @@ export async function loadFeatureRequests(): Promise<RequestGroup[]> {
   return groupRequests(
     (rows ?? []).map((r) => {
       const b = (Array.isArray(r.businesses) ? r.businesses[0] : r.businesses) as { name?: string; type?: string } | null;
-      return { id: r.id, businessId: r.business_id, businessName: b?.name ?? "—", businessType: b?.type ?? "—", channel: r.channel, kind: r.kind, topic: r.topic, detail: r.detail, blocker: r.blocker, status: r.status, createdAt: r.created_at } as FeatureRequestRow;
+      return { id: r.id, businessId: r.business_id, businessName: b?.name ?? "—", businessType: b?.type ?? "—", channel: r.channel, kind: r.kind, topic: r.topic, detail: r.detail, blocker: r.blocker, status: r.status, createdAt: r.created_at, source: r.source, resolution: r.resolution, toldAt: r.told_at } as FeatureRequestRow;
     }),
     catalog,
   );
 }
 
-/** Sets the status of every request with this topic (planned / done / declined, or back to new). */
-export async function setRequestStatus(topic: string, status: RequestStatus) {
+/**
+ * Sets the status of every request with this topic (planned / done / declined, or back to new).
+ * Built ("done"): every business that asked and wasn't told yet gets a notice, and its assistant
+ * mentions it in the next chat. Returns how many businesses were told.
+ */
+export async function setRequestStatus(topic: string, status: RequestStatus, resolution?: string): Promise<{ told: number }> {
   await requirePlatformAdmin();
-  const { error } = await createAdminClient().from("feature_requests").update({ status }).ilike("topic", topic.trim().replace(/[%_\\]/g, "\\$&"));
+  const admin = createAdminClient();
+  const match = topic.trim().replace(/[%_\\]/g, "\\$&");
+  const note = resolution?.trim().slice(0, 300) || null;
+  const { data: before, error: readError } = await admin.from("feature_requests").select("business_id, status").ilike("topic", match);
+  if (readError) throw new Error(readError.message);
+  const decided = status === "new" ? { decided_at: null, resolution: null, told_at: null } : { decided_at: new Date().toISOString(), ...(status === "done" ? { resolution: note } : {}) };
+  const { error } = await admin.from("feature_requests").update({ status, ...decided }).ilike("topic", match).neq("status", status);
   if (error) throw new Error(error.message);
+  if (status !== "done") return { told: 0 };
+  const businesses = [...new Set((before ?? []).filter((r) => r.status !== "done").map((r) => r.business_id as string))];
+  if (businesses.length) {
+    const n = builtNotice(topic, note);
+    const { error: noticeError } = await admin.from("notifications").upsert(
+      businesses.map((business_id) => ({ business_id, key: n.key, message: n.message, link: n.link })),
+      { onConflict: "business_id,key", ignoreDuplicates: true },
+    );
+    if (noticeError) console.error("built notices:", noticeError.message);
+  }
+  return { told: businesses.length };
 }

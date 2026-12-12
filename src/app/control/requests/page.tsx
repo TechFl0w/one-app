@@ -63,7 +63,7 @@ export default async function Requests({ searchParams }: PageProps<"/control/req
                 </span>
               </span>
               <span className="num text-[20px] font-semibold tabular-nums">{g.businesses + g.catalogVotes}</span>
-              {g.requests.length > 0 && <Status topic={g.topic} status={g.status} />}
+              {g.requests.length > 0 && <Status topic={g.topic} status={g.status} waiting={new Set(g.requests.filter((r) => r.status !== "done").map((r) => r.businessId)).size} />}
             </summary>
             {g.requests.length > 0 && (
               <ul className="divide-y divide-line-soft border-t border-line">
@@ -71,8 +71,9 @@ export default async function Requests({ searchParams }: PageProps<"/control/req
                   <li key={r.id} className="px-4 py-2.5 text-sm">
                     <p>{r.detail}</p>
                     {r.blocker && <p className="mt-0.5 text-[13px] text-muted">Blocked by: {r.blocker}</p>}
+                    {r.resolution && <p className="mt-0.5 text-[13px] text-accent">Told owners: {r.resolution}</p>}
                     <p className="mt-1 text-xs text-faint">
-                      <a href={`/control/apps/${r.businessId}`} className="hover:text-ink hover:underline">{r.businessName}</a> · {r.businessType} · {r.channel === "mcp" ? "AI app (MCP)" : "chat"} · <span className="num">{day(r.createdAt)}</span>
+                      <a href={`/control/apps/${r.businessId}`} className="hover:text-ink hover:underline">{r.businessName}</a> · {r.businessType} · {r.channel === "mcp" ? "AI app (MCP)" : "chat"} · {r.source === "detected" ? "picked up automatically" : "passed on by the assistant"}{r.toldAt ? " · owner told in chat" : ""} · <span className="num">{day(r.createdAt)}</span>
                     </p>
                   </li>
                 ))}

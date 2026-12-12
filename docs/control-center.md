@@ -30,6 +30,15 @@ Over time, patterns that keep coming up should also be built into the template c
   add for their own business; only the platform sets the status), one per business and topic per 90
   days. Topics are short and generic ("Instagram", "Recurring invoices") so businesses group; no
   personal details in the text.
+- **Owners never file requests.** Besides the tool, a check runs after every turn whose reply says
+  something isn't possible (English/Dutch pattern, `agent/missingFeature.ts`) and where the assistant
+  didn't report it: one small forced-tool call decides whether it was a platform limit (not a
+  question, missing data or permission) and records it with `source = 'detected'`; the reply then
+  ends with "I've passed this on… I'll let you know here when it's possible."
 - **Requests** (`/control/requests`) groups them by topic, ranked by how many businesses asked, plus
   "I want this" votes from Settings › Integrations (`integration_requests`). Open a row for each
   owner's wording and what blocked it; set the status (New / Planned / Built / Not doing).
+- **Telling owners when it's built.** Choosing **Built** asks for a short message to owners. Every
+  business that asked gets a notice ("Now possible: … ", linking to `?assistant=1`, which opens a
+  fresh chat), and for 60 days its assistant gets the news with the owner's next message and opens
+  its reply with it, once (`told_at`).

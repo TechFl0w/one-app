@@ -387,6 +387,55 @@ describe("passing on what the app can't do", () => {
   });
 });
 
+describe("picking up limits without anyone asking", () => {
+  const verdict = (input: unknown) => msg([{ type: "tool_use", id: "v", name: "verdict", input } as Block], "tool_use");
+
+  it("records a \"can't\" the assistant didn't pass on, and tells the owner", async () => {
+    const { backend, state } = setup();
+    const { model, requests } = scripted(
+      say("I can’t connect to Instagram — it needs a sign-in with Instagram, which isn’t supported yet."),
+      verdict({ missing: true, kind: "integration", topic: "Instagram", detail: "Post photos of finished work to Instagram", blocker: "Instagram sign-in (OAuth)" }),
+    );
+    const r = await runOwnerTurn({ backend, history: [], message: "post my photos to instagram every friday", model, newId: () => "x" });
+    expect(state.featureRequests).toEqual([{ kind: "integration", topic: "Instagram", detail: "Post photos of finished work to Instagram", blocker: "Instagram sign-in (OAuth)", source: "detected" }]);
+    expect(r.response.text).toMatch(/passed this on to the Tailor Waves team/);
+    expect(requests[1].tool_choice).toEqual({ type: "tool", name: "verdict" });
+    expect(JSON.stringify(requests[1].messages)).toContain("post my photos to instagram");
+    expect(r.usage.requests).toBe(2);
+  });
+
+  it("records nothing when the check says it isn't a platform limit", async () => {
+    const { backend, state } = setup();
+    const { model } = scripted(say("I can’t find a client called Jo — which one do you mean?"), verdict({ missing: false }));
+    const r = await runOwnerTurn({ backend, history: [], message: "book Jo in", model, newId: () => "x" });
+    expect(state.featureRequests).toEqual([]);
+    expect(r.response.text).not.toMatch(/passed this on/);
+  });
+
+  it("skips the check when nothing sounds impossible or the assistant already reported it", async () => {
+    const { backend } = setup();
+    const a = scripted(say("Done — the field is added."));
+    await runOwnerTurn({ backend, history: [], message: "add a field", model: a.model, newId: () => "x" });
+    expect(a.requests).toHaveLength(1);
+    const b = scripted(call("report_missing_feature", { kind: "integration", topic: "TikTok", detail: "Post videos" }), say("That isn’t possible yet; I’ve passed it on."));
+    await runOwnerTurn({ backend, history: [], message: "post to tiktok", model: b.model, newId: () => "x" });
+    expect(b.requests).toHaveLength(2);
+  });
+
+  it("tells the owner once when something they wanted is built", async () => {
+    const { backend, state } = setup();
+    state.builtNews = [{ ids: ["r1", "r2"], topic: "Instagram", resolution: "Ask the assistant to connect Instagram." }];
+    const first = scripted(say("Good news: Instagram works now!"));
+    await runOwnerTurn({ backend, history: [], message: "hi", model: first.model, newId: () => "x" });
+    expect(JSON.stringify(first.requests[0].messages)).toContain("Good news to pass on");
+    expect(JSON.stringify(first.requests[0].messages)).toContain("Instagram: Ask the assistant to connect Instagram.");
+    expect(state.told).toEqual(["r1", "r2"]);
+    const again = scripted(say("Hello"));
+    await runOwnerTurn({ backend, history: [], message: "hi", model: again.model, newId: () => "x" });
+    expect(JSON.stringify(again.requests[0].messages)).not.toContain("Good news to pass on");
+  });
+});
+
 describe("designs in the chat", () => {
   it("sends attached images to the model, applies a theme, and keeps images out of stored history", async () => {
     const { withoutImages } = await import("./ownerAgent");

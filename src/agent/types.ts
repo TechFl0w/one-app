@@ -52,11 +52,24 @@ export interface FeatureRequest {
   detail: string;
   /** Why it couldn't be done. */
   blocker?: string;
+  /** "detected": caught by the check after a turn that ended in a "can't" (the assistant didn't report it). */
+  source?: "assistant" | "detected";
+}
+
+/** Something this business wanted that the team has since built, not yet mentioned in a chat. */
+export interface BuiltNews {
+  ids: string[];
+  topic: string;
+  /** The team's message to owners ("Ask the assistant to connect Instagram"). */
+  resolution: string | null;
 }
 
 export interface FeatureRequestsBackend {
   /** Records the request; `alreadyAsked` when this business asked for the same topic recently (nothing is added). */
   report(request: FeatureRequest): Promise<{ alreadyAsked: boolean }>;
+  /** Requests of this business the team marked built and nobody told the owner about in a chat yet. */
+  builtNews?(): Promise<BuiltNews[]>;
+  markTold?(ids: string[]): Promise<void>;
 }
 
 /** Connection status the assistant sees in its setup note ("unavailable": not offered on this server). */

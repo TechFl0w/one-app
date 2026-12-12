@@ -9,6 +9,7 @@ import { SERVER_KIT_DTS } from "@/codegen/serverKitTypes";
 import { executeOwnerTool, OWNER_TOOLS, ownerToolDefinitions, type ToolEffects } from "./ownerTools";
 import type { AgentResponse, Connections, OwnerBackend, PendingAction } from "./types";
 import { ALLOWANCE_USED_TEXT, aiModelInfo, defaultAiModel, resolveAiModel } from "./models";
+import { detectMissingFeature, looksLikeLimit, NOTED_TEXT } from "./missingFeature";
 
 /**
  * The owner agent: a manual tool-use loop over OWNER_TOOLS. Who is talking is decided by the
@@ -368,6 +369,8 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   // Read once per turn: a connection made mid-turn shows up on the next message.
   const connections = backend.connections ? await backend.connections().catch(() => null) : null;
   const siteLinks = backend.siteLinks ? await backend.siteLinks().catch(() => null) : null;
+  // Things this business wanted that the team has built since: the assistant tells the owner once.
+  const news = backend.featureRequests?.builtNews ? await backend.featureRequests.builtNews().catch(() => []) : [];
   const newContent: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map((im) => ({ type: "image" as const, source: { type: "base64" as const, media_type: im.mediaType, data: im.data } })),
     { type: "text" as const, text: userText },
@@ -376,6 +379,9 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
     { type: "text" as const, text: setupNote(bp, now, connections, siteLinks) },
     // What owners of this kind of business went on to change (approved learnings), when there is any.
     ...(learned ? [{ type: "text" as const, text: learned }] : []),
+    ...(news.length
+      ? [{ type: "text" as const, text: `[Good news to pass on: the Tailor Waves team built something this business wanted before. Start your reply by telling the owner in a sentence or two, then answer their message; offer to set it up.\n${news.map((n) => `- ${n.topic}${n.resolution ? `: ${n.resolution}` : ""}`).join("\n")}]` }]
+      : []),
   ];
   // A turn that stopped right after tool results leaves a user message last; add to it (roles alternate).
   const last = input.history.at(-1);
@@ -459,6 +465,29 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   }
 
   if (!text) text = pending.length ? "Please confirm below." : "Done.";
+
+  if (news.length) await backend.featureRequests?.markTold?.(news.flatMap((n) => n.ids)).catch(() => undefined);
+
+  // Owners never file feature requests: a turn that ended in a "can't" the assistant didn't pass on
+  // itself gets one small check, and a real platform limit is recorded (and the owner told so).
+  if (backend.featureRequests && !effects.reportedFeature && !allowanceUsed && !input.message.startsWith("[") && looksLikeLimit(text)) {
+    try {
+      const { request, usage: u } = await detectMissingFeature(model, modelId, input.message, text);
+      if (u) {
+        usage.requests++;
+        usage.inputTokens += u.input_tokens ?? 0;
+        usage.outputTokens += u.output_tokens ?? 0;
+      }
+      if (request && !(await backend.featureRequests.report(request)).alreadyAsked) {
+        text = `${text}\n\n${NOTED_TEXT}`;
+        // The model's own history says it too, so it won't promise something else later.
+        const last = messages.at(-1);
+        if (last?.role === "assistant" && Array.isArray(last.content)) last.content = [...last.content, { type: "text", text: NOTED_TEXT }];
+      }
+    } catch (e) {
+      console.error("missing-feature check:", e);
+    }
+  }
 
   const response: AgentResponse = { text, changed: !!effects.changed };
   if (effects.verify?.length) response.verify = effects.verify;

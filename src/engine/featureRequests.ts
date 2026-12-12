@@ -14,6 +14,9 @@ export interface FeatureRequestRow {
   blocker: string | null;
   status: RequestStatus;
   createdAt: string;
+  source?: "assistant" | "detected";
+  resolution?: string | null;
+  toldAt?: string | null;
 }
 
 export interface RequestGroup {
@@ -60,4 +63,24 @@ export function groupRequests(rows: FeatureRequestRow[], catalog: { integration:
   }
   const open = (s: RequestStatus) => (s === "new" || s === "planned" ? 0 : 1);
   return [...groups.values()].sort((a, b) => open(a.status) - open(b.status) || b.businesses - a.businesses || b.catalogVotes - a.catalogVotes || b.latest.localeCompare(a.latest));
+}
+
+/** One piece of "it's built" news per topic (a business may have asked more than once). */
+export function builtNewsFrom(rows: { id: string; topic: string; resolution: string | null }[]): { ids: string[]; topic: string; resolution: string | null }[] {
+  const by = new Map<string, { ids: string[]; topic: string; resolution: string | null }>();
+  for (const r of rows) {
+    const k = topicKey(r.topic);
+    const n = by.get(k);
+    if (n) {
+      n.ids.push(r.id);
+      n.resolution ??= r.resolution;
+    } else by.set(k, { ids: [r.id], topic: r.topic.trim(), resolution: r.resolution });
+  }
+  return [...by.values()];
+}
+
+/** The owner notice when a topic they asked for is built. */
+export function builtNotice(topic: string, resolution: string | null): { key: string; message: string; link: { page: "assistant" } } {
+  const msg = resolution?.trim() || "Ask the assistant to set it up.";
+  return { key: `built:${topicKey(topic).replace(/[^a-z0-9]+/g, "-").slice(0, 60)}`, message: `Now possible: ${topic.trim()}, which you wanted earlier. ${msg}`, link: { page: "assistant" } };
 }
