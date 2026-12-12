@@ -25,8 +25,8 @@ Business verification: done (Building Waves).
 
 | Field | Value |
 |---|---|
-| Display name | Must match the product name on the privacy policy: **Tailor Waves** (the pages say Tailor Waves). If the app should be called One App, the legal pages need the same name first. No "Facebook", "FB", "Insta" or Meta logos. |
-| App icon | `app-icon-1024-T.png` (Tailor Waves) or `app-icon-1024-1.png` (matches the current browser-tab icon). 1024 × 1024 PNG. |
+| Display name | **Tailor Waves** (matches the privacy policy and the brand you'll promote). No "Facebook", "FB", "Insta" or Meta logos. |
+| App icon | `app-icon-1024-T.png` (1024 × 1024 PNG, white T on forest green) |
 | Category | **Business and Pages** |
 | App purpose | **Clients** (other businesses and creators use it, not only Building Waves) |
 | Privacy policy URL | `https://<app address>/legal/privacy` |
