@@ -48,7 +48,7 @@ describe("owner agent", () => {
     expect(req.cache_control).toEqual({ type: "ephemeral" });
     expect(JSON.stringify(req.messages[0].content)).toContain('blk_cal calendar \\"Today’s calendar\\" from tbl_bookings');
     expect(req.tools!.map((t) => (t as Anthropic.Beta.BetaTool).name)).toEqual([
-      "query_records", "get_record", "create_record", "update_record", "delete_record", "change_setup", "write_component", "plan_build", "read_component", "edit_component", "write_function", "read_function", "list_api_keys", "request_api_key", "test_function", "create_invoice_from_quote", "invoice_work", "find_free_times", "book_appointment", "create_payment_link",
+      "query_records", "get_record", "create_record", "update_record", "delete_record", "change_setup", "write_component", "plan_build", "read_component", "edit_component", "write_function", "read_function", "list_api_keys", "request_api_key", "report_missing_feature", "test_function", "create_invoice_from_quote", "invoice_work", "find_free_times", "book_appointment", "create_payment_link",
       "site_activity", "domain_status", "list_payments", "refund_payment", "cancel_recurring_charge", "explain_automation",
     ]);
     expect(JSON.stringify(req.messages[0].content)).toContain('looking at page \\"Today\\" (pg_today)');
@@ -364,6 +364,26 @@ describe("asking for an API key", () => {
     b2.functions = backend.functions;
     const s2 = scripted(call("request_api_key", { service: "Acme", host: "api.acme.io" }), say("ok"));
     expect((await runOwnerTurn({ backend: b2, history: [], message: "x", model: s2.model, newId: () => "x" })).response.keyRequest).toMatchObject({ header: "Authorization", prefix: "Bearer " });
+  });
+});
+
+describe("passing on what the app can't do", () => {
+  it("records the request once per topic and needs no confirmation", async () => {
+    const { backend, state } = setup();
+    const input = { kind: "integration", topic: "Instagram", detail: "Post finished work to Instagram automatically", blocker: "Instagram needs a sign-in with Instagram (OAuth)" };
+    const { model, requests } = scripted(call("report_missing_feature", input, "t1"), call("report_missing_feature", { ...input, topic: "instagram" }, "t2"), say("I’ve passed this on to the team."));
+    const r = await runOwnerTurn({ backend, history: [], message: "post my photos to instagram", model, newId: () => "x" });
+    expect(r.pending).toEqual([]);
+    expect(state.featureRequests).toEqual([input]);
+    expect(JSON.parse(lastToolResult(requests[1]).content)).toEqual({ passedOn: true });
+    expect(JSON.parse(lastToolResult(requests[2]).content).note).toMatch(/already asked/);
+  });
+
+  it("rejects unknown kinds", async () => {
+    const { backend } = setup();
+    const { model, requests } = scripted(call("report_missing_feature", { kind: "bug", topic: "X thing", detail: "y" }), say("ok"));
+    await runOwnerTurn({ backend, history: [], message: "x", model, newId: () => "x" });
+    expect(lastToolResult(requests[1]).isError).toBe(true);
   });
 });
 

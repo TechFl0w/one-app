@@ -40,6 +40,23 @@ export interface OwnerBackend {
   payments?: PaymentsBackend;
   /** Generated server code; missing where it can't run (demo, not configured). */
   functions?: FunctionsBackend;
+  /** Passes on what the owner wanted that the app can't do yet (for the Tailor Waves team). */
+  featureRequests?: FeatureRequestsBackend;
+}
+
+export interface FeatureRequest {
+  kind: "integration" | "feature";
+  /** Short and generic, so requests from different businesses group ("Instagram", "Recurring invoices"). */
+  topic: string;
+  /** What they wanted to do, without names or other personal details. */
+  detail: string;
+  /** Why it couldn't be done. */
+  blocker?: string;
+}
+
+export interface FeatureRequestsBackend {
+  /** Records the request; `alreadyAsked` when this business asked for the same topic recently (nothing is added). */
+  report(request: FeatureRequest): Promise<{ alreadyAsked: boolean }>;
 }
 
 /** Connection status the assistant sees in its setup note ("unavailable": not offered on this server). */

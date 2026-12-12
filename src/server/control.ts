@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { Blueprint, type Field } from "@/schema/blueprint";
 import { insightsFrom, learnedAdvice, withLearnedFields, type HistoryEntry, type Insight } from "@/engine/learning";
 import { getClaims, verifiedEmail } from "@/lib/auth";
+import { groupRequests, type FeatureRequestRow, type RequestGroup, type RequestStatus } from "@/engine/featureRequests";
 
 /**
  * The control center: Tailor Waves' own people see every app their users built (setup only — never
@@ -199,4 +200,30 @@ export async function loadIntegrity(businessId?: string) {
   const rows = overview.map((o) => ({ ...o, name: name.get(o.businessId) ?? o.businessId }));
   const findings = businessId && rows.some((r) => r.businessId === businessId) ? await integrityFindings(admin, businessId) : [];
   return { rows, unchecked: Math.max(0, name.size - rows.length), findings };
+}
+
+/** Everything owners wanted that the app couldn't do: assistant-reported requests plus Integrations catalog votes. */
+export async function loadFeatureRequests(): Promise<RequestGroup[]> {
+  await requirePlatformAdmin();
+  const admin = createAdminClient();
+  const [{ data: rows, error }, { data: votes }] = await Promise.all([
+    admin.from("feature_requests").select("id, business_id, channel, kind, topic, detail, blocker, status, created_at, businesses(name, type)").order("created_at", { ascending: false }).limit(2000),
+    admin.from("integration_requests").select("integration"),
+  ]);
+  if (error) throw new Error(`Couldn’t load requests: ${error.message}`);
+  const catalog = [...(votes ?? []).reduce((m, v) => m.set(v.integration as string, (m.get(v.integration as string) ?? 0) + 1), new Map<string, number>())].map(([integration, n]) => ({ integration, votes: n }));
+  return groupRequests(
+    (rows ?? []).map((r) => {
+      const b = (Array.isArray(r.businesses) ? r.businesses[0] : r.businesses) as { name?: string; type?: string } | null;
+      return { id: r.id, businessId: r.business_id, businessName: b?.name ?? "—", businessType: b?.type ?? "—", channel: r.channel, kind: r.kind, topic: r.topic, detail: r.detail, blocker: r.blocker, status: r.status, createdAt: r.created_at } as FeatureRequestRow;
+    }),
+    catalog,
+  );
+}
+
+/** Sets the status of every request with this topic (planned / done / declined, or back to new). */
+export async function setRequestStatus(topic: string, status: RequestStatus) {
+  await requirePlatformAdmin();
+  const { error } = await createAdminClient().from("feature_requests").update({ status }).ilike("topic", topic.trim().replace(/[%_\\]/g, "\\$&"));
+  if (error) throw new Error(error.message);
 }

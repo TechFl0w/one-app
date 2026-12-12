@@ -26,7 +26,7 @@ async function requireManager(supabase: SupabaseClient, businessId: string) {
  * With a service-role client (customer agent, MCP), every call is still scoped by businessId and
  * `verifiedManager` says the caller's owner/admin role was already checked.
  */
-export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: string, opts: { verifiedManager?: boolean } = {}): OwnerBackend {
+export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: string, opts: { verifiedManager?: boolean; channel?: "chat" | "mcp" } = {}): OwnerBackend {
   const manager = () => (opts.verifiedManager ? Promise.resolve() : requireManager(supabase, businessId));
   return {
     blueprint: () => getCurrentBlueprint(supabase, businessId),
@@ -95,6 +95,18 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
           },
         }
       : undefined,
+    featureRequests: {
+      async report(r) {
+        await manager();
+        const db = tenantDb(businessId);
+        const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
+        const { data: same } = await db.from("feature_requests").select("id").eq("business_id", businessId).ilike("topic", r.topic.replace(/[%_\\]/g, "\\$&")).in("status", ["new", "planned"]).gte("created_at", since).limit(1);
+        if (same?.length) return { alreadyAsked: true };
+        const { error } = await db.from("feature_requests").insert({ business_id: businessId, channel: opts.channel ?? "chat", kind: r.kind, topic: r.topic, detail: r.detail, blocker: r.blocker ?? null });
+        if (error) throw new Error(`Couldn’t pass it on: ${error.message}`);
+        return { alreadyAsked: false };
+      },
+    },
     functions: functionsAvailable()
       ? {
           async apiKeys() {

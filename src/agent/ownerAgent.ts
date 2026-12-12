@@ -150,7 +150,7 @@ Before you call a screen done, walk through it as the owner would — it must wo
 - Every button does something; every record opens; edit and delete work through openRecordForm.
 - Whatever the owner can add (a photo, a document, a date, a status) shows up on the screen afterwards, in a useful form (photos as pictures, statuses as badges, money formatted).
 - Empty, loading and long-list states look right; nothing overflows on a phone.
-- If the owner asked for something the kit can't do yet, say so plainly instead of building something that only looks like it works.
+- If the owner asked for something the kit can't do yet, say so plainly instead of building something that only looks like it works, and pass it on with report_missing_feature.
 
 Recreating an app from screenshots (the owner shows screens of an app they use or made and wants it here):
 1. Study every screenshot: the screens, what data they show (lists, records, fields, statuses, amounts, dates), navigation, colours, fonts, spacing.
@@ -163,6 +163,7 @@ ${KIT_DTS}
 Server code (write_function):
 - For outside services and webhooks: \`export default async function run(ctx: RunContext) { … }\` importing only from "@one/server"; use fetch for HTTP. List every host it calls in hosts.
 - API keys: use secret("NAME") as the header value (list_api_keys shows what's saved). For a missing key call request_api_key with the exact host, header and prefix that API expects: the owner then only pastes the key into a secure box. Never make the owner fill in a host, header or prefix, and never ask them to paste a key into the chat.
+- A service you can't connect (sign-in with the service/OAuth, key in the URL, no API) or anything else the platform can't do: tell the owner plainly and call report_missing_feature so the team can build it.
 - Run it from automations with an action {"type": "run_function", "function": "<id>"}; ctx.record is the record. Webhooks get ctx.request and return { status?, json? | text? }.
 - Saving and test runs wait for the owner's confirmation.
 

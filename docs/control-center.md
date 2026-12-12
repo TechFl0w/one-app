@@ -20,3 +20,16 @@ everyone else gets a 404).
   - **Ignore** hides it. Decisions live in `platform_learnings` (server only).
 
 Over time, patterns that keep coming up should also be built into the template code itself.
+
+## Requests (what owners wanted that the app couldn't do)
+
+- Whenever the assistant has to say no or only half-do something because of a platform limit (an
+  integration it can't connect — OAuth sign-in, key in the URL, no API — a missing block, field type,
+  trigger or kit function, a time/size limit), it calls `report_missing_feature` and tells the owner
+  it's passed on. Same tool over MCP (channel `mcp`). Stored in `feature_requests` (owners/admins
+  add for their own business; only the platform sets the status), one per business and topic per 90
+  days. Topics are short and generic ("Instagram", "Recurring invoices") so businesses group; no
+  personal details in the text.
+- **Requests** (`/control/requests`) groups them by topic, ranked by how many businesses asked, plus
+  "I want this" votes from Settings › Integrations (`integration_requests`). Open a row for each
+  owner's wording and what blocked it; set the status (New / Planned / Built / Not doing).
