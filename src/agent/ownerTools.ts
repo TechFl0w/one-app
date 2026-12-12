@@ -410,7 +410,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
     name: "write_function",
     description:
       "Write (or rewrite) server code in TypeScript: talk to outside APIs (shipping, accounting, calendars, any REST API), sync data, handle webhooks. " +
-      "It runs in an isolated sandbox that can only reach `hosts`. Use secret(NAME) for the business's saved API keys (list_api_keys). " +
+      "It runs in an isolated sandbox that can only reach `hosts`, for about 30 seconds per run: code that loops over many items (every video on a channel, a whole catalogue) does a batch, checks timeLeft(), and returns how far it got so the next run continues. Use secret(NAME) for the business's saved API keys (list_api_keys). " +
       "To run it from an automation, add an automation with an action {type: \"run_function\", function: id} via change_setup. Set webhook: true to receive calls at the webhook URL. " +
       "Always waits for the owner's confirmation. Compile errors come back for you to fix.",
     input: z.strictObject({

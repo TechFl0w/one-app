@@ -5,11 +5,14 @@
  */
 export const RESULT_MARK = "__ONE_RESULT__";
 export const SECRET_PREFIX = "one-secret:";
+/** Each log line is also printed as it happens, so a run that is stopped (time limit) keeps its log. */
+export const LOG_MARK = "__ONE_LOG__";
 
 /** @one/server implementation. APP and the input arrive in /app/input.json. */
 const KIT_JS = String.raw`
 const input = require("./input.json");
 const logs = [];
+const deadline = Date.now() + (input.timeLimitMs || 30000);
 async function call(method, args) {
   const res = await fetch(input.kitUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ method, args }) });
   const body = await res.json().catch(() => ({}));
@@ -24,7 +27,12 @@ module.exports = {
     update: (t, id, d) => call("records.update", [t, id, d]),
   },
   secret: (name) => ${JSON.stringify(SECRET_PREFIX)} + String(name),
-  log: (...a) => { logs.push(a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" ").slice(0, 2000)); },
+  log: (...a) => {
+    const line = a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" ").slice(0, 2000);
+    logs.push(line);
+    if (logs.length <= 200) process.stdout.write("\n" + ${JSON.stringify(LOG_MARK)} + JSON.stringify(line) + "\n");
+  },
+  timeLeft: () => Math.max(0, deadline - Date.now()),
   __logs: logs,
 };
 `;
@@ -51,6 +59,8 @@ const run = mod.exports.default;
 
 export interface HarnessInput {
   kitUrl: string;
+  /** How long the run may take; the code reads what's left with timeLeft(). */
+  timeLimitMs?: number;
   ctx: Record<string, unknown>;
 }
 
@@ -75,6 +85,20 @@ export function parseOutcome(stdout: string, stderr: string, exitCode: number | 
       /* fall through */
     }
   }
-  const tail = (stderr || stdout).trim().split("\n").slice(-5).join("\n").slice(0, 1000);
-  return { ok: false, error: exitCode === null ? "Timed out" : tail || `Exited with code ${exitCode}`, logs: [] };
+  const logs: string[] = [];
+  const own: string[] = [];
+  for (const l of stdout.split("\n")) {
+    if (!l.startsWith(LOG_MARK)) own.push(l);
+    else
+      try {
+        logs.push(String(JSON.parse(l.slice(LOG_MARK.length))));
+      } catch {
+        /* a cut-off line */
+      }
+  }
+  // Killed (SIGKILL → 137, or no exit code): the time limit, or out of memory. Say so, with what to do.
+  if (exitCode === null || exitCode === 137)
+    return { ok: false, error: "Stopped before it finished: it ran past the time limit or out of memory. Work done before that was kept. Do less per run (e.g. one page of results), check timeLeft(), and return how far it got.", logs };
+  const tail = (stderr || own.join("\n")).trim().split("\n").slice(-5).join("\n").slice(0, 1000);
+  return { ok: false, error: tail || `Exited with code ${exitCode}`, logs };
 }

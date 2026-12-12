@@ -181,6 +181,24 @@ export function SandboxFrame({
             window.open(await recordFileUrl(bridge, str(a[0], "path").slice(0, 500)), "_blank", "noopener");
             value = true;
             break;
+          case "link.open": {
+            // Outside links (a post on YouTube…) open in a new tab, never in place of the app. A link
+            // opened by a click goes straight away; one the screen opens by itself is shown to the owner first.
+            const href = str(a[0], "url").slice(0, 2000);
+            const url = /^(https?:|mailto:|tel:)/i.test(href) ? new URL(href) : null;
+            if (!url) throw new Error("invalid: Only web, email and phone links can be opened");
+            const clicked = typeof navigator !== "undefined" && (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive;
+            const open = () => {
+              if (!url.protocol.startsWith("http")) return void (window.location.href = url.href), true;
+              // Not "noopener" (window.open then always returns null): cut the opener by hand, so a blocked pop-up shows.
+              const w = window.open(url.href, "_blank");
+              if (w) w.opener = null;
+              return !!w;
+            };
+            if (clicked && open()) value = true;
+            else value = (await ask({ title: "Open this link?", body: url.href, yes: "Open" })) && !!open();
+            break;
+          }
           case "bookings.freeTimes": {
             if (!bridge.freeTimes) throw new Error("not_found: Online booking isn’t set up here");
             value = unwrap(await bridge.freeTimes(str(a[0], "service"), str(a[1], "date"), typeof a[2] === "string" ? a[2] : undefined, typeof a[3] === "number" ? a[3] : undefined));
