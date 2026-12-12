@@ -459,9 +459,9 @@ describe("connecting AI apps", () => {
     expect(OWNER_SYSTEM).toMatch(/a name you don't recognise — is this, NOT an API key/);
     for (const app of ["ChatGPT (id chatgpt", "Claude (id claude", "Muse (Meta) (id muse"]) expect(OWNER_SYSTEM).toContain(app);
     expect(OWNER_SYSTEM).toContain("tap + and pick Tailor Waves");
-    // Muse shows an OAuth form; we never hand out a client ID, so the assistant must say to leave it empty.
-    expect(OWNER_SYSTEM).toContain("Leave Client ID and Client secret empty");
-    expect(OWNER_SYSTEM).toContain("never has a Client ID or Client secret");
+    // Muse won't register itself: the owner makes a client ID and secret on the page, never in Clerk.
+    expect(OWNER_SYSTEM).toContain("Choose Create sign-in details below and copy the Client ID and Client secret.");
+    expect(OWNER_SYSTEM).toContain("owners never use Clerk");
   });
   it("gives the agent the page link to send", () => {
     const page = "https://app.example.com/b/biz_1/settings/connections";
