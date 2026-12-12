@@ -99,4 +99,20 @@ export interface AgentResponse {
   plan?: BuildPlan;
   /** The business ran out of AI allowance: nothing continues by itself. */
   allowanceUsed?: boolean;
+  /** A secure box for an API key: the owner pastes only the key; everything else is set here. */
+  keyRequest?: KeyRequest;
+}
+
+/** An API key the assistant asked for, with every setting filled in (the owner only adds the value). */
+export interface KeyRequest {
+  /** The service, for the owner ("YouTube"). */
+  label: string;
+  /** Used as secret("NAME") in server code. */
+  name: string;
+  host: string;
+  header: string;
+  /** Before the key ("Bearer "), or "" for the key on its own. */
+  prefix: string;
+  /** Where to get a key. */
+  help?: string;
 }

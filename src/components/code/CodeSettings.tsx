@@ -4,6 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 import { Copy, KeyRound, Trash2 } from "lucide-react";
 import { Select } from "@/components/ui/Select";
 import type { KeyState } from "@/app/b/[businessId]/code-actions";
+import { headerPreview, keySettings } from "@/integrations/keyPresets";
 
 export interface KeyRow { name: string; host: string; header: string }
 export interface FnRow { id: string; label: string; hosts: string[]; webhookUrl: string | null }
@@ -11,7 +12,14 @@ export interface RunRow { id: string; function_id: string; trigger: string; stat
 
 export function CodeSettings({ available, keys, functions, runs, save, remove }: { available: boolean; keys: KeyRow[]; functions: FnRow[]; runs: RunRow[]; save: (prev: KeyState, form: FormData) => Promise<KeyState>; remove: (name: string) => Promise<void> }) {
   const [state, action, pending] = useActionState(save, {});
-  const [prefix, setPrefix] = useState("Bearer ");
+  const [host, setHost] = useState("");
+  const [advanced, setAdvanced] = useState(false);
+  const auto = keySettings({ host });
+  // Advanced fields start from what the host implies and stay as the owner changes them.
+  const [custom, setCustom] = useState<{ name: string; header: string; prefix: string } | null>(null);
+  const shown = custom ?? { name: auto.name, header: auto.header, prefix: auto.prefix === "" ? "none" : auto.prefix };
+  const edit = (patch: Partial<typeof shown>) => setCustom({ ...shown, ...patch });
+  const prefixOptions = [...new Set(["Bearer ", "Token ", "Basic ", shown.prefix])].filter((p) => p !== "none").map((p) => ({ value: p, label: `${p.trim()} …` }));
   const [busy, start] = useTransition();
   const when = (iso: string) => new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   const fnLabel = (id: string) => functions.find((f) => f.id === id)?.label ?? id;
@@ -37,16 +45,27 @@ export function CodeSettings({ available, keys, functions, runs, save, remove }:
             ))}
           </ul>
         )}
+        <p className="text-sm text-muted">Easiest: ask the assistant to connect a service — it sets everything up and you only paste the key.</p>
         <form action={action} className="grid gap-3 sm:grid-cols-2">
-          <label className="block"><span className="label">Name</span><input name="name" className="input num uppercase" placeholder="SHIPPO" maxLength={40} required /></label>
-          <label className="block"><span className="label">API host</span><input name="host" className="input" placeholder="api.goshippo.com" required /></label>
-          <label className="block"><span className="label">Header</span><input name="header" className="input" defaultValue="Authorization" /></label>
-          <div>
-            <span className="label">Before the key</span>
-            <input type="hidden" name="prefix" value={prefix} />
-            <Select value={prefix} onChange={(v) => setPrefix(v as string)} ariaLabel="Before the key" options={[{ value: "Bearer ", label: "Bearer …" }, { value: "Token ", label: "Token …" }, { value: "ShippoToken ", label: "ShippoToken …" }, { value: "Basic ", label: "Basic …" }, { value: "none", label: "Nothing (key only)" }]} />
-          </div>
-          <label className="block sm:col-span-2"><span className="label">Key</span><input name="value" type="password" autoComplete="off" className="input num" required /></label>
+          <label className="block"><span className="label">API host</span><input name="host" className="input" placeholder="api.goshippo.com" required value={host} onChange={(e) => { setHost(e.target.value); if (!advanced) setCustom(null); }} /></label>
+          <label className="block"><span className="label">Key</span><input name="value" type="password" autoComplete="off" className="input num" required /></label>
+          <input type="hidden" name="advanced" value={advanced ? "1" : "0"} />
+          {advanced ? (
+            <>
+              <label className="block"><span className="label">Name</span><input name="name" className="input num uppercase" maxLength={40} value={shown.name} onChange={(e) => edit({ name: e.target.value })} /></label>
+              <label className="block"><span className="label">Header</span><input name="header" className="input" value={shown.header} onChange={(e) => edit({ header: e.target.value })} /></label>
+              <div>
+                <span className="label">Before the key</span>
+                <input type="hidden" name="prefix" value={shown.prefix} />
+                <Select value={shown.prefix} onChange={(v) => edit({ prefix: v as string })} ariaLabel="Before the key" options={[...prefixOptions, { value: "none", label: "Nothing (key only)" }]} />
+              </div>
+            </>
+          ) : (
+            <p className="text-[13px] text-muted sm:col-span-2">
+              {host.trim() ? <>Saved as <span className="num">{auto.name}</span>, sent as <span className="num">{headerPreview(auto.header, auto.prefix)}</span>{auto.known ? "" : " (the usual way)"}. </> : null}
+              <button type="button" className="text-accent hover:underline" onClick={() => setAdvanced(true)}>Advanced</button>
+            </p>
+          )}
           <div className="flex items-center justify-end gap-3 sm:col-span-2">
             {state.message && <p className={`text-[13px] ${state.ok ? "text-accent" : "text-red-700"}`}>{state.message}</p>}
             <button className="btn-primary" disabled={pending}>{pending ? "Saving…" : "Save key"}</button>

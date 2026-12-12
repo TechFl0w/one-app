@@ -141,6 +141,7 @@ const docTable = BP.tables.find((t) => documentFor(BP, t.id))!.id;
 /** Actions that do service-role work or reach an outside service, keyed "module.export". */
 const GUARDED: Record<string, Guarded> = {
   "code.saveApiKey": viaTenant(() => code.saveApiKey(BIZ, {}, form({ name: "SHIPPO", host: "api.goshippo.com", value: "k" }))),
+  "code.saveChatApiKey": viaSpy(ownerChat.loadConversation, () => code.saveChatApiKey(BIZ, "c1", "i1", "k")),
   "code.removeApiKey": viaTenant(() => code.removeApiKey(BIZ, "SHIPPO")),
   "email.sendTestEmailAction": viaTenant(() => emailActions.sendTestEmailAction(BIZ)),
   "email.addDomainAction": viaSpy(emailDomain.addDomain, () => emailActions.addDomainAction(BIZ, "example.com", "hello")),

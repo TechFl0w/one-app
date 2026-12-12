@@ -24,7 +24,8 @@ import { previewChangeSet, type OpPreview } from "@/engine/changeSet";
 import { recordLabel } from "@/engine/blockData";
 import { makeInvoiceFromQuote, invoiceWork } from "@/engine/documents";
 import type { UndoToken } from "@/engine/commit";
-import type { BuildPlan, OwnerBackend, PendingAction } from "./types";
+import type { BuildPlan, KeyRequest, OwnerBackend, PendingAction } from "./types";
+import { KEY_PRESETS, keySettings, presetForHost } from "@/integrations/keyPresets";
 import { recordUpdateIsRisky } from "@/engine/risk";
 import { availableSlots, bookSlot } from "@/booking/service";
 import { overlapFixOps } from "@/engine/editing";
@@ -54,6 +55,8 @@ export interface ToolEffects {
   verify?: { componentId: string; pageId?: string; site?: boolean; sitePage?: string }[];
   /** The current multi-step build plan (the chat keeps going until every step is done). */
   plan?: BuildPlan;
+  /** An API key the owner is asked to paste into a secure box in the chat. */
+  keyRequest?: KeyRequest;
 }
 
 export interface OwnerTool<I = unknown> {
@@ -461,7 +464,39 @@ export const OWNER_TOOLS: OwnerTool[] = [
     risk: "read",
     run: async (b) => {
       if (!b.functions) return { keys: [], note: "Server code isn’t available here." };
-      return { keys: await b.functions.apiKeys(), note: "Missing a key? Ask the owner to add it under Settings → API keys (name, host, header)." };
+      return { keys: await b.functions.apiKeys(), note: "Missing a key? Call request_api_key: the owner pastes it into a secure box in the chat." };
+    },
+  }),
+
+  tool({
+    name: "request_api_key",
+    description:
+      "Ask the owner for an API key for an outside service. The chat shows a secure box where they paste only the key; it goes straight to encrypted storage (you never see it) with the settings you give here. " +
+      "Set host, header and prefix exactly as that API expects its key (you know the API, the owner doesn't): e.g. Google APIs (YouTube…) use header X-Goog-Api-Key with prefix \"\"; most others Authorization with \"Bearer \". " +
+      "Known APIs are filled in automatically from the host (" + KEY_PRESETS.map((p) => p.label).join(", ") + "); only pass header/prefix to override. " +
+      "Never tell the owner to set a host, header or prefix themselves, and never ask them to paste a key into the chat. Only for APIs that take the key in a header (not in the URL). " +
+      "After calling it, tell the owner in one or two sentences where to get the key (help) and stop: when they save it, you get “[The owner saved the API key …]” and carry on.",
+    input: z.strictObject({
+      service: z.string().min(1).max(40).describe("The service as the owner knows it, e.g. \"YouTube\"."),
+      host: z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/).max(253).describe("The API host the key is for, e.g. youtube.googleapis.com."),
+      name: z.string().regex(/^[A-Z][A-Z0-9_]{0,39}$/).optional().describe("Key name used in secret(NAME); defaults to the service's usual name."),
+      header: z.string().regex(/^[A-Za-z0-9-]{1,40}$/).optional(),
+      prefix: z.string().max(30).regex(/^[^\r\n]*$/).optional().describe("Text before the key, with its trailing space (\"Bearer \"), or \"\" for the key alone."),
+      help: z.string().max(300).optional().describe("Where the owner gets the key, in a sentence."),
+    }),
+    risk: "read",
+    run: async (b, i, fx) => {
+      if (!b.functions) return { shown: false, note: "Server code (and saving API keys) isn’t available here." };
+      const s = keySettings({ host: i.host, name: i.name, header: i.header, prefix: i.prefix });
+      const saved = (await b.functions.apiKeys()).find((k) => k.name === s.name);
+      const req: KeyRequest = { label: i.service, name: s.name, host: s.host, header: s.header, prefix: s.prefix, ...((i.help ?? presetForHost(s.host)?.help) ? { help: i.help ?? presetForHost(s.host)!.help } : {}) };
+      fx.keyRequest = req;
+      return {
+        shown: true,
+        key: { name: req.name, host: req.host, sentAs: `${req.header}: ${req.prefix}<key>` },
+        ...(saved ? { note: `A key named ${req.name} is already saved for ${saved.host}; saving replaces it.` } : {}),
+        then: `Use secret("${req.name}") as the ${req.header} header value and list ${req.host} in the function's hosts.`,
+      };
     },
   }),
 

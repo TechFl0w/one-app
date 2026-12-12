@@ -48,7 +48,7 @@ describe("owner agent", () => {
     expect(req.cache_control).toEqual({ type: "ephemeral" });
     expect(JSON.stringify(req.messages[0].content)).toContain('blk_cal calendar \\"Today’s calendar\\" from tbl_bookings');
     expect(req.tools!.map((t) => (t as Anthropic.Beta.BetaTool).name)).toEqual([
-      "query_records", "get_record", "create_record", "update_record", "delete_record", "change_setup", "write_component", "plan_build", "read_component", "edit_component", "write_function", "read_function", "list_api_keys", "test_function", "create_invoice_from_quote", "invoice_work", "find_free_times", "book_appointment", "create_payment_link",
+      "query_records", "get_record", "create_record", "update_record", "delete_record", "change_setup", "write_component", "plan_build", "read_component", "edit_component", "write_function", "read_function", "list_api_keys", "request_api_key", "test_function", "create_invoice_from_quote", "invoice_work", "find_free_times", "book_appointment", "create_payment_link",
       "site_activity", "domain_status", "list_payments", "refund_payment", "cancel_recurring_charge", "explain_automation",
     ]);
     expect(JSON.stringify(req.messages[0].content)).toContain('looking at page \\"Today\\" (pg_today)');
@@ -340,6 +340,30 @@ describe("writing server code", () => {
     expect(done.ok).toBe(true);
     expect(state.blueprint.functions?.[0]).toMatchObject({ id: "fn_shippo", hosts: ["api.goshippo.com"], source: good });
     expect(setupSummary(state.blueprint)).toContain('fn_shippo "Create shipping labels" hosts: api.goshippo.com');
+  });
+});
+
+describe("asking for an API key", () => {
+  it("shows a secure key box with YouTube's settings filled in (no Bearer), never asking the owner for them", async () => {
+    const { backend } = setup();
+    backend.functions = { apiKeys: async () => [], test: async () => ({ ok: true, logs: [] }) };
+    const { model, requests } = scripted(call("request_api_key", { service: "YouTube", host: "youtube.googleapis.com" }), say("Paste your YouTube key below."));
+    const r = await runOwnerTurn({ backend, history: [], message: "connect my youtube channel", model, newId: () => "x" });
+    expect(r.response.keyRequest).toMatchObject({ label: "YouTube", name: "YOUTUBE", host: "youtube.googleapis.com", header: "X-Goog-Api-Key", prefix: "" });
+    expect(r.response.keyRequest?.help).toMatch(/YouTube Data API/);
+    expect(JSON.parse(lastToolResult(requests[1]).content).key.sentAs).toBe("X-Goog-Api-Key: <key>");
+    expect(r.pending).toEqual([]);
+  });
+
+  it("an unknown API gets the assistant's settings, defaulting to Bearer", async () => {
+    const { backend } = setup();
+    backend.functions = { apiKeys: async () => [], test: async () => ({ ok: true, logs: [] }) };
+    const { model } = scripted(call("request_api_key", { service: "Acme", host: "api.acme.io", header: "X-Api-Key", prefix: "" }), say("ok"));
+    expect((await runOwnerTurn({ backend, history: [], message: "x", model, newId: () => "x" })).response.keyRequest).toMatchObject({ name: "ACME", header: "X-Api-Key", prefix: "" });
+    const b2 = setup().backend;
+    b2.functions = backend.functions;
+    const s2 = scripted(call("request_api_key", { service: "Acme", host: "api.acme.io" }), say("ok"));
+    expect((await runOwnerTurn({ backend: b2, history: [], message: "x", model: s2.model, newId: () => "x" })).response.keyRequest).toMatchObject({ header: "Authorization", prefix: "Bearer " });
   });
 });
 

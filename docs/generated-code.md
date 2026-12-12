@@ -123,6 +123,13 @@ kept in their browser. Mapping: `src/engine/tracking.ts` (tested).
   in by the firewall:
   code sends `secret("SHIPPO")` (a placeholder) in a header, and only requests to that key's host
   get the real value.
+- **Owners only ever paste the key.** The assistant calls `request_api_key` (service + host, and
+  header/prefix only when it must override): the chat shows a secure box with everything filled in,
+  and the key goes from that box straight to the Vault (`saveChatApiKey`, which reads the settings
+  from the stored chat, not the browser); the model only hears "[The owner saved the API key …]".
+  Known APIs' header and prefix come from `src/integrations/keyPresets.ts` (e.g. Google APIs use
+  `X-Goog-Api-Key` with no prefix, not `Bearer`); unknown hosts default to `Authorization: Bearer`.
+  Settings › API keys asks for host + key the same way, with name/header/prefix under "Advanced".
 - Triggers: automation step `{ type: "run_function", function }` (queue, retries, run log; a step
   that succeeded isn't re-run), webhooks at `/api/hooks/<business>/<fn>` for functions with
   `webhook: true`, and test runs from the assistant. Kit writes trigger automations like any other

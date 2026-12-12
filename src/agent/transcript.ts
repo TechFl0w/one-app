@@ -7,7 +7,7 @@ export interface ChatItem {
   text: string;
   response?: AgentResponse;
   /** What the owner did with a preview / confirmation. */
-  resolved?: "kept" | "undone" | "confirmed" | "cancelled" | "failed";
+  resolved?: "kept" | "undone" | "confirmed" | "cancelled" | "failed" | "saved";
   at: string;
 }
 

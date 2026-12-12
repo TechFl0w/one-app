@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { toWebImage } from "@/lib/heic";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, ArrowUp, Check, History, ImagePlus, SquarePen, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, Check, Eye, EyeOff, History, ImagePlus, KeyRound, SquarePen, Sparkles, Trash2, X } from "lucide-react";
 import type { ChatImage } from "@/agent/ownerAgent";
 import type { BuildPlan } from "@/agent/types";
 import { Markdown } from "./Markdown";
@@ -18,6 +18,8 @@ import type { ChatSummary } from "@/server/ownerChat";
 import { chatTitle } from "@/agent/transcript";
 import { confirmDemoActions, sendDemoMessage } from "@/app/demo/chat-actions";
 import { ASK_ASSISTANT, type AskAssistant } from "./askAssistant";
+import { saveChatApiKey } from "@/app/b/[businessId]/code-actions";
+import { headerPreview } from "@/integrations/keyPresets";
 
 const SUGGESTIONS = ["What’s booked today?", "Add an “Allergies” field to Clients", "Make the calendar on this page bigger"];
 
@@ -120,6 +122,17 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     // New images start a new design reference; a plain message keeps the screenshots of a build.
     if (attached.length) designs.current = attached;
     deliver(message, attached, attached.length ? `${message}${message ? "\n" : ""}[${attached.length} image${attached.length > 1 ? "s" : ""} attached]` : message);
+  };
+
+  // The key goes from the secure box straight to the server's Vault; the assistant only hears it was saved.
+  const saveKey = async (chat: ChatItem, value: string): Promise<string | null> => {
+    const k = chat.response?.keyRequest;
+    if (!k || mode.kind !== "server" || !chatRef.current) return "Keys can only be saved in your own business.";
+    const r = await saveChatApiKey(mode.businessId, chatRef.current, chat.id, value);
+    if (!r.ok || !r.transcript) return r.message ?? "Couldn’t save the key.";
+    setTranscript(r.transcript);
+    deliver(`[The owner saved the API key ${k.name} for ${k.host} (sent as ${k.header}: ${k.prefix}<key>). Carry on with what needed it.]`, [], `Saved my ${k.label} key`);
+    return null;
   };
 
   // After the owner confirms, work that waited on it carries on by itself (the plan's next step).
@@ -246,6 +259,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     if (last.response?.plan) plan.current = last.response.plan;
     if (last.response?.allowanceUsed) return; // out of AI allowance: nothing carries on by itself
     if (last.response?.confirm && !last.resolved) return; // waits for the owner
+    if (last.response?.keyRequest && !last.resolved) return; // waits for the key
     const verify = last.response?.verify;
     if (verify?.length) void selfCheck(verify[0]);
     else continuePlan();
@@ -437,7 +451,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
           </div>
         )}
         {transcript.map((m) => (
-          <ChatBubble key={m.id} item={m} busy={busy} onAction={(a) => act(m, a)} />
+          <ChatBubble key={m.id} item={m} busy={busy} onAction={(a) => act(m, a)} onSaveKey={(v) => saveKey(m, v)} />
         ))}
         {busy && <p className="text-[13px] text-faint" role="status">Thinking…</p>}
         {error && <p className="rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-800" role="alert">{error}</p>}
@@ -579,9 +593,10 @@ const RESOLVED_LABEL: Record<NonNullable<ChatItem["resolved"]>, string> = {
   confirmed: "Done",
   cancelled: "Cancelled",
   failed: "Didn’t work",
+  saved: "Key saved",
 };
 
-function ChatBubble({ item: m, busy, onAction }: { item: ChatItem; busy: boolean; onAction: (a: "keep" | "undo" | "confirm" | "cancel") => void }) {
+function ChatBubble({ item: m, busy, onAction, onSaveKey }: { item: ChatItem; busy: boolean; onAction: (a: "keep" | "undo" | "confirm" | "cancel") => void; onSaveKey: (value: string) => Promise<string | null> }) {
   if (m.role === "owner") {
     return <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-lg bg-accent-tint px-3 py-2 text-sm text-ink">{m.text}</p>;
   }
@@ -617,6 +632,57 @@ function ChatBubble({ item: m, busy, onAction }: { item: ChatItem; busy: boolean
             </div>
           )}
         </div>
+      )}
+      {r?.keyRequest && <KeyBox request={r.keyRequest} resolved={m.resolved} busy={busy} onSave={onSaveKey} />}
+    </div>
+  );
+}
+
+/** A secure box for an API key: the owner pastes only the key; host, header and prefix are already set. */
+function KeyBox({ request: k, resolved, busy, onSave }: { request: NonNullable<NonNullable<ChatItem["response"]>["keyRequest"]>; resolved: ChatItem["resolved"]; busy: boolean; onSave: (value: string) => Promise<string | null> }) {
+  const [value, setValue] = useState("");
+  const [show, setShow] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, start] = useTransition();
+  const submit = () => {
+    if (!value.trim() || saving) return;
+    setError(null);
+    start(async () => {
+      const problem = await onSave(value);
+      if (problem) setError(problem);
+      else setValue("");
+    });
+  };
+  return (
+    <div className="rounded-lg border border-line bg-card p-3 text-sm">
+      <p className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold"><KeyRound className="h-3.5 w-3.5 text-muted" />Connect {k.label}</p>
+      {k.help && <p className="mb-2 text-[13px] text-muted">{k.help}</p>}
+      {resolved ? <Resolved value={resolved} /> : (
+        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          <div className="relative">
+            <input
+              type={show ? "text" : "password"}
+              autoComplete="off"
+              spellCheck={false}
+              data-1p-ignore
+              className="input num pr-9"
+              placeholder={`Paste your ${k.label} key`}
+              aria-label={`${k.label} API key`}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+            />
+            <button type="button" className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted hover:text-ink" onClick={() => setShow((s) => !s)} aria-label={show ? "Hide key" : "Show key"}>
+              {show ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+          {error && <p className="text-[13px] text-red-700">{error}</p>}
+          <div className="flex items-center justify-between gap-2">
+            <p className="min-w-0 truncate text-xs text-muted" title={`Only sent to ${k.host} as ${headerPreview(k.header, k.prefix)}`}>
+              Only sent to <span className="num">{k.host}</span> · encrypted · the assistant never sees it
+            </p>
+            <button className="btn-primary shrink-0 px-3 py-1 text-[13px]" disabled={busy || saving || !value.trim()}>{saving ? "Saving…" : "Save key"}</button>
+          </div>
+        </form>
       )}
     </div>
   );
