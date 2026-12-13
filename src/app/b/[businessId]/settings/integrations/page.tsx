@@ -150,7 +150,7 @@ export default async function IntegrationsPage({ params, searchParams }: { param
     { id: "mailchimp", name: "Mailchimp", category: "Marketing", text: "Keep your mailing list in step with your clients.", ...(mailchimp ? { href: "#mailchimp" } : {}) },
     { id: "zapier", name: "Zapier / Make", category: "Automation", text: "Connect thousands of other apps with no code." },
     { id: "webhooks", name: "API & webhooks", category: "Automation", text: "Your own code and services, with API keys.", href: `${base}/settings/code` },
-    { id: "ai_apps", name: "Claude, ChatGPT…", category: "Automation", text: "Run your business from your AI app.", href: `${base}/settings/connections` },
+    { id: "ai_apps", name: "ChatGPT, Claude, Muse…", category: "Automation", text: "Run your business from your AI app, on your computer or phone.", href: `${base}/settings/connections` },
     { id: "google_drive", name: "Google Drive / Dropbox", category: "Files", text: "Save documents and photos to your own drive." },
   ].map((c) => ({ ...c, requested: wanted.has(c.id) }));
 
@@ -205,9 +205,9 @@ export default async function IntegrationsPage({ params, searchParams }: { param
     },
     {
       icon: Bot,
-      title: "AI apps (Claude, ChatGPT…)",
+      title: "AI apps (ChatGPT, Claude, Muse…)",
       health: (tokens.count ?? 0) > 0 ? "on" : "off",
-      text: (tokens.count ?? 0) > 0 ? `${tokens.count} app${tokens.count === 1 ? "" : "s"} can use your business.` : "Use your business from Claude or ChatGPT.",
+      text: (tokens.count ?? 0) > 0 ? `${tokens.count} app${tokens.count === 1 ? "" : "s"} can use your business.` : "Use your business from ChatGPT, Claude or Muse — on your phone too.",
       href: `${base}/settings/connections`,
       action: "Manage",
     },

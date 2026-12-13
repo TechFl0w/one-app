@@ -18,6 +18,7 @@ import { useEdit } from "@/components/edit/EditProvider";
 import { EditButton, EditChrome } from "@/components/edit/EditChrome";
 import { AddBlockDialog } from "@/components/edit/AddDialogs";
 import { BlockSettings } from "@/components/edit/BlockSettings";
+import { CommentButton, PageComments } from "./PageComments";
 
 /** Height of one grid row in px; must match the gap below for drag math. */
 export const ROW_HEIGHT = 92;
@@ -74,6 +75,9 @@ export function EditablePage({
   // Which layout Edit mode works on; null = the one this viewer currently sees.
   const [target, setTarget] = useState<LayoutTarget | null>(null);
   if (!editing && target !== null) setTarget(null);
+  // Comment mode: point at things (or draw a box) and tell the assistant what to change there.
+  const [commenting, setCommenting] = useState(false);
+  if (editing && commenting) setCommenting(false);
 
   const page = blueprint.pages.find((p) => p.id === pageId);
   if (!page) {
@@ -164,7 +168,7 @@ export function EditablePage({
       {/* A page that is one full-screen component owns its design: no app title, just Edit. */}
       {/* A record page's title is the record itself (its details block): just Edit here. */}
       {!editing && (isFullPageComponent(blocks) || page.recordOf) ? (
-        <div className="mb-2 flex justify-end"><EditButton /></div>
+        <div className="mb-2 flex justify-end gap-2"><CommentButton on={commenting} onClick={() => setCommenting((x) => !x)} /><EditButton /></div>
       ) : (
       <div className="mb-5 flex items-center gap-2.5">
         <PageIcon name={page.icon} className="h-5 w-5 shrink-0 text-accent" />
@@ -185,7 +189,8 @@ export function EditablePage({
         ) : (
           <h1 className="min-w-0 flex-1 truncate text-[22px] font-semibold tracking-[-0.02em]">{page.label}</h1>
         )}
-        {addTable && <AddRecordButton big table={addTable.id} label={singular(addTable.label).toLowerCase()} />}
+        {addTable && !commenting && <AddRecordButton big table={addTable.id} label={singular(addTable.label).toLowerCase()} />}
+        {!editing && <CommentButton on={commenting} onClick={() => setCommenting((x) => !x)} />}
         <EditButton />
       </div>
       )}
@@ -230,6 +235,7 @@ export function EditablePage({
         </div>
       )}
 
+      <PageComments on={commenting && !editing} onClose={() => setCommenting(false)} page={{ id: page.id, label: page.label }} blocks={blocks} screens={Object.fromEntries((blueprint.components ?? []).map((c) => [c.id, c.label]))}>
       {!editing && isFullPageComponent(blocks) ? (
         <div data-block={blocks[0].id}>{view(blocks[0], true)}</div>
       ) : editing && !activeBlocks ? null : blocks.length === 0 && !editing ? (
@@ -297,6 +303,7 @@ export function EditablePage({
           ))}
         </div>
       )}
+      </PageComments>
       {editing && <p className="mt-3 text-xs text-muted md:hidden">Moving and resizing blocks works on a larger screen.</p>}
 
       {settingsBlock && (

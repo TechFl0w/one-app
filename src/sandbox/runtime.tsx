@@ -209,6 +209,25 @@ function siteLinks(fullPage: boolean) {
     else post({ type: "scroll", y: Math.max(0, el.getBoundingClientRect().top + window.scrollY) });
   });
 }
+/** Addresses an app screen may open in a new tab (from Tailor Waves; the frame can't open windows). */
+const OUTSIDE_LINK = /^(https?:\/\/|mailto:|tel:)/i;
+/** App screens: open an outside address (a post on YouTube, a supplier's site) in a new tab. */
+function openLink(url: string) {
+  const href = String(url ?? "").trim();
+  if (OUTSIDE_LINK.test(href)) void call("link.open", href.slice(0, 2000)).catch(() => {});
+}
+/** App screens: <a href="https://…"> links open in a new tab, like anywhere else in the app. */
+function appLinks() {
+  document.addEventListener("click", (e) => {
+    const a = (e.target as Element | null)?.closest?.("a[href]");
+    if (!a || e.defaultPrevented) return;
+    const href = a.getAttribute("href") ?? "";
+    if (!OUTSIDE_LINK.test(href)) return;
+    e.preventDefault();
+    openLink(href);
+  });
+}
+
 /**
  * Website editor, comment mode: an outline follows the pointer, and a click reports the element
  * (tag, text, a CSS path) instead of doing what it normally does.
@@ -940,7 +959,7 @@ function Board({ table, field, records: rows, renderCard, columns, onCardClick, 
 const kit = {
   useRecords, useRecord, useSchema, useProps, records, recordLabel, optionLabel, navigate, openRecord, openRecordForm, toast, plural, formatMoney, formatDate,
   useSite, sendContact, openBooking, trackEvent,
-  uploadFile, useFileUrl, openFile, viewFiles, useFreeTimes, bookTime,
+  uploadFile, useFileUrl, openFile, openLink, viewFiles, useFreeTimes, bookTime,
   Card, Button, Badge, Collapsible, Tabs, Input, Textarea, Select, DateTimeInput, RecordForm, Spinner, Empty, Icon, FileImage, FileInput, Gallery, Board,
 };
 
@@ -1038,6 +1057,7 @@ window.addEventListener("message", (e: MessageEvent<HostToFrame>) => {
     }
     if (m.autoHeight) watchHeight();
     if (m.site) siteLinks(!!m.fullPage);
+    else appLinks();
   }
 });
 void useCallback;

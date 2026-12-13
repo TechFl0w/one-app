@@ -68,11 +68,21 @@ describe("server functions", () => {
     expect(c.ok).toBe(false);
   });
 
-  it("times out runaway code", async () => {
-    const c = compileFunction(`export default async function run() { while (true) {} }`);
+  it("stops runaway code, says why, and keeps the log written before", async () => {
+    const c = compileFunction(`import { log } from "@one/server";\nexport default async function run() { log("page 1 done"); while (true) {} }`);
     if (!c.ok) throw new Error(c.errors.join("\n"));
     const out = await localRunner.run({ ...req(c.compiled), timeoutMs: 1500 });
-    expect(out).toMatchObject({ ok: false, error: "Timed out" });
+    expect(out.ok).toBe(false);
+    expect(!out.ok && out.error).toMatch(/time limit/);
+    expect(out.logs).toEqual(["page 1 done"]);
+  });
+
+  it("tells the code how much time it has left", async () => {
+    const c = compileFunction(`import { timeLeft } from "@one/server";\nexport default async function run() { return timeLeft(); }`);
+    if (!c.ok) throw new Error(c.errors.join("\n"));
+    const r = req(c.compiled);
+    const out = await localRunner.run({ ...r, input: { ...r.input, timeLimitMs: 20_000 } });
+    expect(out.ok && typeof out.value === "number" && out.value > 15_000 && out.value <= 20_000).toBe(true);
   });
 
   it("firewall: Tailor Waves gets the run token, keys are swapped in only for their host", () => {
@@ -88,5 +98,7 @@ describe("server functions", () => {
 
   it("parses odd output safely", () => {
     expect(parseOutcome("hello", "boom\nTypeError: x", 1)).toEqual({ ok: false, error: "boom\nTypeError: x", logs: [] });
+    // A VM run killed at its limit exits with 137 (SIGKILL), not a null code.
+    expect(parseOutcome('\n__ONE_LOG__"synced 50"\n', "", 137)).toMatchObject({ ok: false, error: expect.stringMatching(/time limit/), logs: ["synced 50"] });
   });
 });

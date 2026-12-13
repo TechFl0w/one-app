@@ -12,7 +12,7 @@
     "ai-test": "vitest run --config vitest.aitest.config.mts",
     "ai-explore": "node scripts/ai-explore.mjs",
     "typecheck": "tsc --noEmit",
-    "e2e": "node e2e/demo-edit.cjs && node e2e/demo-chat.cjs && node e2e/demo-booking.cjs && node e2e/demo-sandbox.cjs && node e2e/demo-recreate.cjs && node e2e/demo-mechanic.cjs && node e2e/demo-contractor.cjs && node e2e/legal.cjs",
+    "e2e": "node e2e/demo-edit.cjs && node e2e/demo-chat.cjs && node e2e/demo-booking.cjs && node e2e/demo-sandbox.cjs && node e2e/demo-comments.cjs && node e2e/demo-recreate.cjs && node e2e/demo-mechanic.cjs && node e2e/demo-contractor.cjs && node e2e/legal.cjs",
     "sandbox": "node scripts/build-sandbox.mjs",
     "prebuild": "node scripts/build-sandbox.mjs",
     "predev": "node scripts/build-sandbox.mjs"

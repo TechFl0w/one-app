@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { createToken, revokeToken } from "@/server/mcp";
+import { createOAuthClient, removeOAuthClient } from "@/server/oauthClients";
+import { cleanCallbackUrl } from "@/mcp/oauthClients";
 import { loadPending, resolvePending } from "@/server/ownerChat";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { runConfirmedAction } from "@/agent/ownerAgent";
@@ -33,6 +35,27 @@ export async function createTokenAction(businessId: string, name: string): Promi
 export async function revokeTokenAction(businessId: string, id: string) {
   const { uid } = await requireManager(businessId);
   await revokeToken(tenantDb(businessId), businessId, uid, id);
+  revalidatePath(`/b/${businessId}/settings/connections`);
+}
+
+/** Sign-in details (Client ID + secret) for an AI app that won't register itself, like Muse. */
+export async function createOAuthClientAction(businessId: string, label: string, callbackUrl: string): Promise<{ clientId?: string; clientSecret?: string; message?: string }> {
+  try {
+    await requireManager(businessId);
+    const url = cleanCallbackUrl(callbackUrl);
+    if (!url) return { message: "Paste the app’s callback address — it starts with https://." };
+    if (!label.trim()) return { message: "Give it a name, like “Muse”." };
+    const r = await createOAuthClient(businessId, label.trim(), url);
+    revalidatePath(`/b/${businessId}/settings/connections`);
+    return r;
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t create them." };
+  }
+}
+
+export async function removeOAuthClientAction(businessId: string, id: string) {
+  await requireManager(businessId);
+  await removeOAuthClient(businessId, id);
   revalidatePath(`/b/${businessId}/settings/connections`);
 }
 

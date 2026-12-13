@@ -64,6 +64,8 @@ export interface Connections {
   stripe: "connected" | "unfinished" | "not_connected" | "unavailable";
   /** The business number: WhatsApp live, texts only (WhatsApp not approved yet), or none. */
   messaging: "whatsapp" | "sms_only" | "not_connected" | "unavailable";
+  /** The "Connect AI apps" page (full URL), where ChatGPT, Claude, Muse… are connected. */
+  aiAppsPage?: string;
 }
 
 export interface FunctionsBackend {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
-import { runConfirmedAction, runOwnerTurn, setupSummary, type ModelCall } from "./ownerAgent";
+import { OWNER_SYSTEM, runConfirmedAction, runOwnerTurn, setupSummary, type ModelCall } from "./ownerAgent";
 import { ownerToolDefinitions } from "./ownerTools";
 import { connectionsFrom } from "./connections";
 import { memoryBackend } from "./memoryBackend";
@@ -451,6 +451,23 @@ describe("setupSummary: connections", () => {
     expect(reads).toBe(1);
     const firstNote = JSON.stringify(requests[0].messages[0].content);
     expect(firstNote).toContain("started but not finished");
+  });
+});
+
+describe("connecting AI apps", () => {
+  it("routes 'connect Muse' and other AI apps to the AI-apps page, not API keys", () => {
+    expect(OWNER_SYSTEM).toContain("Connecting an AI app");
+    expect(OWNER_SYSTEM).toMatch(/a name you don't recognise — is this, NOT an API key/);
+    for (const app of ["ChatGPT (id chatgpt", "Claude (id claude", "Muse (Meta) (id muse"]) expect(OWNER_SYSTEM).toContain(app);
+    expect(OWNER_SYSTEM).toContain("tap + and pick Tailor Waves");
+    // Muse won't register itself: the owner makes a client ID and secret on the page, never in Clerk.
+    expect(OWNER_SYSTEM).toContain("Choose Create sign-in details below and copy the Client ID and Client secret.");
+    expect(OWNER_SYSTEM).toContain("owners never use Clerk");
+  });
+  it("gives the agent the page link to send", () => {
+    const page = "https://app.example.com/b/biz_1/settings/connections";
+    const s = setupSummary(demoBlueprint, new Date("2026-07-06T16:00:00Z"), null, connectionsFrom({ stripe: true, twilio: true }, null, null, page));
+    expect(s).toContain(`- AI apps (ChatGPT, Claude, Muse…): connected on ${page}.`);
   });
 });
 

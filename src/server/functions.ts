@@ -53,7 +53,8 @@ export async function runFunction(
   try {
     outcome = await runner.run({
       compiled: fn.compiled,
-      input: { kitUrl: `${appUrl()}/api/fn/kit`, ctx: { ...ctx, business: { name: bp.business.name, timezone: bp.business.timezone } } },
+      // A little less than the hard limit, so code that checks timeLeft() stops before it's killed.
+      input: { kitUrl: `${appUrl()}/api/fn/kit`, timeLimitMs: RUN_TIMEOUT_MS - 3_000, ctx: { ...ctx, business: { name: bp.business.name, timezone: bp.business.timezone } } },
       appHost: new URL(appUrl()).host,
       runToken: token,
       hosts: fn.hosts,

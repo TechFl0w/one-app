@@ -1,13 +1,25 @@
 /**
  * The document loaded into a component frame. The frame is sandboxed without allow-same-origin
  * (opaque origin), and this CSP stops it from talking to the network: scripts only from our
- * /sandbox/ files, connect-src 'none'. Images only from our origin or data/blob URLs.
+ * /sandbox/ files, connect-src 'none'. Images only from our origin, data/blob URLs and the
+ * platforms' own thumbnail hosts (MEDIA_IMAGE_HOSTS); websites may show any https photo.
  */
 import type { Theme } from "@/schema/blueprint";
 import { BUILT_IN_FONT, darkThemeVars, themeFontsHref } from "@/theme/theme";
 
 const LIGHT = { ground: "#fafaf8", card: "#ffffff", line: "#e7e5df", ink: "#18191a", muted: "#6a6862", faint: "#9b9890", accent: "#17694f", accentHover: "#0f5640", accentTint: "#e8f1ec", onAccent: "#ffffff" };
 const DARK = { ground: "#111312", card: "#171a18", line: "#282c29", ink: "#e9eae6", muted: "#9a9e98", faint: "#6d716b", accent: "#4fb98e", accentHover: "#6cc9a2", accentTint: "#163027", onAccent: "#07130e" };
+
+/**
+ * Public video/social thumbnail hosts app screens may show pictures from (a post's thumbnail). Fixed
+ * hosts of the platforms themselves: nobody but them can read what an image request carries.
+ */
+export const MEDIA_IMAGE_HOSTS = [
+  "https://i.ytimg.com", "https://img.youtube.com", "https://yt3.ggpht.com", "https://yt3.googleusercontent.com",
+  "https://*.cdninstagram.com", "https://*.fbcdn.net",
+  "https://*.tiktokcdn.com", "https://*.tiktokcdn-us.com", "https://*.tiktokcdn-eu.com",
+  "https://i.vimeocdn.com",
+];
 
 /** Changes with every build of the sandbox scripts (see next.config.ts), so they can be cached forever. */
 const V = process.env.NEXT_PUBLIC_SANDBOX_VERSION ?? "dev";
@@ -23,7 +35,7 @@ export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string, da
     `style-src 'unsafe-inline' ${appOrigin}/sandbox/ https://fonts.googleapis.com`,
     "font-src https://fonts.gstatic.com",
     // Website photos are signed storage links; nothing private is in a website frame to leak.
-    `img-src ${appOrigin} data: blob:${site ? " https:" : ""}`,
+    `img-src ${appOrigin} data: blob: ${site ? "https:" : MEDIA_IMAGE_HOSTS.join(" ")}`,
     "connect-src 'none'",
     "form-action 'none'",
     "base-uri 'none'",

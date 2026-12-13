@@ -10,7 +10,14 @@ describe("sandbox document", () => {
     expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
     expect(csp).toContain("connect-src 'none'");
     expect(csp).toContain("form-action 'none'");
-    expect(csp).toContain("img-src https://app.example data: blob:");
+    expect(csp).toContain("img-src https://app.example data: blob: https://i.ytimg.com");
     expect(html).toMatch(/<script src="https:\/\/app\.example\/sandbox\/runtime\.js\?v=[a-z0-9]+"><\/script>/);
+    // Screens hold records: no picture from just any address (it could carry data out).
+    expect(csp).not.toMatch(/img-src[^;]* https:(;|\s|$)/);
+  });
+
+  it("websites may show photos from any https address", () => {
+    const csp = /content="([^"]+)"/.exec(sandboxSrcdoc("https://app.example", undefined, undefined, false, {}))![1];
+    expect(csp).toContain("img-src https://app.example data: blob: https:;");
   });
 });

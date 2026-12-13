@@ -10,6 +10,7 @@ import { buildMcpServer } from "@/mcp/server";
 import { approvalsUrl, requestApproval, verifyToken } from "./mcp";
 import { supabaseOwnerBackend } from "./ownerBackend";
 import { allow, LIMITS } from "./rateLimit";
+import { log } from "@/lib/log";
 import type { OwnerBackend, PendingAction } from "@/agent/types";
 import { mcpBusinessUrl, resourceMetadataUrl } from "@/mcp/urls";
 
@@ -41,14 +42,21 @@ async function viaOAuth(token: string, businessId: string): Promise<{ backend: O
   let userId: string;
   try {
     const t = await (await clerkClient()).idPOAuthAccessToken.verify(token);
-    if (t.revoked || t.expired || !t.subject) return "Your sign-in expired. Reconnect Tailor Waves in your AI app.";
+    if (t.revoked || t.expired || !t.subject) {
+      log.warn("mcp.oauth_rejected", { business_id: businessId, reason: t.revoked ? "revoked" : t.expired ? "expired" : "no_subject", client: t.clientId });
+      return "Your sign-in expired. Reconnect Tailor Waves in your AI app.";
+    }
     userId = t.subject;
-  } catch {
+  } catch (e) {
+    log.warn("mcp.oauth_rejected", { business_id: businessId, reason: "verify_failed" }, e);
     return "Your sign-in expired. Reconnect Tailor Waves in your AI app.";
   }
   const admin = createAdminClient("mcp");
   const { data: m } = await admin.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId).maybeSingle();
-  if (!m || !["owner", "admin"].includes(m.role)) return "Only owners and admins of this business can connect AI apps.";
+  if (!m || !["owner", "admin"].includes(m.role)) {
+    log.warn("mcp.oauth_rejected", { business_id: businessId, reason: "not_manager" });
+    return "Only owners and admins of this business can connect AI apps.";
+  }
   const owner = { tokenId: "oauth", businessId, userId };
   const db = tenantDb(businessId, "mcp"); // the AI app works on this business only
   return {
@@ -79,6 +87,7 @@ export async function handleMcp(req: Request, pathBusinessId?: string): Promise<
     backend = supabaseOwnerBackend(db, owner.businessId, { verifiedManager: true });
     approve = (a) => requestApproval(db, owner, a);
   } else {
+    if (!pathBusinessId) log.warn("mcp.oauth_rejected", { reason: "no_business_in_url", ua: req.headers.get("user-agent")?.slice(0, 80) });
     if (!pathBusinessId) return unauthorized(req, undefined, `Use your business’s own server URL (${mcpBusinessUrl(new URL(req.url).origin, "<business id>")}), shown under Connect AI apps.`);
     const r = await viaOAuth(bearer, pathBusinessId);
     if (typeof r === "string") return unauthorized(req, pathBusinessId, r);

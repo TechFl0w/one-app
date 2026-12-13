@@ -65,7 +65,8 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
       // Imported here: whatsapp.ts imports this file.
       const { getLine, whatsappConfigured } = await import("./whatsapp");
       const [account, line] = await Promise.all([getAccount(supabase, businessId).catch(() => null), getLine(supabase, businessId).catch(() => null)]);
-      return connectionsFrom({ stripe: stripeConfigured(), twilio: whatsappConfigured() }, account, line);
+      const app = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+      return connectionsFrom({ stripe: stripeConfigured(), twilio: whatsappConfigured() }, account, line, app ? `${app}/b/${businessId}/settings/connections` : undefined);
     },
     query: (q) => listRecords(supabase, businessId, q),
     getRecord: (t, id) => getRecord(supabase, businessId, t, id),

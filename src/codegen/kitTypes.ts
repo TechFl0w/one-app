@@ -96,6 +96,13 @@ declare module "@one/kit" {
   export function useFileUrl(file: unknown): string | null;
   /** Opens a file (e.g. a lease PDF) in a new tab. */
   export function openFile(file: unknown): void;
+  /**
+   * Opens an outside address (https:, mailto:, tel:) in a new tab, e.g. a post's live link. Plain
+   * <a href="https://…"> links in a screen already do this when clicked; use openLink from a button.
+   * Pictures from outside: <img> works for public video/social thumbnails (YouTube i.ytimg.com,
+   * Instagram/Facebook, TikTok, Vimeo CDNs); other outside image addresses are blocked, so keep a fallback.
+   */
+  export function openLink(url: string): void;
   /** Shows photos and videos full screen in Tailor Waves (swipe through, videos play). FileImage and Gallery do this on tap. */
   export function viewFiles(files: unknown, index?: number): void;
 
