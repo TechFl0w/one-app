@@ -7,8 +7,8 @@
 import type { Theme } from "@/schema/blueprint";
 import { BUILT_IN_FONT, darkThemeVars, themeFontsHref } from "@/theme/theme";
 
-const LIGHT = { ground: "#fafaf8", card: "#ffffff", line: "#e7e5df", ink: "#18191a", muted: "#6a6862", faint: "#9b9890", accent: "#17694f", accentHover: "#0f5640", accentTint: "#e8f1ec", onAccent: "#ffffff" };
-const DARK = { ground: "#111312", card: "#171a18", line: "#282c29", ink: "#e9eae6", muted: "#9a9e98", faint: "#6d716b", accent: "#4fb98e", accentHover: "#6cc9a2", accentTint: "#163027", onAccent: "#07130e" };
+const LIGHT = { ground: "#fafaf8", card: "#ffffff", line: "#e7e5df", ink: "#18191a", muted: "#6a6862", faint: "#9b9890", accent: "#0e4f63", accentHover: "#0a3d4d", accentTint: "#e3eff2", onAccent: "#ffffff" };
+const DARK = { ground: "#111312", card: "#171a18", line: "#282c29", ink: "#e9eae6", muted: "#9a9e98", faint: "#6d716b", accent: "#5bb8cc", accentHover: "#7cc8d8", accentTint: "#12323c", onAccent: "#07161b" };
 
 /**
  * Public video/social thumbnail hosts app screens may show pictures from (a post's thumbnail). Fixed

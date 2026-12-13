@@ -8,8 +8,8 @@ type Appearance = NonNullable<ComponentProps<typeof ClerkProvider>["appearance"]
  * colours itself, so they must be real colour values: CSS variables (var(--accent)) leave its
  * buttons and links blank. Values mirror the light and dark tokens in src/app/globals.css.
  */
-const LIGHT = { primary: "#17694f", onPrimary: "#ffffff", fg: "#18191a", muted: "#6a6862", card: "#ffffff", input: "#ffffff", border: "#e7e5df", danger: "#b4352a", ok: "#17694f" };
-const DARK = { primary: "#4fb98e", onPrimary: "#07130e", fg: "#e9eae6", muted: "#9a9e98", card: "#171a18", input: "#111312", border: "#282c29", danger: "#ef7d70", ok: "#4fb98e" };
+const LIGHT = { primary: "#0e4f63", onPrimary: "#ffffff", fg: "#18191a", muted: "#6a6862", card: "#ffffff", input: "#ffffff", border: "#e7e5df", danger: "#b4352a", ok: "#17694f" };
+const DARK = { primary: "#5bb8cc", onPrimary: "#07161b", fg: "#e9eae6", muted: "#9a9e98", card: "#171a18", input: "#111312", border: "#282c29", danger: "#ef7d70", ok: "#4fb98e" };
 
 export function clerkAppearance(dark = false): Appearance {
   const c = dark ? DARK : LIGHT;

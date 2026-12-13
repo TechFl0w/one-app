@@ -9,7 +9,7 @@ describe("letterIcon", () => {
   });
   it("skips leading symbols, falls back safely and escapes", () => {
     expect(letterIcon("  ‘éclat’ studio")).toContain(">É</text>");
-    expect(letterIcon("", "not-a-colour")).toContain('fill="#17694F"');
+    expect(letterIcon("", "not-a-colour")).toContain('fill="#0E4F63"');
     expect(letterIcon("<script>")).toContain(">S</text>");
   });
 });

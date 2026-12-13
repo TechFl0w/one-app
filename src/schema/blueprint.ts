@@ -580,7 +580,7 @@ export type Component = z.infer<typeof Component>;
 
 /** Google Fonts the app can switch to (loaded on demand). */
 export const THEME_FONTS = ["Plus Jakarta Sans", "Inter", "DM Sans", "Manrope", "Outfit", "Poppins", "Nunito", "Work Sans", "Space Grotesk", "Lora", "Playfair Display", "Fraunces", "DM Serif Display", "Libre Baskerville"] as const;
-const Hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "a colour like #17694F");
+const Hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "a colour like #0E4F63");
 
 /** The business's look: colours, fonts and shape. Applies to the app and to generated components. */
 export const Theme = z.strictObject({

@@ -1,4 +1,5 @@
 import { LegalLinks } from "@/components/legal/LegalLinks";
+import { Logo } from "@/components/brand/Brand";
 import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { Wizard } from "@/components/onboarding/Wizard";
@@ -18,6 +19,7 @@ export default async function Start({ searchParams }: { searchParams: Promise<Re
   return (
     <main className="flex flex-1 items-start justify-center p-4 py-10">
       <div className="flex w-full flex-col items-center gap-6">
+        <Logo size={40} className="text-ink" />
         <Wizard build={userId ? buildBusiness : undefined} resume={resume} signUp={clerk} />
         <LegalLinks agree={!userId} />
       </div>
