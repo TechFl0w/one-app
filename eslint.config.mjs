@@ -31,6 +31,7 @@ const RAW_ADMIN_CLIENT = [
   "src/server/control.ts",
   "src/server/documents.ts",
   "src/server/mcpHttp.ts",
+  "src/server/ownerInvites.ts",
   "src/server/preview.ts",
   "src/server/publicAi.ts",
   "src/server/site.ts",
