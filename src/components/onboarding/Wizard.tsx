@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { ArrowLeft, Check, Plus, Sparkles, X } from "lucide-react";
+import { StitchLoader } from "@/components/brand/Brand";
 import { TEMPLATES, templateById, type Answers, type Question } from "@/templates";
 import { initialValue, resolve } from "@/templates/types";
 import { HoursEditor } from "./HoursEditor";
@@ -158,9 +159,9 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   if (resuming && !error) {
     return (
       <div className="card w-full max-w-xl p-8 text-center" role="status">
-        <Sparkles className="mx-auto h-6 w-6 animate-pulse text-accent" aria-hidden />
-        <h1 className="mt-3 text-[22px] font-semibold tracking-[-0.02em]">Building {name || "your app"}…</h1>
-        <p className="mt-1 text-sm text-muted">Setting up your pages, fields and sample records. This takes a few seconds.</p>
+        <StitchLoader className="mx-auto max-w-60" />
+        <h1 className="mt-4 text-[22px] font-semibold tracking-[-0.02em]">Stitching your system…</h1>
+        <p className="mt-1 text-sm text-muted">Setting up the pages, fields and sample records for {name || "your business"}. This takes a few seconds.</p>
       </div>
     );
   }

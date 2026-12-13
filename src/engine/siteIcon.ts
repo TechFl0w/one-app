@@ -4,7 +4,7 @@
  */
 export function letterIcon(name: string, accent?: string): string {
   const letter = [...(name.trim().match(/[\p{L}\p{N}]/u)?.[0] ?? "•")][0].toUpperCase();
-  const fill = accent && /^#[0-9a-fA-F]{6}$/.test(accent) ? accent : "#17694F";
+  const fill = accent && /^#[0-9a-fA-F]{6}$/.test(accent) ? accent : "#0E4F63";
   const esc = letter.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${fill}"/><text x="32" y="33" text-anchor="middle" dominant-baseline="central" font-family="Inter,system-ui,sans-serif" font-size="38" font-weight="600" fill="#fff">${esc}</text></svg>`;
 }

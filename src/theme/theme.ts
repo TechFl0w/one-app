@@ -75,6 +75,7 @@ export const accentSet = (accent: string) => ({ accent: accent.toUpperCase(), ac
 
 /** Accent choices offered in Settings › Appearance (any hex also works). */
 export const ACCENT_PRESETS = [
+  { label: "Twill", hex: "#0E4F63" },
   { label: "Forest", hex: "#17694F" },
   { label: "Harbour", hex: "#1D5B79" },
   { label: "Ink", hex: "#1F2328" },

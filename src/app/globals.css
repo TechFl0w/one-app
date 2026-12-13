@@ -2,7 +2,8 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* "Ledger": precise, warm neutrals, forest green, 8px corners, light and dark. See docs/design.md. */
+/* "Ledger" in Teal and Sand: precise, warm neutrals, a teal accent, 8px corners, light and dark.
+   See docs/design.md. */
 :root {
   --ground: #fafaf8;
   --rail: #f4f3ef;
@@ -12,10 +13,14 @@
   --ink: #18191a;
   --muted: #6a6862;
   --faint: #9b9890;
-  --accent: #17694f;
-  --accent-hover: #0f5640;
-  --accent-tint: #e8f1ec;
+  --accent: #0e4f63;
+  --accent-hover: #0a3d4d;
+  --accent-tint: #e3eff2;
   --on-accent: #ffffff;
+  /* Tailor Waves' second cloth and its thread: sand for fabric and onboarding, coral for stitches
+     and small highlights only (never text). */
+  --sand: #e6d5b8;
+  --thread: #ff8a6b;
   /* Semantic hues (status badges, alerts); separate from the accent. */
   --ok: #17694f;
   --info: #2c5aa8;
@@ -27,6 +32,9 @@
   --font-body: var(--font-inter);
   --font-heading: var(--font-body);
   --font-figures: var(--font-geist-mono);
+  /* The brand's own type: headlines and the wordmark, and one or two words in italic serif. */
+  --font-brand: var(--font-inter-tight);
+  --font-brand-serif: var(--font-instrument-serif);
   --card-radius: 8px;
   --button-radius: 6px;
   color-scheme: light;
@@ -40,10 +48,12 @@
   --ink: #e9eae6;
   --muted: #9a9e98;
   --faint: #6d716b;
-  --accent: #4fb98e;
-  --accent-hover: #6cc9a2;
-  --accent-tint: #163027;
-  --on-accent: #07130e;
+  --accent: #5bb8cc;
+  --accent-hover: #7cc8d8;
+  --accent-tint: #12323c;
+  --on-accent: #07161b;
+  --sand: #2b2822;
+  --thread: #ff9e85;
   --ok: #4fb98e;
   --info: #7ea6ec;
   --warn: #e0a743;
@@ -65,12 +75,18 @@
   --color-accent-hover: var(--accent-hover);
   --color-accent-tint: var(--accent-tint);
   --color-on-accent: var(--on-accent);
+  --color-sand: var(--sand);
+  --color-thread: var(--thread);
+  /* On the fabric (teal twill) in both modes: light text, sand buttons. */
+  --color-on-fabric: #f4efe6;
   --color-ok: var(--ok);
   --color-info: var(--info);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
   --font-sans: var(--font-body);
   --font-mono: var(--font-figures), ui-monospace, monospace;
+  --font-display: var(--font-brand), var(--font-body), ui-sans-serif, sans-serif;
+  --font-serif: var(--font-brand-serif), ui-serif, Georgia, serif;
   --radius-card: var(--card-radius);
   /* Tighter corners everywhere: the old rounded-xl/2xl/3xl now land on 8–12px. */
   --radius-lg: 6px;
@@ -131,6 +147,26 @@ h1, h2, h3 {
 /* Money, times and counts: monospaced figures that line up. */
 @utility num {
   @apply font-mono tabular-nums tracking-tight;
+}
+
+/* Buttons and links that sit on the teal fabric: sand fill, ink text, so nothing teal sits on teal. */
+.on-fabric {
+  --accent: #e6d5b8;
+  --accent-hover: #efe3cf;
+  --on-accent: #16262c;
+}
+
+/* The loader's stitches sew along the edge, then start again. */
+@keyframes tw-sew {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.tw-sew {
+  transform-origin: left;
+  animation: tw-sew 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tw-sew { animation: none; }
 }
 
 /* Printing a quote or invoice: just the paper. */

@@ -9,7 +9,7 @@ import { applyThemeMode, type ThemeMode } from "@/theme/mode";
 import { useThemeMode } from "@/theme/useMode";
 import type { FormResult } from "@/app/b/[businessId]/settings-actions";
 
-const DEFAULT_ACCENT = "#17694F";
+const DEFAULT_ACCENT = "#0E4F63";
 const OWN_COLOURS = ["ground", "card", "ink", "muted", "line"] as const;
 
 function Segmented<T extends string | number>({ value, options, onChange, label }: { value: T; options: { value: T; label: React.ReactNode }[]; onChange: (v: T) => void; label: string }) {

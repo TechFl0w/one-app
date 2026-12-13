@@ -1,7 +1,9 @@
 # Design
 
-Visual system: **Ledger** (`docs/design-screens/Ledger.html`, the reference for look and components:
-Today, record page, new-booking modal, calendar, phone, component sheet; light and dark).
+Visual system: **Ledger in Teal and Sand.** Ledger (`docs/design-screens/Ledger.html`) is the reference
+for look and components: Today, record page, new-booking modal, calendar, phone, component sheet; light
+and dark. The approved brand ("Final · Teal and Sand", Dec 13) changes its forest accent to teal and
+adds the Tailor Waves mark, fabric and brand type (below).
 Older layout mockups in `docs/design-screens/` still describe layout and copy, but their styling (pills,
 20px cards, Plus Jakarta) is superseded by Ledger. They use a canvas runtime, so read the markup.
 
@@ -19,10 +21,15 @@ Tokens live in `src/app/globals.css`; use them (`bg-card`, `text-muted`, `border
 | card | `#FFFFFF` | `#171A18` | cards, inputs, modals |
 | line / line-soft | `#E7E5DF` / `#F0EFEB` | `#282C29` / `#1F2321` | borders / row dividers |
 | ink / muted / faint | `#18191A` / `#6A6862` / `#9B9890` | `#E9EAE6` / `#9A9E98` / `#6D716B` | text levels |
-| accent (forest) | `#17694F` | `#4FB98E` | primary actions, active state |
-| accent-tint / on-accent | `#E8F1EC` / white | `#163027` / `#07130E` | selected chips / text on accent |
+| accent (teal) | `#0E4F63` | `#5BB8CC` | primary actions, active state |
+| accent-tint / on-accent | `#E3EFF2` / white | `#12323C` / `#07161B` | selected chips / text on accent |
+| sand | `#E6D5B8` | `#2B2822` | the second cloth: fabric, onboarding |
+| thread (coral) | `#FF8A6B` | `#FF9E85` | stitches and small highlights only, never text |
 | ok · info · warn · bad | `#17694F` `#2C5AA8` `#A0660A` `#B4352A` | lifted versions | status only, never decoration |
 
+- **Brand type:** Inter Tight 600 for brand headlines and the wordmark (`font-display`), with one or
+  two words in Instrument Serif italic (`font-serif`): "Your business, *made to measure.*" The
+  wordmark is always "Tailor" in Inter Tight + "Waves" in Instrument Serif italic (`Wordmark`).
 - **Type:** Inter (UI) and Geist Mono for figures (money, times, counts: the `num` utility). Page title
   22px semibold, section titles 13–14px semibold, body 14px, labels 12–13px muted (sentence case).
 - **Shape:** cards 8px, buttons/inputs 6px, badges 4px. `rounded-full` only for avatars, dots and switches.
@@ -39,6 +46,17 @@ Tokens live in `src/app/globals.css`; use them (`bg-card`, `text-muted`, `border
   palette and carries only the accent over, lifted so it reads on dark. Every screen must therefore use
   tokens, never fixed colours, fonts or radii.
 - No purple, no gradients, no accent bars on cards.
+
+## Brand: mark and fabric
+`src/components/brand/Brand.tsx`, drawn from `src/brand/` (the mark's paths come from the approved design).
+- **Mark** (`BrandMark`, `Logo`): teal denim twill sewn to sand linen along a pinked wave, top-stitched in
+  coral above the seam and teal below. Below 40px the stitches drop out and the teeth get bigger (simple
+  mark; also the browser-tab icon). Clear space at least a quarter of its width. Never recolour the
+  fabrics or draw the wave as a plain line.
+- **Fabric** goes on the welcome banner (`FabricBanner`, used by the page header block while the business
+  keeps the standard look), the mark and the loader (`StitchLoader`). Everything you read, type and tap
+  stays flat Ledger. Text on fabric is light (`text-on-fabric`); buttons on it turn sand (`on-fabric`).
+- A business that picks its own accent gets a plain card header instead: the fabric is Tailor Waves' own.
 
 ## Shell
 Business switcher · sidebar of modules (renamable, reorderable, hideable) · main page (block grid) ·
