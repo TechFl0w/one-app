@@ -106,7 +106,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
               <span className="ml-auto num rounded bg-amber-100 px-1.5 text-[11px] font-medium leading-[18px] text-amber-900">{todo}</span>
             </Link>
           )}
-          {bookingUrl && <ShareBooking url={bookingUrl} qrSvg={qrSvg} business={blueprint.business.name} />}
+          {bookingUrl && <ShareBooking url={bookingUrl} qrSvg={qrSvg} business={blueprint.business.name} accent={blueprint.theme?.colors?.accent} />}
           <Link href={`/b/${businessId}/website`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
             <Globe className="h-4 w-4" /> Website
           </Link>

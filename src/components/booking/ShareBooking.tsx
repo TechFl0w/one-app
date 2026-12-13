@@ -8,7 +8,7 @@ import { Dialog } from "@/components/edit/Dialog";
  * The business's public booking page in the menu, with Share: the link, a QR code for the front
  * desk, and a snippet for their website or Instagram bio.
  */
-export function ShareBooking({ url, qrSvg, business }: { url: string; qrSvg: string; business: string }) {
+export function ShareBooking({ url, qrSvg, business, accent }: { url: string; qrSvg: string; business: string; accent?: string }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const copy = async (what: string, text: string) => {
@@ -16,7 +16,7 @@ export function ShareBooking({ url, qrSvg, business }: { url: string; qrSvg: str
     setCopied(what);
     setTimeout(() => setCopied(null), 2000);
   };
-  const embed = `<a href="${url}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#17694F;color:#fff;font:500 15px system-ui;text-decoration:none">Book with ${business.replace(/[<>"]/g, "")}</a>`;
+  const embed = `<a href="${url}" style="display:inline-block;padding:10px 18px;border-radius:6px;background:${/^#[0-9a-fA-F]{6}$/.test(accent ?? "") ? accent : "#0E4F63"};color:#fff;font:500 15px system-ui;text-decoration:none">Book with ${business.replace(/[<>"]/g, "")}</a>`;
   return (
     <>
       <div className="flex items-center gap-1">

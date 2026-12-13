@@ -119,7 +119,7 @@ describe("stateless HTTP", () => {
       return res.json();
     };
     const init = await post({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } } });
-    expect(init.result.serverInfo.name).toBe("one-app");
+    expect(init.result.serverInfo.name).toBe("tailor-waves");
     const call = await post({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "query_records", arguments: { table: "tbl_services", limit: 1 } } });
     expect(JSON.parse(call.result.content[0].text).records).toHaveLength(1);
   });

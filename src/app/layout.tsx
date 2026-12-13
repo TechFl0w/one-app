@@ -11,11 +11,23 @@ const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 const interTight = Inter_Tight({ variable: "--font-inter-tight", subsets: ["latin"], weight: ["600"] });
 const instrumentSerif = Instrument_Serif({ variable: "--font-instrument-serif", subsets: ["latin"], weight: "400", style: "italic" });
 
+/** The app's own address, so share images and links in metadata are absolute (unset in local dev). */
+const appBase = (() => {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_APP_URL ?? "");
+  } catch {
+    return undefined;
+  }
+})();
+
 export const metadata: Metadata = {
+  ...(appBase ? { metadataBase: appBase } : {}),
   title: "Tailor Waves",
+  applicationName: "Tailor Waves",
   description: "Describe your business, get a working management system.",
-  // Tailor Waves' own icon; business sites and booking pages set theirs (never the framework's default).
-  icons: { icon: "/one-app-icon.svg" },
+  // Tailor Waves' own icons; business sites and booking pages set theirs (never the framework's default).
+  // The home-screen icon has its own name: /apple-touch-icon.png is fetched on every host, business domains too.
+  icons: { icon: "/one-app-icon.svg", apple: "/tw-apple-icon.png" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
