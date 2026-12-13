@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { CalendarCheck, FileText, Globe, MessageSquare, Repeat, Users } from "lucide-react";
 import { BrandMark, FabricBanner, Logo } from "@/components/brand/Brand";
 
 /**
  * tailorwaves.com: what Tailor Waves does for a local shop, the free first month, and the way in.
  * Served at the bare domain's home page (src/engine/frontDoor.ts); its links continue on the app's
- * address (plain links, not client navigation: on the bare domain they leave for app.). Light and
+ * address (plain links to it, so they leave the bare domain in one step). Light and
  * dark like the app. No customer quotes or results here until there are real ones.
  */
 export const metadata: Metadata = {
@@ -28,16 +29,19 @@ const FEATURES = [
   { icon: MessageSquare, title: "An assistant that knows your setup", text: "Ask for a change in plain words, look over the preview, then keep it." },
 ];
 
+/** The app's own address: sign-in, onboarding and the demo live there (relative on previews and locally). */
+const app = (path: string) => `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}${path}`;
+
 export default function Welcome() {
   return (
     <div className="flex flex-1 flex-col bg-ground">
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-5 sm:px-8">
-        <a href="/" aria-label="Tailor Waves home" className="text-ink">
+        <Link href="/" aria-label="Tailor Waves home" className="text-ink">
           <Logo size={40} />
-        </a>
+        </Link>
         <nav className="flex items-center gap-2">
-          <a href="/login" className="btn-ghost">Sign in</a>
-          <a href="/start" className="btn-primary hidden sm:inline-flex">Start free</a>
+          <a href={app("/login")} className="btn-ghost">Sign in</a>
+          <a href={app("/start")} className="btn-primary hidden sm:inline-flex">Start free</a>
         </nav>
       </header>
 
@@ -53,8 +57,8 @@ export default function Welcome() {
               invoices, and a website your customers can book from.
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-3">
-              <a href="/start" className="btn-primary px-5 py-2.5 text-[15px]">Start your free month</a>
-              <a href="/demo" className="btn-ghost px-5 py-2.5 text-[15px]">Try the demo</a>
+              <a href={app("/start")} className="btn-primary px-5 py-2.5 text-[15px]">Start your free month</a>
+              <a href={app("/demo")} className="btn-ghost px-5 py-2.5 text-[15px]">Try the demo</a>
             </div>
             <p className="mt-3 text-[13px] text-muted">First month free, then $50 a month.</p>
           </div>
@@ -121,7 +125,7 @@ export default function Welcome() {
               </h2>
               <p className="mt-3 max-w-xl text-[15px] text-ink/75">Try Tailor Waves with your real shop for a month. After that it’s $50 a month.</p>
             </div>
-            <a href="/start" className="btn-primary shrink-0 px-5 py-2.5 text-[15px]">Start your free month</a>
+            <a href={app("/start")} className="btn-primary shrink-0 px-5 py-2.5 text-[15px]">Start your free month</a>
           </div>
         </section>
       </main>
@@ -135,7 +139,7 @@ export default function Welcome() {
             <a href="/legal/terms" className="hover:text-ink">Terms</a>
             <a href="/legal/privacy" className="hover:text-ink">Privacy</a>
             <a href="/legal/security" className="hover:text-ink">Security</a>
-            <a href="/login" className="hover:text-ink">Sign in</a>
+            <a href={app("/login")} className="hover:text-ink">Sign in</a>
           </nav>
         </div>
       </footer>
