@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanLandingLabel, cleanSiteDomain, domainHosts, explainDomain, forwardedHosts, forwardUrl, guessApex, hasOwnershipToken, isAppAddress, MAX_FORWARDS, ownershipRecord, pointingRecord, sitePath, siteUrls } from "./siteAddress";
+import { cleanLandingLabel, cleanSiteDomain, domainHosts, explainDomain, forwardedHosts, forwardUrl, guessApex, hasOwnershipToken, isAppAddress, isOwnAddress, MAX_FORWARDS, ownershipRecord, pointingRecord, sitePath, siteUrls } from "./siteAddress";
 
 const env = { appUrl: "https://app.tailorwaves.com/" };
 const custom = { domain: "vanchiro.com", landing: "go", root: true, verified: true };
@@ -166,5 +166,15 @@ describe("explainDomain", () => {
   });
   it("says when nothing is connected", () => {
     expect(explainDomain(null, pages).summary).toMatch(/No domain connected/);
+  });
+});
+
+describe("isOwnAddress", () => {
+  const withSites = { appUrl: "https://app.tailorwaves.com/", siteDomain: "tailorwaves.site" };
+  it("is Tailor Waves' own pages", () => {
+    for (const h of ["app.tailorwaves.com", "tailorwaves.com", "www.tailorwaves.com", "tailorwaves.site", "www.tailorwaves.site", "one-app-git-main.vercel.app", "localhost"]) expect(isOwnAddress(h, withSites)).toBe(true);
+  });
+  it("is not a business's site", () => {
+    for (const h of ["mila.tailorwaves.site", "go.dralexadykun.com", "dralexadykun.com", "tailorwaves.com.evil.com"]) expect(isOwnAddress(h, withSites)).toBe(false);
   });
 });

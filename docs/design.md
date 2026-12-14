@@ -60,7 +60,9 @@ Tokens live in `src/app/globals.css`; use them (`bg-card`, `text-muted`, `border
 - **Images** (PNG, drawn from the same paths): the share card for tailorwaves.com
   (`src/app/welcome/opengraph-image.png`, 1200×630) and the home-screen icon (`public/tw-apple-icon.png`,
   180×180, full-bleed: iOS rounds it). Not `/apple-touch-icon.png`: that path is fetched on every host,
-  business domains too. Redraw them when the mark changes; never hand-edit the colours.
+  business domains too. The tab icon is the SVG route plus PNGs (`public/tw-icon-32|192|512.png`) for
+  browsers that don't show SVG, and `public/tw-favicon.ico` (16/32/48), which `/favicon.ico` sends on
+  our own hosts only. Redraw them with `scripts/draw-icons.py` when the mark changes; never hand-edit the colours.
 
 ## Shell
 Business switcher · sidebar of modules (renamable, reorderable, hideable) · main page (block grid) ·
