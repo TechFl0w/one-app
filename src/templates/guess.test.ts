@@ -11,6 +11,8 @@ describe("onboarding's open question", () => {
     ["We fix cars, 4 bays, need a workshop board", "mechanic", {}],
     ["I rent out chairs in my salon to other stylists", "chair_rental", {}],
     ["I make candles and sell on Etsy", "maker_shop", {}],
+    ["We sell glasses and frames in a small optical shop", "glasses_shop", {}],
+    ["We sell glass ornaments on Etsy", "maker_shop", {}],
     ["Software studio, we need a kanban board", "projects", {}],
     ["Physiotherapy clinic with 3 therapists", "appointments", { kind: "health" }],
   ])("%s", (text, template, answers) => {
