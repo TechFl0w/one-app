@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toWebImage } from "@/lib/heic";
-import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ImagePlus, Plus, Scissors } from "lucide-react";
 import { useEditOptional } from "@/components/edit/editContext";
 import type { Site, SitePage, SiteSection } from "@/schema/blueprint";
 import { publishableSections } from "@/engine/site";
@@ -68,7 +68,7 @@ export function SiteEditor({ site, upload, photos, page }: { /** A landing page 
             <span className="ml-auto flex gap-1">
               <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="rounded-md p-1.5 text-muted hover:bg-ink/[0.04] hover:text-ink disabled:opacity-30" aria-label="Move up"><ArrowUp className="h-4 w-4" /></button>
               <button type="button" disabled={i === sections.length - 1} onClick={() => move(i, 1)} className="rounded-md p-1.5 text-muted hover:bg-ink/[0.04] hover:text-ink disabled:opacity-30" aria-label="Move down"><ArrowDown className="h-4 w-4" /></button>
-              {s.type !== "hero" && <button type="button" onClick={() => setSections((x) => x.filter((_, n) => n !== i))} className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label="Remove section"><Trash2 className="h-4 w-4" /></button>}
+              {s.type !== "hero" && <button type="button" onClick={() => setSections((x) => x.filter((_, n) => n !== i))} className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label="Remove section"><Scissors className="h-4 w-4" /></button>}
             </span>
           </div>
           {s.type !== "banner" && <input className={field} value={s.title ?? ""} onChange={(e) => set(i, { title: e.target.value })} placeholder="Heading" aria-label="Heading" />}
@@ -95,7 +95,7 @@ export function SiteEditor({ site, upload, photos, page }: { /** A landing page 
                 <button key={im.path} type="button" onClick={() => set(i, { images: s.images.filter((_, n) => n !== k) })} className="group relative" aria-label={`Remove ${im.name}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- local preview or signed URL */}
                   {previews[im.path] ? <img src={previews[im.path]} alt="" className="h-16 w-16 rounded-md border border-line object-cover" /> : <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-md border border-line bg-ground p-1 text-xs text-muted">{im.name}</span>}
-                  <span className="absolute inset-0 hidden items-center justify-center rounded-md bg-black/60 text-white group-hover:flex"><Trash2 className="h-4 w-4" /></span>
+                  <span className="absolute inset-0 hidden items-center justify-center rounded-md bg-black/60 text-white group-hover:flex"><Scissors className="h-4 w-4" /></span>
                 </button>
               ))}
               <label className="flex h-16 w-16 cursor-pointer items-center justify-center rounded-md border border-dashed border-line text-muted hover:border-accent hover:text-accent">

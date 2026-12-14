@@ -39,7 +39,11 @@ const alignsRight = (f: Field) => f.type === "money" || f.type === "number" || (
 export function Empty({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-0 flex-1 p-4">
-      <div className="flex min-h-14 flex-1 items-center justify-center rounded-lg border border-dashed border-line px-4 py-4 text-center text-sm text-muted">{children}</div>
+      <div className="flex min-h-14 flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-line px-4 py-4 text-center text-sm text-muted">
+        {/* Under Tailor Waves' own look: a pinked swatch of sand cloth, and the words in the serif. */}
+        <span aria-hidden className="tw-swatch" />
+        <span className="tw-empty-words">{children}</span>
+      </div>
     </div>
   );
 }

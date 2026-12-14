@@ -3,6 +3,12 @@ import type { Theme } from "@/schema/blueprint";
 /** The font the app ships with (no Google Fonts request needed). */
 export const BUILT_IN_FONT = "Inter";
 
+/**
+ * Whether the business keeps Tailor Waves' own look. The fabric (banner, cloth buttons, stitches)
+ * is Tailor Waves' own, so a business that picks its own accent gets the plain Ledger look instead.
+ */
+export const tailorLook = (theme: Theme | undefined): boolean => !theme?.colors?.accent;
+
 /** CSS variables for a business theme (the defaults live in globals.css). */
 export function themeVars(theme: Theme | undefined): Record<string, string> {
   if (!theme) return {};

@@ -120,9 +120,9 @@ export function AutomationsView({ mode, runs, samples }: { mode: EditMode; runs:
                   aria-label={`${a.enabled ? "Turn off" : "Turn on"} ${a.label}`}
                   disabled={busy}
                   onClick={() => setConfirming(a)}
-                  className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${a.enabled ? "bg-accent" : "bg-[color-mix(in_srgb,var(--ink)_18%,var(--line))]"}`}
+                  className={`tw-switch relative h-5 w-9 shrink-0 rounded-full transition-colors ${a.enabled ? "bg-accent" : "bg-[color-mix(in_srgb,var(--ink)_18%,var(--line))]"}`}
                 >
-                  <span className={`absolute top-0.5 h-4 w-4 rounded-full shadow-[0_1px_2px_rgb(0_0_0/0.2)] transition-all ${a.enabled ? "left-[18px] bg-on-accent" : "left-0.5 bg-card"}`} />
+                  <span className={`tw-switch-knob absolute top-0.5 h-4 w-4 rounded-full shadow-[0_1px_2px_rgb(0_0_0/0.2)] transition-all ${a.enabled ? "left-[18px] bg-on-accent" : "left-0.5 bg-card"}`} />
                 </button>
               </div>
               <ol className="mt-3 space-y-1 border-t border-line-soft pt-3 text-sm">

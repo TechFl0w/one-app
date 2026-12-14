@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Bell, Globe, History, Inbox, Megaphone, Plug, Settings, ShieldCheck, Zap, BarChart3 } from "lucide-react";
+import { Bell, Globe, History, Inbox, Megaphone, Plug, ShieldCheck, Zap } from "lucide-react";
+import { Spool, TapeMeasure } from "@/components/brand/SewingIcons";
 import { getAccount } from "@/server/payments";
 import QRCode from "qrcode";
 import { AppShell } from "@/components/shell/AppShell";
@@ -116,7 +117,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
           </Link>
           {blueprint.site && (
             <Link href={`/b/${businessId}/analytics`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-              <BarChart3 className="h-4 w-4" /> Analytics
+              <TapeMeasure className="h-4 w-4" /> Analytics
             </Link>
           )}
           <Link href={`/b/${businessId}/automations`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
@@ -126,7 +127,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
             <History className="h-4 w-4" /> Activity
           </Link>
           <Link href={`/b/${businessId}/settings`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-            <Settings className="h-4 w-4" /> Settings
+            <Spool className="h-4 w-4" /> Settings
           </Link>
         </div>
       }

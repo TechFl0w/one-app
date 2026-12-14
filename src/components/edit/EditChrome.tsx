@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertTriangle, Pencil, Undo2, X } from "lucide-react";
+import { AlertTriangle, X } from "lucide-react";
+import { Needle, StitchedTick, Unpick } from "@/components/brand/SewingIcons";
 import { Dialog } from "./Dialog";
 import { useEdit } from "./EditProvider";
 
@@ -10,7 +11,7 @@ export function EditButton() {
   if (editing) return null;
   return (
     <button type="button" className="btn-ghost" onClick={start}>
-      <Pencil className="h-4 w-4" /> Edit
+      <Needle className="h-4 w-4" /> Edit
     </button>
   );
 }
@@ -48,9 +49,10 @@ export function EditChrome({ extra }: { extra?: React.ReactNode }) {
 
       {lastSaved && !editing && !error && (
         <div role="status" className="fixed bottom-4 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 items-center gap-3 rounded-lg border border-line bg-card py-2 pl-4 pr-2 text-sm shadow-pop">
-          <span className="min-w-0 flex-1 truncate">Saved · <span className="text-muted">{lastSaved.summary}</span></span>
+          <StitchedTick className="h-4 w-4 shrink-0 text-thread" />
+          <span className="min-w-0 flex-1 truncate">Sewn in · <span className="text-muted">{lastSaved.summary}</span></span>
           <button type="button" className="btn-ghost px-3 py-1.5" onClick={() => undo(false)} disabled={busy}>
-            <Undo2 className="h-4 w-4" /> Undo
+            <Unpick className="h-4 w-4" /> Undo
           </button>
           <button type="button" onClick={dismissSaved} className="rounded-md p-1.5 hover:bg-ground" aria-label="Dismiss"><X className="h-4 w-4 text-muted" /></button>
         </div>

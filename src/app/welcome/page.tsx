@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { CalendarCheck, FileText, Globe, MessageSquare, Repeat, Users } from "lucide-react";
-import { BrandMark, FabricBanner, Logo } from "@/components/brand/Brand";
+import { FabricBanner, Logo, StitchedMark } from "@/components/brand/Brand";
 import { TRIAL_DAYS } from "@/billing/plans";
 
 /** The offer, from the app's own trial length so the page never promises more than billing gives. */
@@ -119,7 +119,7 @@ export default function Welcome() {
           <div className="relative">
             <FabricBanner className="min-h-72">
               <div className="flex h-full min-h-72 flex-col justify-between gap-6 p-6 pb-14 sm:p-8 sm:pb-14">
-                <BrandMark size={72} />
+                <StitchedMark size={72} />
                 <div className="card max-w-sm p-4 text-ink shadow-pop">
                   <p className="text-[12px] font-medium text-muted">Preview</p>
                   <p className="mt-1 text-sm font-medium">Remind clients to book again five weeks after their last visit.</p>

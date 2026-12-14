@@ -1,4 +1,5 @@
 import type { Block, Blueprint, Table } from "@/schema/blueprint";
+import { tailorLook } from "@/theme/theme";
 import type { RecordStore } from "@/engine/store";
 import { loadBlockData, recordLabel } from "@/engine/blockData";
 import { blockQuery, DATE_FILTERS, filterableFields, matchingLinks, type Params } from "@/engine/search";
@@ -23,6 +24,13 @@ import { sandboxSchema } from "@/sandbox/schema";
 import type { SandboxBridge } from "@/sandbox/protocol";
 
 /** Title shown on a block: options.title, else the source table's label, else the block type. */
+/** For a calendar of bookings: the status option that means "requested, waiting for the owner". */
+function requestedStatus(blueprint: Blueprint, tableId: string): { field: string; option: string } | undefined {
+  const sc = blueprint.scheduling;
+  const option = sc?.statuses.requested;
+  return sc && option && sc.bookings.table === tableId ? { field: sc.bookings.status, option } : undefined;
+}
+
 export function blockTitle(block: Block, blueprint: Blueprint): string {
   const t = block.options?.title;
   if (typeof t === "string" && t.trim()) return t;
@@ -192,7 +200,17 @@ export async function BlockView({ block, env, fullPage = false }: { block: Block
           {block.type === "list" && <ListBlock {...props} />}
           {block.type === "gallery" && <GalleryBlock {...props} />}
           {block.type === "board" && <BoardBlock {...props} groups={data.groups} />}
-          {block.type === "calendar" && <CalendarBlock {...props} groups={data.groups} now={now} view={calendar!.view} anchor={calendar!.anchor} />}
+          {block.type === "calendar" && (
+            <CalendarBlock
+              {...props}
+              groups={data.groups}
+              now={now}
+              view={calendar!.view}
+              anchor={calendar!.anchor}
+              cloth={tailorLook(blueprint.theme)}
+              requested={requestedStatus(blueprint, data.table.id)}
+            />
+          )}
         </BlockFrame>
       );
     }

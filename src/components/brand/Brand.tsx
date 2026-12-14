@@ -15,6 +15,24 @@ export function BrandMark({ size = 28, label, className = "" }: { size?: number;
   );
 }
 
+/**
+ * The mark where it sits on the teal fabric (the assistant's header, the landing page's banner): a
+ * coral running stitch around it, so its own twill doesn't blur into the cloth behind it.
+ */
+export function StitchedMark({ size = 28, label, className = "" }: { size?: number; label?: string; className?: string }) {
+  const pad = Math.max(3, Math.round(size / 9));
+  const outer = size + pad * 2;
+  const rx = (size * 14) / 64 + pad;
+  return (
+    <span className={`relative inline-block shrink-0 ${className}`} style={{ width: outer, height: outer, padding: pad }}>
+      <BrandMark size={size} label={label} className="drop-shadow-[0_1px_1px_rgb(0_0_0/0.25)]" />
+      <svg aria-hidden className="pointer-events-none absolute inset-0" width={outer} height={outer}>
+        <rect x="0.75" y="0.75" width={outer - 1.5} height={outer - 1.5} rx={rx} fill="none" stroke={BRAND.thread} strokeWidth="1.5" strokeDasharray="3 2.5" />
+      </svg>
+    </span>
+  );
+}
+
 /** "Tailor" in Inter Tight, "Waves" in Instrument Serif italic: always both, never another font. */
 export function Wordmark({ className = "" }: { className?: string }) {
   return (

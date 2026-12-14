@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { Copy, KeyRound, Trash2 } from "lucide-react";
+import { Copy, KeyRound, Scissors } from "lucide-react";
 import { Select } from "@/components/ui/Select";
 import type { KeyState } from "@/app/b/[businessId]/code-actions";
 
@@ -32,7 +32,7 @@ export function CodeSettings({ available, keys, functions, runs, save, remove }:
               <li key={k.name} className="flex h-10 items-center gap-3 px-3 text-sm">
                 <span className="num font-medium">{k.name}</span>
                 <span className="flex-1 truncate text-muted">{k.host} · {k.header}</span>
-                <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" disabled={busy} onClick={() => start(() => remove(k.name))} aria-label={`Remove ${k.name}`}><Trash2 className="h-4 w-4" /></button>
+                <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" disabled={busy} onClick={() => start(() => remove(k.name))} aria-label={`Remove ${k.name}`}><Scissors className="h-4 w-4" /></button>
               </li>
             ))}
           </ul>
