@@ -7,6 +7,8 @@ import { TRIAL_DAYS } from "@/billing/plans";
 
 /** The offer, from the app's own trial length so the page never promises more than billing gives. */
 const TRIAL = `${TRIAL_DAYS}-day free trial`;
+/** The monthly price after the trial, as Daan set it (Dec 14). Charged through the Stripe prices in src/billing/plans.ts. */
+const PRICE = "$49";
 
 /**
  * tailorwaves.com: what Tailor Waves does for a local shop, the free trial, and the way in.
@@ -110,7 +112,7 @@ export default function Welcome() {
               <a href={app("/start")} className="btn-primary px-5 py-2.5 text-[15px]">Start your free trial</a>
               <a href={app("/demo")} className="btn-ghost px-5 py-2.5 text-[15px]">Try the demo</a>
             </div>
-            <p className="mt-3 text-[13px] text-muted">{TRIAL_DAYS} days free, then $50 a month. No card needed to start.</p>
+            <p className="mt-3 text-[13px] text-muted">{TRIAL_DAYS} days free, then {PRICE} a month. No card needed to start.</p>
           </div>
 
           {/* The mark on its fabric, with the preview step it stands for: tacked in, not sewn yet. */}
@@ -223,7 +225,7 @@ export default function Welcome() {
               <h2 className="font-display text-[28px] font-semibold tracking-[-0.02em] text-ink sm:text-[34px]">
                 {TRIAL_DAYS} days, <span className="font-serif font-normal italic tracking-normal">on the house.</span>
               </h2>
-              <p className="mt-3 max-w-xl text-[15px] text-ink/75">Try Tailor Waves with your real shop for {TRIAL_DAYS} days, no card needed. After that it’s $50 a month.</p>
+              <p className="mt-3 max-w-xl text-[15px] text-ink/75">Try Tailor Waves with your real shop for {TRIAL_DAYS} days, no card needed. After that it’s {PRICE} a month.</p>
             </div>
             <a href={app("/start")} className="btn-primary shrink-0 px-5 py-2.5 text-[15px]">Start your free trial</a>
           </div>
