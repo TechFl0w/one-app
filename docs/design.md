@@ -54,9 +54,21 @@ Tokens live in `src/app/globals.css`; use them (`bg-card`, `text-muted`, `border
   mark; also the browser-tab icon). Clear space at least a quarter of its width. Never recolour the
   fabrics or draw the wave as a plain line.
 - **Fabric** goes on the welcome banner (`FabricBanner`, used by the page header block while the business
-  keeps the standard look), the mark and the loader (`StitchLoader`). Everything you read, type and tap
-  stays flat Ledger. Text on fabric is light (`text-on-fabric`); buttons on it turn sand (`on-fabric`).
-- A business that picks its own accent gets a plain card header instead: the fabric is Tailor Waves' own.
+  keeps the standard look), the mark and the loader (`StitchLoader`). Text on fabric is light
+  (`text-on-fabric`); buttons on it turn sand cloth (`on-fabric`).
+- **Cloth in the app.** While the business keeps the standard look (`tailorLook`), `ThemeStyle` renders a
+  hidden `#tw-cloth` marker and `globals.css` (`:root:has(#tw-cloth)`) turns on: main buttons in teal
+  twill with a sand stitch (`btn-primary`), sand-cloth buttons (`btn-sand`), stitched tick boxes, switches
+  with a sewing-button knob (`.tw-switch`), stitched progress fills (`.tw-progress-fill`), dashed coral
+  focus rings, the coral running stitch (`.tw-stitch-x`: the calendar's now line, the menu's open page),
+  a pinked swatch in empty states and the stitched loader on page loads. Without the marker every one
+  of these falls back to plain Ledger, so customer pages (website, booking, documents) never change.
+  Reading text and fields stay flat; coral is thread only, never text.
+- **Sewing icons** (`src/components/brand/SewingIcons.tsx`, lucide-style): needle for Edit and New chat,
+  unpicker for Undo, scissors (lucide) for delete, stitched tick for "sewn in", spool for Settings, tape
+  measure for Analytics, sewing button for the booking page. Owner app only; customer pages keep lucide.
+- A business that picks its own accent gets a plain card header and plain Ledger controls instead: the
+  fabric is Tailor Waves' own.
 - **Images** (PNG, drawn from the same paths): the share card for tailorwaves.com
   (`src/app/welcome/opengraph-image.png`, 1200×630) and the home-screen icon (`public/tw-apple-icon.png`,
   180×180, full-bleed: iOS rounds it). Not `/apple-touch-icon.png`: that path is fetched on every host,

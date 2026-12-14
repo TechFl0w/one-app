@@ -35,6 +35,17 @@
   /* The brand's own type: headlines and the wordmark, and one or two words in italic serif. */
   --font-brand: var(--font-inter-tight);
   --font-brand-serif: var(--font-instrument-serif);
+  /* The cloth itself (mark, banner, fabric buttons): the same in light and dark, never themed. */
+  --cloth-teal: #0e4f63;
+  --cloth-teal-hover: #0a3d4d;
+  --cloth-teal-weave: #176379;
+  --cloth-sand: #e6d5b8;
+  --cloth-sand-hover: #efe3cf;
+  --cloth-sand-weave: #cdb894;
+  --cloth-light: #f4efe6;
+  --cloth-ink: #0b3b4a;
+  --weave-teal: repeating-linear-gradient(52deg, var(--cloth-teal-weave) 0 1px, transparent 1px 2.2px);
+  --weave-sand: repeating-linear-gradient(52deg, var(--cloth-sand-weave) 0 1px, transparent 1px 2.2px);
   --card-radius: 8px;
   --button-radius: 6px;
   color-scheme: light;
@@ -129,14 +140,53 @@ h1, h2, h3 {
 @utility card {
   @apply rounded-card border border-line bg-card;
 }
+/* Buttons. In the app with Tailor Waves' own look (see "Fabric in the app" below) the --btn-*,
+   --ghost-* and --sand-* variables turn them into cloth; anywhere else (a business's own colours,
+   customer pages) they fall back to the plain Ledger buttons. */
 @utility btn {
   @apply inline-flex items-center justify-center gap-2 rounded-[var(--button-radius)] px-3.5 py-2 leading-5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50;
+  &:focus-visible {
+    outline-style: var(--focus-style, solid);
+    outline-color: var(--focus-color, var(--accent));
+  }
 }
+/* Main action: teal twill with a sand stitch just inside the edge. */
 @utility btn-primary {
-  @apply btn bg-accent text-on-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_1px_2px_rgb(0_0_0/0.12)] hover:bg-accent-hover;
+  @apply btn shadow-[inset_0_1px_0_rgb(255_255_255/0.12),0_1px_2px_rgb(0_0_0/0.12)];
+  background-color: var(--btn-cloth, var(--accent));
+  background-image: var(--btn-weave, none);
+  color: var(--btn-cloth-ink, var(--on-accent));
+  outline: 1px dashed var(--btn-stitch, transparent);
+  outline-offset: -4px;
+  @media (hover: hover) {
+    &:hover { background-color: var(--btn-cloth-hover, var(--accent-hover)); }
+  }
 }
+/* Second action beside a main one: sand linen with a teal stitch (a plain bordered button otherwise). */
+@utility btn-sand {
+  @apply btn border shadow-[0_1px_1px_rgb(0_0_0/0.03)];
+  border-color: var(--sand-line, var(--line));
+  background-color: var(--sand-cloth, var(--card));
+  background-image: var(--sand-weave, none);
+  color: var(--sand-cloth-ink, var(--ink));
+  outline: 1px dashed var(--sand-stitch, transparent);
+  outline-offset: -4px;
+  @media (hover: hover) {
+    &:hover { background-color: var(--sand-cloth-hover, var(--ground)); }
+  }
+}
+/* Everything else (Edit, Cancel, Close, Undo): a plain white button, or a thin light outline on the fabric. */
 @utility btn-ghost {
-  @apply btn border border-line bg-card text-ink shadow-[0_1px_1px_rgb(0_0_0/0.03)] hover:border-[color-mix(in_srgb,var(--ink)_22%,var(--line))] hover:bg-ground;
+  @apply btn border shadow-[0_1px_1px_rgb(0_0_0/0.03)];
+  border-color: var(--ghost-line, var(--line));
+  background-color: var(--ghost-bg, var(--card));
+  color: var(--ghost-ink, var(--ink));
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--ghost-line-hover, color-mix(in srgb, var(--ink) 22%, var(--line)));
+      background-color: var(--ghost-bg-hover, var(--ground));
+    }
+  }
 }
 @utility input {
   @apply w-full rounded-[var(--button-radius)] border border-line bg-card px-3 py-2 text-sm outline-none placeholder:text-faint focus:border-accent focus:ring-3 focus:ring-[color-mix(in_srgb,var(--accent)_18%,transparent)];
@@ -149,11 +199,153 @@ h1, h2, h3 {
   @apply font-mono tabular-nums tracking-tight;
 }
 
-/* Buttons and links that sit on the teal fabric: sand fill, ink text, so nothing teal sits on teal. */
+/* Buttons and links that sit on the teal fabric: sand fill, ink text, so nothing teal sits on teal.
+   The main button turns to sand linen; the others are a thin light outline. */
 .on-fabric {
   --accent: #e6d5b8;
   --accent-hover: #efe3cf;
   --on-accent: #16262c;
+  --btn-cloth: var(--cloth-sand);
+  --btn-cloth-hover: var(--cloth-sand-hover);
+  --btn-cloth-ink: var(--cloth-ink);
+  --btn-weave: var(--weave-sand);
+  --btn-stitch: rgb(14 79 99 / 0.45);
+  --ghost-bg: transparent;
+  --ghost-bg-hover: rgb(244 239 230 / 0.1);
+  --ghost-line: rgb(244 239 230 / 0.35);
+  --ghost-line-hover: rgb(244 239 230 / 0.6);
+  --ghost-ink: var(--cloth-light);
+}
+/* A card lying on the fabric is back on plain ground: its buttons are the usual ones again. */
+.on-fabric .card {
+  --btn-cloth: var(--cloth-teal);
+  --btn-cloth-hover: var(--cloth-teal-hover);
+  --btn-cloth-ink: var(--cloth-light);
+  --btn-weave: var(--weave-teal);
+  --btn-stitch: rgb(230 213 184 / 0.6);
+  --ghost-bg: initial;
+  --ghost-bg-hover: initial;
+  --ghost-line: initial;
+  --ghost-line-hover: initial;
+  --ghost-ink: initial;
+}
+
+/* ---------- Fabric in the app ----------
+   ThemeStyle puts <i id="tw-cloth"> on the page while a business keeps Tailor Waves' own look (no
+   accent of its own). Then buttons, tick boxes, switches and focus rings take on the cloth and the
+   thread. Customer pages (website, booking, documents) never have the marker, so they stay plain. */
+:root:has(#tw-cloth) {
+  --btn-cloth: var(--cloth-teal);
+  --btn-cloth-hover: var(--cloth-teal-hover);
+  --btn-cloth-ink: var(--cloth-light);
+  --btn-weave: var(--weave-teal);
+  --btn-stitch: rgb(230 213 184 / 0.6);
+  --sand-cloth: var(--cloth-sand);
+  --sand-cloth-hover: var(--cloth-sand-hover);
+  --sand-cloth-ink: var(--cloth-ink);
+  --sand-weave: var(--weave-sand);
+  --sand-stitch: rgb(14 79 99 / 0.45);
+  --sand-line: transparent;
+  /* Keyboard focus: a coral running stitch around what has focus. */
+  --focus-style: dashed;
+  --focus-color: var(--thread);
+}
+@layer base {
+  /* Tick boxes: a square of linen; ticked, teal twill with a stitched tick. Utilities still win
+     (a visually hidden box stays hidden). */
+  :root:has(#tw-cloth) input[type="checkbox"] {
+    appearance: none;
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    border: 1.5px solid color-mix(in srgb, var(--ink) 30%, var(--line));
+    border-radius: 4px;
+    background: var(--card) center / 12px 12px no-repeat;
+    cursor: pointer;
+    vertical-align: middle;
+  }
+  :root:has(#tw-cloth) input[type="checkbox"]:checked {
+    border-color: var(--cloth-teal);
+    background-color: var(--cloth-teal);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f4efe6' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12.5 9.5 18 20 6.5' stroke-dasharray='3.2 2.4'/%3E%3C/svg%3E"), var(--weave-teal);
+    background-size: 12px 12px, auto;
+  }
+  :root:has(#tw-cloth) input[type="checkbox"]:indeterminate {
+    border-color: var(--cloth-teal);
+    background: var(--cloth-teal) linear-gradient(var(--cloth-light), var(--cloth-light)) center / 8px 2px no-repeat;
+  }
+  :root:has(#tw-cloth) input[type="checkbox"]:focus-visible {
+    outline: 2px dashed var(--thread);
+    outline-offset: 2px;
+  }
+  :root:has(#tw-cloth) input[type="checkbox"]:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+}
+
+/* A switch (role="switch" with the .tw-switch class): under the cloth, the track is teal twill
+   when on, and the knob is a sand sewing button with four holes. */
+:root:has(#tw-cloth) .tw-switch[aria-checked="true"] {
+  background-color: var(--cloth-teal);
+  background-image: var(--weave-teal);
+}
+:root:has(#tw-cloth) .tw-switch-knob {
+  --hole: color-mix(in srgb, var(--cloth-ink) 55%, transparent);
+  background:
+    radial-gradient(circle at 36% 36%, var(--hole) 0 0.9px, transparent 1.3px),
+    radial-gradient(circle at 64% 36%, var(--hole) 0 0.9px, transparent 1.3px),
+    radial-gradient(circle at 36% 64%, var(--hole) 0 0.9px, transparent 1.3px),
+    radial-gradient(circle at 64% 64%, var(--hole) 0 0.9px, transparent 1.3px),
+    var(--cloth-sand);
+}
+
+/* A progress bar's filled part (.tw-progress-fill): under the cloth, teal twill with a coral
+   running stitch through the middle. */
+:root:has(#tw-cloth) .tw-progress-fill {
+  background-color: var(--cloth-teal);
+  background-image: repeating-linear-gradient(90deg, var(--thread) 0 4px, transparent 4px 7px), var(--weave-teal);
+  background-size: 100% 1px, auto;
+  background-position: 0 50%, 0 0;
+  background-repeat: no-repeat, repeat;
+}
+
+/* Empty states: hidden unless the cloth is on, then a small pinked swatch with a coral stitch. */
+.tw-swatch {
+  display: none;
+}
+:root:has(#tw-cloth) .tw-swatch {
+  display: block;
+  width: 34px;
+  height: 26px;
+  background-color: var(--cloth-sand);
+  background-image: var(--weave-sand);
+  outline: 1.5px dashed var(--thread);
+  outline-offset: -5px;
+  clip-path: polygon(0 8%, 6% 0, 12% 8%, 18% 0, 24% 8%, 30% 0, 36% 8%, 42% 0, 48% 8%, 54% 0, 60% 8%, 66% 0, 72% 8%, 78% 0, 84% 8%, 90% 0, 96% 8%, 100% 4%, 100% 96%, 96% 92%, 90% 100%, 84% 92%, 78% 100%, 72% 92%, 66% 100%, 60% 92%, 54% 100%, 48% 92%, 42% 100%, 36% 92%, 30% 100%, 24% 92%, 18% 100%, 12% 92%, 6% 100%, 0 92%);
+}
+:root:has(#tw-cloth) .tw-empty-words {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 17px;
+  color: var(--ink);
+}
+
+/* Parts shown only under the cloth, or only without it. */
+.tw-cloth-only {
+  display: none;
+}
+:root:has(#tw-cloth) .tw-cloth-only {
+  display: block;
+}
+:root:has(#tw-cloth) .tw-plain-only {
+  display: none;
+}
+
+/* A row of coral running stitch: the "now" line, a progress bar's filled part, the menu's open page. */
+.tw-stitch-x {
+  background: repeating-linear-gradient(90deg, var(--thread) 0 6px, transparent 6px 10px);
 }
 
 /* The loader's stitches sew along the edge, then start again. */

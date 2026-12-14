@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarCheck, Copy, ExternalLink, Share2 } from "lucide-react";
+import { Copy, ExternalLink, Share2 } from "lucide-react";
+import { SewingButton } from "@/components/brand/SewingIcons";
 import { Dialog } from "@/components/edit/Dialog";
 
 /**
@@ -21,7 +22,7 @@ export function ShareBooking({ url, qrSvg, business, accent }: { url: string; qr
     <>
       <div className="flex items-center gap-1">
         <a href={url} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-          <CalendarCheck className="h-4 w-4" /> Booking page
+          <SewingButton className="h-4 w-4" /> Booking page
         </a>
         <button type="button" onClick={() => setOpen(true)} className="rounded-md p-2 text-muted hover:bg-ground hover:text-accent" aria-label="Share your booking page">
           <Share2 className="h-4 w-4" />

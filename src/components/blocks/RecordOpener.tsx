@@ -2,7 +2,8 @@
 
 import { createContext, useContext, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
+import { Needle } from "@/components/brand/SewingIcons";
 import { useEdit } from "@/components/edit/EditProvider";
 import { useSandbox } from "@/components/sandbox/SandboxProvider";
 import { RecordDialog, type RecordFormRequest } from "@/components/sandbox/RecordDialog";
@@ -135,7 +136,7 @@ export function EditRecordButton({ table, recordId, label = "Edit" }: { table: s
   if (!open) return null;
   return (
     <button type="button" className="btn-ghost shrink-0 px-3 py-1.5 text-sm" onClick={() => open.form({ table, recordId })}>
-      <Pencil className="h-3.5 w-3.5" /> {label}
+      <Needle className="h-3.5 w-3.5" /> {label}
     </button>
   );
 }

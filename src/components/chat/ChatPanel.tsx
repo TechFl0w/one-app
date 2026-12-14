@@ -3,7 +3,10 @@
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { toWebImage } from "@/lib/heic";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, ArrowUp, Check, History, ImagePlus, SquarePen, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, Check, History, ImagePlus, Scissors, Sparkles, X } from "lucide-react";
+import { BrandMark, StitchLoader } from "@/components/brand/Brand";
+import { Needle, StitchedTick } from "@/components/brand/SewingIcons";
+import { tailorLook } from "@/theme/theme";
 import type { ChatImage } from "@/agent/ownerAgent";
 import type { BuildPlan } from "@/agent/types";
 import { Markdown } from "./Markdown";
@@ -38,6 +41,8 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   const { blueprint, adoptBlueprint, editing } = useEdit();
   const router = useRouter();
   const pathname = usePathname();
+  // Tailor Waves' own look (no accent of the business's own): the mark, a fabric strip, stitching.
+  const cloth = tailorLook(blueprint.theme);
   const pageId = pathname.match(/\/p\/([^/]+)/)?.[1];
   const [open, setOpen] = useState(false);
   const [transcript, setTranscript] = useState<ChatItem[]>(initialTranscript);
@@ -376,9 +381,10 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`btn-primary fixed bottom-5 right-5 z-30 shadow-pop! ${editing ? "hidden" : ""}`}
+        className={`btn-primary fixed bottom-5 right-5 z-30 shadow-pop! ${cloth ? "max-sm:h-12 max-sm:w-12 max-sm:rounded-full max-sm:p-0" : ""} ${editing ? "hidden" : ""}`}
       >
-        <Sparkles className="h-4 w-4" /> Ask the assistant
+        {cloth ? <BrandMark size={20} className="shrink-0 rounded-[5px] ring-1 ring-[rgb(244_239_230/0.35)]" /> : <Sparkles className="h-4 w-4" />}
+        <span className={cloth ? "max-sm:sr-only" : ""}>Ask the assistant</span>
       </button>
     );
   }
@@ -394,13 +400,19 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
         void addFiles(e.dataTransfer.files);
       }}
     >
+      {cloth && (
+        // A strip of the teal cloth with a coral running stitch along its hem.
+        <div aria-hidden className="relative h-2 shrink-0 bg-[var(--cloth-teal)] [background-image:var(--weave-teal)]">
+          <span className="tw-stitch-x absolute inset-x-3 bottom-[2px] h-px" />
+        </div>
+      )}
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4">
         {showList ? (
           <button type="button" className="-ml-1.5 rounded-md p-1.5 text-muted hover:bg-ink/[0.05] hover:text-ink" onClick={() => setShowList(false)} aria-label="Back to the chat">
             <ArrowLeft className="h-4 w-4" />
           </button>
         ) : (
-          <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" />
+          cloth ? <BrandMark size={20} className="shrink-0 rounded-[5px]" /> : <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" />
         )}
         {showList ? (
           <h2 className="flex-1 text-sm font-semibold">Your chats</h2>
@@ -413,7 +425,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
           </button>
         )}
         <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ink/[0.05] hover:text-ink disabled:opacity-40" onClick={newChat} disabled={busy || (!transcript.length && !showList)} aria-label="New chat" title="New chat">
-          <SquarePen className="h-4 w-4" />
+          <Needle className="h-4 w-4" />
         </button>
         <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ink/[0.05] hover:text-ink" onClick={() => setOpen(false)} aria-label="Close assistant">
           <X className="h-4 w-4" />
@@ -439,7 +451,12 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
         {transcript.map((m) => (
           <ChatBubble key={m.id} item={m} busy={busy} onAction={(a) => act(m, a)} />
         ))}
-        {busy && <p className="text-[13px] text-faint" role="status">Thinking…</p>}
+        {busy && (
+          <div role="status" className="max-w-[220px] text-[13px] text-faint">
+            {cloth && <StitchLoader className="mb-1 h-6 rounded-sm" />}
+            {cloth ? "Stitching that in…" : "Thinking…"}
+          </div>
+        )}
         {error && <p className="rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-800" role="alert">{error}</p>}
       </div>
 
@@ -543,7 +560,7 @@ function ChatList({ chats, current, busy, error, onPick, onDelete, onNew }: { ch
       <div className="flex gap-2 border-b border-line p-3">
         <input className="input h-9 flex-1 py-1 text-sm" placeholder="Search chats" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search chats" />
         <button type="button" className="btn-primary h-9 px-3 text-[13px]" onClick={onNew} disabled={busy}>
-          <SquarePen className="h-3.5 w-3.5" /> New chat
+          <Needle className="h-3.5 w-3.5" /> New chat
         </button>
       </div>
       <ul className="min-h-0 flex-1 overflow-y-auto p-2" aria-label="Your chats">
@@ -562,7 +579,7 @@ function ChatList({ chats, current, busy, error, onPick, onDelete, onNew }: { ch
               </span>
             ) : (
               <button type="button" className="mr-1 shrink-0 rounded-md p-1.5 text-faint opacity-0 hover:bg-ink/[0.05] hover:text-ink focus:opacity-100 group-hover:opacity-100" onClick={() => setAsking(c.id)} aria-label={`Delete “${c.title}”`}>
-                <Trash2 className="h-3.5 w-3.5" />
+                <Scissors className="h-3.5 w-3.5" />
               </button>
             )}
           </li>
@@ -623,9 +640,11 @@ function ChatBubble({ item: m, busy, onAction }: { item: ChatItem; busy: boolean
 }
 
 function Resolved({ value }: { value: NonNullable<ChatItem["resolved"]> }) {
+  // Kept or done: sewn in, with the coral stitched tick.
+  const sewn = value === "kept" || value === "confirmed";
   return (
     <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
-      <Check className="h-3.5 w-3.5" /> {RESOLVED_LABEL[value]}
+      {sewn ? <StitchedTick className="h-3.5 w-3.5 text-thread" /> : <Check className="h-3.5 w-3.5" />} {RESOLVED_LABEL[value]}
     </p>
   );
 }

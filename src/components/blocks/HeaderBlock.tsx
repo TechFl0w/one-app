@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarCheck } from "lucide-react";
+import { SewingButton } from "@/components/brand/SewingIcons";
 import type { Block, Blueprint, Field } from "@/schema/blueprint";
 import { singular } from "@/lib/words";
 import { AddRecordButton } from "./RecordOpener";
@@ -66,7 +66,7 @@ export function HeaderBlock({ block, blueprint, stats, ctx, now = new Date(), bo
         <div className="flex flex-wrap gap-2">
           {bookingHref && (
             <Link href={bookingHref} className="btn-ghost" title="Your public booking link — share it with clients">
-              <CalendarCheck className="h-4 w-4" aria-hidden />
+              <SewingButton className="h-4 w-4" />
               Booking page
             </Link>
           )}

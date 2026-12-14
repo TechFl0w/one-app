@@ -7,7 +7,7 @@ import { CODE_ON_DEMAND } from "@/sandbox/protocol";
 import { useSandbox } from "@/components/sandbox/SandboxProvider";
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { GripVertical, History, Plus, Settings2, Trash2 } from "lucide-react";
+import { GripVertical, History, Plus, Settings2, Scissors } from "lucide-react";
 import { GRID_COLUMNS, type Block, type LayoutKey } from "@/schema/blueprint";
 import { gridRows, layoutBlocks, layoutTargets, pageAddTable, readingOrder, resolveLayout, stackForPhone, withoutAddForms, type Device, type LayoutTarget } from "@/engine/layout";
 import { AddRecordButton } from "@/components/blocks/RecordOpener";
@@ -289,7 +289,7 @@ export function EditablePage({
                       onClick={() => push({ op: "removeBlock", pageId: page.id, blockId: b.id, layout: layoutKey })}
                       aria-label="Remove block"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Scissors className="h-3.5 w-3.5" />
                     </button>
                   </div>
                   <div

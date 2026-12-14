@@ -76,7 +76,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
                   <span className="text-muted"><span className="num">${allowance.used.toFixed(2)}</span> of <span className="num">${allowance.total.toFixed(2)}</span> used</span>
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="AI credit used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(1, allowance.used / (allowance.total || 1)) * 100)}>
-                  <div className={`h-full rounded-full ${allowance.left < 0.05 ? "bg-bad" : "bg-accent"}`} style={{ width: `${Math.min(100, (allowance.used / (allowance.total || 1)) * 100)}%` }} />
+                  <div className={`h-full rounded-full ${allowance.left < 0.05 ? "bg-bad" : "tw-progress-fill bg-accent"}`} style={{ width: `${Math.min(100, (allowance.used / (allowance.total || 1)) * 100)}%` }} />
                 </div>
                 <p className="mt-1.5 text-[13px] text-muted">{allowance.left < 0.05 ? "Used up — the assistant is paused and customer messages come to your Inbox until you add credit. Everything you built keeps working." : `${plan.aiMonthlyUsd !== null ? `$${plan.aiMonthlyUsd} of assistant use is included each month with your plan; bought credit is used after that.` : "Free AI building is included with your app."} Replies to customers use it too.${creditsForSale() ? " Add credit any time to keep going." : " Buying more credit isn’t switched on yet (it needs Stripe set up on the server)."}`}</p>
                 {bought && (
