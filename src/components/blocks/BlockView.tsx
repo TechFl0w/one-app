@@ -58,21 +58,22 @@ export interface BlockEnv {
 async function filterOptions(bp: Blueprint, store: BlockEnv["store"], table: Table, block: Block, now?: Date): Promise<FilterField[]> {
   // A board already splits by its column field; filters on the block's own fixed filters are left out.
   const fixed = new Set((block.source?.filters ?? []).map((f) => f.field));
-  const out: FilterField[] = [];
-  for (const f of filterableFields(table)) {
-    if (fixed.has(f.id) || (block.type === "board" && block.source?.groupBy === f.id)) continue;
-    if (f.type === "status" || f.type === "choice") out.push({ id: f.id, label: f.label, options: f.options.map((o) => ({ value: o.id, label: o.label })) });
-    else if (f.type === "checkbox") out.push({ id: f.id, label: f.label, options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] });
-    else if (f.type === "date" || f.type === "datetime") out.push({ id: f.id, label: f.label, options: Object.entries(DATE_FILTERS).map(([value, d]) => ({ value, label: d.label })) });
-    else if (f.type === "link") {
+  // Link filters each look up their short list; they load side by side, in field order.
+  const out = await Promise.all(
+    filterableFields(table).map(async (f): Promise<FilterField | null> => {
+      if (fixed.has(f.id) || (block.type === "board" && block.source?.groupBy === f.id)) return null;
+      if (f.type === "status" || f.type === "choice") return { id: f.id, label: f.label, options: f.options.map((o) => ({ value: o.id, label: o.label })) };
+      if (f.type === "checkbox") return { id: f.id, label: f.label, options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] };
+      if (f.type === "date" || f.type === "datetime") return { id: f.id, label: f.label, options: Object.entries(DATE_FILTERS).map(([value, d]) => ({ value, label: d.label })) };
+      if (f.type !== "link") return null;
       const target = bp.tables.find((t) => t.id === f.to);
-      if (!target) continue;
+      if (!target) return null;
       const { records, total } = await store.query(buildRecordQuery(bp, { table: target.id, limit: 25 }, { now })).catch(() => ({ records: [], total: 0 }));
       // Only short lists (staff, bays, categories) make sense as filter buttons; search covers the rest.
-      if (total > 0 && total <= 25) out.push({ id: f.id, label: f.label, options: records.map((r) => ({ value: r.id, label: recordLabel(target, r) })) });
-    }
-  }
-  return out.slice(0, 8);
+      return total > 0 && total <= 25 ? { id: f.id, label: f.label, options: records.map((r) => ({ value: r.id, label: recordLabel(target, r) })) } : null;
+    }),
+  );
+  return out.filter((x): x is FilterField => x !== null).slice(0, 8);
 }
 
 export async function BlockView({ block, env, fullPage = false }: { block: Block; env: BlockEnv; fullPage?: boolean }) {

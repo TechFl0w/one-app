@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toWebImage } from "@/lib/heic";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowUp, Check, History, ImagePlus, Scissors, Sparkles, X } from "lucide-react";
@@ -77,7 +77,20 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     const files = data.files.length ? [...data.files] : [...data.items].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter((f): f is File => !!f);
     return files.filter((f) => f.type.startsWith("image/"));
   };
-  const [busy, startTransition] = useTransition();
+  // Assistant turns run outside React transitions on purpose. React holds every pending transition
+  // until all of them finish, so a build step that takes a minute would also hold back the owner's
+  // own clicks, like opening Settings, until it was done.
+  const [running, setRunning] = useState(0);
+  const busy = running > 0;
+  const runTurn = (work: () => Promise<void>) => {
+    setRunning((n) => n + 1);
+    void work()
+      .catch((e) => {
+        console.error("assistant", e);
+        setError("Something went wrong. Try again in a moment.");
+      })
+      .finally(() => setRunning((n) => n - 1));
+  };
   // Demo only: the browser holds the model history and pending actions.
   const demo = useRef<{ history: Message[]; pending: Map<string, PendingAction> }>({ history: [], pending: new Map() });
   const listRef = useRef<HTMLDivElement>(null);
@@ -91,11 +104,20 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   const designs = useRef<ChatImage[]>([]);
   const checked = useRef(new Set<string>());
   const basePath = mode.kind === "server" ? `/b/${mode.businessId}` : "/demo";
+  // Where the owner is now, and where they were when the last message went. A build only moves them
+  // to the screen it's checking if they're still where they were: someone who went to Settings
+  // mid-build stays there.
+  const here = useRef(pathname);
+  useEffect(() => {
+    here.current = pathname;
+  }, [pathname]);
+  const sentFrom = useRef(pathname);
 
   const deliver = (message: string, attached: ChatImage[], shown: string) => {
     setError(null);
+    sentFrom.current = here.current;
     setTranscript((t) => [...t, item("owner", shown)]);
-    startTransition(async () => {
+    runTurn(async () => {
       if (mode.kind === "server") {
         const r = await sendOwnerMessage(mode.businessId, chatRef.current, pageId, message, attached, shown);
         if (!r.ok) return setError(r.error);
@@ -134,7 +156,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
 
   const act = (chat: ChatItem, action: "keep" | "undo" | "confirm" | "cancel") => {
     setError(null);
-    startTransition(async () => {
+    runTurn(async () => {
       if (mode.kind === "server") {
         const r =
           !chatRef.current
@@ -215,6 +237,8 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
 
   // Self-check of the component just written; if it can't be pictured, the build simply moves on.
   const selfCheck = useEffectEvent(async (target: { componentId: string; pageId?: string; site?: boolean; sitePage?: string }) => {
+    // The owner went somewhere else while this step ran: don't pull them back for the picture.
+    if (here.current !== sentFrom.current && (target.site || (target.pageId && target.pageId !== pageId))) return continuePlan();
     // Website sections are pictured in Settings › Website, which shows the site (or the landing page) as visitors see it.
     if (target.site) router.push(`${basePath}/website${target.sitePage ? `?page=${target.sitePage}` : ""}`);
     else if (target.pageId && target.pageId !== pageId) router.push(`${basePath}/p/${target.pageId}`);
@@ -317,7 +341,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     if (mode.kind !== "server" || busy) return;
     setShowList(true);
     setError(null);
-    startTransition(async () => {
+    runTurn(async () => {
       const r = await listChats(mode.businessId);
       if (!r.ok) return setError(r.error);
       setChats(r.chats);
@@ -326,7 +350,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   const pick = (id: string) => {
     if (mode.kind !== "server" || busy) return;
     if (id === chatId) return setShowList(false);
-    startTransition(async () => {
+    runTurn(async () => {
       const r = await openChat(mode.businessId, id);
       if (!r.ok) return setError(r.error);
       show(r.chatId, r.transcript);
@@ -334,7 +358,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   };
   const remove = (id: string) => {
     if (mode.kind !== "server" || busy) return;
-    startTransition(async () => {
+    runTurn(async () => {
       const r = await deleteChat(mode.businessId, id);
       if (!r.ok) return setError(r.error);
       setChats((x) => x?.filter((c) => c.id !== id) ?? null);

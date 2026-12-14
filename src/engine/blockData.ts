@@ -140,20 +140,24 @@ export async function aggregateOf(blueprint: Blueprint, store: RecordStore, src:
 /** A header's live line: options.stats = [{ table, filters?, agg?, field?, label, tone? }]. */
 async function headerStats(blueprint: Blueprint, store: RecordStore, stats: unknown, ctx: QueryContext) {
   if (!Array.isArray(stats)) return [];
-  const out: { label: string; value: number | null; field?: Field; tone?: string }[] = [];
-  for (const raw of stats.slice(0, 6)) {
-    const s = raw as Record<string, unknown>;
-    const src = DataSource.safeParse({ table: s.table, filters: s.filters, agg: s.agg, field: s.field });
-    if (!src.success || typeof s.label !== "string") continue;
-    try {
-      const value = await aggregateOf(blueprint, store, src.data, ctx);
-      const table = blueprint.tables.find((t) => t.id === src.data.table);
-      out.push({ label: s.label.slice(0, 60), value, field: table?.fields.find((f) => f.id === src.data.field), tone: typeof s.tone === "string" ? s.tone : undefined });
-    } catch (e) {
-      if (!(e instanceof RecordError)) throw e;
-    }
-  }
-  return out;
+  type Stat = { label: string; value: number | null; field?: Field; tone?: string };
+  // The figures load side by side (one wait, not one per figure); their order stays as set.
+  const out = await Promise.all(
+    stats.slice(0, 6).map(async (raw): Promise<Stat | null> => {
+      const s = raw as Record<string, unknown>;
+      const src = DataSource.safeParse({ table: s.table, filters: s.filters, agg: s.agg, field: s.field });
+      if (!src.success || typeof s.label !== "string") return null;
+      try {
+        const value = await aggregateOf(blueprint, store, src.data, ctx);
+        const table = blueprint.tables.find((t) => t.id === src.data.table);
+        return { label: s.label.slice(0, 60), value, field: table?.fields.find((f) => f.id === src.data.field), tone: typeof s.tone === "string" ? s.tone : undefined };
+      } catch (e) {
+        if (!(e instanceof RecordError)) throw e;
+        return null;
+      }
+    }),
+  );
+  return out.filter((x): x is Stat => x !== null);
 }
 
 export async function loadBlockData(
@@ -219,9 +223,11 @@ export async function loadBlockData(
       case "form": {
         const fields = formFieldsFor(table, block.options?.fields);
         const choices: Record<string, { id: string; label: string; parent?: string }[]> = {};
-        for (const f of fields) {
-          if (f.type === "link") choices[f.id] = await groupsFor(blueprint, f, store, ctx).then((g) => g.map(({ id, label }) => ({ id: id!, label })));
-        }
+        await Promise.all(
+          fields.map(async (f) => {
+            if (f.type === "link") choices[f.id] = await groupsFor(blueprint, f, store, ctx).then((g) => g.map(({ id, label }) => ({ id: id!, label })));
+          }),
+        );
         // Pickers narrowed by another on the form (pets by owner): each option carries its parent.
         const narrowed = narrowings(blueprint.tables, table.id, fields.map((f) => f.id));
         const narrow: Record<string, string> = {};
@@ -262,8 +268,7 @@ export async function loadBlockData(
         const gf = groupField(table, block);
         if (block.type === "board" && !gf) return { kind: "error", message: `Pick a status or choice field to group ${table.label} by.` };
         const { records, total } = await queryBlock(blueprint, store, { table: table.id, filters: [...filters, ...(ctx.extra?.filters ?? [])], ...(ctx.extra?.search ? { search: ctx.extra.search } : {}), sort: block.source.sort ?? [], limit: DEFAULT_LIMITS[block.type] }, ctx);
-        const labels = await linkLabels(blueprint, table, records, store);
-        const groups = gf ? await groupsFor(blueprint, gf, store, ctx) : undefined;
+        const [labels, groups] = await Promise.all([linkLabels(blueprint, table, records, store), gf ? groupsFor(blueprint, gf, store, ctx) : undefined]);
         return { kind: "records", table, records, total, labels, groups };
       }
 

@@ -8,7 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasModelCredentials, markResolved, MISSING_KEY_TEXT, newItem, withNote } from "@/agent/chatFlow";
 import type { ChatItem } from "@/agent/transcript";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
-import { ALLOWANCE_USED_TEXT } from "@/agent/models";
+import { ALLOWANCE_USED_TEXT, modelForTurn } from "@/agent/models";
 import { aiAllowanceLeft, warnIfAllowanceLow, historyForNextTurn, loadConversation, logUsage, loadPending, resolvePending, savePending, saveConversation, listConversations, deleteConversation, renameConversation, type ChatSummary } from "@/server/ownerChat";
 import { undoBlueprintChange } from "./actions";
 import { getClaims } from "@/lib/auth";
@@ -78,9 +78,9 @@ export async function sendOwnerMessage(businessId: string, chatId: string | null
       const id = await saveConversation(supabase, businessId, userId, convo.id, convo.history, transcript);
       return { ok: true, chatId: id, transcript, changed: false };
     }
-    const { data: biz } = await supabase.from("businesses").select("ai_model").eq("id", businessId).maybeSingle();
+    const { data: biz } = await supabase.from("businesses").select("ai_model, created_at").eq("id", businessId).maybeSingle();
     const imageFiles = images.length ? await saveChatImages(supabase, businessId, images) : undefined;
-    const turn = await runOwnerTurn({ backend, history: historyForNextTurn(convo.history), message, pageId, images, imageFiles, modelId: biz?.ai_model, spendLimitUsd: allowance.left });
+    const turn = await runOwnerTurn({ backend, history: historyForNextTurn(convo.history), message, pageId, images, imageFiles, modelId: modelForTurn(biz?.ai_model, biz?.created_at), spendLimitUsd: allowance.left });
     await logUsage(supabase, businessId, turn.usage);
     // Notifications are written by the server only (service role).
     await Promise.resolve()

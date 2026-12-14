@@ -13,16 +13,21 @@ import { claimLegacyAccount } from "./account";
 /** Per-request business context, shared by layouts and pages (React cache dedupes it). */
 export const getBusinessContext = cache(async (businessId: string) => {
   const supabase = await createClient();
-  // Someone who signed up before the move to Clerk gets their businesses on first visit.
-  await claimLegacyAccount(supabase);
-  const [{ data: claims }, blueprint, { data: businesses }] = await Promise.all([
-    getClaims(),
-    getCurrentBlueprint(supabase, businessId).catch((e) => {
-      if (e instanceof ChangeSetError && e.code === "not_found") notFound();
-      throw e;
-    }),
-    supabase.from("businesses").select("id, name").order("created_at"),
-  ]);
+  const load = () =>
+    Promise.all([getClaims(), getCurrentBlueprint(supabase, businessId), supabase.from("businesses").select("id, name").order("created_at")]).then(
+      (ok) => ({ ok }) as const,
+      (error: unknown) => ({ error }) as const,
+    );
+  // Someone who signed up before the move to Clerk gets their businesses on first visit. That check
+  // runs beside the loads (one wait, not two); only when it just moved their businesses are the
+  // loads done again, since they ran before the businesses were theirs.
+  const [first, moved] = await Promise.all([load(), claimLegacyAccount(supabase)]);
+  const result = moved ? await load() : first;
+  if ("error" in result) {
+    if (result.error instanceof ChangeSetError && result.error.code === "not_found") notFound();
+    throw result.error;
+  }
+  const [{ data: claims }, blueprint, { data: businesses }] = result.ok;
   return {
     supabase,
     blueprint,

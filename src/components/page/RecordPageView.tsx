@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { BlockLoading } from "@/components/blocks/BlockLoading";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import type { Blueprint } from "@/schema/blueprint";
@@ -73,7 +75,9 @@ export async function RecordPageView({ tableId, recordId, device, userId, env }:
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12" style={{ gridAutoRows: `${ROW_HEIGHT}px` }}>
         {blocks.map((b) => (
           <div key={b.id} className="min-h-0 md:[grid-column:var(--col)] md:[grid-row:var(--row)]" style={{ "--col": `${b.x + 1} / span ${b.w}`, "--row": `${b.y + 1} / span ${b.h}`, gridRow: `span ${b.h}` } as React.CSSProperties}>
-            <BlockView block={b} env={scoped} />
+            <Suspense fallback={<BlockLoading block={b} blueprint={scoped.blueprint} />}>
+              <BlockView block={b} env={scoped} />
+            </Suspense>
           </div>
         ))}
       </div>

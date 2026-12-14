@@ -22,6 +22,23 @@ export function defaultAiModel(): AiModelId {
 /** The business's choice when it made one, else the default. */
 export const resolveAiModel = (choice: unknown): AiModelId => (isAiModel(choice) ? choice : defaultAiModel());
 
+/** The model for an app's first build: the onboarding pick and its first day with the assistant. */
+export const ONBOARDING_MODEL: AiModelId = "claude-sonnet-5-5";
+const ONBOARDING_HOURS = 24;
+
+/**
+ * The model for one assistant turn. The business's own choice always wins. Without one, its first
+ * day (while the app is being built) uses at least Balanced, because Fast builds poorly; after that
+ * it's the app-wide default.
+ */
+export function modelForTurn(choice: unknown, businessCreatedAt?: string | null, now = new Date()): AiModelId {
+  if (isAiModel(choice)) return choice;
+  const fallback = defaultAiModel();
+  const age = businessCreatedAt ? now.getTime() - new Date(businessCreatedAt).getTime() : NaN;
+  const firstDay = age >= 0 && age < ONBOARDING_HOURS * 3_600_000;
+  return firstDay && fallback === "claude-haiku-5-5" ? ONBOARDING_MODEL : fallback;
+}
+
 export const aiModelInfo = (id: string) => AI_MODELS.find((m) => m.id === id) ?? AI_MODELS[2];
 
 /**

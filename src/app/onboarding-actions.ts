@@ -3,13 +3,15 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { hasModelCredentials } from "@/agent/chatFlow";
 import { usageCost } from "@/agent/ownerAgent";
+import { ONBOARDING_MODEL } from "@/agent/models";
 import { cleanPick, PICK_SCHEMA, pickPrompt, type Pick } from "@/templates/aiPick";
 import { publicAiLeft, recordPublicAi, visitorKey } from "@/server/publicAi";
 
-const PICK_MODEL = "claude-haiku-5-5";
+// Balanced, not Fast: the smallest model too often picked the wrong app from the owner's words.
+const PICK_MODEL = ONBOARDING_MODEL;
 
 /**
- * Onboarding: which ready-made app fits the owner's own words (a small, cheap model call). Open
+ * Onboarding: which ready-made app fits the owner's own words (one short model call). Open
  * to signed-out visitors, so it's on the public daily budget. Null when it can't say (no key, no
  * budget, an error): the wizard then keeps its keyword guess.
  */

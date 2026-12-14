@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRight, Download, FileSpreadsheet } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { aiAllowanceLeft, usageThisMonth } from "@/server/ownerChat";
-import { AI_MODELS, aiModelInfo, resolveAiModel } from "@/agent/models";
+import { AI_MODELS, aiModelInfo, modelForTurn } from "@/agent/models";
 import { getClaims } from "@/lib/auth";
 import { AccountCard } from "@/components/auth/AccountCard";
 import { LegalLinks } from "@/components/legal/LegalLinks";
@@ -19,14 +19,19 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   // Back from buying AI credit: check the payment with Stripe and add it (once).
   const returned = (await searchParams).credit;
   const bought = typeof returned === "string" && creditsForSale() ? await creditFromReturn(tenantDb(businessId, "public"), businessId, returned).catch((e) => (console.error("ai credit return", e), null)) : null;
-  const { supabase, blueprint } = await getBusinessContext(businessId);
-  const { data } = await getClaims();
+  // Fetched side by side, not one after another, so the page opens quickly.
+  const [{ supabase, blueprint }, { data }, plan] = await Promise.all([getBusinessContext(businessId), getClaims(), getEntitlements(businessId)]);
   const { data: role } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", data?.claims.sub ?? "").maybeSingle();
   const manager = role && ["owner", "admin"].includes(role.role);
-  const [usage, allowance] = manager ? await Promise.all([usageThisMonth(supabase, businessId), aiAllowanceLeft(supabase, businessId).catch(() => null)]) : [null, null];
-  const { data: biz } = manager ? await supabase.from("businesses").select("ai_model").eq("id", businessId).maybeSingle() : { data: null };
-  const model = resolveAiModel(biz?.ai_model);
-  const plan = await getEntitlements(businessId);
+  const [usage, allowance, { data: biz }] = manager
+    ? await Promise.all([
+        usageThisMonth(supabase, businessId),
+        aiAllowanceLeft(supabase, businessId).catch(() => null),
+        supabase.from("businesses").select("ai_model, created_at").eq("id", businessId).maybeSingle(),
+      ])
+    : [null, null, { data: null }];
+  // The model the assistant uses right now (a new app's first day may use more than the default).
+  const model = modelForTurn(biz?.ai_model, biz?.created_at);
   const base = `/b/${businessId}`;
 
 
