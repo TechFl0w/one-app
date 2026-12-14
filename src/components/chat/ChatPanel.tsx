@@ -19,6 +19,7 @@ import { useEdit, type EditMode } from "@/components/edit/EditProvider";
 import { deleteChat, listChats, openChat, renameChat, resolveConfirmation, resolvePreview, sendOwnerMessage } from "@/app/b/[businessId]/chat-actions";
 import type { ChatSummary } from "@/server/ownerChat";
 import { chatTitle } from "@/agent/transcript";
+import { imageTiles } from "@/lib/imageTiles";
 import { confirmDemoActions, sendDemoMessage } from "@/app/demo/chat-actions";
 import { ASK_ASSISTANT, type AskAssistant } from "./askAssistant";
 
@@ -67,9 +68,18 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
       if (all.length) setError("That isn’t an image. Attach a PNG or JPEG screenshot.");
       return;
     }
-    const ready = await Promise.all(picked.map(shrinkImage));
-    const ok = ready.filter((r): r is ChatImage & { url: string } => !!r);
-    setError(ok.length < picked.length ? "Couldn’t read one of the images — try a PNG or JPEG screenshot." : null);
+    // A long page design goes as a few readable pieces; each counts toward the 8 a message carries.
+    let room = 8 - images.length;
+    const ok: (ChatImage & { url: string })[] = [];
+    let failed = false;
+    for (const f of picked) {
+      if (room <= 0) break;
+      const parts = await shrinkImage(f, Math.min(6, room));
+      if (!parts.length) failed = true;
+      ok.push(...parts);
+      room -= parts.length;
+    }
+    setError(failed ? "Couldn’t read one of the images — try a PNG or JPEG screenshot." : null);
     setImages((x) => [...x, ...ok].slice(0, 8));
   };
   // Images from the clipboard: Chrome fills `files`, Safari only `items`.
@@ -673,8 +683,11 @@ function Resolved({ value }: { value: NonNullable<ChatItem["resolved"]> }) {
   );
 }
 
-/** Scales an image down (longest side 1280px, JPEG) so a few fit in one message. */
-async function shrinkImage(picked: File): Promise<(ChatImage & { url: string }) | null> {
+/**
+ * Scales an image down (JPEG) so a few fit in one message: one image, longest side 1280px, or for
+ * a long page design a few readable pieces from top to bottom (see imageTiles).
+ */
+async function shrinkImage(picked: File, maxTiles: number): Promise<(ChatImage & { url: string })[]> {
   try {
     const file = await toWebImage(picked);
     // createImageBitmap where available; an <img> otherwise (older Safari, some formats).
@@ -687,18 +700,21 @@ async function shrinkImage(picked: File): Promise<(ChatImage & { url: string }) 
           img.src = URL.createObjectURL(file);
         }),
     );
-    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const url = canvas.toDataURL("image/jpeg", 0.82);
-    return { mediaType: "image/jpeg", data: url.slice(url.indexOf(",") + 1), url };
+    const out: (ChatImage & { url: string })[] = [];
+    for (const t of imageTiles(bitmap.width, bitmap.height, maxTiles)) {
+      const canvas = document.createElement("canvas");
+      canvas.width = t.w;
+      canvas.height = t.h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return [];
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bitmap, t.sx, t.sy, t.sw, t.sh, 0, 0, t.w, t.h);
+      const url = canvas.toDataURL("image/jpeg", 0.82);
+      out.push({ mediaType: "image/jpeg", data: url.slice(url.indexOf(",") + 1), url });
+    }
+    return out;
   } catch {
-    return null;
+    return [];
   }
 }
