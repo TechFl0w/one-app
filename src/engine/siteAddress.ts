@@ -176,6 +176,16 @@ export function isAppAddress(host: string, env: { appUrl?: string; siteDomain?: 
   return own.includes(apex);
 }
 
+/**
+ * Tailor Waves' own pages (the app, tailorwaves.com, previews), not a business's site: an app address
+ * that isn't <slug>.<SITE_DOMAIN>. Decides who gets Tailor Waves' /favicon.ico.
+ */
+export function isOwnAddress(host: string, env: { appUrl?: string; siteDomain?: string }): boolean {
+  const site = env.siteDomain?.toLowerCase();
+  if (site && host.endsWith(`.${site}`) && host !== `www.${site}`) return false;
+  return isAppAddress(host, env);
+}
+
 /** A connected domain as the Website › Domain screen sees it (fresh from the hosting). */
 export interface DomainSnapshot extends SiteDomain {
   hosts: { host: string; kind: "home" | "landing"; ok: boolean; records: { type: string; name: string; value: string }[] }[];

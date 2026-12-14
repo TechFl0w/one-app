@@ -27,7 +27,16 @@ export const metadata: Metadata = {
   description: "Describe your business, get a working management system.",
   // Tailor Waves' own icons; business sites and booking pages set theirs (never the framework's default).
   // The home-screen icon has its own name: /apple-touch-icon.png is fetched on every host, business domains too.
-  icons: { icon: "/one-app-icon.svg", apple: "/tw-apple-icon.png" },
+  // PNGs for browsers that don't show an SVG tab icon (Safari); /favicon.ico answers on our own hosts only.
+  icons: {
+    icon: [
+      { url: "/one-app-icon.svg", type: "image/svg+xml" },
+      { url: "/tw-icon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/tw-icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/tw-icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: "/tw-apple-icon.png",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
