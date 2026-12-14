@@ -1,23 +1,28 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { CalendarCheck, FileText, Globe, MessageSquare, Repeat, Users } from "lucide-react";
 import { BrandMark, FabricBanner, Logo } from "@/components/brand/Brand";
+import { TRIAL_DAYS } from "@/billing/plans";
+
+/** The offer, from the app's own trial length so the page never promises more than billing gives. */
+const TRIAL = `${TRIAL_DAYS}-day free trial`;
 
 /**
- * tailorwaves.com: what Tailor Waves does for a local shop, the free first month, and the way in.
+ * tailorwaves.com: what Tailor Waves does for a local shop, the free trial, and the way in.
  * Served at the bare domain's home page (src/engine/frontDoor.ts); its links continue on the app's
  * address (plain links to it, so they leave the bare domain in one step). Light and
  * dark like the app. No customer quotes or results here until there are real ones.
  */
 export const metadata: Metadata = {
   title: "Tailor Waves: your business, made to measure",
-  description: "Tell Tailor Waves how your shop works and it builds the system to run it: bookings, clients, products, quotes, invoices and a website. Your first month is free.",
+  description: `Tell Tailor Waves how your shop works and it builds the system to run it: bookings, clients, products, quotes, invoices and a website. Start with a ${TRIAL}.`,
   // The share card (opengraph-image.png beside this file) for links to tailorwaves.com.
   openGraph: {
     type: "website",
     siteName: "Tailor Waves",
     title: "Tailor Waves: your business, made to measure",
-    description: "Tell Tailor Waves how your shop works and it builds the system to run it. Your first month is free.",
+    description: `Tell Tailor Waves how your shop works and it builds the system to run it. Start with a ${TRIAL}.`,
   },
   twitter: { card: "summary_large_image" },
 };
@@ -35,6 +40,43 @@ const FEATURES = [
   { icon: Globe, title: "Your website", text: "A site for your shop that shows your real services, hours and contact details." },
   { icon: Repeat, title: "Reminders that run themselves", text: "Set up messages and follow-ups once, and they go out when they should." },
   { icon: MessageSquare, title: "An assistant that knows your setup", text: "Ask for a change in plain words, look over the preview, then keep it." },
+];
+
+/**
+ * Use cases, each shown with a screenshot of the public demo (public/landing/, taken from
+ * app.tailorwaves.com/demo with its sample data). Each one opens that same demo, so nothing is
+ * shown here that a visitor can't try for themselves.
+ */
+const USE_CASES = [
+  {
+    kind: "Salons and spas",
+    title: "A day calendar for every chair",
+    text: "See who is booked with whom, approve online requests, and keep clients and services in one place.",
+    image: { src: "/landing/salon.webp", width: 1200, height: 721, alt: "The Today page of a sample nail salon: revenue and bookings for the day, a calendar by team member, and the next appointments." },
+    demo: { href: "/demo?type=salon", label: "Open the salon demo" },
+  },
+  {
+    kind: "Auto repair",
+    title: "Every car in the shop, on one board",
+    text: "Drop-offs, quotes waiting for the customer’s yes, cars ready for pickup, parts to reorder and money still owed.",
+    image: { src: "/landing/auto-repair.webp", width: 1200, height: 721, alt: "The Today page of a sample auto repair shop: cars in the shop, quotes waiting, late jobs, money owed and parts to reorder." },
+    demo: { href: "/demo?type=mechanic", label: "Open the auto repair demo" },
+  },
+  {
+    kind: "Landscaping and the trades",
+    title: "From quote to paid invoice",
+    text: "Jobs on the schedule, quotes out, and invoices past their due date, so nothing slips between site visits.",
+    image: { src: "/landing/landscaping.webp", width: 1200, height: 721, alt: "The Today page of a sample landscaping company: jobs starting this week, quotes out and overdue invoices." },
+    demo: { href: "/demo?type=contractor", label: "Open the landscaping demo" },
+    more: { href: "/demo?type=electrician", label: "or an electrician’s" },
+  },
+  {
+    kind: "Your customers’ side",
+    title: "A booking page that’s open all night",
+    text: "Customers pick a service, a person and a time, and the booking lands in your calendar.",
+    image: { src: "/landing/booking.webp", width: 1200, height: 617, alt: "A sample salon’s booking page, where a customer chooses a service with its length and price." },
+    demo: { href: "/book/demo", label: "Try booking a sample appointment" },
+  },
 ];
 
 /** The app's own address: sign-in, onboarding and the demo live there (relative on previews and locally). */
@@ -65,10 +107,10 @@ export default function Welcome() {
               invoices, and a website your customers can book from.
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-3">
-              <a href={app("/start")} className="btn-primary px-5 py-2.5 text-[15px]">Start your free month</a>
+              <a href={app("/start")} className="btn-primary px-5 py-2.5 text-[15px]">Start your free trial</a>
               <a href={app("/demo")} className="btn-ghost px-5 py-2.5 text-[15px]">Try the demo</a>
             </div>
-            <p className="mt-3 text-[13px] text-muted">First month free, then $50 a month.</p>
+            <p className="mt-3 text-[13px] text-muted">{TRIAL_DAYS} days free, then $50 a month. No card needed to start.</p>
           </div>
 
           {/* The mark on its fabric, with the preview step it stands for: tacked in, not sewn yet. */}
@@ -125,15 +167,65 @@ export default function Welcome() {
           </ul>
         </section>
 
+        <section className="border-t border-line bg-card">
+          <div className="mx-auto w-full max-w-6xl px-5 py-16 sm:px-8 md:py-20">
+            <h2 className="font-display text-[28px] font-semibold tracking-[-0.02em] sm:text-[34px]">
+              One app, <span className="font-serif font-normal italic tracking-normal">cut to fit.</span>
+            </h2>
+            <p className="mt-3 max-w-2xl text-[15px] text-muted">
+              The same Tailor Waves, fitted to four different businesses. Each picture is a sample shop you can open and click around in.
+            </p>
+            <ul className="mt-12 flex flex-col gap-16 md:gap-20">
+              {USE_CASES.map((u, i) => (
+                <li key={u.kind} className="grid items-center gap-8 md:grid-cols-[1fr_1.4fr] md:gap-12">
+                  <div className={i % 2 ? "md:order-2" : undefined}>
+                    <p className="text-[13px] font-medium text-accent">{u.kind}</p>
+                    <h3 className="mt-2 font-display text-[22px] font-semibold tracking-[-0.01em] sm:text-[26px]">{u.title}</h3>
+                    <p className="mt-3 text-[15px] leading-relaxed text-muted">{u.text}</p>
+                    <p className="mt-5 text-[14px]">
+                      <a href={app(u.demo.href)} className="font-medium text-accent underline-offset-4 hover:underline">
+                        {u.demo.label}
+                      </a>
+                      {u.more && (
+                        <>
+                          {" "}
+                          <a href={app(u.more.href)} className="text-muted underline-offset-4 hover:text-ink hover:underline">
+                            {u.more.label}
+                          </a>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  <figure className="overflow-hidden rounded-xl border border-line bg-ground shadow-pop">
+                    <div className="flex items-center gap-1.5 border-b border-line px-3 py-2" aria-hidden>
+                      <span className="h-2 w-2 rounded-full bg-line" />
+                      <span className="h-2 w-2 rounded-full bg-line" />
+                      <span className="h-2 w-2 rounded-full bg-line" />
+                    </div>
+                    <Image
+                      src={u.image.src}
+                      width={u.image.width}
+                      height={u.image.height}
+                      alt={u.image.alt}
+                      sizes="(min-width: 768px) 640px, 100vw"
+                      className="block h-auto w-full"
+                    />
+                  </figure>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
         <section className="bg-sand">
           <div className="mx-auto flex w-full max-w-6xl flex-col items-start gap-6 px-5 py-16 sm:px-8 md:flex-row md:items-center md:justify-between md:py-20">
             <div>
               <h2 className="font-display text-[28px] font-semibold tracking-[-0.02em] text-ink sm:text-[34px]">
-                Your first month is <span className="font-serif font-normal italic tracking-normal">free.</span>
+                {TRIAL_DAYS} days, <span className="font-serif font-normal italic tracking-normal">on the house.</span>
               </h2>
-              <p className="mt-3 max-w-xl text-[15px] text-ink/75">Try Tailor Waves with your real shop for a month. After that it’s $50 a month.</p>
+              <p className="mt-3 max-w-xl text-[15px] text-ink/75">Try Tailor Waves with your real shop for {TRIAL_DAYS} days, no card needed. After that it’s $50 a month.</p>
             </div>
-            <a href={app("/start")} className="btn-primary shrink-0 px-5 py-2.5 text-[15px]">Start your free month</a>
+            <a href={app("/start")} className="btn-primary shrink-0 px-5 py-2.5 text-[15px]">Start your free trial</a>
           </div>
         </section>
       </main>
