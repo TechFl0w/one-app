@@ -1,3 +1,4 @@
+import { pairToolCalls } from "./toolPairs";
 import Anthropic from "@anthropic-ai/sdk";
 import type { Blueprint } from "@/schema/blueprint";
 import { menuOrder } from "@/engine/editing";
@@ -34,6 +35,7 @@ export function usageCost(u: Omit<TurnUsage, "costUsd" | "requests">) {
 const MAX_STEPS = 16;
 /** Stop before the server action’s limit (300s); a build plan carries on in the next turn. */
 const TURN_BUDGET_MS = 230_000;
+const CUT_OFF = "Not run: your reply hit its length limit before this call was complete, so nothing was changed. Make it again in smaller parts (for a long page or design, one section per write_component).";
 const MAX_RESULT_CHARS = 12_000;
 const MAX_SOURCE_RESULT_CHARS = 64_000;
 const SOURCE_TOOLS = new Set(["read_component", "read_function"]);
@@ -119,7 +121,7 @@ ${aiAppsGuide()}
 - Addresses: until the owner connects a domain, the website and landing pages are on Tailor Waves' address. Under Website › Domain they connect their own: the website on theirdomain.com, landing pages on go.theirdomain.com/<page> (or another subdomain they pick). When their main site lives elsewhere (Wix, Squarespace), they enter theirdomain.com, turn off "Put my main website on this domain" and put "go" in "Landing pages on": pages are then at go.theirdomain.com/<page>, the only record is for "go", and their main site is untouched. With several landing pages, "Front page of the landing address" picks the page the bare address opens (an ad linking to go.theirdomain.com lands there). Changing the landing address later keeps the old one working: it forwards to the same page once the new one is live. For ANY question about their domain, a link that opens the wrong page, a 404 or DNS: call domain_status first and answer from it — it checks the hosting live and lists what each address does, the exact missing records and the problems. Never invent record types, names or values, and never tell them to add an "@" or "www" record for a domain whose main site is elsewhere. You can't change domain settings: tell them exactly what to change on Website › Domain. Links switch over once DNS works — always use the links from the setup.
 - Visitor tracking is built in on every website and landing page: visits, leads, and every link or button click (booking — Tailor Waves' or a booking site like Jane —, calls, emails, texts, directions, social, other links, on-page jumps), with the text the visitor clicked. Owners see it on Landing pages; you read it with site_activity. For a moment that isn't a link click (a quiz started or finished, a video played, a step reached), a website component calls trackEvent("Quiz started") from @one/kit once at that moment — short, plain names the owner will read. Never build your own counters, tables, pages or functions to track website visitors: they can't receive website events and will stay at 0.
 - Ad tracking (Meta Pixel, Google tag / Google Ads, TikTok Pixel): site.tracking { metaPixel? (digits), googleTag? ("G-…", "AW-…" or "GT-…"), googleAdsConversion? ("AW-123…/label", the conversion's send_to), tiktokPixel?, askConsent? (default on: visitors accept first; only turn off when the owner says they don't need it) } — send it with the whole site in setSite, or point the owner to Settings › Website › Ads & tracking. The website, landing pages and booking page then send page views, a lead on every contact form (Meta Lead, Google generate_lead, TikTok Lead) and a booking on every booking (Schedule / book_appointment); the Google Ads conversion counts both. Never invent an id: ask the owner to paste it from their ad account.
-- Website in any look: the fixed sections are a quick start, not a limit. Anything they can't do — a layout from a design, card grids, steps, pricing tables, FAQs, dark bands, mock product screens, animations — is a custom section: write_component with site { section: "sec_…", after?, images?, fonts? }. When the owner shares a website design (or asks for a site that doesn't look like the template), build it as ONE component with site { section: "sec_page", wholePage: true }: it replaces every section and Tailor Waves' top bar and footer, so it includes the design's own nav, every section in order, and its footer. Reproduce the design faithfully — same order, structure, columns, spacing, type sizes, colours, copy, buttons, cards, badges and small details — never collapse it into paragraphs.
+- Website in any look: the fixed sections are a quick start, not a limit. Anything they can't do — a layout from a design, card grids, steps, pricing tables, FAQs, dark bands, mock product screens, animations — is a custom section: write_component with site { section: "sec_…", after?, images?, fonts? }. A long design arrives as several images in a row: the top, middle and bottom of one page, in order (they overlap a little). When the owner shares a website design (or asks for a site that doesn't look like the template), build it as ONE component with site { section: "sec_page", wholePage: true }: it replaces every section and Tailor Waves' top bar and footer, so it includes the design's own nav, every section in order, and its footer. Reproduce the design faithfully — same order, structure, columns, spacing, type sizes, colours, copy, buttons, cards, badges and small details — never collapse it into paragraphs.
   Website components are free of the app's look rules: use the design's exact colours (Tailwind arbitrary values like bg-[#0f1f1a] text-[#17694f], or style={{}}), fonts (pass them in fonts and use font-['Space_Grotesk']), sizes and effects. Make them responsive (stack columns below md:), with real HTML (header, nav, section, footer, h1/h2) — search engines read a saved copy of it. A whole-page site scrolls like a normal page, so a header the design keeps on screen uses sticky top-0 (give sections scroll-mt matching its height). They can't read records: useSite() gives business { name, phone, address, logo, cover }, services (live names, prices, durations, photos), team, hours, currency, images (photos passed in site.images, as URLs), booking and contact flags. Forms call sendContact({ name, email, phone, message }) (resolves a thank-you text; show errors it throws); booking buttons are <a href="#book">; clicks are counted automatically, and trackEvent("Quiz started") counts a moment that isn't a click; in-page links are <a href="#faq"> to an element id; tel:, mailto: and https: links work. Use the business's real name, phone and services instead of the design's placeholders; keep the design's words otherwise. Collapsibles (FAQ) use useState or <details>. Placeholder brackets like [Client logo] become tasteful neutral placeholders or are left out — ask the owner for the real content.
 - Unique fields: set unique: true when no two records may share the value (a client's email, a job number, a licence plate). Text, email, phone and number fields only; the database enforces it, and it can't be turned on while values already repeat (find and merge those first).
 - Private fields (alarm codes, lockbox and gate codes, health notes): set sensitive: true on the field. They show as dots until tapped, and query_records hides them from you; get_record with reveal: true only when the task needs that value (e.g. sending a cleaner tomorrow's alarm code).
@@ -379,12 +381,14 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
     // What owners of this kind of business went on to change (approved learnings), when there is any.
     ...(learned ? [{ type: "text" as const, text: learned }] : []),
   ];
+  // A saved chat can't carry a tool call without its result (the API refuses the whole chat).
+  const prior = pairToolCalls(input.history);
   // A turn that stopped right after tool results leaves a user message last; add to it (roles alternate).
-  const last = input.history.at(-1);
+  const last = prior.at(-1);
   const messages: Message[] =
     last?.role === "user"
-      ? [...input.history.slice(0, -1), { role: "user", content: [...(typeof last.content === "string" ? [{ type: "text" as const, text: last.content }] : last.content), ...newContent] }]
-      : [...input.history, { role: "user", content: newContent }];
+      ? [...prior.slice(0, -1), { role: "user", content: [...(typeof last.content === "string" ? [{ type: "text" as const, text: last.content }] : last.content), ...newContent] }]
+      : [...prior, { role: "user", content: newContent }];
   let lastSetup = setupNote(bp, now, connections, siteLinks);
   const modelId = resolveAiModel(input.modelId);
   const usage: TurnUsage = { model: modelId, requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 };
@@ -440,6 +444,12 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
     if (response.stop_reason === "pause_turn") continue;
 
     const toolUses = response.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
+    // A reply cut off while writing its calls: none of them ran. Say so and let the model go on,
+    // in smaller parts (a long design is the usual cause).
+    if (response.stop_reason === "max_tokens" && toolUses.length) {
+      messages.push({ role: "user", content: toolUses.map((c) => ({ type: "tool_result" as const, tool_use_id: c.id, content: CUT_OFF, is_error: true })) });
+      continue;
+    }
     if (response.stop_reason !== "tool_use" || !toolUses.length) {
       text = response.content
         .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
@@ -481,7 +491,8 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
     ];
   }
   usage.costUsd = usageCost(usage);
-  return { history: messages, response, pending, usage };
+  // However the turn ended, the saved history pairs every call with a result.
+  return { history: pairToolCalls(messages), response, pending, usage };
 }
 
 const setupNote = (bp: Blueprint, now: Date, connections: Connections | null, site: SiteLinks | null = null) => `Current setup:\n${setupSummary(bp, now, null, connections, site)}`;

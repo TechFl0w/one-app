@@ -1,3 +1,4 @@
+import { pairToolCalls } from "./toolPairs";
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import type { Blueprint } from "@/schema/blueprint";
@@ -175,7 +176,7 @@ export async function runCustomerTurn(input: {
 }): Promise<CustomerTurnResult> {
   const { backend, ctx, model = anthropicModel(), now = new Date() } = input;
   const bp = await backend.blueprint();
-  const messages: Message[] = [...input.history, { role: "user", content: input.message }];
+  const messages: Message[] = [...pairToolCalls(input.history), { role: "user", content: input.message }];
   const fx: Effects = {};
   let reply = "";
   const usage: TurnUsage = { model: CUSTOMER_MODEL, requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 };
@@ -244,5 +245,5 @@ export async function runCustomerTurn(input: {
 
   if (!reply) reply = fx.escalated ? "Thanks — I’ve passed this to the team and someone will reply here soon." : "Sorry, could you say that another way?";
   usage.costUsd = usageCost(usage);
-  return { reply, history: messages, escalated: fx.escalated ?? null, changed: !!fx.booked, allowanceUsed, usage };
+  return { reply, history: pairToolCalls(messages), escalated: fx.escalated ?? null, changed: !!fx.booked, allowanceUsed, usage };
 }

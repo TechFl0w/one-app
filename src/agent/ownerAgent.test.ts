@@ -489,3 +489,39 @@ describe("times the assistant reads", () => {
     expect(withLocalTimes(bp, "tbl_b", { id: "2", fld_day: "2026-12-01" })).not.toHaveProperty("_local");
   });
 });
+
+describe("a reply cut off in the middle of its tool calls", () => {
+  const cutOff = msg([{ type: "text", text: "Building the page", citations: null } as Block, { type: "tool_use", id: "tu_a", name: "write_component", input: {} } as Block, { type: "tool_use", id: "tu_b", name: "write_component", input: {} } as Block], "max_tokens");
+
+  it("runs none of the calls, tells the model, and lets it carry on", async () => {
+    const { backend } = setup();
+    const { model, requests } = scripted(cutOff, say("Done, in smaller parts"));
+    const r = await runOwnerTurn({ backend, history: [], message: "build my design", model });
+    expect(r.response.text).toBe("Done, in smaller parts");
+    const answered = requests[1].messages.at(-1)!.content as Anthropic.Beta.BetaToolResultBlockParam[];
+    expect(answered.map((b) => [b.tool_use_id, b.is_error])).toEqual([["tu_a", true], ["tu_b", true]]);
+  });
+
+  it("repairs a saved chat that ended on unanswered calls, so the next message works", async () => {
+    const { backend } = setup();
+    const { model, requests } = scripted(say("Here's your site"));
+    const broken = [
+      { role: "user" as const, content: "build my design" },
+      { role: "assistant" as const, content: cutOff.content as Anthropic.Beta.BetaContentBlockParam[] },
+    ];
+    const r = await runOwnerTurn({ backend, history: broken, message: "here it is again", model });
+    expect(r.response.text).toBe("Here's your site");
+    const next = requests[0].messages.at(-1)!.content as Anthropic.Beta.BetaContentBlockParam[];
+    expect(next.slice(0, 2).map((b) => b.type)).toEqual(["tool_result", "tool_result"]);
+    expect(next.some((b) => b.type === "text" && b.text.includes("here it is again"))).toBe(true);
+  });
+
+  it("never saves a chat that ends on unanswered calls", async () => {
+    const { backend } = setup();
+    const { model } = scripted(msg([{ type: "tool_use", id: "tu_x", name: "write_component", input: {} } as Block], "refusal"));
+    const r = await runOwnerTurn({ backend, history: [], message: "x", model });
+    const last = r.history.at(-1)!;
+    expect(last.role).toBe("user");
+    expect((last.content as Anthropic.Beta.BetaToolResultBlockParam[])[0].tool_use_id).toBe("tu_x");
+  });
+});
