@@ -20,43 +20,34 @@ export const maxDuration = 300;
 export default async function BusinessLayout({ children, params }: LayoutProps<"/b/[businessId]">) {
   const { businessId } = await params;
   const { blueprint, businesses, supabase, userId } = await getBusinessContext(businessId);
-  const { count } = await supabase
-    .from("inbox_messages")
-    .select("id", { count: "exact", head: true })
-    .eq("business_id", businessId)
-    .is("read_at", null);
-  const { count: waCount } = await supabase
-    .from("conversations")
-    .select("id", { count: "exact", head: true })
-    .eq("business_id", businessId)
-    .gt("unread", 0);
-  const unread = (count ?? 0) + (waCount ?? 0);
-  const { count: alerts } = await supabase
-    .from("notifications")
-    .select("id", { count: "exact", head: true })
-    .eq("business_id", businessId)
-    .is("read_at", null);
-  const { count: approvals } = await supabase
-    .from("agent_pending_actions")
-    .select("id", { count: "exact", head: true })
-    .eq("business_id", businessId)
-    .eq("origin", "mcp")
-    .eq("status", "pending");
-  // A broken count never takes the app down.
-  const counts = await menuCounts(blueprint, withComputed(supabaseStore(supabase, businessId), blueprint)).catch(() => ({}));
-  // Every business that takes online bookings has a public booking page (made on first visit).
-  const booking = blueprint.scheduling ? await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null) : null;
-  const bookingUrl = booking?.enabled ? `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}/book/${booking.slug}` : null;
-  const qrSvg = bookingUrl ? await QRCode.toString(bookingUrl, { type: "svg", margin: 1, color: { dark: "#1f1b14", light: "#ffffff" } }) : "";
+  const unreadOf = (table: string, filter: (q: ReturnType<typeof countOf>) => ReturnType<typeof countOf>) => filter(countOf(table)).then((r) => r.count ?? 0);
+  function countOf(table: string) {
+    return supabase.from(table).select("id", { count: "exact", head: true }).eq("business_id", businessId);
+  }
   // Things a new business still needs (shown as "Finish setting up" until done).
   const takesMoney = blueprint.documents?.some((d) => d.kind === "invoice") || !!blueprint.scheduling?.deposit;
-  // undefined: couldn't be read just now — then it isn't counted, so the badge doesn't jump around.
-  const account = takesMoney ? await getAccount(supabase, businessId).catch(() => undefined) : null;
+  // Everything the menu shows loads side by side: one wait instead of one per count.
+  const [inboxUnread, waUnread, alerts, approvals, counts, booking, account, conversation, plan] = await Promise.all([
+    unreadOf("inbox_messages", (q) => q.is("read_at", null)),
+    unreadOf("conversations", (q) => q.gt("unread", 0)),
+    unreadOf("notifications", (q) => q.is("read_at", null)),
+    unreadOf("agent_pending_actions", (q) => q.eq("origin", "mcp").eq("status", "pending")),
+    // A broken count never takes the app down.
+    menuCounts(blueprint, withComputed(supabaseStore(supabase, businessId), blueprint)).catch(() => ({})),
+    // Every business that takes online bookings has a public booking page (made on first visit).
+    blueprint.scheduling ? ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null) : null,
+    // undefined: couldn't be read just now — then it isn't counted, so the badge doesn't jump around.
+    takesMoney ? getAccount(supabase, businessId).catch(() => undefined) : null,
+    // The chat panel opens on the owner's most recent chat.
+    userId ? loadConversation(supabase, businessId, userId).catch(() => ({ id: null, transcript: [] })) : { id: null, transcript: [] },
+    // The plan: a lapsed or failing plan, a stop date, or a trial in its last days.
+    planBanner(businessId),
+  ]);
+  const unread = inboxUnread + waUnread;
+  const bookingUrl = booking?.enabled ? `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}/book/${booking.slug}` : null;
+  const qrSvg = bookingUrl ? await QRCode.toString(bookingUrl, { type: "svg", margin: 1, color: { dark: "#1f1b14", light: "#ffffff" } }) : "";
   const todo = [takesMoney && account !== undefined && !account?.chargesEnabled, !blueprint.site && !blueprint.scheduling].filter(Boolean).length;
-  // The chat panel opens on the owner's most recent chat.
-  const { id: chatId, transcript } = userId ? await loadConversation(supabase, businessId, userId).catch(() => ({ id: null, transcript: [] })) : { id: null, transcript: [] };
-  // The plan: a lapsed or failing plan, a stop date, or a trial in its last days.
-  const plan = await planBanner(businessId);
+  const { id: chatId, transcript } = conversation;
   const planNotice = plan.notice;
   return (
     <AppShell
