@@ -61,6 +61,8 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   const [images, setImages] = useState<(ChatImage & { url: string })[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
+  // A message the AI couldn't answer (busy, or paused on our side): kept so it can go again as is.
+  const [retry, setRetry] = useState<{ message: string; attached: ChatImage[]; shown: string; bubbleId: string } | null>(null);
   const addFiles = async (files: FileList | File[]) => {
     const all = [...files];
     const picked = all.filter((f) => f.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|heic|heif|bmp)$/i.test(f.name)).slice(0, Math.max(0, 8 - images.length));
@@ -125,24 +127,37 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
 
   const deliver = (message: string, attached: ChatImage[], shown: string) => {
     setError(null);
+    setRetry(null);
     sentFrom.current = here.current;
-    setTranscript((t) => [...t, item("owner", shown)]);
+    const bubble = item("owner", shown);
+    setTranscript((t) => [...t, bubble]);
+    // Nothing was saved for a failed message, so sending it again repeats nothing.
+    const failed = (r: { error: string; retry?: boolean }) => {
+      setError(r.error);
+      if (r.retry) setRetry({ message, attached, shown, bubbleId: bubble.id });
+    };
     runTurn(async () => {
       if (mode.kind === "server") {
         const r = await sendOwnerMessage(mode.businessId, chatRef.current, pageId, message, attached, shown);
-        if (!r.ok) return setError(r.error);
+        if (!r.ok) return failed(r);
         setChatId(r.chatId);
         setTranscript(r.transcript);
         if (r.changed) router.refresh();
         return;
       }
       const r = await sendDemoMessage(blueprint, demo.current.history, message, pageId, attached);
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) return failed(r);
       demo.current.history = r.history;
       r.pending.forEach((p) => demo.current.pending.set(p.id, p));
       setTranscript((t) => [...t, item("assistant", r.response.text, { response: r.response })]);
       if (r.response.changed) adoptBlueprint(r.blueprint);
     });
+  };
+
+  const sendAgain = () => {
+    if (!retry || busy) return;
+    setTranscript((t) => t.filter((i) => i.id !== retry.bubbleId));
+    deliver(retry.message, retry.attached, retry.shown);
   };
 
   const send = (text: string) => {
@@ -284,6 +299,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     checked.current.add(last.id);
     if (last.response?.plan) plan.current = last.response.plan;
     if (last.response?.allowanceUsed) return; // out of AI allowance: nothing carries on by itself
+    if (last.response?.problem) return; // the AI stopped partway: the owner says when to carry on
     if (last.response?.confirm && !last.resolved) return; // waits for the owner
     const verify = last.response?.verify;
     if (verify?.length) void selfCheck(verify[0]);
@@ -483,7 +499,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
           </div>
         )}
         {transcript.map((m) => (
-          <ChatBubble key={m.id} item={m} busy={busy} onAction={(a) => act(m, a)} />
+          <ChatBubble key={m.id} item={m} busy={busy} onAction={(a) => act(m, a)} settingsHref={mode.kind === "server" ? `${basePath}/settings` : undefined} />
         ))}
         {busy && (
           <div role="status" className="max-w-[220px] text-[13px] text-faint">
@@ -491,7 +507,11 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
             {cloth ? "Stitching that in…" : "Thinking…"}
           </div>
         )}
-        {error && <p className="rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-800" role="alert">{error}</p>}
+        {error && retry ? (
+          <AssistantPaused text={error} busy={busy} onSendAgain={sendAgain} />
+        ) : (
+          error && <p className="rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-800" role="alert">{error}</p>
+        )}
       </div>
 
       {images.length > 0 && (
@@ -632,7 +652,35 @@ const RESOLVED_LABEL: Record<NonNullable<ChatItem["resolved"]>, string> = {
   failed: "Didn’t work",
 };
 
-function ChatBubble({ item: m, busy, onAction }: { item: ChatItem; busy: boolean; onAction: (a: "keep" | "undo" | "confirm" | "cancel") => void }) {
+/** The assistant couldn't answer: a calm note in the app's own look, with the message kept to send again. */
+function AssistantPaused({ text, busy, onSendAgain }: { text: string; busy: boolean; onSendAgain: () => void }) {
+  return (
+    <div className="rounded-lg border border-line bg-card p-3 text-sm" role="status" data-role="assistant-paused">
+      <p className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold"><Needle className="h-3.5 w-3.5 text-thread" aria-hidden />The assistant couldn’t answer</p>
+      <p className="mb-3 text-[13px] text-muted">{text}</p>
+      <button type="button" className="btn-primary px-3 py-1 text-[13px]" disabled={busy} onClick={onSendAgain}>Send again</button>
+    </div>
+  );
+}
+
+/** The shop's AI credit is used up: how much, and what happens next. */
+function AllowanceCard({ used, total, settingsHref }: { used: number; total: number; settingsHref?: string }) {
+  const share = Math.min(100, Math.round((used / (total || 1)) * 100));
+  return (
+    <div className="rounded-lg border border-line bg-card p-3 text-sm" data-role="allowance-used">
+      <div className="mb-1.5 flex items-baseline justify-between text-[13px]">
+        <span className="font-semibold">AI credit</span>
+        <span className="text-muted"><span className="num">${used.toFixed(2)}</span> of <span className="num">${total.toFixed(2)}</span> used</span>
+      </div>
+      <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="AI credit used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share}>
+        <div className="h-full rounded-full bg-bad" style={{ width: `${share}%` }} />
+      </div>
+      {settingsHref && <a href={settingsHref} className="btn-primary inline-block px-3 py-1 text-[13px]">Add AI credit</a>}
+    </div>
+  );
+}
+
+function ChatBubble({ item: m, busy, onAction, settingsHref }: { item: ChatItem; busy: boolean; onAction: (a: "keep" | "undo" | "confirm" | "cancel") => void; settingsHref?: string }) {
   if (m.role === "owner") {
     return <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-lg bg-accent-tint px-3 py-2 text-sm text-ink">{m.text}</p>;
   }
@@ -640,6 +688,7 @@ function ChatBubble({ item: m, busy, onAction }: { item: ChatItem; busy: boolean
   return (
     <div className="space-y-2">
       <Markdown text={m.text} data-role="assistant-text" className="text-sm leading-relaxed" />
+      {r?.allowanceUsed && r.allowance && <AllowanceCard used={r.allowance.used} total={r.allowance.total} settingsHref={settingsHref} />}
       {r?.preview && (
         <div className="rounded-lg border border-line bg-card p-3 text-sm">
           <p className="mb-1 text-[13px] font-semibold">{r.preview.summary}</p>
