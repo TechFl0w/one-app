@@ -258,7 +258,7 @@ function setPicking(on: boolean) {
   picking = on;
   if (!pickBox) {
     pickBox = document.createElement("div");
-    pickBox.style.cssText = "position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #17694f;background:rgba(23,105,79,.08);border-radius:3px;display:none;transition:all 60ms";
+    pickBox.style.cssText = "position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #0e4f63;background:rgba(14,79,99,.08);border-radius:3px;display:none;transition:all 60ms";
     document.body.appendChild(pickBox);
     const stop = (e: Event) => {
       if (!picking || !pickable(e.target)) return;

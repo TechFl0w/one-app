@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { SettingsTabs } from "@/components/settings/SettingsTabs";
 import { company, LEGAL_VERSION } from "@/legal/company";
+import { Logo } from "@/components/brand/Brand";
 
 export const metadata = { title: "Legal — Tailor Waves" };
 
@@ -17,7 +18,9 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
   return (
     <div className="min-h-full bg-ground px-4 py-10">
       <div className="mx-auto max-w-3xl">
-        <Link href="/" className="text-sm font-semibold">Tailor Waves</Link>
+        <Link href="/" aria-label="Tailor Waves" className="inline-flex text-ink">
+          <Logo size={32} />
+        </Link>
       </div>
       <div className="mt-6">
         <SettingsTabs tabs={tabs} />

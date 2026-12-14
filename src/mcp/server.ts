@@ -16,7 +16,7 @@ export function buildMcpServer(input: {
 }): Server {
   const { backend, requestApproval, newId = () => crypto.randomUUID(), now = () => new Date() } = input;
   const server = new Server(
-    { name: "one-app", version: "1.0.0" },
+    { name: "tailor-waves", version: "1.0.0" },
     { capabilities: { tools: {} }, instructions: "Tools for running this small business in Tailor Waves: its records, setup, bookings, automations and payments. Call get_setup first, and get_build_guide before building screens, components or server code. Risky actions (deleting, refunds, price or automation changes) are sent to the owner to approve in Tailor Waves." },
   );
 

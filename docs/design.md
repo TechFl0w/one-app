@@ -57,6 +57,10 @@ Tokens live in `src/app/globals.css`; use them (`bg-card`, `text-muted`, `border
   keeps the standard look), the mark and the loader (`StitchLoader`). Everything you read, type and tap
   stays flat Ledger. Text on fabric is light (`text-on-fabric`); buttons on it turn sand (`on-fabric`).
 - A business that picks its own accent gets a plain card header instead: the fabric is Tailor Waves' own.
+- **Images** (PNG, drawn from the same paths): the share card for tailorwaves.com
+  (`src/app/welcome/opengraph-image.png`, 1200×630) and the home-screen icon (`public/tw-apple-icon.png`,
+  180×180, full-bleed: iOS rounds it). Not `/apple-touch-icon.png`: that path is fetched on every host,
+  business domains too. Redraw them when the mark changes; never hand-edit the colours.
 
 ## Shell
 Business switcher · sidebar of modules (renamable, reorderable, hideable) · main page (block grid) ·

@@ -12,6 +12,14 @@ import { BrandMark, FabricBanner, Logo } from "@/components/brand/Brand";
 export const metadata: Metadata = {
   title: "Tailor Waves: your business, made to measure",
   description: "Tell Tailor Waves how your shop works and it builds the system to run it: bookings, clients, products, quotes, invoices and a website. Your first month is free.",
+  // The share card (opengraph-image.png beside this file) for links to tailorwaves.com.
+  openGraph: {
+    type: "website",
+    siteName: "Tailor Waves",
+    title: "Tailor Waves: your business, made to measure",
+    description: "Tell Tailor Waves how your shop works and it builds the system to run it. Your first month is free.",
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 const STEPS = [
