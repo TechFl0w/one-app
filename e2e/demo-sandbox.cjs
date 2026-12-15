@@ -143,7 +143,7 @@ const log = (...a) => console.log("•", ...a);
   assert.equal(probe.fetch, "blocked");
   assert.equal(probe.origin, "null");
 
-  // A design image → the assistant changes the theme → the app and the frame pick it up.
+  // A design image → the assistant changes the theme → the screens it builds pick it up; the app keeps the Tailor Waves look.
   await p.getByRole("button", { name: "Ask the assistant" }).click().catch(() => {});
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
   await p.locator('input[type=file][accept="image/*"]').setInputFiles({ name: "design.png", mimeType: "image/png", buffer: png });
@@ -151,10 +151,12 @@ const log = (...a) => console.log("•", ...a);
   await p.getByLabel("Message").fill("make it look like this");
   await p.getByLabel("Message").press("Enter");
   await p.waitForSelector("text=Change the look (colours, fonts, shape)");
-  await p.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim().toLowerCase() === "#b5482b");
   await p.frameLocator('iframe[title="Bookings hub"]').getByText("New booking").waitFor();
+  const appAccent = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim().toLowerCase());
+  assert.notEqual(appAccent, "#b5482b", "the app keeps the Tailor Waves look");
+  assert.equal(await p.locator("#tw-cloth").count(), 1, "the app still wears the cloth");
   const innerFont = await (await (await p.locator('iframe[title="Bookings hub"]').elementHandle()).contentFrame()).evaluate(() => getComputedStyle(document.body).fontFamily);
-  log("theme applied: app accent #b5482b, frame font", innerFont);
+  log("theme applied: app keeps its look, frame font", innerFont);
   assert.match(innerFont, /DM Sans/);
   // The design also moved the menu to a top bar.
   await p.waitForSelector('header nav[aria-label="Pages"] >> text=Bookings');

@@ -53,11 +53,10 @@ Tokens live in `src/app/globals.css`; use them (`bg-card`, `text-muted`, `border
   coral above the seam and teal below. Below 40px the stitches drop out and the teeth get bigger (simple
   mark; also the browser-tab icon). Clear space at least a quarter of its width. Never recolour the
   fabrics or draw the wave as a plain line.
-- **Fabric** goes on the welcome banner (`FabricBanner`, used by the page header block while the business
-  keeps the standard look), the mark and the loader (`StitchLoader`). Text on fabric is light
+- **Fabric** goes on the welcome banner (`FabricBanner`, used by the page header block), the mark and the loader (`StitchLoader`). Text on fabric is light
   (`text-on-fabric`); buttons on it turn sand cloth (`on-fabric`).
-- **Cloth in the app.** While the business keeps the standard look (`tailorLook`), `ThemeStyle` renders a
-  hidden `#tw-cloth` marker and `globals.css` (`:root:has(#tw-cloth)`) turns on: main buttons in teal
+- **Cloth in the app.** The app always wears Tailor Waves' look, whatever colours a business picks (those
+  style only its website and booking page). `ThemeStyle` renders a hidden `#tw-cloth` marker and `globals.css` (`:root:has(#tw-cloth)`) turns on: main buttons in teal
   twill with a sand stitch (`btn-primary`), sand-cloth buttons (`btn-sand`), stitched tick boxes, switches
   with a sewing-button knob (`.tw-switch`), stitched progress fills (`.tw-progress-fill`), dashed coral
   focus rings, the coral running stitch (`.tw-stitch-x`: the calendar's now line, the menu's open page),

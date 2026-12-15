@@ -30,32 +30,25 @@ export function HeaderBlock({ block, blueprint, stats, ctx, now = new Date(), bo
   const date = new Intl.DateTimeFormat(ctx.locale ?? "en-CA", { weekday: "long", day: "numeric", month: "long", timeZone: ctx.timezone }).format(now);
   const add = (Array.isArray(o.add) ? o.add : []).map((id) => blueprint.tables.find((t) => t.id === id)).filter((t) => !!t).slice(0, 3);
   const num = (s: Stat) => (s.value === null ? "—" : s.field?.type === "money" ? formatMoney(s.value, s.field.currency ?? ctx.currency, ctx.locale) : s.field ? valueText(s.field, s.value, {}, ctx) : String(s.value));
-  const fabric = !blueprint.theme?.colors?.accent;
   const body = (
     <>
-      <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-sm font-semibold tracking-tight sm:h-12 sm:w-12 sm:text-base ${fabric ? "bg-on-fabric/15 text-on-fabric" : "bg-ink text-ground"}`}>{initials || "•"}</div>
+      <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-sm font-semibold tracking-tight sm:h-12 sm:w-12 sm:text-base bg-on-fabric/15 text-on-fabric`}>{initials || "•"}</div>
       <div className="min-w-0 flex-[1_1_10rem]">
-        <p className={`text-xs sm:text-[13px] ${fabric ? "opacity-85" : "text-muted"}`}>{typeof o.title === "string" && o.title ? o.title : `${greeting(now, ctx.timezone)}, ${name}`}</p>
-        <h1 className={`mt-0.5 text-[22px] font-semibold leading-tight tracking-[-0.02em] ${fabric ? "font-display" : ""}`}>{date}</h1>
+        <p className="text-xs opacity-85 sm:text-[13px]">{typeof o.title === "string" && o.title ? o.title : `${greeting(now, ctx.timezone)}, ${name}`}</p>
+        <h1 className="mt-0.5 font-display text-[22px] font-semibold leading-tight tracking-[-0.02em]">{date}</h1>
         {(stats.length > 0 || typeof o.text === "string") && (
-          <p className={`mt-1 text-[13px] ${fabric ? "opacity-85" : "text-muted"}`}>
+          <p className="mt-1 text-[13px] opacity-85">
             {typeof o.text === "string" && o.text}
             {stats.map((s, i) => {
               const hot = s.tone && s.value ? TONE[toneOf(s.tone)].color : undefined;
               return (
                 <span key={i}>
-                  {(i > 0 || typeof o.text === "string") && <span className={`mx-1.5 ${fabric ? "" : "text-faint"}`}>·</span>}
-                  {fabric ? (
-                    // On the fabric, text stays light: a hot figure gets weight and a dot in its tone.
-                    <span className="whitespace-nowrap" style={hot ? { fontWeight: 600 } : undefined}>
-                      {hot && <span className="mr-1 inline-block h-1.5 w-1.5 rounded-[1px] align-middle" style={{ background: hot }} aria-hidden />}
-                      <span className="num">{num(s)}</span> {plural(s.label, s.value)}
-                    </span>
-                  ) : (
-                    <span className="whitespace-nowrap" style={hot ? { color: hot, fontWeight: 500 } : undefined}>
-                      <span className="num text-ink" style={hot ? { color: hot } : undefined}>{num(s)}</span> {plural(s.label, s.value)}
-                    </span>
-                  )}
+                  {(i > 0 || typeof o.text === "string") && <span className="mx-1.5">·</span>}
+                  {/* On the fabric, text stays light: a hot figure gets weight and a dot in its tone. */}
+                  <span className="whitespace-nowrap" style={hot ? { fontWeight: 600 } : undefined}>
+                    {hot && <span className="mr-1 inline-block h-1.5 w-1.5 rounded-[1px] align-middle" style={{ background: hot }} aria-hidden />}
+                    <span className="num">{num(s)}</span> {plural(s.label, s.value)}
+                  </span>
                 </span>
               );
             })}
@@ -77,12 +70,10 @@ export function HeaderBlock({ block, blueprint, stats, ctx, now = new Date(), bo
       )}
     </>
   );
-  // Room at the bottom for the sand strip sewn along the fabric's edge.
-  return fabric ? (
+  // The app wears Tailor Waves' fabric. Room at the bottom for the sand strip sewn along its edge.
+  return (
     <FabricBanner className="h-full">
       <div className="flex h-full flex-wrap items-center gap-4 px-5 pt-4 pb-9">{body}</div>
     </FabricBanner>
-  ) : (
-    <section className="card flex h-full flex-wrap items-center gap-4 px-5 py-4">{body}</section>
   );
 }
