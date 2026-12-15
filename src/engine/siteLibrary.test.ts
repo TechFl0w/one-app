@@ -143,3 +143,20 @@ describe("website style", () => {
     expect(siteStyleFonts({ headingFont: "Fraunces", bodyFont: "Fraunces" })).toEqual(["Fraunces"]);
   });
 });
+
+describe("the assistant's setSite and the website style", () => {
+  it("keeps the saved style when setSite leaves it out, and {} removes it", async () => {
+    const { keepSiteStyle } = await import("@/agent/ownerTools");
+    const base = salonBlueprint();
+    const site = { ...defaultSite(base), style: { buttons: "pill" as const, radius: 12 } };
+    const bp: Blueprint = { ...base, site };
+    const { style: _s, ...without } = site;
+    void _s;
+    const [kept] = keepSiteStyle(bp, [{ op: "setSite", site: { ...without, title: "New" } }]);
+    expect((kept as { site: { style?: unknown; title?: string } }).site).toMatchObject({ title: "New", style: { buttons: "pill", radius: 12 } });
+    const [cleared] = keepSiteStyle(bp, [{ op: "setSite", site: { ...without, style: {} } }]);
+    expect((cleared as { site: { style?: unknown } }).site.style).toBeUndefined();
+    const [changed] = keepSiteStyle(bp, [{ op: "setSite", site: { ...without, style: { buttons: "square" } } }]);
+    expect((changed as { site: { style?: unknown } }).site.style).toEqual({ buttons: "square" });
+  });
+});

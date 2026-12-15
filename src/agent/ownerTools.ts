@@ -250,7 +250,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const bp = await b.blueprint();
       // A landing page needs the website it hangs off: make a first version when there's none.
       if (!bp.site && i.ops.some((o) => o.op === "putSitePage") && !i.ops.some((o) => o.op === "setSite")) i = { ...i, ops: [{ op: "setSite", site: defaultSite(bp) }, ...i.ops] };
-      i = { ...i, ops: withoutOverlaps(bp, i.ops) };
+      i = { ...i, ops: withoutOverlaps(bp, keepSiteStyle(bp, i.ops)) };
       const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary: i.summary, ops: i.ops }, confirmed);
       if (!r.ok) throw new Error(r.error);
       const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops: i.ops });
@@ -752,4 +752,20 @@ export async function executeOwnerTool(name: string, rawInput: unknown, backend:
   } catch (e) {
     return { kind: "error", message: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/**
+ * setSite sends the whole site, and the assistant often leaves out the website style it didn't
+ * mean to touch: keep the saved one unless the op sets a style. An empty style ({}) removes it.
+ */
+export function keepSiteStyle<O extends { op: string }>(bp: Blueprint, ops: O[]): O[] {
+  return ops.map((o) => {
+    if (o.op !== "setSite") return o;
+    const site = (o as unknown as { site: NonNullable<Blueprint["site"]> }).site;
+    if (site.style === undefined) return bp.site?.style ? ({ ...o, site: { ...site, style: bp.site.style } } as O) : o;
+    if (Object.keys(site.style).length) return o;
+    const { style: _empty, ...rest } = site;
+    void _empty;
+    return { ...o, site: rest } as O;
+  });
 }
