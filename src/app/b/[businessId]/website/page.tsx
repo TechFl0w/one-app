@@ -5,10 +5,11 @@ import { CopyButton } from "@/components/booking/ShareBookingLink";
 import { ExternalLink, Plus } from "lucide-react";
 import Link from "next/link";
 import { sectionCode, siteCode, siteCurrency, siteData, sitePhotoPaths } from "@/engine/site";
-import { libraryParts, partUsage } from "@/engine/siteLibrary";
+import { libraryParts, partUsage, sitePlaces } from "@/engine/siteLibrary";
 import { sitePageList } from "@/engine/siteNames";
 import { availableParts, defaultParts, likelyKind, SITE_KINDS } from "@/engine/siteStart";
 import { SiteLibrary } from "@/components/site/SiteLibrary";
+import { SnapshotRefresher, type StaleSection } from "@/components/site/SnapshotRefresher";
 import { SiteStart } from "@/components/site/SiteStart";
 import { catalog as loadCatalog } from "@/booking/service";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
@@ -82,6 +83,31 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const toLook = checkPages.filter((p) => !p.checked).length;
   const versions = page && site && tab === "settings" && sub === "versions" ? await siteVersions(supabase, businessId).catch(() => []) : [];
   const when = new Intl.DateTimeFormat("en-CA", { dateStyle: "medium", timeStyle: "short", timeZone: blueprint.business.timezone || "UTC" });
+  // Search copies left old by a change elsewhere (a library part, the style, another page): brought
+  // up to date in the background while Website is open. The live editor does its own page.
+  const editorSections = new Set(tab === "pages" && mode === "page" ? (editing?.sections ?? site?.sections ?? []).map((s) => s.id) : []);
+  const refresh: StaleSection[] = [];
+  if (site && page) {
+    const components = new Map((blueprint.components ?? []).map((c) => [c.id, c]));
+    for (const place of sitePlaces(blueprint))
+      for (const s of place.sections) {
+        const c = s.type === "custom" ? components.get(s.component) : undefined;
+        if (s.type !== "custom" || !c || !stale[s.id] || editorSections.has(s.id)) continue;
+        const code = sectionCode(blueprint, c);
+        refresh.push({
+          sectionId: s.id,
+          key: stale[s.id],
+          componentId: c.id,
+          title: c.label,
+          compiled: code.compiled,
+          ...(code.css ? { css: code.css } : {}),
+          ...(code.library ? { library: code.library } : {}),
+          props: s.props ?? {},
+          ...(s.fonts ? { fonts: s.fonts } : {}),
+          site: siteData(blueprint, cat, photos, { booking: !!(blueprint.scheduling && page.enabled), contact: !!site.contact, currency: siteCurrency(blueprint), images: s.images }),
+        });
+      }
+  }
   const tabClass = (active: boolean) => `-mb-px border-b-2 px-1 pb-2 text-sm font-medium ${active ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`;
 
   async function save(form: FormData) {
@@ -331,6 +357,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                     editors
                   );
                 })()}
+                {refresh.length > 0 && <SnapshotRefresher key={blueprint.version} sections={refresh} theme={blueprint.theme} style={site.style} photos={photos} save={saveSiteSnapshot.bind(null, businessId)} />}
               </div>
             </div>
           ) : tab === "design" ? (
