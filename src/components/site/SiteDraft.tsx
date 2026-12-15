@@ -57,7 +57,7 @@ export function DraftAction({ label, action, question, primary, disabled, done, 
   const router = useRouter();
   const run = () =>
     start(async () => {
-      const r = await action().catch((e: Error) => ({ message: e.message || "Something went wrong." }));
+      const r: Result = await action().catch((e: Error) => ({ message: e.message || "Something went wrong." }));
       setAsking(false);
       setResult(r.ok ? (done ? { ok: true, message: done } : null) : r);
       if (r.ok) router.refresh();
