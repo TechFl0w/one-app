@@ -4,14 +4,16 @@ import { ensureBookingPage } from "@/server/bookingPage";
 import { CopyButton } from "@/components/booking/ShareBookingLink";
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { defaultSite, siteCode, siteCurrency, sitePhotoPaths } from "@/engine/site";
+import { defaultSite, sectionCode, siteCode, siteCurrency, siteData, sitePhotoPaths } from "@/engine/site";
+import { libraryParts, partUsage } from "@/engine/siteLibrary";
+import { SiteLibrary } from "@/components/site/SiteLibrary";
 import { catalog as loadCatalog } from "@/booking/service";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { forBrowser } from "@/server/clientBlueprint";
 import { SiteLiveEditor } from "@/components/site/SiteLiveEditor";
 import { SiteEditor } from "@/components/site/SiteEditor";
 import { signPhotos } from "@/server/site";
-import { saveSiteSnapshot, saveTracking, siteImageTarget } from "./actions";
+import { saveSiteSnapshot, saveSiteStyle, saveTracking, siteImageTarget } from "./actions";
 import { TrackingSettings } from "@/components/site/TrackingSettings";
 import { staleSnapshots } from "@/server/siteSnapshots";
 import { oneAppUrls, siteDomainState, siteUrlsFor } from "@/server/siteDomain";
@@ -24,7 +26,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const { businessId } = await params;
   // Words are edited on the page itself by default; "Sections" adds, moves and removes parts, and changes photos.
   const sp = await searchParams;
-  const view = sp.view === "sections" ? "sections" : sp.view === "domain" ? "domain" : sp.view === "tracking" ? "tracking" : sp.view === "details" ? "details" : "page";
+  const view = sp.view === "library" ? "library" : sp.view === "sections" ? "sections" : sp.view === "domain" ? "domain" : sp.view === "tracking" ? "tracking" : sp.view === "details" ? "details" : "page";
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const page = await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null);
   const site = blueprint.site;
@@ -39,6 +41,10 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   // Which page the editors show: the home page, or a landing page (?page=lp_…).
   const editing = typeof sp.page === "string" ? site?.pages?.find((p) => p.id === sp.page) : undefined;
   const q = (v: string) => `${base}?view=${v}${editing ? `&page=${editing.id}` : ""}`;
+  // Library: the shared parts the pages are built from, with where each is used.
+  const parts = site && view === "library" ? libraryParts(blueprint) : [];
+  const usage = parts.length ? partUsage(blueprint) : {};
+  const partCount = site ? (view === "library" ? parts.length : libraryParts(blueprint).length) : 0;
   const tab = (active: boolean) => `-mb-px border-b-2 px-1 pb-2 text-sm font-medium ${active ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`;
 
   async function save(form: FormData) {
@@ -134,6 +140,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
           <nav className="mb-4 flex gap-5 overflow-x-auto border-b border-line" aria-label="Edit the website">
             <Link href={q("page")} className={tab(view === "page")} aria-current={view === "page" ? "page" : undefined}>On the page</Link>
             <Link href={q("sections")} className={tab(view === "sections")} aria-current={view === "sections" ? "page" : undefined}>Sections</Link>
+            <Link href={`${base}?view=library`} className={tab(view === "library")} aria-current={view === "library" ? "page" : undefined}>Library{partCount ? <span className="num ml-1.5 text-faint">{partCount}</span> : null}</Link>
             <Link href={`/b/${businessId}/landing-pages`} className={tab(false)}>Landing pages{site.pages?.length ? <span className="num ml-1.5 text-faint">{site.pages.length}</span> : null}</Link>
             <Link href={`${base}?view=details`} className={tab(view === "details")} aria-current={view === "details" ? "page" : undefined}>Details</Link>
             <Link href={`${base}?view=domain`} className={tab(view === "domain")} aria-current={view === "domain" ? "page" : undefined}>Domain</Link>
@@ -153,7 +160,24 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
               })}
             </div>
           )}
-          {view === "details" ? (
+          {view === "library" ? (
+            <SiteLibrary
+              parts={parts.map((p) => ({
+                id: p.id,
+                label: p.label,
+                library: p.library,
+                code: sectionCode(blueprint, p),
+                usage: (usage[p.library.name] ?? []).map((u) => ({ ...(u.page ? { pageId: u.page.id } : {}), title: u.page?.title ?? "Home page", sections: u.sections })),
+              }))}
+              style={site.style}
+              theme={blueprint.theme}
+              site={siteData(blueprint, cat, photos, { booking: !!(blueprint.scheduling && page.enabled), contact: true, currency: siteCurrency(blueprint) })}
+              base={base}
+              selected={typeof sp.part === "string" ? sp.part : undefined}
+              pageCount={1 + (site.pages?.length ?? 0)}
+              saveStyle={saveSiteStyle.bind(null, businessId)}
+            />
+          ) : view === "details" ? (
             <div className="grid gap-4">
               {details}
               <SiteIconSettings key={blueprint.version} icon={site.favicon} preview={`/s/${page.slug}/icon?v=${blueprint.version}`} hasLogo={!!blueprint.business.logo} upload={siteImageTarget.bind(null, businessId)} save={saveSiteIcon.bind(null, businessId)} />
