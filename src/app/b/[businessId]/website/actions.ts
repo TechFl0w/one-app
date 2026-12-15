@@ -199,7 +199,7 @@ export async function savePageSearch(businessId: string, pageId: string, form: F
   if (!bp.site) return;
   // An empty box clears the description; a page always keeps a title (the home page falls back to the business name).
   const pick = <T extends object>(x: T): T => {
-    const next: Record<string, unknown> = { ...x };
+    const next = { ...x } as Record<string, unknown>;
     if (title) next.title = title;
     else if (!pageId) delete next.title;
     if (description) next.description = description;
