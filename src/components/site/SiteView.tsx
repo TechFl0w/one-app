@@ -6,6 +6,7 @@ import { ContactForm } from "./ContactForm";
 import { EditableText } from "./EditableText";
 import { siteData, type SiteCode, type SiteTextKey } from "@/engine/site";
 import { SiteFrame } from "./SiteFrame";
+import { photoAlt } from "@/engine/seo";
 import type { PickedElement } from "@/sandbox/protocol";
 import { marketingConsentField } from "@/integrations/consent";
 
@@ -116,7 +117,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                         <div key={x.id} className="card flex gap-3.5 p-4">
                           {x.photo && photos[x.photo] ? (
                             // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                            <img src={photos[x.photo]} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
+                            <img src={photos[x.photo]} alt={x.name} className="h-14 w-14 shrink-0 rounded-lg object-cover" />
                           ) : (
                             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-accent-tint text-accent"><Icon className="h-6 w-6" strokeWidth={1.75} /></span>
                           )}
@@ -149,7 +150,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                 <div key={p.id} className="card overflow-hidden text-center">
                   {p.photo && photos[p.photo] ? (
                     // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                    <img src={photos[p.photo]} alt="" className="aspect-square w-full object-cover" />
+                    <img src={photos[p.photo]} alt={p.name} className="aspect-square w-full object-cover" />
                   ) : (
                     <div className="flex aspect-square w-full items-center justify-center border-b border-line bg-accent-tint text-3xl font-semibold tracking-[-0.02em] text-accent">{initials(p.name)}</div>
                   )}
@@ -168,21 +169,21 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
               <p className="whitespace-pre-line text-[17px] leading-relaxed text-muted">{words(s.id, "text", s.text, "Tell people about your business", true)}</p>
               {pic && (
                 // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                <img src={pic} alt="" className="aspect-[4/3] w-full rounded-card border border-line object-cover" />
+                <img src={pic} alt={photoAlt(s.image?.name, `${s.title ?? "About"} ${b.name}`)} className="aspect-[4/3] w-full rounded-card border border-line object-cover" />
               )}
             </div>
           </Section>
         );
       }
       case "gallery": {
-        const pics = s.images.map(img).filter((u): u is string => !!u);
+        const pics = s.images.map((im, i) => ({ url: img(im), alt: photoAlt(im.name, `${s.title ?? "Our work"} at ${b.name}, photo ${i + 1}`) })).filter((x): x is { url: string; alt: string } => !!x.url);
         if (!pics.length) return null;
         return (
           <Section key={s.id} title={edit ? words(s.id, "title", s.title ?? "Our work", "Title") : (s.title ?? "Our work")}>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-              {pics.map((u, i) => (
+              {pics.map((p, i) => (
                 // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                <img key={i} src={u} alt="" loading="lazy" className={`w-full rounded-card object-cover ${i === 0 ? "col-span-2 row-span-2 aspect-square" : "aspect-square"}`} />
+                <img key={i} src={p.url} alt={p.alt} loading="lazy" className={`w-full rounded-card object-cover ${i === 0 ? "col-span-2 row-span-2 aspect-square" : "aspect-square"}`} />
               ))}
             </div>
           </Section>

@@ -614,6 +614,42 @@ export const OWNER_TOOLS: OwnerTool[] = [
   }),
 
   tool({
+    name: "seo_check",
+    description:
+      "SEO checkup: how well a website can be found on Google, with a score and what to fix first. Without url: this business's own website — its setup (search title and description, address, phone, hours, text, photos, reviews, own domain, landing pages), the live home page as Google reads it, and the Google Business Profile steps with the exact name, address and phone to use there. With url: any public website (the shop's current site elsewhere, a competitor), e.g. to show a shop what its site is missing. Use it for any question about SEO, Google, showing up in search or Maps, meta titles or descriptions, or a site audit. Answer with the score and the top 3 fixes in plain words; offer to make the ones with assistantCanFix (search title, description, About text, sections, landing page descriptions) through change_setup, and say which steps are the owner's. Never promise a ranking or a place on Google.",
+    input: z.strictObject({ url: z.string().min(3).max(500).optional() }),
+    risk: "read",
+    run: async (b, i) => {
+      const { checkPage, checkSite, googleProfileGuide } = await import("@/engine/seo");
+      const live = async (url: string) => {
+        try {
+          const { fetchForSeo } = await import("@/server/seoFetch");
+          const r = checkPage(await fetchForSeo(url));
+          return { url, score: r.score, title: r.page.title || null, description: r.page.description ?? null, findings: r.findings };
+        } catch (e) {
+          return { url, error: e instanceof Error ? e.message : "The page couldn't be checked." };
+        }
+      };
+      if (i.url) return { checked: "a public website, from its live page", ...(await live(i.url)), note: "Only what's on that page and its robots.txt and sitemap. Google Business Profile, reviews and links from other sites aren't visible here." };
+      const bp = await b.blueprint();
+      if (!bp.site) return { checked: "this business's website", score: 0, findings: [{ level: "problem", title: "No website yet", detail: "There's nothing for Google to find yet." }], note: "Offer to make the website." };
+      const { tagline } = await import("@/engine/site");
+      const links = b.siteLinks ? await b.siteLinks().catch(() => null) : null;
+      const domain = b.siteDomain ? await b.siteDomain().catch(() => null) : null;
+      const own = checkSite(bp, { customDomain: !!domain?.verified, starterDescription: `${bp.business.name}: ${tagline(bp)}`.slice(0, 200) });
+      const home = links?.home && /^https:\/\//.test(links.home) ? links.home : undefined;
+      return {
+        checked: "this business's website: its setup, and the live home page",
+        score: own.score,
+        findings: own.findings,
+        ...(home && bp.site.enabled ? { live_home_page: await live(home) } : {}),
+        google_business_profile: googleProfileGuide(bp, { website: home }),
+        note: "Search changes take Google days to weeks to pick up. The owner can also submit the sitemap (<website>/sitemap.xml) in Google Search Console.",
+      };
+    },
+  }),
+
+  tool({
     name: "list_payments",
     description: "Recent payments (deposits, payment links, subscriptions) with status.",
     input: z.strictObject({ limit: z.int().min(1).max(50).optional() }),
