@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import type { SiteTracking } from "@/schema/blueprint";
+import { ServerEventsSettings } from "./ServerEventsSettings";
 
 type State = { ok?: boolean; message?: string };
 
@@ -16,10 +17,11 @@ export function TrackingSettings({ tracking, action }: { tracking?: SiteTracking
     </div>
   );
   return (
-    <form action={submit} className="card max-w-2xl">
+    <div className="grid max-w-2xl gap-4">
+    <form action={submit} className="card">
       <div className="border-b border-line px-4 py-3">
         <h2 className="text-sm font-semibold">Ads & tracking</h2>
-        <p className="mt-0.5 text-[13px] text-muted">Paste the ids from your ad accounts. Your website, landing pages and booking page then report visits, leads (contact form) and bookings to them, so your ads can measure and find more people like your customers. Only that something happened is sent — never names, emails or phone numbers.</p>
+        <p className="mt-0.5 text-[13px] text-muted">Paste the ids from your ad accounts. Your website, landing pages and booking page then report visits, leads (contact form) and bookings to them, so your ads can measure and find more people like your customers. The pixels get only that something happened — never names, emails or phone numbers.</p>
       </div>
       <div className="grid gap-4 p-5">
         {field("metaPixel", "Meta Pixel (Facebook & Instagram ads)", "123456789012345", "Meta Events Manager › Data sources › your pixel. Sends PageView, Lead and Schedule.")}
@@ -41,5 +43,7 @@ export function TrackingSettings({ tracking, action }: { tracking?: SiteTracking
         <button className="btn-primary" disabled={pending}>{pending ? "Saving…" : "Save"}</button>
       </div>
     </form>
+    <ServerEventsSettings tracking={tracking} />
+    </div>
   );
 }

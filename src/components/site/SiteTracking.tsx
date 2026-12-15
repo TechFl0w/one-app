@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { SiteTracking as Tracking } from "@/schema/blueprint";
-import { googleTagId, hasTracking, trackingCalls, type TrackCall, type TrackEvent } from "@/engine/tracking";
+import { googleTagId, hasTracking, trackingCalls, type TrackCall } from "@/engine/tracking";
+import { rememberLanding } from "./visit";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- the platforms' own globals (fbq, gtag, ttq) */
 type W = Window & Record<string, any>;
@@ -107,13 +108,19 @@ export function SiteTracking({ tracking }: { tracking?: Tracking }) {
   const consent = choice ?? stored;
   const allowed = on && (!ask || consent === "yes");
 
+  // Which ad or post brought the visitor, kept for this tab and sent only to the business, with a
+  // lead or booking (components/site/visit.ts). The ad platforms get nothing from it without a yes.
+  useEffect(() => rememberLanding(), []);
+
   useEffect(() => {
     if (!allowed) return;
     load(tracking);
     send(trackingCalls(tracking, "page"));
     const onTrack = (e: Event) => {
-      const ev = (e as CustomEvent).detail as TrackEvent;
-      if (ev === "lead" || ev === "booking") send(trackingCalls(tracking, ev));
+      const d = (e as CustomEvent).detail as { event?: unknown; eventId?: unknown } | string;
+      const ev = typeof d === "string" ? d : d?.event;
+      const id = typeof d === "object" && typeof d?.eventId === "string" ? d.eventId : undefined;
+      if (ev === "lead" || ev === "booking") send(trackingCalls(tracking, ev, id));
     };
     window.addEventListener("one:track", onTrack);
     return () => window.removeEventListener("one:track", onTrack);

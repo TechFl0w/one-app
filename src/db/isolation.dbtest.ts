@@ -19,6 +19,7 @@ import { setupTestDb, testDbUrl, type TestDb } from "./testDb";
  * - "server": no policies; only the service role (server code) touches it.
  */
 const TABLES: Record<string, "members" | "server"> = {
+  ad_sources: "members",
   agent_pending_actions: "members",
   ai_credits: "members",
   ai_usage: "members",
@@ -117,6 +118,7 @@ const OVERRIDES: Record<string, Record<string, V>> = {
   ai_credits: { amount_usd: 5 },
   stripe_events: { id: () => `evt_${hex(16)}`, type: "test" },
   subscriptions: { status: "trial", plan: null, stripe_customer_id: null, stripe_subscription_id: null },
+  ad_sources: { table_id: "tbl_test", kind: "lead", event_id: () => hex(32) },
   ai_usage: { model: "test" },
   api_tokens: { token_hash: () => hex(64), name: "Test" },
   automation_jobs: { status: "queued" },

@@ -9,6 +9,7 @@ import { optionFor } from "@/booking/lifecycle";
 import { supabaseOwnerBackend } from "./ownerBackend";
 import { getCurrentBlueprint } from "./blueprints";
 import { grantCredit, isCreditSession } from "./aiCredit";
+import { sendPaidBookingEvent } from "./adEvents";
 
 /**
  * Stripe Connect wiring (service role for all writes). Each business has its own connected
@@ -181,7 +182,11 @@ export async function applyStripeEvent(admin: SupabaseClient, event: Stripe.Even
         .eq("status", "pending")
         .select("*")
         .maybeSingle();
-      if (p?.kind === "deposit" && p.record_id) await confirmDepositBooking(admin, p.business_id, p.table_id, p.record_id);
+      if (p?.kind === "deposit" && p.record_id) {
+        const bp = await confirmDepositBooking(admin, p.business_id, p.table_id, p.record_id);
+        // The booking is real now: its Schedule event goes to the ad platforms, with the deposit as its value.
+        if (bp?.site?.enabled) await sendPaidBookingEvent(p.business_id, p.record_id, bp.site.tracking, { amount: Number(p.amount), currency: p.currency });
+      }
       // An invoice paid online gets its payment record (so its balance and status update).
       if (p?.kind === "payment") await (await import("./documents")).recordDocumentPayment(admin, p);
       return p ? "paid" : "already handled";
@@ -205,19 +210,20 @@ export async function cancelSubscription(admin: SupabaseClient, businessId: stri
   await admin.from("payments").update({ subscription_status: "canceled", canceled_at: new Date().toISOString() }).eq("id", paymentId);
 }
 
-/** A paid deposit confirms its held booking (if it is still held). */
-async function confirmDepositBooking(admin: SupabaseClient, businessId: string, tableId: string, recordId: string) {
+/** A paid deposit confirms its held booking (if it is still held). The blueprint when it did. */
+async function confirmDepositBooking(admin: SupabaseClient, businessId: string, tableId: string, recordId: string): Promise<Blueprint | null> {
   const bp: Blueprint = await getCurrentBlueprint(admin, businessId);
   const sc = bp.scheduling;
-  if (!sc || sc.bookings.table !== tableId) return;
+  if (!sc || sc.bookings.table !== tableId) return null;
   const backend = supabaseOwnerBackend(admin, businessId);
   const current = await admin.from("records").select("data").eq("business_id", businessId).eq("id", recordId).maybeSingle();
   const status = current.data?.data?.[sc.bookings.status];
-  if (status !== sc.statuses.held) return; // cancelled meanwhile, or already confirmed
+  if (status !== sc.statuses.held) return null; // cancelled meanwhile, or already confirmed
   await backend.updateRecord(tableId, recordId, {
     [sc.bookings.status]: optionFor(sc, "confirmed"),
     ...(sc.bookings.holdUntil ? { [sc.bookings.holdUntil]: null } : {}),
   });
+  return bp;
 }
 
 export type { PaymentKind };

@@ -23,6 +23,7 @@ export class TenantScopeError extends Error {}
  */
 const TENANT_TABLES: Record<string, string> = {
   businesses: "id",
+  ad_sources: "business_id",
   agent_pending_actions: "business_id",
   ai_credits: "business_id",
   ai_usage: "business_id",

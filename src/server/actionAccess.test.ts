@@ -126,6 +126,7 @@ import * as appearance from "@/app/b/[businessId]/appearance-actions";
 import * as importActions from "@/app/b/[businessId]/import-actions";
 import * as notification from "@/app/b/[businessId]/notification-actions";
 import * as billing from "@/app/b/[businessId]/billing-actions";
+import * as tracking from "@/app/b/[businessId]/website/tracking-actions";
 
 const form = (o: Record<string, string>) => {
   const f = new FormData();
@@ -144,6 +145,9 @@ const docTable = BP.tables.find((t) => documentFor(BP, t.id))!.id;
 const GUARDED: Record<string, Guarded> = {
   "code.saveApiKey": viaTenant(() => code.saveApiKey(BIZ, {}, form({ name: "SHIPPO", host: "api.goshippo.com", value: "k" }))),
   "code.removeApiKey": viaTenant(() => code.removeApiKey(BIZ, "SHIPPO")),
+  "tracking.serverTokenStatus": viaTenant(() => tracking.serverTokenStatus(BIZ)),
+  "tracking.saveServerToken": viaTenant(() => tracking.saveServerToken(BIZ, "meta", {}, form({ token: "EAAB".padEnd(40, "x") }))),
+  "tracking.removeServerToken": viaTenant(() => tracking.removeServerToken(BIZ, "tiktok")),
   "email.sendTestEmailAction": viaTenant(() => emailActions.sendTestEmailAction(BIZ)),
   "email.addDomainAction": viaSpy(emailDomain.addDomain, () => emailActions.addDomainAction(BIZ, "example.com", "hello")),
   "email.checkDomainAction": viaSpy(emailDomain.checkDomain, () => emailActions.checkDomainAction(BIZ)),
@@ -204,7 +208,7 @@ const USER_CLIENT_ONLY = new Set([
   ...Object.keys(sandbox).filter((k) => k !== "sandboxDocumentLink").map((k) => `sandbox.${k}`),
 ]);
 
-const MODULES = { billing, code, email: emailActions, marketing, mcp: mcpActions, payment, settings, whatsapp: wa, chat, sandbox, appearance, import: importActions, notification };
+const MODULES = { billing, code, tracking, email: emailActions, marketing, mcp: mcpActions, payment, settings, whatsapp: wa, chat, sandbox, appearance, import: importActions, notification };
 
 describe("owner server actions", () => {
   beforeEach(() => {

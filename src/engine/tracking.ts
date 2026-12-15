@@ -1,10 +1,13 @@
 import type { SiteTracking } from "@/schema/blueprint";
+import { AD_EVENT } from "./adEvents";
 
 /**
  * Ad and analytics tags on the public website (docs/generated-code.md › Ad tracking). Pure: which
  * calls each platform gets for a page view, a lead (the contact form) or a booking. The browser
  * side (components/site/SiteTracking.tsx) loads the platforms' scripts and makes these calls.
- * Nothing about the visitor (name, email, phone) is ever sent: only that the event happened.
+ * Nothing about the visitor (name, email, phone) is ever sent: only that the event happened. A lead
+ * or booking carries an event id; the server sends the same event with the same id
+ * (engine/adEvents.ts), so Meta and TikTok count it once.
  */
 
 export type TrackEvent = "page" | "lead" | "booking";
@@ -15,7 +18,7 @@ export const hasTracking = (t: SiteTracking | undefined): t is SiteTracking => !
 /** The Google tag to load: the one given, else the Ads account of the conversion. */
 export const googleTagId = (t: SiteTracking): string | undefined => t.googleTag ?? t.googleAdsConversion?.split("/")[0];
 
-export function trackingCalls(t: SiteTracking | undefined, event: TrackEvent): TrackCall[] {
+export function trackingCalls(t: SiteTracking | undefined, event: TrackEvent, eventId?: string): TrackCall[] {
   if (!hasTracking(t)) return [];
   const calls: TrackCall[] = [];
   const google = googleTagId(t);
@@ -26,10 +29,11 @@ export function trackingCalls(t: SiteTracking | undefined, event: TrackEvent): T
     return calls;
   }
   const lead = event === "lead";
-  if (t.metaPixel) calls.push({ platform: "meta", args: ["track", lead ? "Lead" : "Schedule"] });
+  const name = AD_EVENT[event];
+  if (t.metaPixel) calls.push({ platform: "meta", args: eventId ? ["track", name, {}, { eventID: eventId }] : ["track", name] });
   if (google) calls.push({ platform: "google", args: ["event", lead ? "generate_lead" : "book_appointment"] });
   if (t.googleAdsConversion) calls.push({ platform: "google", args: ["event", "conversion", { send_to: t.googleAdsConversion }] });
-  if (t.tiktokPixel) calls.push({ platform: "tiktok", args: ["track", lead ? "Lead" : "Schedule"] });
+  if (t.tiktokPixel) calls.push({ platform: "tiktok", args: eventId ? ["track", name, {}, { event_id: eventId }] : ["track", name] });
   return calls;
 }
 

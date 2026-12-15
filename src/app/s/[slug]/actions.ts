@@ -8,6 +8,9 @@ import { leadSource, sourceField } from "@/engine/site";
 import { countSiteEvent } from "@/server/siteStats";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { LIMITS, publicAllowed } from "@/server/rateLimit";
+import { recordAdSource, visitFrom } from "@/server/adEvents";
+import { after } from "next/server";
+import { headers } from "next/headers";
 
 /** The website's contact form: adds the person to the business (a lead or client record). */
 export async function submitContact(slug: string, _prev: { ok?: boolean; message?: string }, form: FormData): Promise<{ ok?: boolean; message?: string }> {
@@ -38,8 +41,14 @@ export async function submitContact(slug: string, _prev: { ok?: boolean; message
   if (c.message && (message || (via && !sourceTo))) values[c.message] = via && !sourceTo ? `${message}${message ? "\n\n" : ""}(via ${via})` : message;
   Object.assign(values, optInValues(s.blueprint.tables.find((t) => t.id === c.table), form.get("opt_in") === "true"));
   try {
-    await s.backend.createRecord(c.table, values);
+    const lead = await s.backend.createRecord(c.table, values);
     await countSiteEvent(s.businessId, page?.id ?? "home", "lead").catch(() => {});
+    // The ad click and campaign tags behind the lead, and its Lead event to Meta and TikTok (after
+    // the visitor has their answer; it never holds up or breaks the form).
+    const visit = visitFrom((k) => form.get(k));
+    const userAgent = (await headers()).get("user-agent") ?? undefined;
+    const tracking = s.blueprint.site?.tracking;
+    after(() => recordAdSource(s.businessId, tracking, visit, { tableId: c.table, recordId: lead.id, kind: "lead", pageId: page?.id ?? "home" }, { userAgent, send: true }));
     return { ok: true, message: `Thanks, ${name.split(" ")[0]} — ${s.blueprint.business.name} will get back to you soon.` };
   } catch (e) {
     // The owner's setup can need a field the form doesn't ask for: a visitor can't fix that, so

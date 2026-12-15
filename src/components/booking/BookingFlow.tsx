@@ -6,7 +6,7 @@ import { ArrowLeft, CalendarCheck, CalendarPlus, Check, ChevronLeft, ChevronRigh
 import type { Catalog, CatalogField, CatalogService } from "@/booking/service";
 import type { WeeklyHours } from "@/schema/blueprint";
 import { loadAvailability, requirementUploadTarget, submitBooking } from "@/app/book/[slug]/actions";
-import { track } from "@/components/site/visit";
+import { track, visitTags } from "@/components/site/visit";
 import { fmt, googleCalendarLink, icsLink, iconFor, initials, moneyFmt } from "./parts";
 
 type Slot = { start: string; end: string; practitionerId: string };
@@ -54,7 +54,9 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
     } catch {
       // No storage: count it.
     }
-    track("booking");
+    // The event id the server sends the paid booking under, so the pixels count it once.
+    const e = new URLSearchParams(window.location.search).get("e") ?? "";
+    track("booking", /^[A-Za-z0-9-]{8,64}$/.test(e) ? e : undefined);
   }, [returned]);
   const [done, setDone] = useState<{ confirmed: boolean; demo: boolean; manage?: string; end: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,6 +137,7 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
         ...(catalog.for ? { forName: String(form.get("for_name") ?? ""), forValues: pick("for:") } : {}),
         clientValues: pick("client:"),
         optIn: form.get("opt_in") === "true",
+        visit: visitTags(),
       });
       if ("error" in r) return setError(r.error ?? null);
       if (r.checkoutUrl) {

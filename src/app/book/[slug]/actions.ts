@@ -7,6 +7,8 @@ import { RecordError } from "@/engine/records";
 import { ReadOnlyError } from "@/billing/entitlements";
 import { publicBooking } from "@/server/bookingPage";
 import { headers } from "next/headers";
+import { after } from "next/server";
+import { recordAdSource, visitFrom } from "@/server/adEvents";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { LIMITS, publicAllowed } from "@/server/rateLimit";
 import { createCheckout, getAccount, stripeConfigured } from "@/server/payments";
@@ -89,6 +91,8 @@ export async function submitBooking(
     forValues?: Record<string, string | boolean | { path: string; name: string }>;
     clientValues?: Record<string, string | boolean | { path: string; name: string }>;
     optIn?: boolean;
+    /** Where the visitor came from (visitTags in the browser): ad click ids, campaign tags, event id. */
+    visit?: Record<string, string>;
   },
 ) {
   if (req.website) return { error: "Something went wrong. Please try again." }; // honeypot: bots fill hidden fields
@@ -126,6 +130,20 @@ export async function submitBooking(
       now,
       { ...(takeDeposit ? { holdUntil: new Date(now.getTime() + holdMinutes * 60_000) } : {}), ...("page" in r ? { externalBusy: googleBusy(tenantDb(r.page.businessId, "public"), r.page.businessId) } : {}) },
     );
+    // The ad click and campaign tags behind the booking. Its Schedule event goes to Meta and
+    // TikTok now when it's confirmed, or when its deposit is paid (server/payments.ts).
+    const visit = "page" in r && req.visit && typeof req.visit === "object" ? visitFrom((k) => (req.visit as Record<string, unknown>)[k]) : null;
+    if (visit && "page" in r) {
+      const businessId = r.page.businessId;
+      const tracking = r.blueprint.site?.enabled ? r.blueprint.site.tracking : undefined;
+      const confirmed = booked.state === "confirmed";
+      const userAgent = (await headers()).get("user-agent") ?? undefined;
+      const value = confirmed && typeof booked.price === "number" && booked.price > 0 ? { amount: booked.price, currency: currencyOf(r.blueprint) } : undefined;
+      const save = () => recordAdSource(businessId, tracking, visit, { tableId: sc.bookings.table, recordId: booked.bookingId, kind: "booking" }, { userAgent, send: confirmed, value });
+      // A held booking's row must be there before Stripe reports the deposit paid.
+      if (confirmed) after(save);
+      else await save();
+    }
     let checkoutUrl: string | undefined;
     if (takeDeposit && "page" in r && booked.state === "held") {
       const origin = (await headers()).get("origin") ?? process.env.NEXT_PUBLIC_APP_URL ?? "";
@@ -137,7 +155,8 @@ export async function submitBooking(
         amount: deposit!,
         currency: currencyOf(r.blueprint),
         description: `Deposit: ${service!.name} — ${r.blueprint.business.name}`,
-        successUrl: `${origin}/book/${slug}?paid=1`,
+        // The event id comes back so the browser pixels count the paid booking under the same id as the server.
+        successUrl: `${origin}/book/${slug}?paid=1${visit ? `&e=${encodeURIComponent(visit.eventId)}` : ""}`,
         cancelUrl: `${origin}/book/${slug}?cancelled=1`,
         expiresAt: new Date(now.getTime() + holdMinutes * 60_000),
         customerEmail: req.email.trim() || undefined,
