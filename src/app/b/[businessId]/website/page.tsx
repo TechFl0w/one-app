@@ -5,8 +5,9 @@ import { CopyButton } from "@/components/booking/ShareBookingLink";
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { defaultSite, sectionCode, siteCode, siteCurrency, siteData, sitePhotoPaths } from "@/engine/site";
-import { libraryParts, partUsage } from "@/engine/siteLibrary";
+import { libraryParts, partUsage, sitePlaces } from "@/engine/siteLibrary";
 import { SiteLibrary } from "@/components/site/SiteLibrary";
+import { SnapshotRefresher, type StaleSection } from "@/components/site/SnapshotRefresher";
 import { catalog as loadCatalog } from "@/booking/service";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { forBrowser } from "@/server/clientBlueprint";
@@ -45,6 +46,31 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const parts = site && view === "library" ? libraryParts(blueprint) : [];
   const usage = parts.length ? partUsage(blueprint) : {};
   const partCount = site ? (view === "library" ? parts.length : libraryParts(blueprint).length) : 0;
+  // Search copies left old by a change elsewhere (a library part, the style, another page): brought
+  // up to date in the background while Website is open. The live editor does its own page.
+  const editorSections = new Set(view === "page" ? (editing?.sections ?? site?.sections ?? []).map((s) => s.id) : []);
+  const refresh: StaleSection[] = [];
+  if (site && page) {
+    const components = new Map((blueprint.components ?? []).map((c) => [c.id, c]));
+    for (const place of sitePlaces(blueprint))
+      for (const s of place.sections) {
+        const c = s.type === "custom" ? components.get(s.component) : undefined;
+        if (s.type !== "custom" || !c || !stale[s.id] || editorSections.has(s.id)) continue;
+        const code = sectionCode(blueprint, c);
+        refresh.push({
+          sectionId: s.id,
+          key: stale[s.id],
+          componentId: c.id,
+          title: c.label,
+          compiled: code.compiled,
+          ...(code.css ? { css: code.css } : {}),
+          ...(code.library ? { library: code.library } : {}),
+          props: s.props ?? {},
+          ...(s.fonts ? { fonts: s.fonts } : {}),
+          site: siteData(blueprint, cat, photos, { booking: !!(blueprint.scheduling && page.enabled), contact: !!site.contact, currency: siteCurrency(blueprint), images: s.images }),
+        });
+      }
+  }
   const tab = (active: boolean) => `-mb-px border-b-2 px-1 pb-2 text-sm font-medium ${active ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`;
 
   async function save(form: FormData) {
@@ -160,6 +186,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
               })}
             </div>
           )}
+          {refresh.length > 0 && <SnapshotRefresher key={blueprint.version} sections={refresh} theme={blueprint.theme} style={site.style} photos={photos} save={saveSiteSnapshot.bind(null, businessId)} />}
           {view === "library" ? (
             <SiteLibrary
               parts={parts.map((p) => ({
