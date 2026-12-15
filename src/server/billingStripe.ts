@@ -41,6 +41,26 @@ async function catalog() {
   return priceCache;
 }
 
+let portalCache: { at: number; id: string | null } | null = null;
+
+/** After a price change in Control center › Pricing (other servers catch up within 10 minutes). */
+export function clearPriceCache() {
+  priceCache = null;
+  portalCache = null;
+}
+
+/**
+ * The billing portal settings that Control center › Pricing keeps in step with the current prices
+ * (marked kind=one_plan). Null until prices are set there: Stripe's default portal settings apply.
+ */
+export async function portalConfigurationId(): Promise<string | null> {
+  if (portalCache && Date.now() - portalCache.at < 600_000) return portalCache.id;
+  const list = await stripeClient().billingPortal.configurations.list({ active: true, limit: 100 });
+  const ours = list.data.find((c) => c.metadata?.kind === PLAN_KIND);
+  portalCache = { at: Date.now(), id: ours?.id ?? null };
+  return portalCache.id;
+}
+
 export async function planPrices(): Promise<Partial<Record<PlanId, Priced>>> {
   return (await catalog()).plans;
 }
@@ -138,7 +158,12 @@ export async function setAddon(businessId: string, addon: AddonId, on: boolean):
 export async function portalSession(businessId: string, origin: string): Promise<string> {
   const row = await billingRow(businessId);
   if (!row?.stripe_customer_id) throw new Error("Choose a plan first.");
-  const s = await stripeClient().billingPortal.sessions.create({ customer: row.stripe_customer_id, return_url: `${origin}/b/${businessId}/settings/billing` });
+  const configuration = await portalConfigurationId();
+  const s = await stripeClient().billingPortal.sessions.create({
+    customer: row.stripe_customer_id,
+    return_url: `${origin}/b/${businessId}/settings/billing`,
+    ...(configuration ? { configuration } : {}),
+  });
   return s.url;
 }
 
