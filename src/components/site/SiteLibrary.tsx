@@ -61,6 +61,8 @@ export function SiteLibrary({ parts, style, theme, site, base, selected, pageCou
   saveStyle: (style: SiteStyle | null) => Promise<{ ok?: boolean; message?: string }>;
 }) {
   const [msg, setMsg] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [newPart, setNewPart] = useState("");
   const ask = (message: string, shown?: string) => {
     if (!askAssistant({ message, shown })) setMsg("The assistant isn’t available here.");
     else setMsg("Sent to the assistant.");
@@ -82,7 +84,7 @@ export function SiteLibrary({ parts, style, theme, site, base, selected, pageCou
                   : "Your pages don’t share any parts yet. Build a library from the site, and a new button or header changes every page at once."}
               </p>
               {parts.length ? (
-                <button type="button" className="btn-primary px-3 py-2" onClick={() => ask("Add a new part to the website library: ", "A new part for the website library")}>
+                <button type="button" className="btn-primary px-3 py-2" aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
                   <Sparkles className="h-4 w-4" /> Ask for a new part
                 </button>
               ) : (
@@ -91,6 +93,26 @@ export function SiteLibrary({ parts, style, theme, site, base, selected, pageCou
                 </button>
               )}
             </div>
+            {adding && (
+              <form
+                className="card mb-4 p-4"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const what = newPart.trim();
+                  if (!what) return;
+                  ask(`Add a part to the website library: ${what}\nMake it a library part (write_component with library { kind, name, description }) that follows the website style, and tell me which pages could use it.`, `New library part: ${what}`);
+                  setNewPart("");
+                  setAdding(false);
+                }}
+              >
+                <label htmlFor="new-part" className="label">What part do you need?</label>
+                <textarea id="new-part" className="input min-h-16" value={newPart} onChange={(e) => setNewPart(e.target.value)} placeholder="A price card with a title, price, three bullet points and a Book button" />
+                <div className="mt-3 flex justify-end gap-2">
+                  <button type="button" className="btn-ghost px-3 py-2" onClick={() => setAdding(false)}>Cancel</button>
+                  <button className="btn-primary px-3 py-2" disabled={!newPart.trim()}><Needle className="h-4 w-4" /> Ask the assistant</button>
+                </div>
+              </form>
+            )}
             {msg && <p className="mb-3 text-[13px] text-muted" role="status">{msg}</p>}
             {GROUPS.map((g) => {
               const list = parts.filter((p) => g.kinds.includes(p.library.kind));
