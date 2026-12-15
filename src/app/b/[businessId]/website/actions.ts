@@ -195,7 +195,10 @@ export async function savePageSearch(businessId: string, pageId: string, form: F
   const title = String(form.get("title") ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
   const description = String(form.get("description") ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
   const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
-  const bp = await getCurrentBlueprint(db, businessId);
+  const live = await getCurrentBlueprint(db, businessId);
+  // While drafting, the title goes in the draft like every other change.
+  const { draftBlueprint } = await import("@/engine/siteDraft");
+  const bp = draftBlueprint(live);
   if (!bp.site) return;
   // An empty box clears the description; a page always keeps a title (the home page falls back to the business name).
   const pick = <T extends object>(x: T): T => {
@@ -210,7 +213,132 @@ export async function savePageSearch(businessId: string, pageId: string, form: F
   if (pageId && !page) return;
   const ops = page ? [{ op: "putSitePage" as const, page: pick(page) }] : [{ op: "setSite" as const, site: pick(bp.site) }];
   if (JSON.stringify(ops[0]) === JSON.stringify(page ? { op: "putSitePage", page } : { op: "setSite", site: bp.site })) return;
-  await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: `Search title for ${page ? page.title : "the home page"}`, ops });
+  const summary = `Search title for ${page ? page.title : "the home page"}`;
+  if (live.site?.draft) {
+    await saveSiteDraft(businessId, ops, summary, live.site.draft.rev);
+    return;
+  }
+  await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary, ops });
   const { revalidatePath } = await import("next/cache");
   revalidatePath(`/b/${businessId}`, "layout");
+}
+
+type Draftable = import("@/schema/changeSet").Operation;
+type ActionResult = { ok?: boolean; message?: string };
+
+/** Commits a change to the website draft (or starts one); revalidates the website screens. */
+async function commitDraft(businessId: string, change: (bp: import("@/schema/blueprint").Blueprint) => { draft: import("@/schema/blueprint").SiteDraft | null; summary: string } | string | null): Promise<ActionResult> {
+  const db = await ownerDb(businessId);
+  if (!db) return { message: "Only owners and admins can change the website." };
+  const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
+  const bp = await getCurrentBlueprint(db, businessId);
+  if (!bp.site) return { message: "Make the website first." };
+  let next;
+  try {
+    next = change(bp);
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t change the draft." };
+  }
+  if (typeof next === "string") return { message: next };
+  if (!next) return { ok: true };
+  try {
+    await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: next.summary, ops: [{ op: "setSiteDraft", draft: next.draft }] });
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t save the draft." };
+  }
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+  return { ok: true };
+}
+
+/** Website › Start a draft: a copy of the live site to change without visitors seeing it. */
+export async function startSiteDraft(businessId: string): Promise<ActionResult> {
+  const { startDraft } = await import("@/engine/siteDraft");
+  return commitDraft(businessId, (bp) => (bp.site?.draft ? null : { draft: startDraft(bp), summary: "Start a website draft" }));
+}
+
+/**
+ * Saves changes made in the draft. The editors send the same ops they'd send for the live site;
+ * they're applied to the draft (checked like any change) and only the draft is saved. `rev` is the
+ * draft the editor started from: if it changed since (another tab), nothing is saved.
+ */
+export async function saveSiteDraft(businessId: string, ops: Draftable[], summary: string, rev: number): Promise<string | null> {
+  const { applyChangeSet } = await import("@/engine/changeSet");
+  const { DRAFT_OPS, draftBlueprint, draftFromVirtual } = await import("@/engine/siteDraft");
+  const r = await commitDraft(businessId, (bp) => {
+    const d = bp.site?.draft;
+    if (!d) return "The draft was published or dropped. Reload to see the website as it is.";
+    if (d.rev !== rev) return "The draft changed in another window. Reload to see the newest draft.";
+    if (!Array.isArray(ops) || !ops.length) return null;
+    if (ops.some((o) => !DRAFT_OPS.has(o?.op))) return "That change can't go in the website draft.";
+    // Applied like a live change, so the draft is always a site that could go live.
+    const virtual = applyChangeSet(draftBlueprint(bp), { baseVersion: bp.version, source: "ui", ops }).blueprint;
+    return { draft: draftFromVirtual(bp, virtual, d), summary: `Draft: ${String(summary ?? "website change").slice(0, 120)}` };
+  });
+  return r.ok ? null : (r.message ?? "Couldn’t save the draft.");
+}
+
+/** Website › Design while drafting: the site's style goes in the draft. */
+export async function saveDraftStyle(businessId: string, style: unknown): Promise<ActionResult> {
+  const { SiteStyle } = await import("@/schema/blueprint");
+  const parsed = style === null ? null : SiteStyle.safeParse(style);
+  if (parsed && !parsed.success) return { message: "Check the colours: each is a colour like #2F6FD6." };
+  const { draftFromVirtual, draftBlueprint } = await import("@/engine/siteDraft");
+  const r = await commitDraft(businessId, (bp) => {
+    const d = bp.site?.draft;
+    if (!d) return "Start a draft first.";
+    const virtual = draftBlueprint(bp);
+    const { style: _old, ...rest } = virtual.site!;
+    void _old;
+    const clean = parsed?.data && Object.keys(parsed.data).length ? parsed.data : undefined;
+    const site = clean ? { ...rest, style: clean } : rest;
+    if (JSON.stringify(site) === JSON.stringify(virtual.site)) return null;
+    return { draft: draftFromVirtual(bp, { ...virtual, site }, d), summary: "Draft: website style" };
+  });
+  return r.ok ? { ok: true, message: "Saved in the draft. Visitors see it once you publish." } : r;
+}
+
+/** Website › Check: marks one page as looked over, as the draft shows it now. */
+export async function checkDraftPage(businessId: string, key: string): Promise<ActionResult> {
+  const { checkPage } = await import("@/engine/siteDraft");
+  return commitDraft(businessId, (bp) => (bp.site?.draft ? { draft: checkPage(bp, key), summary: "Draft: page looked over" } : "There's no draft."));
+}
+
+/** Website › Drop the draft: visitors keep the live site; the draft's changes are gone (undo brings them back). */
+export async function discardSiteDraft(businessId: string): Promise<ActionResult> {
+  return commitDraft(businessId, (bp) => (bp.site?.draft ? { draft: null, summary: "Drop the website draft" } : null));
+}
+
+/** Website › Publish: the draft goes live in one change (one undo puts the old site back). Only once every changed page was looked over. */
+export async function publishSiteDraft(businessId: string): Promise<ActionResult> {
+  const db = await ownerDb(businessId);
+  if (!db) return { message: "Only owners and admins can publish the website." };
+  const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
+  const { publishOps, readyToPublish } = await import("@/engine/siteDraft");
+  const bp = await getCurrentBlueprint(db, businessId);
+  if (!bp.site?.draft) return { message: "There's no draft to publish." };
+  if (!readyToPublish(bp)) return { message: "Look over every changed page first." };
+  try {
+    await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: "Publish the website draft", ops: publishOps(bp) });
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t publish." };
+  }
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+  return { ok: true };
+}
+
+/** Website › Versions: puts the website back the way it was at `version` (as a new change; undo works). */
+export async function restoreSiteVersion(businessId: string, version: number): Promise<ActionResult> {
+  const db = await ownerDb(businessId);
+  if (!db) return { message: "Only owners and admins can change the website." };
+  const { restoreSite } = await import("@/server/blueprints");
+  try {
+    await restoreSite(db, businessId, Number(version));
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t restore that version." };
+  }
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+  return { ok: true };
 }

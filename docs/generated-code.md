@@ -102,6 +102,27 @@ lands everywhere at once.
 - **Search copies:** a section's snapshot key covers its parts' code and the style, so changing either
   makes the copies of the pages that use them old; sections without parts or style keep their old key.
 
+### Website drafts
+
+Changes worked out before they go live (Website › Start a draft), for sites people already visit.
+
+- **Where:** `site.draft` (`SiteDraft`): a full copy of the site content, the website components that
+  differ from the live ones, the theme when it changes, `from` (the version it started from), `rev`
+  and `checked` (a fingerprint per page of what the owner looked over). Op `setSiteDraft` (safe,
+  undoable); `setSite` keeps an open draft, so the assistant's changes don't wipe it.
+- **Editing:** Pages and Design show `draftBlueprint(bp)` (the draft laid over the live setup). The
+  editors send their usual ops; `saveSiteDraft` applies them to that virtual setup (checked like any
+  change) and folds the result back with `draftFromVirtual`. Only site and page ops
+  are allowed (components and theme in a draft are for later). Settings (published or hidden, tracking, icon, domain) always change the live site.
+- **Check and publish:** every page the draft adds, changes or removes, shown as the draft makes it
+  and as it is live; each changed page needs "Looks good" (changing it again needs a new look). A
+  style or theme change touches every page. `publishOps` makes it live in one change set (one undo
+  puts the old site back) and keeps the live settings. The check view warns when the live site
+  changed after the draft started (Landing pages, the assistant).
+- **Visitors and the browser** never get the draft: `publicSite` and `forBrowser` drop it.
+- **Versions:** Settings › Versions lists changes to the live site (`siteVersions`); `restoreSite`
+  puts an older one back as a new change, keeping today's settings and any open draft.
+
 ### Landing pages
 
 `site.pages[]`: `{ id: "lp_…", slug, title, description?, image?, sections, chrome?, noindex?, endsOn? }`, at

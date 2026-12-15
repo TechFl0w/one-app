@@ -17,6 +17,11 @@ import { SiteLiveEditor } from "@/components/site/SiteLiveEditor";
 import { SiteEditor } from "@/components/site/SiteEditor";
 import { signPhotos } from "@/server/site";
 import { saveSiteSnapshot, saveSiteStyle, saveTracking, siteImageTarget, startWebsite, savePageSearch } from "./actions";
+import { checkDraftPage, discardSiteDraft, publishSiteDraft, restoreSiteVersion, saveDraftStyle, saveSiteDraft, startSiteDraft } from "./actions";
+import { draftBlueprint, draftOtherChanges, draftPages, liveSiteChanged, readyToPublish } from "@/engine/siteDraft";
+import { DraftAction, DraftEditProvider, PreviewToggle } from "@/components/site/SiteDraft";
+import { SiteView } from "@/components/site/SiteView";
+import { blueprintAt, siteVersions } from "@/server/blueprints";
 import { TrackingSettings } from "@/components/site/TrackingSettings";
 import { staleSnapshots } from "@/server/siteSnapshots";
 import { oneAppUrls, siteDomainState, siteUrlsFor } from "@/server/siteDomain";
@@ -31,6 +36,7 @@ const SETTINGS = [
   { id: "icon", label: "Site icon" },
   { id: "contact", label: "Contact and address" },
   { id: "tracking", label: "Ads and tracking" },
+  { id: "versions", label: "Versions" },
 ] as const;
 type SettingsId = (typeof SETTINGS)[number]["id"];
 
@@ -44,29 +50,38 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const sp = await searchParams;
   const v = typeof sp.view === "string" ? sp.view : "";
   // Pages: words edited on the page itself by default; "sections" adds, moves and removes parts, and changes photos.
-  const tab: "pages" | "design" | "settings" = v === "design" || v === "library" ? "design" : v === "settings" || v === "domain" || v === "tracking" || v === "details" ? "settings" : "pages";
+  const tab: "pages" | "design" | "check" | "settings" = v === "design" || v === "library" ? "design" : v === "check" ? "check" : v === "settings" || v === "domain" || v === "tracking" || v === "details" ? "settings" : "pages";
   const mode = v === "sections" ? "sections" : "page";
   const sub: SettingsId = SETTINGS.find((s) => s.id === sp.sub)?.id ?? (v === "tracking" ? "tracking" : v === "details" ? "contact" : "domain");
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const page = await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null);
   const site = blueprint.site;
+  // A draft: Pages and Design show and change it; visitors keep the live site until it's published.
+  const draft = site?.draft;
+  const view = draftBlueprint(blueprint);
+  const vsite = view.site;
   // Settings needs none of the page data, so it opens fast.
   const needsPages = !!site && tab !== "settings";
   const cat = needsPages && blueprint.scheduling ? await loadCatalog(blueprint, supabaseOwnerBackend(supabase, businessId)).catch(() => null) : null;
-  const photos = needsPages ? await signPhotos(businessId, sitePhotoPaths(blueprint, cat)) : {};
-  // Custom sections whose static copy (for search engines) is missing or old: the preview saves a new one.
-  const stale = page && site && tab === "pages" ? await staleSnapshots(supabase, businessId, blueprint) : {};
+  const photos = needsPages ? await signPhotos(businessId, [...sitePhotoPaths(view, cat), ...(draft ? sitePhotoPaths(blueprint, cat) : [])]) : {};
+  // Custom sections whose static copy (for search engines) is missing or old: the preview saves a new one (live site only).
+  const stale = page && site && !draft && tab === "pages" ? await staleSnapshots(supabase, businessId, blueprint) : {};
   const base = `/b/${businessId}/website`;
   // Live addresses: the owner's own domain once it works, else Tailor Waves'.
   const urls = page ? await siteUrlsFor(supabase, businessId) : null;
   const domain = page && tab === "settings" && sub === "domain" ? await siteDomainState(supabase, businessId).catch(() => null) : null;
   // Which page the editors show: the home page, or another page (?page=lp_…).
-  const editing = typeof sp.page === "string" ? site?.pages?.find((p) => p.id === sp.page) : undefined;
-  const list = site ? sitePageList(site) : [];
+  const editing = typeof sp.page === "string" ? vsite?.pages?.find((p) => p.id === sp.page) : undefined;
+  const list = vsite ? sitePageList(vsite) : [];
   const current = list.find((p) => p.id === (editing?.id ?? "")) ?? list[0];
   // Design: the shared parts the pages are built from, with where each is used.
-  const parts = site && tab === "design" ? libraryParts(blueprint) : [];
-  const usage = parts.length ? partUsage(blueprint) : {};
+  const parts = site && tab === "design" ? libraryParts(view) : [];
+  const usage = parts.length ? partUsage(view) : {};
+  // Check and publish: every page the draft changes, next to the live one.
+  const checkPages = draft ? draftPages(blueprint) : [];
+  const toLook = checkPages.filter((p) => !p.checked).length;
+  const versions = page && site && tab === "settings" && sub === "versions" ? await siteVersions(supabase, businessId).catch(() => []) : [];
+  const when = new Intl.DateTimeFormat("en-CA", { dateStyle: "medium", timeStyle: "short", timeZone: blueprint.business.timezone || "UTC" });
   const tabClass = (active: boolean) => `-mb-px border-b-2 px-1 pb-2 text-sm font-medium ${active ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink"}`;
 
   async function save(form: FormData) {
@@ -91,8 +106,74 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
     revalidatePath(`/b/${businessId}`, "layout");
   }
 
+  // Check and publish: the page picked (or the first that needs a look), as the draft makes it and as it is live.
+  let checkView: React.ReactNode = null;
+  if (draft && site && vsite && page && tab === "check" && checkPages.length) {
+    const asked = typeof sp.page === "string" ? sp.page : "";
+    const sel = checkPages.find((p) => p.key === asked) ?? checkPages.find((p) => !p.checked) ?? checkPages.find((p) => p.status !== "same") ?? checkPages[0];
+    const placeIn = (s: NonNullable<typeof site>, key: string) => {
+      if (key === "home") return { sections: s.sections, page: undefined };
+      const lp = s.pages?.find((p) => p.id === key);
+      return lp ? { sections: lp.sections, page: lp } : null;
+    };
+    const bookHref = blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null;
+    const preview = (b: typeof blueprint, place: ReturnType<typeof placeIn>) =>
+      place && <SiteView bp={forBrowser(b)} sections={place.sections} catalog={cat} photos={photos} bookHref={bookHref} contact={null} currency={siteCurrency(b)} code={siteCode(b, place.sections)} {...(place.page ? { chrome: place.page.chrome ?? "standard", pageId: place.page.id } : {})} />;
+    const then = await blueprintAt(supabase, businessId, draft.from).catch(() => null);
+    const liveMoved = then ? liveSiteChanged(then, blueprint) : false;
+    const other = draftOtherChanges(blueprint);
+    const ready = readyToPublish(blueprint);
+    const label = { new: "New", changed: "Changed", removed: "Goes away", same: "No change" } as const;
+    checkView = (
+      <div className="grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <nav aria-label="Pages to look over" className="lg:sticky lg:top-4 lg:self-start">
+          <ul className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:pb-0">
+            {checkPages.map((p) => (
+              <li key={p.key} className="shrink-0">
+                <Link href={`${base}?view=check&page=${p.key}`} aria-current={p.key === sel.key ? "page" : undefined} className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm ${p.key === sel.key ? "bg-accent-tint font-medium text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"}`}>
+                  <span aria-hidden className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-[10px] ${p.checked ? "border-accent bg-accent text-on-accent" : "border-line"}`}>{p.checked ? "✓" : ""}</span>
+                  <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                  <span className={`text-[11px] ${p.status === "same" ? "text-faint" : "text-muted"}`}>{label[p.status]}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4 space-y-3 rounded-lg border border-line bg-card p-3 text-[13px]">
+            {other.length > 0 && (
+              <div>
+                <p className="font-medium text-ink">Also changes</p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted">{other.map((o) => <li key={o}>{o}</li>)}</ul>
+              </div>
+            )}
+            {liveMoved && <p className="text-warn">The live site changed after you started this draft, for example from Landing pages or the assistant. Publishing puts the draft in its place.</p>}
+            <p className="text-muted">{ready ? "Every changed page has been looked over." : toLook ? `${toLook} ${toLook === 1 ? "page needs" : "pages need"} a look before you publish.` : "Nothing in the draft differs from the live site yet."}</p>
+            <DraftAction label="Publish the draft" primary disabled={!ready} question="Publish the draft? Visitors see it right away, and one undo puts the old site back." action={publishSiteDraft.bind(null, businessId)} done="Published." />
+          </div>
+        </nav>
+        <div className="min-w-0">
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold">{sel.name}</h2>
+            {sel.status === "same" ? (
+              <span className="text-[13px] text-muted">The draft doesn’t change this page.</span>
+            ) : sel.status === "removed" ? (
+              <span className="text-[13px] text-muted">This page goes away when you publish.</span>
+            ) : sel.checked ? (
+              <span className="text-[13px] text-accent">Looked over</span>
+            ) : (
+              <DraftAction label="Looks good" primary action={checkDraftPage.bind(null, businessId, sel.key)} />
+            )}
+            {sel.status !== "removed" && (
+              <Link href={`${base}?${new URLSearchParams({ ...(sel.key !== "home" ? { page: sel.key } : {}) })}`.replace(/\?$/, "")} className="btn-ghost px-3 py-1.5 text-sm">Edit this page</Link>
+            )}
+          </div>
+          <PreviewToggle key={sel.key} isNew={sel.status === "new"} draft={sel.status === "removed" ? <p className="p-8 text-center text-sm text-muted">This page isn’t in the draft.</p> : preview(view, placeIn(vsite, sel.key))} live={preview(blueprint, placeIn(site, sel.key))} />
+        </div>
+      </div>
+    );
+  }
+
   // The page being looked at: its own address in the header.
-  const liveUrl = urls ? (editing ? urls.landing(editing.slug) : urls.home) : null;
+  const liveUrl = urls ? (editing && site?.pages?.some((p) => p.id === editing.id) ? urls.landing(editing.slug) : urls.home) : null;
   const pageHref = (id: string, m = mode) => `${base}?${new URLSearchParams({ ...(m === "sections" ? { view: "sections" } : {}), ...(id ? { page: id } : {}) })}`.replace(/\?$/, "");
 
   return (
@@ -107,6 +188,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                 {site.enabled ? "Live" : "Hidden"}
               </span>
             )}
+            {draft && <span className="inline-flex items-center rounded-md bg-sand px-2 py-0.5 text-xs font-medium text-ink">Draft open</span>}
           </div>
           {site && liveUrl ? (
             <a className="mt-1 block truncate text-sm text-muted underline decoration-line underline-offset-2 hover:text-ink" href={liveUrl} target="_blank" rel="noopener noreferrer">
@@ -146,8 +228,38 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
           <nav className="mb-5 flex gap-6 overflow-x-auto border-b border-line" aria-label="Website">
             <Link href={pageHref(editing?.id ?? "", "page")} className={tabClass(tab === "pages")} aria-current={tab === "pages" ? "page" : undefined}>Pages<span className="num ml-1.5 text-faint">{list.length}</span></Link>
             <Link href={`${base}?view=design`} className={tabClass(tab === "design")} aria-current={tab === "design" ? "page" : undefined}>Design</Link>
+            {draft && (
+              <Link href={`${base}?view=check`} className={tabClass(tab === "check")} aria-current={tab === "check" ? "page" : undefined}>
+                Check and publish{toLook > 0 && <span className="num ml-1.5 rounded-full bg-accent px-1.5 text-[11px] text-on-accent">{toLook}</span>}
+              </Link>
+            )}
             <Link href={`${base}?view=settings`} className={tabClass(tab === "settings")} aria-current={tab === "settings" ? "page" : undefined}>Settings</Link>
           </nav>
+
+          {tab !== "settings" &&
+            (draft ? (
+              <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-sand/40 px-4 py-3">
+                <p className="min-w-0 flex-1 text-[13px]">
+                  <span className="font-medium text-ink">You’re working on a draft.</span>{" "}
+                  <span className="text-muted">Visitors see the live site until you publish. Started {when.format(new Date(draft.started))}.</span>
+                </p>
+                {tab !== "check" && (
+                  <Link href={`${base}?view=check`} className="btn-primary px-3 py-1.5 text-sm">
+                    Check and publish
+                  </Link>
+                )}
+                <DraftAction label="Drop the draft" question="Drop the draft? Visitors keep the live site, and undo brings the draft back." action={discardSiteDraft.bind(null, businessId)} />
+              </div>
+            ) : (
+              <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line px-4 py-2.5">
+                <p className="min-w-0 flex-1 text-[13px] text-muted">
+                  {site.enabled
+                    ? "Changes here go live as soon as you save. Start a draft to work on them first and look over every page before visitors see them."
+                    : "Your website is hidden, so changes here are safe to make. A draft still lets you look over every page before you publish."}
+                </p>
+                <DraftAction label="Start a draft" primary={site.enabled} action={startSiteDraft.bind(null, businessId)} />
+              </div>
+            ))}
 
           {tab === "pages" ? (
             <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
@@ -190,24 +302,35 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                   <form action={savePageSearch.bind(null, businessId, current.id)} className="grid gap-3 border-t border-line px-3 py-3">
                     <div>
                       <label className="label" htmlFor="page-title">Title</label>
-                      <input id="page-title" name="title" className="input" maxLength={80} defaultValue={current.id ? current.title : site.title ?? ""} />
+                      <input id="page-title" name="title" className="input" maxLength={80} defaultValue={current.id ? current.title : vsite?.title ?? ""} />
                       <p className="mt-1 text-xs text-muted">The app shows the part before “|” as the page’s name.</p>
                     </div>
                     <div>
                       <label className="label" htmlFor="page-description">Description</label>
-                      <textarea id="page-description" name="description" className="input min-h-[64px]" maxLength={200} defaultValue={(editing ? editing.description : site.description) ?? ""} />
+                      <textarea id="page-description" name="description" className="input min-h-[64px]" maxLength={200} defaultValue={(editing ? editing.description : vsite?.description) ?? ""} />
                     </div>
                     <div className="flex justify-end"><button className="btn-primary">Save</button></div>
                   </form>
                 </details>
-                {mode === "page" ? (
+                {(() => {
                   // Keyed on the setup version and page: after a save elsewhere, the editor starts from what's saved.
-                  <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} page={editing} bp={forBrowser(blueprint)} site={site} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(blueprint)} code={siteCode(blueprint, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} />
-                ) : (
-                  <div className="max-w-2xl">
-                    <SiteEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} page={editing} site={site} upload={siteImageTarget.bind(null, businessId)} photos={photos} />
-                  </div>
-                )}
+                  const editors =
+                    mode === "page" ? (
+                      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} page={editing} bp={forBrowser(view)} site={vsite!} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} />
+                    ) : (
+                      <div className="max-w-2xl">
+                        <SiteEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} page={editing} site={vsite!} upload={siteImageTarget.bind(null, businessId)} photos={photos} />
+                      </div>
+                    );
+                  // While drafting, saving goes into the draft.
+                  return draft ? (
+                    <DraftEditProvider blueprint={forBrowser(view)} rev={draft.rev} save={saveSiteDraft.bind(null, businessId)}>
+                      {editors}
+                    </DraftEditProvider>
+                  ) : (
+                    editors
+                  );
+                })()}
               </div>
             </div>
           ) : tab === "design" ? (
@@ -216,17 +339,23 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                 id: p.id,
                 label: p.label,
                 library: p.library,
-                code: sectionCode(blueprint, p),
+                code: sectionCode(view, p),
                 usage: (usage[p.library.name] ?? []).map((u) => ({ ...(u.page ? { pageId: u.page.id } : {}), title: u.page?.title ?? "Home page", sections: u.sections })),
               }))}
-              style={site.style}
-              theme={blueprint.theme}
-              site={siteData(blueprint, cat, photos, { booking: !!(blueprint.scheduling && page.enabled), contact: true, currency: siteCurrency(blueprint) })}
+              style={vsite?.style}
+              theme={view.theme}
+              site={siteData(view, cat, photos, { booking: !!(blueprint.scheduling && page.enabled), contact: true, currency: siteCurrency(view) })}
               base={base}
               selected={typeof sp.part === "string" ? sp.part : undefined}
               pageCount={list.length}
-              saveStyle={saveSiteStyle.bind(null, businessId)}
+              saveStyle={draft ? saveDraftStyle.bind(null, businessId) : saveSiteStyle.bind(null, businessId)}
             />
+          ) : tab === "check" ? (
+            !draft ? (
+              <div className="max-w-2xl rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">There’s no draft open. Start one from Pages to change the website without visitors seeing it.</div>
+            ) : (
+              checkView
+            )
           ) : (
             <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
               <nav aria-label="Website settings" className="lg:sticky lg:top-4 lg:self-start">
@@ -248,6 +377,30 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                   <SiteIconSettings key={blueprint.version} icon={site.favicon} preview={`/s/${page.slug}/icon?v=${blueprint.version}`} hasLogo={!!blueprint.business.logo} upload={siteImageTarget.bind(null, businessId)} save={saveSiteIcon.bind(null, businessId)} />
                 ) : sub === "tracking" ? (
                   <TrackingSettings key={blueprint.version} tracking={site.tracking} action={saveTracking.bind(null, businessId)} />
+                ) : sub === "versions" ? (
+                  // Every saved change to the live site; any of them can come back (as a new change, so undo works).
+                  <div className="card">
+                    <p className="border-b border-line px-5 py-3 text-[13px] text-muted">Each time the live website changed. Putting an older one back keeps your settings and any draft you’re working on.</p>
+                    {versions.length ? (
+                      <ul className="divide-y divide-line">
+                        {versions.map((h, i) => (
+                          <li key={h.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3">
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm text-ink">{h.summary || "Website change"}</p>
+                              <p className="text-xs text-muted">{when.format(new Date(h.at))}{h.source === "ai" ? " · by the assistant" : ""}</p>
+                            </div>
+                            {i === 0 ? (
+                              <span className="text-xs text-muted">Live now</span>
+                            ) : (
+                              <DraftAction label="Put back" question="Put the live website back the way it was after this change? You can undo it afterwards." action={restoreSiteVersion.bind(null, businessId, h.version)} done="Done." />
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="px-5 py-6 text-sm text-muted">No changes saved yet.</p>
+                    )}
+                  </div>
                 ) : (
                   // Address and phone: optional, for businesses people visit or call.
                   <form action={save} className="card">
