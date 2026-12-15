@@ -1,4 +1,4 @@
-import { isPlanId, PLANS, trialLimits, type PlanId, type PlanLimits } from "./plans";
+import { ADDONS, cleanAddons, isPlanId, PLANS, trialLimits, type AddonId, type PlanId, type PlanLimits } from "./plans";
 
 /**
  * What a business may do right now (launch plan item 30), from its subscription row. Pure: the
@@ -16,6 +16,8 @@ export interface SubscriptionRow {
   trial_end: string | null;
   current_period_end: string | null;
   cancel_at_period_end: boolean;
+  /** Add-on ids on the subscription (see ADDONS). */
+  addons?: string[] | null;
 }
 
 export type Standing = "off" | "trial" | "active" | "past_due" | "ended";
@@ -29,24 +31,31 @@ export interface Entitlements extends PlanLimits {
   /** When the paid period ends (renews, or stops if cancelAtPeriodEnd). */
   periodEndsAt: string | null;
   cancelAtPeriodEnd: boolean;
+  /** Add-ons the business pays for (only while the plan is paid). */
+  addons: AddonId[];
   /** A line to show the owner, or null when all is well. */
   message: string | null;
 }
 
-const UNLIMITED: PlanLimits = { seats: null, aiMonthlyUsd: null, customDomain: true, whatsapp: true };
+const UNLIMITED: PlanLimits = { seats: null, aiMonthlyUsd: null, customDomain: true, whatsapp: true, aiApps: true };
 
 export const READ_ONLY_MESSAGE = "This business is read-only because its plan has ended. Choose a plan in Settings › Billing to make changes again — nothing has been deleted.";
 
 export function entitlementsFor(row: SubscriptionRow | null, opts: { enabled: boolean; now?: Date; env?: Record<string, string | undefined> }): Entitlements {
   const now = opts.now ?? new Date();
-  const base = { trialEndsAt: row?.trial_end ?? null, periodEndsAt: row?.current_period_end ?? null, cancelAtPeriodEnd: !!row?.cancel_at_period_end };
+  const base = { trialEndsAt: row?.trial_end ?? null, periodEndsAt: row?.current_period_end ?? null, cancelAtPeriodEnd: !!row?.cancel_at_period_end, addons: [] as AddonId[] };
   if (!opts.enabled) return { ...UNLIMITED, ...base, standing: "off", plan: null, readOnly: false, message: null };
 
   const trial = (): Entitlements => ({ ...trialLimits(opts.env), ...base, standing: "trial", plan: null, readOnly: false, message: null });
   const ended = (message: string): Entitlements => ({ ...trialLimits(opts.env), ...base, standing: "ended", plan: null, readOnly: true, message });
   // An unknown plan id gets the smallest plan's limits rather than none.
   const plan: PlanId = isPlanId(row?.plan) ? row.plan : "starter";
-  const paid = (standing: "active" | "past_due", message: string | null): Entitlements => ({ ...PLANS[plan], ...base, standing, plan, readOnly: false, message });
+  const addons = cleanAddons(row?.addons);
+  const paid = (standing: "active" | "past_due", message: string | null): Entitlements => {
+    const limits: PlanLimits = { ...PLANS[plan] };
+    for (const a of addons) limits[ADDONS[a].feature] = true;
+    return { ...limits, ...base, addons, standing, plan, readOnly: false, message };
+  };
   const inFuture = (iso: string | null) => !!iso && new Date(iso).getTime() > now.getTime();
 
   if (!row) return trial(); // the server starts the trial on first use

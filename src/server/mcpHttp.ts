@@ -10,6 +10,7 @@ import { buildMcpServer } from "@/mcp/server";
 import { approvalsUrl, requestApproval, verifyToken } from "./mcp";
 import { supabaseOwnerBackend } from "./ownerBackend";
 import { allow, LIMITS } from "./rateLimit";
+import { AI_APPS_OFF, aiAppsAllowed } from "./billing";
 import { log } from "@/lib/log";
 import type { OwnerBackend, PendingAction } from "@/agent/types";
 import { mcpBusinessUrl, resourceMetadataUrl } from "@/mcp/urls";
@@ -93,6 +94,11 @@ export async function handleMcp(req: Request, pathBusinessId?: string): Promise<
     if (typeof r === "string") return unauthorized(req, pathBusinessId, r);
     ({ backend, approve, db: scoped } = r);
     businessId = pathBusinessId;
+  }
+  // A plan without AI apps: signed in fine, but not included (403, so the app doesn't ask to sign in again).
+  if (!(await aiAppsAllowed(businessId))) {
+    log.info("mcp.not_on_plan", { business_id: businessId });
+    return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32003, message: AI_APPS_OFF }, id: null }), { status: 403, headers: { "content-type": "application/json" } });
   }
   if (!(await allow(scoped, businessId, "mcp", LIMITS.mcpPerBusiness))) {
     return new Response(JSON.stringify({ jsonrpc: "2.0", error: { code: -32000, message: "Too many requests: slow down and try again in a minute." }, id: null }), { status: 429, headers: { "content-type": "application/json", "retry-after": "60" } });

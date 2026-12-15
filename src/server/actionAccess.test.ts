@@ -165,6 +165,7 @@ const GUARDED: Record<string, Guarded> = {
   // Money for Tailor Waves itself: the owner only.
   "billing.choosePlan": viaSpy(billingStripe.planCheckout, () => billing.choosePlan(BIZ, form({ plan: "pro" })), ["owner"]),
   "billing.openBillingPortal": viaSpy(billingStripe.portalSession, () => billing.openBillingPortal(BIZ), ["owner"]),
+  "billing.toggleAddon": viaSpy(billingStripe.setAddon, () => billing.toggleAddon(BIZ, form({ addon: "ai_apps", on: "1" })), ["owner"]),
   "settings.buyAiCredit": viaSpy(aiCredit.creditCheckout, () => settings.buyAiCredit(BIZ, form({ credit: "10" }))),
   "whatsapp.findNumbers": viaSpy(whatsapp.searchNumbers, () => wa.findNumbers(BIZ, "CA")),
   "whatsapp.buyNumberAction": viaSpy(whatsapp.buyNumber, () => wa.buyNumberAction(BIZ, "+16045551234")),
