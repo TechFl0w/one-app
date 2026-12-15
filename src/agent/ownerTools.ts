@@ -36,7 +36,8 @@ import { describeCondition, describeStep, describeTrigger, planStep } from "@/au
 import { checkReferences } from "@/codegen/references";
 import { checkStandards } from "@/codegen/standards";
 import { compileStyles } from "@/codegen/styles";
-import { ComponentId, FunctionId, GRID_COLUMNS, Host, Label, PageId } from "@/schema/blueprint";
+import { ComponentId, FunctionId, GRID_COLUMNS, Host, Label, LibraryPart, PageId } from "@/schema/blueprint";
+import { libraryEntries, partUsage } from "@/engine/siteLibrary";
 import type { Operation as Op } from "@/schema/changeSet";
 
 /**
@@ -295,12 +296,24 @@ export const OWNER_TOOLS: OwnerTool[] = [
         })
         .optional()
         .describe("Show it on the public website instead of in the app"),
+      library: z
+        .union([LibraryPart, z.literal(false)])
+        .optional()
+        .describe(
+          "Website only: make it (or keep it) a part of the website library — { kind, name, description } — so other website components use it with import { <name> } from \"@site/library\" " +
+            "and changing it changes every page that shows it. false takes it out of the library. Omit to leave it as it is.",
+        ),
     }),
     risk: "safe",
     run: async (b, i, fx) => {
-      const compiled = compileComponent(i.source);
-      if (!compiled.ok) throw new Error(`The component didn't compile — fix these and call write_component again:\n${compiled.errors.join("\n")}`);
       const bp = await b.blueprint();
+      const existing = bp.components?.find((x) => x.id === i.id);
+      const library = i.library === false ? undefined : (i.library ?? existing?.library);
+      // Website components (sections, pages, library parts) may use the library; app screens may not.
+      const websiteOnly = !!i.site || !!library || allSiteSections(bp.site).some((x) => x.type === "custom" && x.component === i.id);
+      const compiled = compileComponent(i.source, websiteOnly ? libraryEntries(bp, i.id) : undefined);
+      if (!compiled.ok) throw new Error(`The component didn't compile — fix these and call write_component again:\n${compiled.errors.join("\n")}`);
+      if (library && compiled.uses?.includes(library.name)) throw new Error(`The library part ${library.name} can't import itself — call write_component again without that import.`);
       const unknown = checkReferences(i.source, bp, i.newPage ? [i.newPage.id] : []);
       if (unknown.length) throw new Error(`The component refers to things that don't exist — fix these and call write_component again:\n${unknown.join("\n")}`);
       // Landing pages are public (a live link); an app page nobody outside can open is never one.
@@ -314,7 +327,9 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const rules = onSite ? { errors: [] as string[], warnings: [] as string[] } : checkStandards(i.source, bp, { inlineForm: i.inlineForm });
       if (rules.errors.length) throw new Error(`The component breaks the app rules — fix these and call write_component again:\n${rules.errors.join("\n")}`);
       const css = await compileStyles(i.source);
-      const ops: Op[] = [{ op: "putComponent", component: { id: i.id, label: i.label, source: i.source, compiled: compiled.compiled, ...(css ? { css } : {}) } }];
+      const ops: Op[] = [
+        { op: "putComponent", component: { id: i.id, label: i.label, source: i.source, compiled: compiled.compiled, ...(css ? { css } : {}), ...(library ? { library } : {}), ...(compiled.uses?.length ? { uses: compiled.uses } : {}) } },
+      ];
       const blockId = `blk_${i.id.slice(4)}`.slice(0, 64);
       const block = (x: number, y: number, w: number, h: number) => ({ id: blockId, type: "custom" as const, x, y, w, h, options: { component: i.id, ...(i.props ? { props: i.props } : {}) } });
       const existingPage = i.newPage && bp.pages.find((pg) => pg.id === i.newPage!.id);
@@ -352,7 +367,15 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const shownOn = sitePage ? undefined : (i.newPage?.id ?? i.page ?? bp.pages.find((pg) => pg.layout.blocks.some((x) => x.type === "custom" && x.options?.component === i.id))?.id);
       (fx.verify ??= []).push({ componentId: i.id, ...(shownOn ? { pageId: shownOn } : {}), ...(sitePage ? { site: true, ...(sitePage !== "home" ? { sitePage } : {}) } : {}) });
       const landing = i.site?.page ? await landingLinks(b, r.blueprint, ops) : {};
-      return { applied: i.summary, component: i.id, ...(i.newPage ? { page: i.newPage.id } : i.page ? { page: i.page, block: blockId } : i.site ? { website: i.site.section, ...landing } : {}), ...(rules.warnings.length ? { fix_next: rules.warnings } : {}) };
+      // A library part: every page that shows it has changed.
+      const partPages = library ? (partUsage(r.blueprint)[library.name] ?? []).map((u) => u.page?.title ?? "Home page") : undefined;
+      return {
+        applied: i.summary,
+        component: i.id,
+        ...(i.newPage ? { page: i.newPage.id } : i.page ? { page: i.page, block: blockId } : i.site ? { website: i.site.section, ...landing } : {}),
+        ...(library ? { library_part: library.name, changed_pages: partPages?.length ? partPages : "none yet: import it in a page to show it" } : {}),
+        ...(rules.warnings.length ? { fix_next: rules.warnings } : {}),
+      };
     },
   }),
 

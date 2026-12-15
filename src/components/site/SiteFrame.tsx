@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { reportEvent, reportLink } from "./clickReporter";
 import type { FrameToHost, HostToFrame, PickedElement, SandboxSchema, SiteData } from "@/sandbox/protocol";
-import type { Theme } from "@/schema/blueprint";
+import type { SiteStyle, Theme } from "@/schema/blueprint";
 import { sandboxSrcdoc } from "@/components/sandbox/srcdoc";
 import { registerCapture } from "@/components/sandbox/captureRegistry";
 import { tokenizePhotos } from "@/engine/siteSnapshot";
@@ -33,11 +33,15 @@ function scroller(el: HTMLElement | null): HTMLElement | null {
  * section fails); the live frame covers it once it's running. `capture`: in the editor, the
  * rendered HTML is handed over to be saved as the new snapshot.
  */
-export function SiteFrame({ componentId, title, compiled, css, props, site, theme, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos, pageId, pick }: {
+export function SiteFrame({ componentId, title, compiled, css, library, props, site, theme, style, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos, pageId, pick }: {
   componentId: string;
   title: string;
   compiled: string;
   css?: string;
+  /** Website library parts it imports, compiled, by name (siteCode). */
+  library?: Record<string, string>;
+  /** The website's shared colours, fonts and shapes. */
+  style?: SiteStyle;
   props: Record<string, unknown>;
   site: SiteData;
   theme?: Theme;
@@ -66,12 +70,13 @@ export function SiteFrame({ componentId, title, compiled, css, props, site, them
   const crashRef = useRef<string | null>(null);
   const fontKey = (fonts ?? []).join("|");
   const themeKey = JSON.stringify(theme ?? null);
-  const srcDoc = useMemo(() => (origin ? sandboxSrcdoc(origin, JSON.parse(themeKey) ?? undefined, css, false, { fonts: fontKey ? fontKey.split("|") : [] }) : undefined), [origin, themeKey, css, fontKey]);
+  const styleKey = JSON.stringify(style ?? null);
+  const srcDoc = useMemo(() => (origin ? sandboxSrcdoc(origin, JSON.parse(themeKey) ?? undefined, css, false, { fonts: fontKey ? fontKey.split("|") : [], style: JSON.parse(styleKey) ?? undefined }) : undefined), [origin, themeKey, css, fontKey, styleKey]);
   const schema: SandboxSchema = useMemo(() => ({ business: { name: site.business.name, timezone: "UTC", currency: site.currency }, tables: [] }), [site.business.name, site.currency]);
-  const init = useRef<HostToFrame>({ type: "init", compiled, props, schema, autoHeight: !scrollsItself, site, fullPage: scrollsItself });
+  const init = useRef<HostToFrame>({ type: "init", compiled, props, schema, autoHeight: !scrollsItself, site, fullPage: scrollsItself, ...(library ? { library } : {}) });
   useEffect(() => {
-    init.current = { type: "init", compiled, props, schema, autoHeight: !scrollsItself, site, fullPage: scrollsItself };
-  }, [compiled, props, schema, site, scrollsItself]);
+    init.current = { type: "init", compiled, props, schema, autoHeight: !scrollsItself, site, fullPage: scrollsItself, ...(library ? { library } : {}) };
+  }, [compiled, props, schema, site, scrollsItself, library]);
   const snaps = useRef(new Map<number, (html: string | null) => void>());
   const captureRef = useRef(capture);
   const photosRef = useRef(photos);

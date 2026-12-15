@@ -1,4 +1,5 @@
-import type { Component, SiteSection } from "@/schema/blueprint";
+import type { SiteSection, SiteStyle } from "@/schema/blueprint";
+import type { SiteCode } from "./site";
 
 /**
  * Static snapshots of a website's custom sections (docs/generated-code.md › Websites in any look).
@@ -31,7 +32,13 @@ export function resolvePhotos(html: string, photos: Record<string, string>): str
   });
 }
 
-/** Everything a section's snapshot depends on; a snapshot saved for another version isn't served. */
-export function snapshotInput(section: Extract<SiteSection, { type: "custom" }>, component: Pick<Component, "compiled" | "css"> | undefined): string {
-  return JSON.stringify([component?.compiled ?? "", component?.css ?? "", section.component, section.props ?? null, section.images ?? null, section.fonts ?? null]);
+/**
+ * Everything a section's snapshot depends on; a snapshot saved for another version isn't served.
+ * That includes the library parts it shows and the website style, so changing a part or the style
+ * marks exactly the sections it changes. (Sections without either keep their old keys.)
+ */
+export function snapshotInput(section: Extract<SiteSection, { type: "custom" }>, code: Pick<SiteCode[string], "compiled" | "css" | "library"> | undefined, style?: SiteStyle): string {
+  const base = [code?.compiled ?? "", code?.css ?? "", section.component, section.props ?? null, section.images ?? null, section.fonts ?? null];
+  const library = code?.library ? Object.entries(code.library).sort(([a], [b]) => a.localeCompare(b)) : null;
+  return JSON.stringify(library || style ? [...base, library, style ?? null] : base);
 }

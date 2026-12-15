@@ -9,7 +9,11 @@ import { MAX_COMPONENT_COMPILED, MAX_COMPONENT_SOURCE } from "@/schema/blueprint
  * Compiles a generated component (server only): type-check against the kit, then TSX → CommonJS.
  * Errors come back as short lines the AI can act on.
  */
-export type CompileResult = { ok: true; compiled: string } | { ok: false; errors: string[] };
+export type CompileResult = { ok: true; compiled: string; /** Library parts it imports (website components). */ uses?: string[] } | { ok: false; errors: string[] };
+
+/** The website's library parts a component may import (docs/generated-code.md › Website library). */
+export type LibraryEntry = { name: string; description?: string };
+export const SITE_LIBRARY = "@site/library";
 
 type Kind = "component" | "function";
 const KINDS: Record<Kind, { imports: Set<string>; dts: string; file: string; hint: string }> = {
@@ -44,8 +48,10 @@ function libFile(name: string): ts.SourceFile | undefined {
 }
 const kitSources = new Map<Kind, ts.SourceFile>();
 
-export function checkImports(source: string, kind: Kind = "component"): string[] {
-  const { file: FILE, imports: ALLOWED_IMPORTS, hint } = KINDS[kind];
+export function checkImports(source: string, kind: Kind = "component", library = false): string[] {
+  const { file: FILE, hint: kindHint } = KINDS[kind];
+  const ALLOWED_IMPORTS = library ? new Set([...KINDS[kind].imports, SITE_LIBRARY]) : KINDS[kind].imports;
+  const hint = library ? 'only "react", "@one/kit" and "@site/library" can be imported' : kindHint;
   const sf = ts.createSourceFile(FILE, source, ts.ScriptTarget.ES2022, true, kind === "component" ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const errors: string[] = [];
   let hasDefault = false;
@@ -60,32 +66,65 @@ export function checkImports(source: string, kind: Kind = "component"): string[]
   return errors;
 }
 
-export const compileComponent = (source: string) => compileModule(source, "component");
+/** Names a source imports from "@site/library" (import { A, B as C } from "@site/library"). */
+export function libraryImports(source: string): string[] {
+  const sf = ts.createSourceFile("/x.tsx", source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX);
+  const names = new Set<string>();
+  sf.forEachChild((n) => {
+    if (!ts.isImportDeclaration(n) || !ts.isStringLiteral(n.moduleSpecifier) || n.moduleSpecifier.text !== SITE_LIBRARY) return;
+    const b = n.importClause?.namedBindings;
+    if (b && ts.isNamedImports(b)) for (const e of b.elements) names.add((e.propertyName ?? e.name).text);
+  });
+  return [...names];
+}
+
+/** Types for "@site/library": each part is a component taking any props. */
+export function libraryDts(parts: LibraryEntry[]): string {
+  const safe = (t: string) => t.replace(/\*\//g, "* /").replace(/[\r\n]+/g, " ");
+  return `declare module "${SITE_LIBRARY}" {
+  import type { ReactNode } from "react";
+  type PartProps = { children?: ReactNode; [prop: string]: any };
+${parts.map((p) => `${p.description ? `  /** ${safe(p.description)} */\n` : ""}  export const ${p.name}: (props: PartProps) => any;`).join("\n")}
+}
+`;
+}
+
+/** `library`: website components may import these parts from "@site/library" (none: the import isn't allowed). */
+export const compileComponent = (source: string, library?: LibraryEntry[]) => compileModule(source, "component", library?.length ? library : undefined);
 export const compileFunction = (source: string) => compileModule(source, "function");
 
-function compileModule(source: string, kind: Kind): CompileResult {
+const LIB = "/library.d.ts";
+
+function compileModule(source: string, kind: Kind, library?: LibraryEntry[]): CompileResult {
   const { file: FILE, dts } = KINDS[kind];
   if (source.length > MAX_COMPONENT_SOURCE) return { ok: false, errors: [`Too long (${source.length} chars, max ${MAX_COMPONENT_SOURCE}). Split it up.`] };
-  const importErrors = checkImports(source, kind);
-  if (importErrors.length) return { ok: false, errors: importErrors };
+  const importErrors = checkImports(source, kind, !!library);
+  if (importErrors.length) {
+    if (!library && kind === "component" && libraryImports(source).length) return { ok: false, errors: ['The website library is empty: there\'s nothing to import from "@site/library" yet. Write the part first and add it to the library.'] };
+    return { ok: false, errors: importErrors };
+  }
+  const uses = library ? libraryImports(source) : [];
+  const unknown = uses.filter((n) => !library!.some((p) => p.name === n));
+  if (unknown.length) return { ok: false, errors: [`Not in the library: ${unknown.join(", ")}. The library has ${library!.map((p) => p.name).join(", ")}.`] };
 
   if (!kitSources.has(kind)) kitSources.set(kind, ts.createSourceFile(KIT, dts, ts.ScriptTarget.ES2022, true));
   const kitSource = kitSources.get(kind);
+  const libSource = library ? ts.createSourceFile(LIB, libraryDts(library), ts.ScriptTarget.ES2022, true) : undefined;
   const component = ts.createSourceFile(FILE, source, ts.ScriptTarget.ES2022, true, kind === "component" ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const host: ts.CompilerHost = {
-    getSourceFile: (name) => (name === FILE ? component : name === KIT ? kitSource : libFile(path.basename(name))),
+    getSourceFile: (name) => (name === FILE ? component : name === KIT ? kitSource : name === LIB ? libSource : libFile(path.basename(name))),
     getDefaultLibFileName: () => "lib.d.ts",
     writeFile: () => {},
     getCurrentDirectory: () => "/",
     getCanonicalFileName: (f) => f,
     useCaseSensitiveFileNames: () => true,
     getNewLine: () => "\n",
-    fileExists: (f) => f === FILE || f === KIT || !!libFile(path.basename(f)),
+    fileExists: (f) => f === FILE || f === KIT || (f === LIB && !!libSource) || !!libFile(path.basename(f)),
     readFile: () => undefined,
     // "react" and "@one/kit" are ambient modules declared in kit.d.ts.
     resolveModuleNames: (names) => names.map(() => undefined),
   };
-  const program = ts.createProgram([FILE, KIT], options, host);
+  const program = ts.createProgram(libSource ? [FILE, KIT, LIB] : [FILE, KIT], options, host);
   const diagnostics = [...program.getSyntacticDiagnostics(component), ...program.getSemanticDiagnostics(component)];
   if (diagnostics.length) {
     return {
@@ -100,5 +139,5 @@ function compileModule(source: string, kind: Kind): CompileResult {
   const out = ts.transpileModule(source, { compilerOptions: { ...options, noEmit: false, sourceMap: false, removeComments: true }, fileName: FILE });
   const compiled = out.outputText;
   if (compiled.length > MAX_COMPONENT_COMPILED) return { ok: false, errors: [`Compiled code is too big (${compiled.length} chars). Split it up.`] };
-  return { ok: true, compiled };
+  return { ok: true, compiled, ...(uses.length ? { uses } : {}) };
 }
