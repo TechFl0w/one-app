@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frontDoorHosts, frontDoorRoute } from "./frontDoor";
+import { frontDoorHosts, frontDoorOrigin, frontDoorRoute } from "./frontDoor";
 
 const app = "https://app.tailorwaves.com";
 
@@ -15,7 +15,23 @@ describe("front door", () => {
 
   it("shows the landing page at the home page", () => {
     expect(frontDoorRoute("tailorwaves.com", "/", "", app)).toEqual({ rewrite: "/welcome" });
-    expect(frontDoorRoute("www.tailorwaves.com", "/", "?ref=card", app)).toEqual({ rewrite: "/welcome" });
+  });
+
+  it("moves www to the bare domain for good, path and query kept", () => {
+    expect(frontDoorRoute("www.tailorwaves.com", "/", "?ref=card", app)).toEqual({ redirect: "https://tailorwaves.com/?ref=card", permanent: true });
+    expect(frontDoorRoute("www.tailorwaves.com", "/login", "", app)).toEqual({ redirect: "https://tailorwaves.com/login", permanent: true });
+    expect(frontDoorRoute("www.tailorwaves.com", "", "", app)).toEqual({ redirect: "https://tailorwaves.com/", permanent: true });
+  });
+
+  it("serves its own robots.txt and sitemap.xml", () => {
+    expect(frontDoorRoute("tailorwaves.com", "/robots.txt", "", app)).toEqual({ rewrite: "/welcome/robots.txt" });
+    expect(frontDoorRoute("tailorwaves.com", "/sitemap.xml", "", app)).toEqual({ rewrite: "/welcome/sitemap.xml" });
+  });
+
+  it("is known to search engines by the bare domain", () => {
+    expect(frontDoorOrigin(app)).toBe("https://tailorwaves.com");
+    expect(frontDoorOrigin("https://tailorwaves.com")).toBeUndefined();
+    expect(frontDoorOrigin(undefined)).toBeUndefined();
   });
 
   it("loads assets and legal pages in place", () => {
@@ -24,7 +40,7 @@ describe("front door", () => {
 
   it("sends everything else to the app's address, query and all", () => {
     expect(frontDoorRoute("tailorwaves.com", "/start", "?a=1", app)).toEqual({ redirect: "https://app.tailorwaves.com/start?a=1" });
-    expect(frontDoorRoute("www.tailorwaves.com", "/login", "", app)).toEqual({ redirect: "https://app.tailorwaves.com/login" });
+    expect(frontDoorRoute("tailorwaves.com", "/login", "", app)).toEqual({ redirect: "https://app.tailorwaves.com/login" });
   });
 
   it("leaves the app's own address and other hosts alone", () => {
