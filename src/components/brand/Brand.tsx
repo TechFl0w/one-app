@@ -1,8 +1,12 @@
+import { useId } from "react";
 import { BRAND, fabricDefs, markSvg } from "@/brand/mark";
 import { pinkedPath, stitchPath, type Wave } from "@/brand/fabric";
 
 /** The Tailor Waves mark (the simple version below 40px). Decorative unless given a label. */
 export function BrandMark({ size = 28, label, className = "" }: { size?: number; label?: string; className?: string }) {
+  // Each mark gets its own pattern ids: with two marks on a page (the sidebar's and the hidden
+  // mobile header's), shared ids made the visible one point at the hidden one's cloth and lose it.
+  const ids = `twm${useId().replace(/[^A-Za-z0-9]/g, "")}`;
   return (
     <span
       className={`inline-block shrink-0 leading-none [&>svg]:block ${className}`}
@@ -10,7 +14,7 @@ export function BrandMark({ size = 28, label, className = "" }: { size?: number;
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
-      dangerouslySetInnerHTML={{ __html: markSvg(size) }}
+      dangerouslySetInnerHTML={{ __html: markSvg(size, ids) }}
     />
   );
 }

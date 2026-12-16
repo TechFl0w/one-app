@@ -85,21 +85,3 @@ export const ACCENT_PRESETS = [
   { label: "Rose", hex: "#B0436A" },
   { label: "Cobalt", hex: "#2C5AA8" },
 ] as const;
-
-/** The app's cloth on buttons and boxes, switched off inside a customer page shown in the app. */
-const NO_CLOTH = ["--btn-cloth", "--btn-cloth-hover", "--btn-cloth-ink", "--btn-weave", "--btn-stitch", "--sand-cloth", "--sand-cloth-hover", "--sand-cloth-ink", "--sand-weave", "--sand-stitch", "--sand-line"];
-
-/**
- * Inline style that makes one part of an app screen look like the business's own website: its
- * colours, fonts and corners, light, and without Tailor Waves' cloth buttons. Load
- * `themeFontsHref(theme)` alongside it for the fonts.
- */
-export function siteScopeStyle(theme: Theme | undefined): Record<string, string> {
-  const s: Record<string, string> = { "--on-accent": "#ffffff", colorScheme: "light" };
-  for (const v of NO_CLOTH) s[v] = "initial";
-  Object.assign(s, themeVars(theme));
-  s.backgroundColor = "var(--ground)";
-  s.color = "var(--ink)";
-  s.fontFamily = "var(--font-body)";
-  return s;
-}

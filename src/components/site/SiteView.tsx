@@ -9,6 +9,7 @@ import { siteLayout } from "@/engine/siteTemplates";
 import { SiteFrame } from "./SiteFrame";
 import type { PickedElement } from "@/sandbox/protocol";
 import { marketingConsentField } from "@/integrations/consent";
+import { themeFontsHref, themeVars } from "@/theme/theme";
 
 const DAYS: [keyof WeeklyHours, string][] = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
 const hm = (s: string) => {
@@ -418,8 +419,14 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
     }
   };
 
+  // The site wears its own theme wherever it shows, the app's editor included (the app itself keeps
+  // Tailor Waves' look, so the theme can't come from the page around it).
+  const vars: Record<string, string> = themeVars(bp.theme);
+  if (vars["--font-body"] && !vars["--font-heading"]) vars["--font-heading"] = vars["--font-body"];
+  const fonts = themeFontsHref(bp.theme);
   return (
-    <div className="min-h-screen bg-ground text-ink">
+    <div className="site-plain min-h-screen bg-ground text-ink" style={{ ...vars, ...(vars["--font-body"] ? { fontFamily: "var(--font-body)" } : {}) } as React.CSSProperties}>
+      {fonts && <link rel="stylesheet" href={fonts} />}
       {!bare && (() => {
         const dark = L.nav === "dark";
         const name = homeHref ? <a href={homeHref} className="truncate text-[15px] font-semibold tracking-[-0.01em]">{b.name}</a> : <span className="truncate text-[15px] font-semibold tracking-[-0.01em]">{b.name}</span>;

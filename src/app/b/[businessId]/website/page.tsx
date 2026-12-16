@@ -261,7 +261,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
               <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-sand/40 px-4 py-3">
                 <p className="min-w-0 flex-1 text-[13px]">
                   <span className="font-medium text-ink">You’re working on a draft.</span>{" "}
-                  <span className="text-muted">Visitors see the live site until you publish. Started {when.format(new Date(draft.started))}.</span>
+                  <span className="text-muted">Visitors see the live site until you publish. Started {when.format(new Date(draft.started)).replace(/\.$/, "")}.</span>
                 </p>
                 {tab !== "check" && (
                   <Link href={`${base}?view=check`} className="btn-primary px-3 py-1.5 text-sm">
@@ -336,10 +336,10 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                   // Keyed on the setup version and page: after a save elsewhere, the editor starts from what's saved.
                   const editors =
                     mode === "page" ? (
-                      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} page={editing} bp={forBrowser(view)} site={vsite!} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} />
+                      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} bp={forBrowser(view)} site={vsite!} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} />
                     ) : (
                       <div className="max-w-2xl">
-                        <SiteEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} page={editing} site={vsite!} upload={siteImageTarget.bind(null, businessId)} photos={photos} />
+                        <SiteEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} site={vsite!} upload={siteImageTarget.bind(null, businessId)} photos={photos} />
                       </div>
                     );
                   // While drafting, saving goes into the draft.
