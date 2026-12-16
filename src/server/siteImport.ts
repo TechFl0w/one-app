@@ -33,8 +33,18 @@ const MAX_SUBPAGES = 7;
 /** All the fetching together (the model's reading comes after). */
 const TOTAL_MS = 40_000;
 const PAGE_MS = 15_000;
-/** Reads as a browser, so sites that only answer browsers still answer. */
-const BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+/**
+ * Reads as a browser, so sites that only answer browsers still answer. Safari first: some site
+ * firewalls drop every request that says it's Chrome but doesn't connect like Chrome (a WordPress
+ * landscaper's photos never came over that way), then Chrome for the ones that want Chrome.
+ */
+const BROWSER_UAS = [
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15",
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+] as const;
+/** A refusal worth asking again as the other browser (the site answered, or hung up, but said no). */
+const refused = (e: unknown, status?: number) =>
+  status !== undefined ? status === 401 || status === 403 || status === 406 || status === 429 || status === 503 : e instanceof SeoFetchError ? /ECONNRESET|EPIPE|HPE_|NO_ANSWER|EPROTO/.test(e.code ?? "NO_ANSWER") : true;
 /**
  * A reading service that opens the page in a real browser, for sites whose firewall turns away
  * everything but browsers (or that only build their page in the browser). Only public pages go
@@ -74,9 +84,23 @@ async function fetchPage(url: string, until: number, hosted = false): Promise<Fe
   const left = until - Date.now();
   if (left < 1500) return { error: "TIMEOUT" };
   try {
+    const asBrowser = async () => {
+      for (const [i, ua] of BROWSER_UAS.entries()) {
+        const last = i === BROWSER_UAS.length - 1;
+        const wait = Math.min(PAGE_MS, until - Date.now());
+        if (wait < 1500) throw new SeoFetchError("TIMEOUT", "TIMEOUT");
+        try {
+          const r = await getPublic(url, { maxBytes: PAGE_BYTES, timeoutMs: wait, ua, browser: true });
+          if (last || !refused(null, r.status)) return r;
+        } catch (e) {
+          if (last || !refused(e)) throw e;
+        }
+      }
+      throw new SeoFetchError("NO_ANSWER", "NO_ANSWER");
+    };
     const r = hosted
       ? await getPublic(`${HOSTED_READER}${url}`, { maxBytes: PAGE_BYTES, timeoutMs: Math.min(PAGE_MS + 10_000, left), accept: "text/html", headers: { "x-return-format": "html", "x-timeout": "15" } })
-      : await getPublic(url, { maxBytes: PAGE_BYTES, timeoutMs: Math.min(PAGE_MS, left), ua: BROWSER_UA, browser: true });
+      : await asBrowser();
     if (r.status >= 400) return { status: r.status, type: r.type };
     const html = r.bytes.toString("utf8");
     if (hosted ? !/<(html|body|div|p)\b/i.test(html) : r.type && !/html|xhtml/i.test(r.type)) return { status: r.status, type: r.type };
@@ -193,11 +217,32 @@ const IMAGE_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": 
  * site never depends on the old one. Each result lines up with `urls`; null where one couldn't be
  * copied (gone, too big, not a picture).
  */
+/** A picture from the owner's site, asked for as each browser in turn until one is answered. */
+async function fetchImage(src: string) {
+  const referer = (() => {
+    try {
+      return `${new URL(src).origin}/`;
+    } catch {
+      return undefined;
+    }
+  })();
+  for (const [i, ua] of BROWSER_UAS.entries()) {
+    const last = i === BROWSER_UAS.length - 1;
+    try {
+      const r = await getPublic(src, { maxBytes: 8_000_000, timeoutMs: 10_000, accept: "image/avif,image/webp,image/jpeg,image/png,image/*;q=0.8", ua, ...(referer ? { headers: { referer } } : {}) });
+      if (last || !refused(null, r.status)) return r;
+    } catch (e) {
+      if (last || !refused(e)) throw e;
+    }
+  }
+  throw new SeoFetchError("NO_ANSWER", "NO_ANSWER");
+}
+
 export async function copySitePhotos(db: SupabaseClient, businessId: string, urls: string[]): Promise<({ path: string; name: string } | null)[]> {
   return Promise.all(
     urls.slice(0, 12).map(async (src, i) => {
       try {
-        const r = await getPublic(src, { maxBytes: 8_000_000, timeoutMs: 10_000, accept: "image/avif,image/webp,image/jpeg,image/png,image/*;q=0.8", ua: BROWSER_UA });
+        const r = await fetchImage(src);
         const type = (r.type ?? "").split(";")[0].trim().toLowerCase();
         const ext = IMAGE_TYPES[type];
         if (r.status !== 200 || r.cut || !ext || r.bytes.length < 500) return null;
