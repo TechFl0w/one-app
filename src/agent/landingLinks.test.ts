@@ -19,6 +19,15 @@ describe("landing page links for AI apps", () => {
     expect(out).toMatchObject({ kind: "result", value: { landing_pages: [{ id: page.id, link: "https://app.example/s/van/low-back-pain", edit_in_tailor_waves: `https://app.example/b/biz/website?page=${page.id}` }] } });
   });
 
+  it("doesn't offer the public address as the link while the website is off", async () => {
+    const { backend } = memoryBackend({ blueprint: { ...withSite, site: { ...withSite.site, enabled: false } }, records: [] });
+    const page = newLandingPage(withSite, { title: "Low Back Pain Assessment", offer: "x", slug: "low-back-pain" });
+    const links: OwnerBackend["siteLinks"] = async () => ({ home: "https://app.example/s/van", landing: (s) => `https://app.example/s/van/${s}`, edit: (id) => `https://app.example/b/biz/website?page=${id}` });
+    const out = await executeOwnerTool("change_setup", { summary: "x", ops: [{ op: "putSitePage", page }] }, { ...backend, siteLinks: links } as OwnerBackend, {}, () => "a1");
+    expect(out).toMatchObject({ kind: "result", value: { landing_pages: [{ link_once_published: "https://app.example/s/van/low-back-pain", edit_in_tailor_waves: `https://app.example/b/biz/website?page=${page.id}` }], not_live_yet: expect.any(String) } });
+    expect((out as { value: { landing_pages: Record<string, unknown>[] } }).value.landing_pages[0].link).toBeUndefined();
+  });
+
   it("never hands over a partial address an AI app would go searching for", async () => {
     const { out } = await run(async () => null);
     const v = (out as { value: { landing_pages: Record<string, unknown>[] } }).value;
