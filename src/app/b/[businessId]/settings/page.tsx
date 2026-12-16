@@ -61,6 +61,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
             <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
               <p><span className="num text-[26px] font-medium tracking-[-0.03em]">${usage.cost.toFixed(2)}</span> <span className="text-[13px] text-muted">used this month (estimate)</span></p>
               <p className="text-[13px] text-muted"><span className="num">{usage.turns}</span> assistant {usage.turns === 1 ? "reply" : "replies"} · {aiModelInfo(model).label}</p>
+              <Link href={`${base}/settings/ai-usage`} className="text-[13px] text-accent hover:underline">See details</Link>
             </div>
             {usage.customerTurns > 0 && (
               <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line text-[13px]">

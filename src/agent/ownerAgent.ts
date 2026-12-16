@@ -12,7 +12,8 @@ import { SERVER_KIT_DTS } from "@/codegen/serverKitTypes";
 import { aiAppsGuide } from "@/mcp/aiApps";
 import { executeOwnerTool, OWNER_TOOLS, ownerToolDefinitions, type ToolEffects } from "./ownerTools";
 import type { AgentResponse, Connections, OwnerBackend, PendingAction } from "./types";
-import { ALLOWANCE_USED_TEXT, aiModelInfo, defaultAiModel, resolveAiModel } from "./models";
+import { ALLOWANCE_USED_TEXT, defaultAiModel, resolveAiModel } from "./models";
+import { addRequest, type TurnUsage } from "./usage";
 
 /**
  * The owner agent: a manual tool-use loop over OWNER_TOOLS. Who is talking is decided by the
@@ -21,19 +22,7 @@ import { ALLOWANCE_USED_TEXT, aiModelInfo, defaultAiModel, resolveAiModel } from
 
 /** Default model; a business can choose another in Settings (see ./models). */
 export const OWNER_MODEL = defaultAiModel();
-export interface TurnUsage {
-  model: string;
-  requests: number;
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  costUsd: number;
-}
-export function usageCost(u: Omit<TurnUsage, "costUsd" | "requests">) {
-  const [i, o, r, w] = aiModelInfo(u.model).prices;
-  return (u.inputTokens * i + u.outputTokens * o + u.cacheReadTokens * r + u.cacheWriteTokens * w) / 1_000_000;
-}
+export type { TurnUsage } from "./usage";
 const MAX_STEPS = 16;
 /** Stop before the server action’s limit (300s); a build plan carries on in the next turn. */
 const TURN_BUDGET_MS = 230_000;
@@ -420,7 +409,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   for (let step = 0; step < MAX_STEPS; step++) {
     // Stop before the next call could take the business past its AI allowance (the next step is
     // guessed to cost what the last one did, at least a few cents).
-    if (input.spendLimitUsd !== undefined && usageCost(usage) + Math.max(lastStepCost, 0.05) > input.spendLimitUsd) {
+    if (input.spendLimitUsd !== undefined && usage.costUsd + Math.max(lastStepCost, 0.05) > input.spendLimitUsd) {
       allowanceUsed = true;
       text = ALLOWANCE_USED_TEXT;
       break;
@@ -453,16 +442,8 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
       text = partwayText(p.kind);
       break;
     }
-    const u = response.usage;
-    const before = usageCost(usage);
-    if (u) {
-      usage.requests++;
-      usage.inputTokens += u.input_tokens ?? 0;
-      usage.outputTokens += u.output_tokens ?? 0;
-      usage.cacheReadTokens += u.cache_read_input_tokens ?? 0;
-      usage.cacheWriteTokens += u.cache_creation_input_tokens ?? 0;
-    }
-    lastStepCost = usageCost(usage) - before;
+    // Priced per request: a fallback attempt bills at its own model's prices.
+    lastStepCost = addRequest(usage, response.usage);
     messages.push({ role: "assistant", content: response.content });
 
     if (response.stop_reason === "refusal") {
@@ -519,7 +500,6 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
       { label: "Cancel", action: "cancel" },
     ];
   }
-  usage.costUsd = usageCost(usage);
   // However the turn ended, the saved history pairs every call with a result.
   return { history: pairToolCalls(messages), response, pending, usage, ...(problem ? { problem } : {}) };
 }
