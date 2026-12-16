@@ -201,14 +201,24 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
     setStep((s) => Math.min(s + 1, lastStep));
   };
 
+  /** Set while the app is being built: nothing more is saved (the build clears what was). */
+  const leaving = useRef(false);
+  const [saveAgain, setSaveAgain] = useState(0);
+
   const buildFrom = (d: { templateId: string; name: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: Tailoring }) =>
     startTransition(async () => {
       if (!build) return;
+      // On success build() redirects to the new app and never comes back here, so the saved progress
+      // goes first (and isn't written again on the way out). Only errors come back: then it's saved
+      // again, so nothing is lost.
+      leaving.current = true;
+      clearDraft();
       const r = await build({ templateId: d.templateId, name: d.name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers: d.answers, about: d.about, hidePages: d.hidePages, tailoring: d.tailoring });
-      // On success build() redirects to the new app (the saved answers then go); only errors come back,
-      // and the answers stay so nothing is lost.
-      if (r?.error) setError(r.error);
-      else clearDraft();
+      if (r?.error) {
+        leaving.current = false;
+        setSaveAgain((n) => n + 1);
+        setError(r.error);
+      }
     });
   const submit = () => template && buildFrom({ templateId: template.id, name, answers: effective, about, hidePages, tailoring: shapedNow?.tailoring });
 
@@ -239,7 +249,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   /* eslint-enable react-hooks/set-state-in-effect */
   // … and keep it saved on every change.
   useEffect(() => {
-    if (!restored) return;
+    if (!restored || leaving.current) return;
     const empty = !templateId && !about.trim() && !name.trim();
     try {
       if (empty) localStorage.removeItem(PROGRESS_KEY);
@@ -248,7 +258,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
         localStorage.setItem(PROGRESS_KEY, JSON.stringify(p));
       }
     } catch {}
-  }, [restored, templateId, name, about, picking, known, answers, hidePages, step, shaped]);
+  }, [restored, templateId, name, about, picking, known, answers, hidePages, step, shaped, saveAgain]);
   // A refresh after the questions: the shaped plan may not have come back yet; ask once more.
   /* eslint-disable react-hooks/set-state-in-effect -- asks the server once the saved progress is back */
   useEffect(() => {
