@@ -31,6 +31,8 @@ import { availableSlots, bookSlot } from "@/booking/service";
 import { overlapFixOps } from "@/engine/editing";
 import { allSiteSections, defaultSite, withLandingSection, withSiteSection } from "@/engine/site";
 import { applyChangeSet } from "@/engine/changeSet";
+import { applySiteSetupEdit, SiteSetupEdit, type SiteSetupState } from "@/engine/siteSetupState";
+import { opsIntoDraft, siteForAssistant, SiteListEdit, siteListOps } from "@/engine/siteListEdit";
 import { compileComponent, compileFunction } from "@/codegen/compile";
 import { checkDataRules } from "@/engine/dataRules";
 import { describeCondition, describeStep, describeTrigger, planStep } from "@/automations/engine";
@@ -56,6 +58,10 @@ export interface ToolEffects {
   verify?: { componentId: string; pageId?: string; site?: boolean; sitePage?: string }[];
   /** The current multi-step build plan (the chat keeps going until every step is done). */
   plan?: BuildPlan;
+  /** The website setup the owner has open in the browser (sent with the message), as edit_site_setup leaves it. */
+  siteSetup?: SiteSetupState;
+  /** edit_site_setup changed it: the browser shows the new setup. */
+  siteSetupChanged?: boolean;
 }
 
 export interface OwnerTool<I = unknown> {
@@ -75,6 +81,8 @@ export interface OwnerTool<I = unknown> {
   precheck?: (input: I, bp: Blueprint, backend: OwnerBackend) => Promise<void>;
   /** After a confirmed run: a short message for the owner about the result (e.g. a test run's output). */
   report?: (result: unknown) => string | null;
+  /** Only in the in-app chat (it acts on what the owner has open in the browser), not for AI apps. */
+  chatOnly?: boolean;
 }
 
 /** The live links of landing pages a change made or updated, for the owner (and whether they're live yet). */
@@ -276,6 +284,9 @@ export const OWNER_TOOLS: OwnerTool[] = [
       // A landing page needs the website it hangs off: make a first version when there's none.
       if (!bp.site && i.ops.some((o) => o.op === "putSitePage") && !i.ops.some((o) => o.op === "setSite")) i = { ...i, ops: [{ op: "setSite", site: defaultSite(bp) }, ...i.ops] };
       i = { ...i, ops: withoutOverlaps(bp, keepSiteStyle(bp, i.ops)) };
+      // An open website draft takes website changes, like the owner's own edits in Website.
+      const drafted = opsIntoDraft(bp, i.ops);
+      if (drafted) i = { summary: `Draft: ${i.summary}`.slice(0, 300), ops: drafted };
       const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary: i.summary, ops: i.ops }, confirmed);
       if (!r.ok) throw new Error(r.error);
       const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops: i.ops });
@@ -695,6 +706,55 @@ export const OWNER_TOOLS: OwnerTool[] = [
   }),
 
   tool({
+    name: "edit_site_setup",
+    description:
+      "Change the website setup the owner has open right now (Website › Make your website): the headline, the line under it, the About text, which parts are on the page, the questions and answers, the service cards and the recent work (each piece a title, the story visitors read when they click it, and a photo). Lists are replaced whole: send the complete new list in order, keeping the items that stay exactly as they are (photos included). The owner sees the change in the preview straight away; nothing is saved until they press Build. Only works while the setup is open (the message says so).",
+    input: SiteSetupEdit,
+    risk: "safe",
+    chatOnly: true,
+    run: async (_b, i, effects) => {
+      if (!effects.siteSetup) throw new Error("The website setup isn't open in the owner's browser. To change a built website's questions, cards or recent work, use edit_site_list.");
+      effects.siteSetup = applySiteSetupEdit(effects.siteSetup, i);
+      effects.siteSetupChanged = true;
+      const s = effects.siteSetup;
+      return { ok: true, now: { parts: s.parts, faq: s.lists.faq.length, services: s.liveServices ? "live from bookings" : s.lists.services.length, work: s.lists.work.length }, tell_owner: "It's in the preview now; it's saved when they press Build." };
+    },
+  }),
+
+  tool({
+    name: "read_site",
+    description:
+      "Read the whole built website: every section with its words, questions, cards, recent work and photos, and the landing pages. " +
+      "The open draft's version when one is open. Read it before any change_setup setSite, so nothing the owner wrote is lost.",
+    input: z.strictObject({}),
+    risk: "safe",
+    run: async (b) => siteForAssistant(await b.blueprint()),
+  }),
+
+  tool({
+    name: "edit_site_list",
+    description:
+      "Change a list on the built website: its questions and answers, a section of cards, or its recent work (each piece a title, the story visitors read when they click it, and a photo the owner attached). " +
+      "Send the WHOLE new list in order, with { keep: N } for every item that stays as it is (see Website lists for the numbers). " +
+      "While a website draft is open the change goes in the draft (visitors see it when the owner publishes); otherwise it's live straight away and the owner can undo it. " +
+      "Not while the website setup is open: use edit_site_setup then.",
+    input: SiteListEdit,
+    risk: "safe",
+    run: async (b, i, fx) => {
+      if (fx.siteSetup) throw new Error("The website setup is open: change it with edit_site_setup.");
+      const bp = await b.blueprint();
+      const { ops, inDraft } = siteListOps(bp, i);
+      const summary = inDraft ? "Draft: website list" : "Change a website list";
+      const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary, ops }, false);
+      if (!r.ok) throw new Error(r.error);
+      fx.changed = true;
+      const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops });
+      fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
+      return { ok: true, in_draft: inDraft, tell_owner: inDraft ? "It's in the website draft; visitors see it once they publish." : "It's on the live website now." };
+    },
+  }),
+
+  tool({
     name: "domain_status",
     description: "The owner's own domain for the website and landing pages, checked live with the hosting: each address and what it does, whether it works, the exact DNS records still missing, old addresses that forward, the landing page the bare address opens, and problems with how to fix them. Use it whenever the owner asks about their domain, a link that opens the wrong page, a 404, DNS or records, before answering.",
     input: z.strictObject({}),
@@ -910,8 +970,9 @@ const byName = new Map(OWNER_TOOLS.map((t) => [t.name, t]));
 export const ownerTool = (name: string) => byName.get(name);
 
 /** Tool definitions for the Messages API (JSON Schema generated from the zod schemas). */
-export function ownerToolDefinitions(): Anthropic.Beta.BetaTool[] {
-  return OWNER_TOOLS.map((t) => {
+/** The tools as the model sees them. `chat`: the in-app chat, which also gets the tools that act on the open screen. */
+export function ownerToolDefinitions(opts: { chat?: boolean } = {}): Anthropic.Beta.BetaTool[] {
+  return OWNER_TOOLS.filter((t) => opts.chat || !t.chatOnly).map((t) => {
     const schema = z.toJSONSchema(t.input, { io: "input", unrepresentable: "any" }) as Record<string, unknown>;
     delete schema.$schema;
     return { name: t.name, description: t.description, input_schema: schema as Anthropic.Beta.BetaTool["input_schema"] };

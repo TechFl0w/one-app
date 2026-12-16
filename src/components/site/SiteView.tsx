@@ -5,6 +5,7 @@ import type { Catalog } from "@/booking/service";
 import { initials, moneyFmt } from "@/components/booking/parts";
 import { ContactForm } from "./ContactForm";
 import { EditableText } from "./EditableText";
+import { WorkGrid } from "./WorkSection";
 import { siteData, type SiteCode, type SiteTextKey } from "@/engine/site";
 import { siteLayout, type SiteLayout } from "@/engine/siteTemplates";
 import { photoAlt } from "@/engine/seo";
@@ -124,6 +125,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
     if (s.type === "services" && hasCatalog) take(s.id, "services", "Services");
     else if (s.type === "features" && s.id === "sec_offer" && !hasCatalog) take(s.id, "services", "Services");
     else if (s.type === "about") take(s.id, "about", "About");
+    else if (s.type === "work" && s.items.length) take(s.id, "work", "Our work");
     else if (s.type === "gallery" && s.images.length) take(s.id, "work", "Our work");
     else if (s.type === "reviews" && s.quotes.length) take(s.id, "reviews", "Reviews");
     else if (s.type === "features" && s.questions && s.items.length) take(s.id, "faq", "FAQ");
@@ -692,6 +694,51 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
               ))}
             </div>
           ),
+        });
+      }
+      case "work": {
+        const fallback = "Recent work";
+        const cols = (n: number) => (n >= 3 ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2");
+        const cardCls = `${card} !translate-y-0 group flex flex-col overflow-hidden ${L.cards === "open" ? "!border-t-0" : ""}`;
+        if (edit) {
+          // Editing in place: every card shows its whole story, click-to-type.
+          if (!s.items.length) return null;
+          return frame(s, {
+            eyebrow: "Recent work",
+            title: titleOf(s, fallback),
+            intro: introOf(s),
+            children: (
+              <div className={`grid gap-5 ${cols(s.items.length)}`}>
+                {s.items.map((x, i) => {
+                  const url = img(x.image);
+                  return (
+                    <div key={i} className={cardCls}>
+                      {url ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+                        <img src={url} alt="" className={`aspect-[4/3] w-full object-cover ${L.cards === "open" ? "rounded-card" : ""}`} />
+                      ) : (
+                        <span aria-hidden className="block aspect-[4/3] w-full bg-accent-tint" />
+                      )}
+                      <div className={L.cards === "open" ? "pt-5" : "p-6"}>
+                        <p className="sv-hf text-[19px] leading-snug">{words(s.id, `item.${i}.title`, x.title, "What you did")}</p>
+                        <p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-muted">{words(s.id, `item.${i}.text`, x.text, "The story: what the client needed and how it went", true)}</p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ),
+          });
+        }
+        const items = s.items
+          .filter((x) => x.title.trim() || x.text.trim() || img(x.image))
+          .map((x, i) => ({ title: x.title, text: x.text, url: img(x.image), alt: photoAlt(x.image?.name, `${x.title || fallback} by ${b.name}, photo ${i + 1}`) }));
+        if (!items.length) return null;
+        return frame(s, {
+          eyebrow: "Recent work",
+          title: titleOf(s, fallback),
+          intro: introOf(s),
+          children: <WorkGrid items={items} cardClass={cardCls} open={L.cards === "open"} />,
         });
       }
       case "cta": {

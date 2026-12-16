@@ -1,5 +1,5 @@
 import { contactTarget, tagline } from "@/engine/site";
-import { availableParts, pageOrder, partSection, siteCta, SITE_PARTS, type SiteExtra, type SiteKind, type SitePart } from "@/engine/siteStart";
+import { availableParts, pageOrder, partSection, siteCta, SITE_PARTS, type SiteExtra, type SiteKind, type SiteLists, type SitePart } from "@/engine/siteStart";
 import { stockImage, stockSetFor } from "@/engine/siteStock";
 import { SITE_TEMPLATE_IDS, type Blueprint, type Site, type SiteContent, type SiteDraft, type SiteSection, type Theme } from "@/schema/blueprint";
 import { liveContent } from "@/engine/siteDraft";
@@ -272,6 +272,8 @@ export interface SiteSetupChoice {
   kind: SiteKind;
   parts: SitePart[];
   words: SiteWords;
+  /** Questions, service cards and recent work as the owner edited them (stock ones when left out). */
+  lists?: SiteLists;
   /** Photos uploaded during setup (already in the business's folder). */
   cover?: { path: string; name: string };
   gallery?: { path: string; name: string }[];
@@ -309,7 +311,7 @@ export function buildSite(bp: Blueprint, c: SiteSetupChoice): Site {
   const cover = c.cover ?? (bp.business.cover ? undefined : stockImage(stockSetFor(bp).hero));
   const sections: SiteSection[] = [{ id: "sec_hero", type: "hero", title: headline, ...(line ? { subtitle: line } : {}), ...(cover ? { image: cover } : {}), ...(cta ? { cta } : {}) }];
   for (const p of parts) {
-    const s = partSection(bp, c.kind, p, { about, cta, photos: gallery, extra: c.extra });
+    const s = partSection(bp, c.kind, p, { about, cta, photos: gallery, extra: c.extra, lists: c.lists });
     if (s) sections.push(s);
   }
   // The people their current website named, when the app has no team of its own to show.
