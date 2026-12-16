@@ -93,6 +93,10 @@ export function SitePreview({ businessId, pages, initialPage, hasDraft, changed,
   const [which, setWhich] = useState<"draft" | "live">(hasDraft ? "draft" : "live");
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
   const [src, setSrc] = useState(() => frameSrc(businessId, which, page));
+  // The page takes a moment to render; show that instead of a blank frame.
+  const frameKey = `${src}:${device}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const loading = loadedKey !== frameKey;
   useEffect(() => {
     const on = (e: MessageEvent) => {
       if (e.origin !== window.location.origin || e.data?.type !== MSG || typeof e.data.page !== "string") return;
@@ -144,7 +148,23 @@ export function SitePreview({ businessId, pages, initialPage, hasDraft, changed,
           : "This is what visitors see today."}
       </p>
       <div className={`overflow-hidden ${device === "phone" ? "mx-auto w-[390px] max-w-full rounded-[28px] border-[10px] border-ink/80 shadow-lg" : "rounded-lg border border-line"}`}>
-        <iframe key={`${src}:${device}`} title="Website preview" src={src} className={`block w-full bg-card ${device === "phone" ? "h-[min(780px,calc(100dvh-15rem))]" : "h-[calc(100dvh-15rem)] min-h-[520px]"}`} />
+        <div className="relative">
+          <iframe
+            key={frameKey}
+            // It can finish loading before the app is ready to hear onLoad: check once it's attached.
+            ref={(el) => {
+              const doc = el?.contentDocument;
+              if (doc && doc.readyState === "complete" && doc.location.href !== "about:blank") setLoadedKey(frameKey);
+            }}
+            title="Website preview"
+            src={src}
+            onLoad={() => setLoadedKey(frameKey)} className={`block w-full bg-card ${device === "phone" ? "h-[min(780px,calc(100dvh-15rem))]" : "h-[calc(100dvh-15rem)] min-h-[520px]"}`} />
+          {loading && (
+            <div role="status" className="absolute inset-0 grid place-items-center bg-card text-[13px] text-muted">
+              Loading the page…
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
