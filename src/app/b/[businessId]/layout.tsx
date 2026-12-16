@@ -81,6 +81,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
       businesses={businesses}
       transcript={transcript}
       chatId={chatId}
+      sideBottom={<SideLink href={`${base}/settings`} icon={<Spool className="h-4 w-4 shrink-0" />}>Settings</SideLink>}
       sideTop={<SetupCard href={`${base}/welcome`} left={todo} />}
       footer={
         <div className="space-y-2">
@@ -107,9 +108,6 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
             <SideLink href={`${base}/automations`} icon={<Zap className="h-4 w-4 shrink-0" />}>Automations</SideLink>
             <SideLink href={`${base}/activity`} icon={<History className="h-4 w-4 shrink-0" />}>Activity</SideLink>
           </SideGroup>
-          <div className="border-t border-line pt-2">
-            <SideLink href={`${base}/settings`} icon={<Spool className="h-4 w-4 shrink-0" />}>Settings</SideLink>
-          </div>
         </div>
       }
     >

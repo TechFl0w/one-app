@@ -17,6 +17,7 @@ export function AppShell({
   basePath,
   businesses,
   sideTop,
+  sideBottom,
   footer,
   banner,
   transcript,
@@ -42,6 +43,8 @@ export function AppShell({
   businesses?: { id: string; name: string }[];
   /** Shown in the menu above the pages. */
   sideTop?: React.ReactNode;
+  /** The menu's last link, beside the light/dark switch. */
+  sideBottom?: React.ReactNode;
   footer?: React.ReactNode;
   banner?: React.ReactNode;
   children: React.ReactNode;
@@ -53,7 +56,7 @@ export function AppShell({
     <RecordOpenerProvider>
     <ShellFrame>
       <GlobalSearch />
-      <Sidebar basePath={basePath} businesses={businesses} top={sideTop} footer={footer} counts={counts} />
+      <Sidebar basePath={basePath} businesses={businesses} top={sideTop} footer={footer} bottom={sideBottom} counts={counts} />
       <div className="flex min-w-0 flex-1 flex-col">
         {banner}
         {/* With the assistant's button floating at the bottom right, the page ends below it, so the last actions (Next, Save) are never under it. */}

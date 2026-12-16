@@ -22,6 +22,8 @@ export interface SidebarProps {
   /** Shown above the pages (the "Finish setting up" card). */
   top?: React.ReactNode;
   footer?: React.ReactNode;
+  /** The last row's link (Settings), beside the light/dark switch. */
+  bottom?: React.ReactNode;
   counts?: Record<string, MenuCount>;
 }
 
@@ -43,7 +45,7 @@ function CountPill({ count, active }: { count?: MenuCount; active: boolean }) {
 
 /** Sidebar (a quiet rail) with the business's pages; collapses into a drawer on phones. In Edit mode
  * every page (hidden ones too) can be renamed, reordered, hidden and added. */
-export function Sidebar({ basePath, businesses = [], top, footer, counts = {} }: SidebarProps) {
+export function Sidebar({ basePath, businesses = [], top, footer, bottom, counts = {} }: SidebarProps) {
   const { blueprint, editing, push } = useEdit();
   const pathname = usePathname();
   // The phone menu belongs to the page it was opened on, so it closes once a link in it opens another.
@@ -163,10 +165,17 @@ export function Sidebar({ basePath, businesses = [], top, footer, counts = {} }:
       </nav>
       <div className="mt-3 border-t border-line pt-3">
         {footer}
-        <div className={`flex items-center justify-between gap-2 px-1 text-xs text-faint ${footer ? "mt-3" : ""}`}>
-          <span>Appearance</span>
-          <ThemeToggle />
-        </div>
+        {bottom ? (
+          <div className="mt-2 flex items-center gap-2 border-t border-line pt-2">
+            <div className="min-w-0 flex-1">{bottom}</div>
+            <ThemeToggle />
+          </div>
+        ) : (
+          <div className={`flex items-center justify-between gap-2 px-1 text-xs text-faint ${footer ? "mt-3" : ""}`}>
+            <span>Appearance</span>
+            <ThemeToggle />
+          </div>
+        )}
       </div>
     </>
   );
