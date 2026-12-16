@@ -51,6 +51,9 @@ describe("documents", () => {
 
   it("the look follows the business's document style, then its theme", () => {
     expect(documentLook({})).toMatchObject({ template: "classic", accent: DEFAULT_DOCUMENT_ACCENT, font: "Inter", show: { email: true, columns: "auto" } });
+    expect(documentLook({}).paper).toBe("letter");
+    expect(documentLook({ business: { currency: "EUR" } }).paper).toBe("a4");
+    expect(documentLook({ business: { currency: "CAD" }, documentStyle: { paper: "a4" } }).paper).toBe("a4");
     expect(documentLook({ theme: { colors: { accent: "#123456" }, font: "Lora" } })).toMatchObject({ accent: "#123456", font: "Lora" });
     expect(documentLook({ theme: { colors: { accent: "#123456" } }, documentStyle: { accent: "#654321", template: "bold", show: { email: false } } })).toMatchObject({ accent: "#654321", template: "bold", show: { email: false, phone: true } });
   });
