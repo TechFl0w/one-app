@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasModelCredentials } from "@/agent/chatFlow";
 import { requestCost, type TurnUsage } from "@/agent/usage";
 import { FILES_BUCKET, filePathFor, safeFileName } from "@/lib/files";
-import { getPublic } from "@/server/seoFetch";
+import { SeoFetchError, getPublic } from "@/server/seoFetch";
 import {
   READING_PROMPT,
   READING_SCHEMA,
@@ -29,33 +29,118 @@ import {
 /** The cheapest model: reading a few pages is easy, and onboarding runs on a public budget. */
 const READ_MODEL = "claude-haiku-5-5";
 const PAGE_BYTES = 1_500_000;
-const MAX_SUBPAGES = 5;
-const TOTAL_MS = 25_000;
+const MAX_SUBPAGES = 7;
+/** All the fetching together (the model's reading comes after). */
+const TOTAL_MS = 40_000;
+const PAGE_MS = 15_000;
 /** Reads as a browser, so sites that only answer browsers still answer. */
-const BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 TailorWavesImport/1.0";
+const BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+/**
+ * A reading service that opens the page in a real browser, for sites whose firewall turns away
+ * everything but browsers (or that only build their page in the browser). Only public pages go
+ * there, and what comes back is read like any other page.
+ */
+const HOSTED_READER = "https://r.jina.ai/";
 
-export type ReadFailure = "bad_url" | "unreachable" | "blocked" | "not_html" | "empty";
+export type ReadFailure = "bad_url" | "not_found" | "unreachable" | "slow" | "blocked" | "certificate" | "not_html" | "empty";
 export type ReadResult = { ok: true; import: SiteImport; cost: number; usage?: TurnUsage; full: boolean; why?: string } | { ok: false; reason: ReadFailure; message: string };
 
 const FAIL: Record<ReadFailure, string> = {
   bad_url: "That doesn’t look like a website address. Try something like yourbusiness.com.",
-  unreachable: "I couldn’t reach that website. Check the address, or carry on without it.",
-  blocked: "That website didn’t let me read it. You can carry on and fill things in yourself.",
+  not_found: "I couldn’t find a website at that address. Check the spelling, or paste your details below instead.",
+  unreachable: "That website didn’t answer when I tried it. It may be down for a moment, so try again, or paste your details below instead.",
+  slow: "That website took too long to answer. Try again, or paste your details below instead.",
+  blocked: "That website’s security settings stopped me reading it. Paste your details below instead.",
+  certificate: "That website’s security certificate has a problem, so I couldn’t read it safely. Paste your details below instead.",
   not_html: "That address isn’t a web page. Try your home page’s address.",
-  empty: "That website builds its pages in the browser, so there was nothing I could read. Carry on and fill things in yourself.",
+  empty: "That website builds its pages in a way I can’t read. Paste your details below instead.",
 };
 const fail = (reason: ReadFailure): ReadResult => ({ ok: false, reason, message: FAIL[reason] });
 
-async function fetchPage(url: string, until: number): Promise<{ page: PageRead; finalUrl: string } | { status: number; type?: string } | null> {
+type Fetched = { page: PageRead; finalUrl: string } | { status: number; type?: string } | { error: string };
+
+/** What a failed fetch means, in the few kinds the owner is told about. */
+function failureOf(f: Exclude<Fetched, { page: PageRead }>): ReadFailure {
+  if ("status" in f) return f.status === 401 || f.status === 403 || f.status === 429 || f.status === 503 ? "blocked" : f.status >= 400 ? "unreachable" : "not_html";
+  const c = f.error;
+  if (c === "ENOTFOUND" || c === "EAI_AGAIN" || c === "ENODATA") return "not_found";
+  if (c === "TIMEOUT" || c === "ETIMEDOUT") return "slow";
+  if (/CERT|SELF_SIGNED|ISSUER|LEAF|ALTNAME|TLS|SSL|EPROTO/i.test(c)) return "certificate";
+  if (c === "ECONNRESET" || c === "EPIPE" || c === "HPE_INVALID" || c.startsWith("HPE_")) return "blocked";
+  return "unreachable";
+}
+
+async function fetchPage(url: string, until: number, hosted = false): Promise<Fetched> {
   const left = until - Date.now();
-  if (left < 1500) return null;
+  if (left < 1500) return { error: "TIMEOUT" };
   try {
-    const r = await getPublic(url, { maxBytes: PAGE_BYTES, timeoutMs: Math.min(10_000, left), ua: BROWSER_UA });
+    const r = hosted
+      ? await getPublic(`${HOSTED_READER}${url}`, { maxBytes: PAGE_BYTES, timeoutMs: Math.min(PAGE_MS + 10_000, left), accept: "text/html", headers: { "x-return-format": "html", "x-timeout": "15" } })
+      : await getPublic(url, { maxBytes: PAGE_BYTES, timeoutMs: Math.min(PAGE_MS, left), ua: BROWSER_UA, browser: true });
     if (r.status >= 400) return { status: r.status, type: r.type };
-    if (r.type && !/html|xhtml/i.test(r.type)) return { status: r.status, type: r.type };
-    return { page: readPage(r.bytes.toString("utf8"), r.finalUrl), finalUrl: r.finalUrl };
-  } catch {
-    return null;
+    const html = r.bytes.toString("utf8");
+    if (hosted ? !/<(html|body|div|p)\b/i.test(html) : r.type && !/html|xhtml/i.test(r.type)) return { status: r.status, type: r.type };
+    const finalUrl = hosted ? url : r.finalUrl;
+    return { page: readPage(html, finalUrl), finalUrl };
+  } catch (e) {
+    const code = e instanceof SeoFetchError ? (e.code ?? "NO_ANSWER") : e instanceof Error ? e.message.slice(0, 80) : "NO_ANSWER";
+    console.error(`website import: ${hosted ? "hosted " : ""}fetch of ${url} failed: ${code}`);
+    return { error: code };
+  }
+}
+
+/** The addresses to try for a site: as typed, with and without www., then plain http. */
+export function addressesToTry(url: string): string[] {
+  const u = new URL(url);
+  const other = new URL(url);
+  other.hostname = u.hostname.startsWith("www.") ? u.hostname.slice(4) : `www.${u.hostname}`;
+  const list = [u.href, other.href];
+  if (u.protocol === "https:") for (const x of [u, other]) list.push(x.href.replace(/^https:/, "http:"));
+  return [...new Set(list)];
+}
+
+/** The home page: each address in turn, then the hosted reader. The worst failure is kept to explain. */
+async function fetchHome(url: string, until: number): Promise<{ home: { page: PageRead; finalUrl: string }; hosted: boolean } | { failure: ReadFailure }> {
+  const failures: ReadFailure[] = [];
+  for (const a of addressesToTry(url)) {
+    const r = await fetchPage(a, until);
+    if ("page" in r) return { home: r, hosted: false };
+    const f = failureOf(r);
+    failures.push(f);
+    // A name that doesn't exist won't exist over http either; a page that isn't html is an answer.
+    if (f === "not_html") return { failure: f };
+    if (f === "not_found" && a !== url && failures.every((x) => x === "not_found")) break;
+  }
+  const hosted = await fetchPage(url, until + 10_000, true);
+  if ("page" in hosted && hosted.page.text.length >= 200) return { home: hosted, hosted: true };
+  const order: ReadFailure[] = ["blocked", "certificate", "slow", "unreachable", "not_found"];
+  return { failure: order.find((f) => failures.includes(f)) ?? "unreachable" };
+}
+
+/** The model's reading of the gathered pages, within the budget. */
+async function readGathered(gathered: Gathered, budget: number): Promise<{ reading: Partial<ModelReading> | null; cost: number; usage?: TurnUsage; why: string }> {
+  let why = !hasModelCredentials() ? "no model" : budget <= 0.002 ? `budget ${budget.toFixed(4)}` : "";
+  if (why) return { reading: null, cost: 0, why };
+  try {
+    const response = await new Anthropic({ maxRetries: 1, timeout: 45_000 }).messages.create({
+      model: READ_MODEL,
+      max_tokens: 6000,
+      output_config: { format: { type: "json_schema", schema: READING_SCHEMA as unknown as Record<string, unknown> } },
+      system: READING_PROMPT,
+      messages: [{ role: "user", content: readingInput(gathered, 36_000) }],
+    });
+    const c = requestCost(READ_MODEL, response.usage);
+    const usage: TurnUsage = { model: READ_MODEL, requests: 1, inputTokens: c.inputTokens, outputTokens: c.outputTokens, cacheReadTokens: c.cacheReadTokens, cacheWriteTokens: c.cacheWriteTokens, costUsd: c.costUsd };
+    if (response.stop_reason !== "end_turn") {
+      why = `stopped: ${response.stop_reason}`;
+      console.error("website reading stopped:", response.stop_reason);
+      return { reading: null, cost: c.costUsd, usage, why };
+    }
+    const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+    return { reading: JSON.parse(text) as Partial<ModelReading>, cost: c.costUsd, usage, why: "" };
+  } catch (e) {
+    console.error("website reading failed", e);
+    return { reading: null, cost: 0, why: e instanceof Error ? e.message.slice(0, 200) : "model error" };
   }
 }
 
@@ -67,46 +152,38 @@ export async function readWebsite(input: string, budget: number): Promise<ReadRe
   const url = siteUrl(input);
   if (!url) return fail("bad_url");
   const until = Date.now() + TOTAL_MS;
-  const home = await fetchPage(url, until);
-  if (!home) return fail("unreachable");
-  if (!("page" in home)) return fail(home.status === 401 || home.status === 403 || home.status === 429 ? "blocked" : home.status >= 400 ? "unreachable" : "not_html");
+  const got = await fetchHome(url, until);
+  if ("failure" in got) return fail(got.failure);
+  const { home, hosted } = got;
   const pages: PageRead[] = [home.page];
   const more = pickSubpages(home.page.links, home.finalUrl, MAX_SUBPAGES);
-  const got = await Promise.all(more.map((u) => fetchPage(u, until)));
-  for (const g of got) if (g && "page" in g && !pages.some((p) => p.url === g.finalUrl)) pages.push(g.page);
+  const subs = await Promise.all(more.map((u) => fetchPage(u, until, hosted)));
+  for (const g of subs) if ("page" in g && !pages.some((p) => p.url === g.finalUrl)) pages.push(g.page);
 
   const words = pages.reduce((n, p) => n + p.text.length, 0);
   const structured = pages.some((p) => p.jsonLd.length);
   if (words < 200 && !structured) return fail("empty");
 
   const gathered: Gathered = { home: home.finalUrl, pages, images: candidateImages(pages) };
-  let reading: Partial<ModelReading> | null = null;
-  let cost = 0;
-  let usage: TurnUsage | undefined;
-  let why = !hasModelCredentials() ? "no model" : budget <= 0.002 ? `budget ${budget.toFixed(4)}` : "";
-  if (!why) {
-    try {
-      const response = await new Anthropic({ maxRetries: 1, timeout: 30_000 }).messages.create({
-        model: READ_MODEL,
-        max_tokens: 4000,
-        output_config: { format: { type: "json_schema", schema: READING_SCHEMA as unknown as Record<string, unknown> } },
-        system: READING_PROMPT,
-        messages: [{ role: "user", content: readingInput(gathered) }],
-      });
-      const c = requestCost(READ_MODEL, response.usage);
-      cost = c.costUsd;
-      usage = { model: READ_MODEL, requests: 1, inputTokens: c.inputTokens, outputTokens: c.outputTokens, cacheReadTokens: c.cacheReadTokens, cacheWriteTokens: c.cacheWriteTokens, costUsd: c.costUsd };
-      if (response.stop_reason !== "end_turn") why = `stopped: ${response.stop_reason}`;
-      else {
-        const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-        reading = JSON.parse(text) as Partial<ModelReading>;
-      }
-    } catch (e) {
-      console.error("website reading failed", e);
-      why = e instanceof Error ? e.message.slice(0, 200) : "model error";
-    }
-  }
+  const { reading, cost, usage, why } = await readGathered(gathered, budget);
   return { ok: true, import: cleanReading(gathered, reading), cost, ...(usage ? { usage } : {}), full: !!reading, ...(why ? { why } : {}) };
+}
+
+/**
+ * Words the owner pasted (their services, team, hours, about) when their site couldn't be read,
+ * read the same way as a page of their site. `url`: the site they typed, kept as where it's from.
+ */
+export async function readPastedText(input: string, text: string, budget: number): Promise<ReadResult> {
+  const url = siteUrl(input);
+  if (!url) return fail("bad_url");
+  const clean = String(text ?? "").slice(0, 30_000).trim();
+  if (clean.length < 30) return { ok: false, reason: "empty", message: "Paste a bit more: your services, team, hours or a few lines about the business." };
+  const escaped = clean.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const page = readPage(`<html><body><main>${escaped.split(/\n{2,}/).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("")}</main></body></html>`, url);
+  const gathered: Gathered = { home: url, pages: [page], images: [] };
+  const { reading, cost, usage, why } = await readGathered(gathered, budget);
+  if (!reading) return { ok: false, reason: "empty", message: "I couldn’t read what you pasted just now. Try again in a minute, or carry on and fill things in yourself." };
+  return { ok: true, import: cleanReading(gathered, reading), cost, ...(usage ? { usage } : {}), full: true, ...(why ? { why } : {}) };
 }
 
 const IMAGE_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" };
