@@ -77,7 +77,7 @@ export function WebsiteImport({ onUse, used, compact = false, businessId }: { on
       {found && (
         <div className="space-y-3">
           <p className="text-sm font-medium">Here’s what I found. Untick anything you don’t want.</p>
-          {basic && <p className="text-[13px] text-muted">I could only pick up the basics this time, so add your services and team yourself later.<span className="sr-only"> ({basic})</span></p>}
+          {basic && <p className="text-[13px] text-muted">I could only pick up the basics this time, so add your services and team yourself later.</p>}
           <ul className="max-h-80 space-y-1 overflow-y-auto rounded-md border border-line p-2">
             {textRows.map((r) => (
               <li key={r.key}>
