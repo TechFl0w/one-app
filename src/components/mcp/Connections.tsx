@@ -132,12 +132,17 @@ export function Connections({
       {showClient && clients.length > 0 && (
         <section className="card">
           <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Sign-in details you made</h2>
+          <p className="border-b border-line-soft px-4 py-2 text-xs text-muted">Lost a secret? Remove those details and create new ones — the app then needs the new pair.</p>
           <ul className="divide-y divide-line-soft">
             {clients.map((c) => (
               <li key={c.id} className="flex items-center gap-3 px-4 py-3 text-sm">
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{c.label}</p>
-                  <p className="truncate text-xs text-muted"><span className="num">{c.clientId}</span> · created {day(new Date(c.createdAt).toISOString())}</p>
+                  <p className="flex min-w-0 items-center gap-1 text-xs text-muted">
+                    Client ID <span className="num truncate text-ink">{c.clientId}</span>
+                    <button type="button" className="rounded p-0.5 hover:bg-ground hover:text-ink" onClick={() => void navigator.clipboard?.writeText(c.clientId)} aria-label={`Copy Client ID ${c.clientId}`}><Copy className="h-3.5 w-3.5" /></button>
+                    <span className="shrink-0">· created {day(new Date(c.createdAt).toISOString())}</span>
+                  </p>
                 </div>
                 <button type="button" className="btn-ghost px-2.5 py-1 text-xs" disabled={busy} onClick={() => start(() => removeClient!(c.id))}>Remove</button>
               </li>
