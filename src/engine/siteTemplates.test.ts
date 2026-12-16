@@ -43,7 +43,7 @@ describe("website templates", () => {
   });
   it("a site without a template keeps the original look", () => {
     expect(siteLayout(undefined)).toEqual(SITE_TEMPLATES[0].layout);
-    expect(siteLayout({})).toMatchObject({ hero: "photo", services: "cards", nav: "bar" });
+    expect(siteLayout({})).toMatchObject({ hero: "photo", services: "cards", nav: "float" });
   });
   it("suggests a template by what the website is for", () => {
     expect(recommendedTemplate("bookings")).toBe("fresh");

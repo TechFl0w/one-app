@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { X } from "lucide-react";
+import { ArrowRight, X } from "lucide-react";
 
 export interface WorkCard {
   title: string;
@@ -23,7 +23,7 @@ export function workTeaser(text: string, max = 140): string {
  * A click opens the whole write-up with the big photo (a native dialog: Escape and the
  * close button both shut it).
  */
-export function WorkGrid({ items }: { items: WorkCard[] }) {
+export function WorkGrid({ items, cardClass = "card transition-colors hover:border-accent", open: bare = false }: { items: WorkCard[]; /** The website template's card look. */ cardClass?: string; /** Open cards (no box): no inner padding. */ open?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState<number | null>(null);
   const show = (i: number) => {
@@ -34,19 +34,21 @@ export function WorkGrid({ items }: { items: WorkCard[] }) {
   const item = open == null ? null : items[open];
   return (
     <>
-      <div className={`grid gap-4 ${items.length >= 3 ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2"}`}>
+      <div className={`grid gap-5 ${items.length >= 3 ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2"}`}>
         {items.map((x, i) => (
-          <button key={i} type="button" onClick={() => show(i)} className="card group flex flex-col overflow-hidden text-left transition-colors hover:border-accent">
+          <button key={i} type="button" onClick={() => show(i)} className={`${cardClass} group flex flex-col overflow-hidden text-left`}>
             {x.url ? (
               // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-              <img src={x.url} alt={x.alt} loading="lazy" className="aspect-[4/3] w-full object-cover" />
+              <span className={`block overflow-hidden ${bare ? "rounded-card" : ""}`}>
+                <img src={x.url} alt={x.alt} loading="lazy" className="aspect-[4/3] w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
+              </span>
             ) : (
               <span aria-hidden className="block aspect-[4/3] w-full bg-accent-tint" />
             )}
-            <span className="flex flex-1 flex-col p-5">
-              <span className="text-[17px] font-semibold tracking-[-0.01em]">{x.title}</span>
+            <span className={`flex flex-1 flex-col ${bare ? "pt-5" : "p-6"}`}>
+              <span className="sv-hf text-[19px] leading-snug">{x.title}</span>
               {x.text && <span className="mt-1.5 text-[15px] leading-relaxed text-muted">{workTeaser(x.text)}</span>}
-              <span className="mt-3 text-[13px] font-medium text-accent group-hover:underline">Read more</span>
+              <span className="mt-auto inline-flex items-center gap-1 pt-4 text-[14px] font-semibold text-accent">Read more <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" /></span>
             </span>
           </button>
         ))}
@@ -66,7 +68,7 @@ export function WorkGrid({ items }: { items: WorkCard[] }) {
             )}
             <div className="p-6 sm:p-8">
               <div className="flex items-start justify-between gap-4">
-                <h3 className="text-[24px] font-semibold tracking-[-0.02em]">{item.title}</h3>
+                <h3 className="sv-h text-[26px] leading-tight">{item.title}</h3>
                 <button type="button" onClick={close} aria-label="Close" className="btn -mr-2 -mt-1 shrink-0 p-2 text-muted hover:text-ink">
                   <X className="h-5 w-5" />
                 </button>
