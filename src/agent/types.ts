@@ -21,7 +21,7 @@ export interface OwnerBackend {
   /** The public booking page (full URL, on/off); null when bookings aren't set up or the caller can't see it. */
   bookingPage?(): Promise<{ url: string; enabled: boolean } | null>;
   /** The live addresses of the website and its landing pages (the owner's domain once connected); null when unknown. */
-  siteLinks?(): Promise<{ home: string; landing: (pageSlug: string) => string } | null>;
+  siteLinks?(): Promise<{ home: string; landing: (pageSlug: string) => string; edit?: (pageId: string) => string } | null>;
   /** Visits, leads and clicks per website page ("home" or a landing page id) over the last `days` days. */
   siteActivity?(days: number): Promise<{ stats: Record<string, { views: number; leads: number }>; clicks: PageClicks }>;
   /** The owner's connected domain as Website › Domain sees it (fresh from the hosting); null when none. */

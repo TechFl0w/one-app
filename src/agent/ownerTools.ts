@@ -82,10 +82,21 @@ async function landingLinks(b: OwnerBackend, after: Blueprint, ops: Op[]): Promi
   const pages = ops.flatMap((o) => (o.op === "putSitePage" ? [o.page] : []));
   if (!pages.length) return {};
   const links = b.siteLinks ? await b.siteLinks().catch(() => null) : null;
+  // Always a full address (never a placeholder): an AI app that gets a partial one goes looking on the web and can show someone else's site.
+  const abs = (u: string | undefined) => (u && /^https?:\/\//.test(u) ? u : null);
+  const live = !!after.site?.enabled;
   return {
-    landing_pages: pages.map((p) => ({ id: p.id, title: p.title, link: links ? links.landing(p.slug) : `/s/<site>/${p.slug}` })),
-    ...(after.site?.enabled ? {} : { not_live_yet: "The website is switched off, so landing pages aren't public: ask the owner whether to publish it (setSite enabled: true), or they switch it on under Website." }),
-    tell_owner: "Give the owner each live link (also under Landing pages in the menu, with visits, leads and tagged links per channel).",
+    landing_pages: pages.map((p) => {
+      const link = abs(links?.landing(p.slug));
+      const edit = abs(links?.edit?.(p.id));
+      // While the website is off the public address shows nothing yet, so it isn't offered as the link to open.
+      const pub = link ? (live ? { link } : { link_once_published: link }) : { link_missing: "The page's address couldn't be read: tell the owner it's under Landing pages in Tailor Waves." };
+      return { id: p.id, title: p.title, ...pub, ...(edit ? { edit_in_tailor_waves: edit } : {}) };
+    }),
+    ...(live ? {} : { not_live_yet: "The website is switched off, so landing pages aren't public yet: give the owner the edit_in_tailor_waves link, and ask whether to publish the website (they switch it on under Website)." }),
+    tell_owner: live
+      ? "Give the owner each page's link exactly as written here, and its edit_in_tailor_waves link. Don't search the web for the page or show pictures from other sites: it's this business's own page (also under Landing pages in the menu, with visits, leads and tagged links per channel)."
+      : "Give the owner each page's edit_in_tailor_waves link to see it now. Don't search the web for the page or show pictures from other sites: it's this business's own page.",
   };
 }
 
