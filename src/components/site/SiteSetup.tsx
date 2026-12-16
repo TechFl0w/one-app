@@ -33,6 +33,7 @@ import {
   type SiteWords,
 } from "@/engine/siteTemplates";
 import { readableOn } from "@/theme/theme";
+import { cleanBookingUrl } from "@/engine/bookingLinks";
 import { SitePreviewFrame } from "./SitePreviewFrame";
 import { SiteView } from "./SiteView";
 import { WebsiteImport } from "./WebsiteImport";
@@ -94,6 +95,9 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const liveServices = !!bp.scheduling;
   const [address, setAddress] = useState(bp.business.address ?? "");
   const [phone, setPhone] = useState(bp.business.phone ?? "");
+  // Booking on another site (Jane App, Calendly…): every Book button opens it.
+  const [bookingUrl, setBookingUrl] = useState(bp.business.bookingUrl ?? "");
+  const booking = cleanBookingUrl(bookingUrl);
   const [logo, setLogo] = useState<Img | null>(null);
   const [cover, setCover] = useState<Img | null>(null);
   const [gallery, setGallery] = useState<Img[]>([]);
@@ -129,6 +133,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
     ...(address.trim() ? { address: address.trim() } : {}),
     ...(phone.trim() ? { phone: phone.trim() } : {}),
     ...(logo ? { logo } : {}),
+    ...("url" in booking && booking.url ? { bookingUrl: booking.url } : {}),
     ...(found?.email && !bp.business.email ? { email: found.email } : {}),
     ...(found?.socials?.length && !bp.business.socials?.length ? { socials: found.socials } : {}),
   };
@@ -217,7 +222,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const make = () =>
     run(async () => {
       setMsg(null);
-      const r = await build({ ...choice, ...(logo ? { logo } : {}), address, phone, ...(imported ? { imported } : {}) });
+      const r = await build({ ...choice, ...(logo ? { logo } : {}), address, phone, bookingUrl, ...(imported ? { imported } : {}) });
       if (!r.ok) {
         setMsg(r.message ?? "Couldn’t make the website.");
         return;
@@ -494,6 +499,14 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
                       <label className="label" htmlFor="setup-phone">Phone</label>
                       <input id="setup-phone" type="tel" className="input num" value={phone} onChange={(e) => setPhone(e.target.value)} />
                     </div>
+                  </div>
+                </details>
+                <details className="rounded-md border border-line px-3 py-2.5" open={!!bp.business.bookingUrl}>
+                  <summary className="cursor-pointer text-sm font-medium">Use another booking site <span className="font-normal text-muted">(like Jane App)</span></summary>
+                  <p className="mt-1 text-xs text-muted">If clients already book with you somewhere else, paste that link. Every Book button on your website opens it in a new tab.</p>
+                  <div className="mt-3">
+                    <label className="label" htmlFor="setup-booking-url">Booking link</label>
+                    <input id="setup-booking-url" type="url" inputMode="url" className="input" value={bookingUrl} onChange={(e) => setBookingUrl(e.target.value)} placeholder="https://yourclinic.janeapp.com" />
                   </div>
                 </details>
                 {nav(null)}

@@ -109,7 +109,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
           ...(code.library ? { library: code.library } : {}),
           props: s.props ?? {},
           ...(s.fonts ? { fonts: s.fonts } : {}),
-          site: siteData(blueprint, cat, photos, { booking: !!(blueprint.scheduling && page.enabled), contact: !!site.contact, currency: siteCurrency(blueprint), images: s.images }),
+          site: siteData(blueprint, cat, photos, { booking: !!(blueprint.scheduling && page.enabled) || !!blueprint.business.bookingUrl, contact: !!site.contact, currency: siteCurrency(blueprint), images: s.images }),
         });
       }
   }
@@ -414,7 +414,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
               }))}
               style={vsite?.style}
               theme={view.theme}
-              site={siteData(view, cat, photos, { booking: !!(blueprint.scheduling && page.enabled), contact: true, currency: siteCurrency(view) })}
+              site={siteData(view, cat, photos, { booking: !!(blueprint.scheduling && page.enabled) || !!blueprint.business.bookingUrl, contact: true, currency: siteCurrency(view) })}
               base={base}
               selected={typeof sp.part === "string" ? sp.part : undefined}
               pageCount={list.length}

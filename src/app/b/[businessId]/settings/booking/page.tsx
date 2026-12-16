@@ -2,12 +2,28 @@ import { getBusinessContext } from "@/server/context";
 import { bookingPageUrl, ensureBookingPage, updateBookingPage } from "@/server/bookingPage";
 import { ShareBookingLink } from "@/components/booking/ShareBookingLink";
 import { revalidatePath } from "next/cache";
+import { BookingLinksForm } from "@/components/settings/BookingLinksForm";
+import { saveBookingLinks } from "@/app/b/[businessId]/settings-actions";
+import { catalog as loadCatalog } from "@/booking/service";
+import { supabaseOwnerBackend } from "@/server/ownerBackend";
 
-/** Owner settings for the public booking page: the link, on/off, a short intro. */
+/** Owner settings for the public booking page: the link, on/off, a short intro; or booking on another site (Jane App…). */
 export default async function BookingSettingsPage({ params }: PageProps<"/b/[businessId]/settings/booking">) {
   const { businessId } = await params;
   const { supabase, blueprint } = await getBusinessContext(businessId);
-  const page = blueprint.scheduling ? await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null) : null;
+  // Only owners and admins get the booking page back (the website's Book buttons need it too, even without bookings here).
+  const page = await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null);
+  // Services and team members, for their own booking links.
+  const cat = page && blueprint.scheduling ? await loadCatalog(blueprint, supabaseOwnerBackend(supabase, businessId)).catch(() => null) : null;
+  const links = blueprint.business.bookingUrls ?? {};
+  const linksForm = page && (
+    <BookingLinksForm
+      bookingUrl={blueprint.business.bookingUrl}
+      services={(cat?.services ?? []).map((x) => ({ id: x.id, name: x.name, ...(links[x.id] ? { url: links[x.id] } : {}) }))}
+      team={(cat?.practitioners ?? []).map((x) => ({ id: x.id, name: x.name, ...(links[x.id] ? { url: links[x.id] } : {}) }))}
+      save={saveBookingLinks.bind(null, businessId)}
+    />
+  );
 
   async function save(form: FormData) {
     "use server";
@@ -28,11 +44,15 @@ export default async function BookingSettingsPage({ params }: PageProps<"/b/[bus
   return (
     <div className="mx-auto max-w-2xl">
       <h1 className="mb-5 text-[22px] font-semibold tracking-[-0.02em]">Online booking</h1>
-      {!blueprint.scheduling ? (
-        <div className="rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">This business isn’t set up for bookings yet. Ask the assistant to add bookings, or start from the salon template.</div>
-      ) : !page ? (
+      {!page ? (
         <div className="rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">Only owners and admins can change the booking page.</div>
+      ) : !blueprint.scheduling ? (
+        <div className="space-y-5">
+          {linksForm}
+          <div className="rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">This business isn’t set up for bookings here yet. Ask the assistant to add bookings, or start from the salon template.</div>
+        </div>
       ) : (
+        <div className="space-y-5">
         <form action={save} className="card">
           <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Booking page</h2>
           <div className="space-y-4 p-5">
@@ -63,6 +83,8 @@ export default async function BookingSettingsPage({ params }: PageProps<"/b/[bus
             <button className="btn-primary">Save</button>
           </div>
         </form>
+        {linksForm}
+        </div>
       )}
     </div>
   );

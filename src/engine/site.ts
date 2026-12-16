@@ -3,6 +3,7 @@ import { RESERVED_PAGE_SLUGS, type Blueprint, type Component, type Site, type Si
 import { partsFor } from "@/engine/siteLibrary";
 import { stockSetFor } from "@/engine/siteStock";
 import type { SiteData } from "@/sandbox/protocol";
+import { bookingHref, takesBookings } from "@/engine/bookingLinks";
 
 /**
  * The opening line under the business's name, in its own field: a clinic gets clinic words, an
@@ -36,7 +37,7 @@ export function defaultSite(bp: Blueprint): Site {
   const sc = bp.scheduling;
   const contact = contactTarget(bp);
   const sections: SiteSection[] = [
-    { id: "sec_hero", type: "hero", title: bp.business.name, subtitle: tagline(bp), cta: sc ? "book" : contact ? "contact" : bp.business.phone ? "call" : undefined },
+    { id: "sec_hero", type: "hero", title: bp.business.name, subtitle: tagline(bp), cta: takesBookings(bp) ? "book" : contact ? "contact" : bp.business.phone ? "call" : undefined },
     ...(sc ? [{ id: "sec_services", type: "services" as const, title: "Services & prices" }] : []),
     ...(sc ? [{ id: "sec_team", type: "team" as const, title: "Meet the team" }] : []),
     ...(sc || bp.business.address ? [{ id: "sec_hours", type: "hours" as const, title: sc ? "Opening hours" : "Find us" }] : []),
@@ -185,10 +186,12 @@ export function siteData(
   const url = (p?: string) => (p ? photos[p] : undefined);
   const opt = <K extends string>(k: K, v: string | undefined) => (v ? { [k]: v } : {}) as Partial<Record<K, string>>;
   const hours = bp.scheduling?.hours;
+  // A booking site of the business's own (Jane App…): each service and team member carries its link (their own, else the main one).
+  const bookUrl = (o: { serviceId?: string; memberId?: string }) => opt("bookUrl", bookingHref(bp, o) ?? undefined);
   return {
     business: { name: b.name, ...opt("phone", b.phone), ...opt("address", b.address), ...opt("logo", url(b.logo?.path)), ...opt("cover", url(b.cover?.path)) },
-    services: (cat?.services ?? []).map((x) => ({ id: x.id, name: x.name, price: x.price, durationMin: x.durationMin, ...opt("description", x.description), ...opt("category", x.category), ...opt("photo", url(x.photo)) })),
-    team: (cat?.practitioners ?? []).map((p) => ({ id: p.id, name: p.name, ...opt("photo", url(p.photo)) })),
+    services: (cat?.services ?? []).map((x) => ({ id: x.id, name: x.name, price: x.price, durationMin: x.durationMin, ...opt("description", x.description), ...opt("category", x.category), ...opt("photo", url(x.photo)), ...bookUrl({ serviceId: x.id }) })),
+    team: (cat?.practitioners ?? []).map((p) => ({ id: p.id, name: p.name, ...opt("photo", url(p.photo)), ...bookUrl({ memberId: p.id }) })),
     hours: hours ? Object.fromEntries(Object.entries(hours).map(([d, r]) => [d, (r ?? []).map(([start, end]) => ({ start, end }))])) : null,
     currency: o.currency,
     images: (o.images ?? []).map((i) => photos[i.path]).filter((u): u is string => !!u),
@@ -291,7 +294,7 @@ export function newLandingPage(bp: Blueprint, o: { title: string; offer?: string
   const booking = !!bp.scheduling;
   const contact = !!(bp.site?.contact ?? contactTarget(bp));
   const sections: SiteSection[] = [
-    { id: `sec_${n}_hero`.slice(0, 44), type: "hero", title: o.title.slice(0, 120), ...(o.offer ? { subtitle: o.offer.slice(0, 300) } : {}), ...(booking ? { cta: "book" as const } : contact ? { cta: "contact" as const } : {}) },
+    { id: `sec_${n}_hero`.slice(0, 44), type: "hero", title: o.title.slice(0, 120), ...(o.offer ? { subtitle: o.offer.slice(0, 300) } : {}), ...(takesBookings(bp) ? { cta: "book" as const } : contact ? { cta: "contact" as const } : {}) },
     ...(booking ? [{ id: `sec_${n}_services`.slice(0, 44), type: "services" as const, title: "Book now" }] : []),
     ...(contact ? [{ id: `sec_${n}_contact`.slice(0, 44), type: "contact" as const, title: booking ? "Questions? Get in touch" : "Claim this offer", intro: booking ? undefined : "Leave your details and we’ll get back to you." }] : []),
   ];
