@@ -19,6 +19,8 @@ import { BrandMark, Logo } from "@/components/brand/Brand";
 export interface SidebarProps {
   basePath: string;
   businesses?: { id: string; name: string }[];
+  /** Shown above the pages (the "Finish setting up" card). */
+  top?: React.ReactNode;
   footer?: React.ReactNode;
   counts?: Record<string, MenuCount>;
 }
@@ -41,10 +43,13 @@ function CountPill({ count, active }: { count?: MenuCount; active: boolean }) {
 
 /** Sidebar (a quiet rail) with the business's pages; collapses into a drawer on phones. In Edit mode
  * every page (hidden ones too) can be renamed, reordered, hidden and added. */
-export function Sidebar({ basePath, businesses = [], footer, counts = {} }: SidebarProps) {
+export function Sidebar({ basePath, businesses = [], top, footer, counts = {} }: SidebarProps) {
   const { blueprint, editing, push } = useEdit();
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
+  // The phone menu belongs to the page it was opened on, so it closes once a link in it opens another.
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = openOn === pathname;
+  const setOpen = (v: boolean) => setOpenOn(v ? pathname : null);
   const [switching, setSwitching] = useState(false);
   const [addingPage, setAddingPage] = useState(false);
   const businessName = blueprint.business.name;
@@ -95,6 +100,7 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
         )}
       </div>
       {!editing && <SearchButton onClick={() => setOpen(false)} />}
+      {!editing && top}
       <nav className="flex-1 space-y-px overflow-y-auto" aria-label="Pages">
         {editing &&
           pages.map((p, i) => (
