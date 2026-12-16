@@ -13,6 +13,7 @@ import { supabaseStore } from "./store";
 import { createRecord, getRecord, updateRecord } from "./records";
 import { createCheckout } from "./payments";
 import { ensureEmailSettings, sendEmail } from "./email";
+import { signPhotos } from "./site";
 
 /**
  * Quotes and invoices on the server: private customer links (/d/<token>), accepting and paying
@@ -93,7 +94,10 @@ export async function publicDocument(token: string, opts: { viewed?: boolean } =
   const [rec] = await store.getMany(def.table, [link.record_id]);
   if (!rec) return null;
   if (opts.viewed) await db.from("document_links").update({ last_viewed_at: new Date().toISOString() }).eq("token", token);
-  return { view: await loadDocument(bp, def, rec, store, todayIn(bp)), def, businessId: link.business_id, bp };
+  const view = await loadDocument(bp, def, rec, store, todayIn(bp));
+  // The business's logo on the letterhead (a signed link to its private storage).
+  const logo = opts.viewed && bp.business.logo ? (await signPhotos(link.business_id, [bp.business.logo.path]).catch(() => ({}) as Record<string, string>))[bp.business.logo.path] : undefined;
+  return { view: logo ? { ...view, business: { ...view.business, logo } } : view, def, businessId: link.business_id, bp };
 }
 
 /** The customer accepts (with their name) or declines a quote from its link. */

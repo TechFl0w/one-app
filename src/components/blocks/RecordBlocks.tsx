@@ -487,7 +487,10 @@ export function DetailsBlock({ table, record, labels, ctx, basePath, options = {
   if (part === "facts")
     return (
       <section className="card flex h-full flex-col overflow-hidden">
-        <h2 className="flex min-h-[46px] shrink-0 items-center border-b border-line px-4 py-2.5 text-sm font-semibold">{typeof options.title === "string" ? options.title : "Details"}</h2>
+        <div className="flex min-h-[46px] shrink-0 items-center justify-between gap-2 border-b border-line py-1.5 pl-4 pr-2">
+          <h2 className="text-sm font-semibold">{typeof options.title === "string" ? options.title : "Details"}</h2>
+          <EditRecordButton table={table.id} recordId={record.id} label="Edit" />
+        </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-1">{factList}</div>
       </section>
     );

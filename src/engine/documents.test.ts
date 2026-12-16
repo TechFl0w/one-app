@@ -3,7 +3,7 @@ import { contractor } from "@/templates/contractor";
 import { resolveSeed } from "@/templates/types";
 import { memoryStore } from "./store";
 import { withComputed } from "./computed";
-import { acceptPatch, assignNumber, documentById, formatNumber, invoiceFromQuote, loadDocument, makeInvoiceFromQuote, paymentRecord } from "./documents";
+import { acceptPatch, assignNumber, DEFAULT_DOCUMENT_ACCENT, documentById, documentLook, formatNumber, invoiceFromQuote, loadDocument, makeInvoiceFromQuote, paymentRecord } from "./documents";
 import { validateRecordInput, tableOrThrow } from "./records";
 import { isoDate, localToday } from "./dates";
 
@@ -28,6 +28,41 @@ describe("documents", () => {
     expect(await assignNumber(bp, "tbl_quotes", { fld_q_title: "x" }, async () => 12)).toMatchObject({ fld_q_number: "Q-0012" });
     expect(await assignNumber(bp, "tbl_quotes", { fld_q_number: "A-1" }, async () => 12)).toMatchObject({ fld_q_number: "A-1" });
     expect(await assignNumber(bp, "tbl_clients", { fld_c_name: "x" }, async () => 12)).toEqual({ fld_c_name: "x" });
+  });
+
+  it("skips numbers another record already has (the sample quotes)", async () => {
+    let n = 0;
+    const used = new Set(["Q-0001", "Q-0002"]);
+    const out = await assignNumber(bp, "tbl_quotes", { fld_q_title: "x" }, async () => ++n, undefined, async (_f, v) => used.has(v));
+    expect(out).toMatchObject({ fld_q_number: "Q-0003" });
+  });
+
+  it("dates new quotes and invoices: valid 30 days / due in 14 unless the owner chose otherwise", async () => {
+    const now = new Date("2026-12-16T20:00:00Z"); // Dec 16 in Vancouver
+    expect(await assignNumber(bp, "tbl_quotes", { fld_q_title: "x" }, async () => 1, now)).toMatchObject({ fld_q_valid: "2027-01-15" });
+    expect(await assignNumber(bp, "tbl_invoices", { fld_i_title: "x" }, async () => 1, now)).toMatchObject({ fld_i_issued: "2026-12-16", fld_i_due: "2026-12-30" });
+    // A date someone typed stays; the due date counts from the issue date they gave.
+    expect(await assignNumber(bp, "tbl_quotes", { fld_q_valid: "2026-12-20" }, async () => 1, now)).toMatchObject({ fld_q_valid: "2026-12-20" });
+    expect(await assignNumber(bp, "tbl_invoices", { fld_i_issued: "2027-01-01" }, async () => 1, now)).toMatchObject({ fld_i_due: "2027-01-15" });
+    const none = { ...bp, documents: bp.documents!.map((d) => (d.kind === "quote" ? { ...d, dueDays: 0 } : d)) };
+    expect(await assignNumber(none, "tbl_quotes", { fld_q_title: "x" }, async () => 1, now)).not.toHaveProperty("fld_q_valid");
+  });
+
+  it("shows no tax line (and no subtotal) for a business that charges no tax", async () => {
+    const q1 = await rec("tbl_quotes", "q1");
+    const v = await loadDocument(bp, quote, { ...q1, data: { ...q1.data, fld_q_tax_rate: 0, fld_q_tax: 0, fld_q_total: q1.data.fld_q_subtotal } }, store, TODAY);
+    expect(v.totals.map((t) => t.label)).toEqual(["Total"]);
+    const named = await loadDocument({ ...bp, business: { ...bp.business, taxName: "GST" } }, quote, q1, store, TODAY);
+    expect(named.totals.find((t) => t.rate)).toMatchObject({ label: "GST", rate: 5 });
+  });
+
+  it("the look follows the business's document style, then its theme", () => {
+    expect(documentLook({})).toMatchObject({ template: "classic", accent: DEFAULT_DOCUMENT_ACCENT, font: "Inter", show: { email: true, columns: "auto" } });
+    expect(documentLook({}).paper).toBe("letter");
+    expect(documentLook({ business: { currency: "EUR" } }).paper).toBe("a4");
+    expect(documentLook({ business: { currency: "CAD" }, documentStyle: { paper: "a4" } }).paper).toBe("a4");
+    expect(documentLook({ theme: { colors: { accent: "#123456" }, font: "Lora" } })).toMatchObject({ accent: "#123456", font: "Lora" });
+    expect(documentLook({ theme: { colors: { accent: "#123456" } }, documentStyle: { accent: "#654321", template: "bold", show: { email: false } } })).toMatchObject({ accent: "#654321", template: "bold", show: { email: false, phone: true } });
   });
 
   it("a sent quote shows its lines grouped, totals with tax, and can be accepted", async () => {

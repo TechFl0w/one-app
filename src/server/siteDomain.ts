@@ -72,9 +72,11 @@ export function urlsFor(row: UrlRow): SiteUrls {
 /** The Tailor Waves addresses (before, or without, the owner's domain). */
 export const oneAppUrls = (slug: string): SiteUrls => siteUrls(slug, env());
 
-export async function siteUrlsFor(db: SupabaseClient, businessId: string): Promise<SiteUrls | null> {
+export async function siteUrlsFor(db: SupabaseClient, businessId: string, appUrl?: string): Promise<SiteUrls | null> {
   const row = await load(db, businessId);
-  return row ? urlsFor(row) : null;
+  if (!row) return null;
+  // On the address in use (live, staging or a preview), unless the owner's domain or the site domain serves the pages.
+  return appUrl ? siteUrls(row.slug, { ...env(), appUrl }, toDomain(row)) : urlsFor(row);
 }
 
 // ---- Vercel ---------------------------------------------------------------------------------

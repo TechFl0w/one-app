@@ -104,6 +104,10 @@ export async function createRecord(
     const { data: n, error } = await supabase.rpc("next_document_number", { p_business_id: businessId, p_document_id: docId });
     if (error) throw new Error(`Could not number the document: ${error.message}`);
     return Number(n);
+  }, undefined, async (field, value) => {
+    const { data: hit, error } = await supabase.from("records").select("id").eq("business_id", businessId).eq("table_id", tableId).filter(`data->>${field}`, "eq", value).limit(1);
+    if (error) throw new Error(`Could not number the document: ${error.message}`);
+    return (hit ?? []).length > 0;
   });
   assertFilesInBusiness(table, data, businessId);
   await assertLinksExist(supabase, businessId, linkedIds(table, data));

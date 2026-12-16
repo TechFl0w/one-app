@@ -1,10 +1,10 @@
-import type { Blueprint, DocumentDef, Field, Table } from "@/schema/blueprint";
+import type { Blueprint, DocumentDef, DocumentStyle, Field, Table } from "@/schema/blueprint";
 import type { RecordRow } from "@/schema/records";
 import { recordLabel } from "./blockData";
 import { readable } from "@/automations/check";
 import { buildRecordQuery } from "./records";
 import type { RecordStore } from "./store";
-import { isoDate, localToday } from "./dates";
+import { addDays, isoDate, localToday } from "./dates";
 import { valueMatches } from "./computed";
 
 /**
@@ -25,6 +25,42 @@ export interface DocLine {
   total: number;
 }
 
+/** The standard look of a quote or invoice, before the business's own choices. */
+export const DEFAULT_DOCUMENT_ACCENT = "#0E4F63";
+export const DEFAULT_DOCUMENT_FONT = "Inter";
+
+/** Every look choice resolved: the business's document style, else its theme, else the standard look. */
+export interface DocLook {
+  template: NonNullable<DocumentStyle["template"]>;
+  accent: string;
+  font: string;
+  logo: NonNullable<DocumentStyle["logo"]>;
+  show: Required<NonNullable<DocumentStyle["show"]>>;
+  payment?: string;
+  footer?: string;
+  paper: NonNullable<DocumentStyle["paper"]>;
+}
+
+/** Letter in the US and Canada, A4 everywhere else. */
+export const defaultPaper = (currency?: string): DocLook["paper"] => (!currency || ["USD", "CAD"].includes(currency.toUpperCase()) ? "letter" : "a4");
+
+export function documentLook(bp: Pick<Blueprint, "documentStyle" | "theme" | "site"> & { business?: { currency?: string } }): DocLook {
+  const s = bp.documentStyle ?? {};
+  return {
+    template: s.template ?? "classic",
+    accent: s.accent ?? bp.site?.style?.colors?.brand ?? bp.theme?.colors?.accent ?? DEFAULT_DOCUMENT_ACCENT,
+    font: s.font ?? bp.theme?.font ?? DEFAULT_DOCUMENT_FONT,
+    logo: s.logo ?? "both",
+    paper: s.paper ?? defaultPaper(bp.business?.currency),
+    show: { address: true, phone: true, email: true, website: true, taxNumber: true, clientContact: true, columns: "auto", ...s.show },
+    ...(s.payment?.trim() ? { payment: s.payment.trim() } : {}),
+    ...(s.footer?.trim() ? { footer: s.footer.trim() } : {}),
+  };
+}
+
+/** Days a new document stays valid (quotes) or has to be paid (invoices) when the owner set none. */
+export const defaultDueDays = (def: Pick<DocumentDef, "kind" | "dueDays">) => def.dueDays ?? (def.kind === "quote" ? 30 : 14);
+
 export interface DocView {
   id: string;
   kind: DocumentDef["kind"];
@@ -33,15 +69,18 @@ export interface DocView {
   title?: string;
   intro?: string;
   terms?: string;
+  /** The business's note to the client (a thank-you, what happens next). */
+  notes?: string;
   issued: string;
   due?: string;
   sent?: string;
   /** Extra fields the owner chose to show (label and value as text). */
   extra: { label: string; value: string }[];
   customer: { name: string; email?: string; phone?: string; address?: string };
-  business: { name: string; currency: string; timezone: string };
+  business: { name: string; currency: string; timezone: string; address?: string; phone?: string; email?: string; website?: string; taxNumber?: string; /** Signed image URL, added by the server. */ logo?: string };
+  look: DocLook;
   lines: DocLine[];
-  totals: { label: string; value: number; strong?: boolean }[];
+  totals: { label: string; value: number; strong?: boolean; /** Tax rate in percent, on the tax row. */ rate?: number }[];
   total: number;
   balance?: number;
   accepted?: { on: string; by?: string };
@@ -61,15 +100,38 @@ export const formatNumber = (prefix: string | undefined, n: number) => `${prefix
 
 /**
  * Gives a new document its number when it has none. `next` returns the next counter value for
- * the document (a database sequence, or a count in memory).
+ * the document (a database sequence, or a count in memory). `taken` says whether another record
+ * already has a number (sample quotes, imports, one typed by hand): the counter skips past those.
  */
-export async function assignNumber(bp: Blueprint, tableId: string, data: Record<string, unknown>, next: (docId: string) => Promise<number>): Promise<Record<string, unknown>> {
+export async function assignNumber(
+  bp: Blueprint,
+  tableId: string,
+  data: Record<string, unknown>,
+  next: (docId: string) => Promise<number>,
+  now = new Date(),
+  taken?: (field: string, value: string) => Promise<boolean>,
+): Promise<Record<string, unknown>> {
   const def = documentFor(bp, tableId);
   if (!def) return data;
   let out = data;
+  // Dated today, and valid for / payable within the business's usual number of days.
+  const today = localToday(now, bp.business.timezone);
+  const dateFields = new Set(bp.tables.find((t) => t.id === tableId)?.fields.filter((f) => f.type === "date").map((f) => f.id));
+  const empty = (f: string | undefined) => !!f && dateFields.has(f) && (out[f] === undefined || out[f] === null || out[f] === "");
+  if (empty(def.issued)) out = { ...out, [def.issued!]: isoDate(today) };
+  const days = defaultDueDays(def);
+  if (days > 0 && empty(def.due)) {
+    const from = def.issued && typeof out[def.issued] === "string" && /^\d{4}-\d{2}-\d{2}/.test(out[def.issued] as string) ? (out[def.issued] as string).slice(0, 10) : isoDate(today);
+    const [y, m, d] = from.split("-").map(Number);
+    out = { ...out, [def.due!]: isoDate(addDays({ year: y, month: m, day: d }, days)) };
+  }
   // New quotes and invoices charge the business's sales tax unless a rate was given.
   if (def.taxRate && (out[def.taxRate] === undefined || out[def.taxRate] === null) && bp.business.taxRate) out = { ...out, [def.taxRate]: bp.business.taxRate };
-  if (def.number && !str(out[def.number])) out = { ...out, [def.number]: formatNumber(def.prefix, await next(def.id)) };
+  if (def.number && !str(out[def.number])) {
+    let value = formatNumber(def.prefix, await next(def.id));
+    for (let i = 0; taken && i < 200 && (await taken(def.number, value)); i++) value = formatNumber(def.prefix, await next(def.id));
+    out = { ...out, [def.number]: value };
+  }
   return out;
 }
 
@@ -112,8 +174,13 @@ export async function loadDocument(bp: Blueprint, def: DocumentDef, rec: RecordR
   const totals: DocView["totals"] = [];
   const t = def.totals;
   if (t.subtotal && num(d[t.subtotal]) !== undefined) totals.push({ label: label(t.subtotal, "Subtotal"), value: num(d[t.subtotal])! });
-  if (t.tax && num(d[t.tax]) !== undefined) totals.push({ label: label(t.tax, "Tax"), value: num(d[t.tax])! });
+  // Tax only when there is some: a $0 tax row on a business that charges none reads as a mistake.
+  const rate = def.taxRate ? num(d[def.taxRate]) : undefined;
+  const tax = t.tax ? num(d[t.tax]) : undefined;
+  if (t.tax && tax !== undefined && (Math.abs(tax) >= 0.005 || (rate ?? 0) > 0)) totals.push({ label: bp.business.taxName?.trim() || label(t.tax, "Tax"), value: tax, ...(rate ? { rate } : {}) });
   const total = num(d[t.total]) ?? lines.reduce((a, l) => a + l.total, 0);
+  // A subtotal that equals the total (no tax) says nothing.
+  if (totals.length === 1 && Math.abs(totals[0].value - total) < 0.005) totals.length = 0;
   totals.push({ label: label(t.total, "Total"), value: total, strong: true });
   if (t.paid && num(d[t.paid])) totals.push({ label: label(t.paid, "Paid"), value: -num(d[t.paid])! });
   const balance = t.balance ? num(d[t.balance]) : undefined;
@@ -133,7 +200,8 @@ export async function loadDocument(bp: Blueprint, def: DocumentDef, rec: RecordR
     number: def.number ? str(d[def.number]) : undefined,
     title: def.title ? str(d[def.title]) : undefined,
     intro: def.intro ? str(d[def.intro]) : undefined,
-    terms: (def.terms ? str(d[def.terms]) : undefined) ?? def.footer,
+    terms: (def.terms ? str(d[def.terms]) : undefined) ?? str(def.footer),
+    ...(str(def.notes) ? { notes: def.notes!.trim() } : {}),
     issued: (def.issued ? str(d[def.issued]) : undefined) ?? (def.sent ? str(d[def.sent]) : undefined) ?? rec.createdAt,
     due: def.due ? str(d[def.due]) : undefined,
     sent: def.sent ? str(d[def.sent]) : undefined,
@@ -143,7 +211,17 @@ export async function loadDocument(bp: Blueprint, def: DocumentDef, rec: RecordR
       .map((f) => ({ label: f.label, value: readable(f, d[f.id], bp) }))
       .filter((x) => x.value),
     customer: { name: customer && customerTable ? recordLabel(customerTable, customer) : "—", ...(email ? { email } : {}), ...(phone ? { phone } : {}), ...(address ? { address } : {}) },
-    business: { name: bp.business.name, currency: bp.business.currency ?? "CAD", timezone: bp.business.timezone },
+    business: {
+      name: bp.business.name,
+      currency: bp.business.currency ?? "CAD",
+      timezone: bp.business.timezone,
+      ...(str(bp.business.address) ? { address: bp.business.address } : {}),
+      ...(str(bp.business.phone) ? { phone: bp.business.phone } : {}),
+      ...(str(bp.business.email) ? { email: bp.business.email } : {}),
+      ...(str(bp.business.website) ? { website: bp.business.website } : {}),
+      ...(str(bp.business.taxNumber) ? { taxNumber: bp.business.taxNumber } : {}),
+    },
+    look: documentLook(bp),
     lines,
     totals,
     total,
