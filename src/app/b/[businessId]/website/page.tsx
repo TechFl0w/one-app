@@ -427,6 +427,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                 changed={!!draft && (checkPages.some((p) => p.status !== "same") || draftOtherChanges(blueprint).length > 0)}
                 publish={publishPreviewedDraft.bind(null, businessId)}
                 editBase={base}
+                hidden={!site.enabled}
               />
             </>
           ) : tab === "search" ? (
