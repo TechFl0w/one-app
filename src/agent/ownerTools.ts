@@ -667,7 +667,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
         findings: own.findings,
         ...(home && bp.site.enabled ? { live_home_page: await live(home) } : {}),
         google_business_profile: googleProfileGuide(bp, { website: home }),
-        note: "Search changes take Google days to weeks to pick up. The owner can also submit the sitemap (<website>/sitemap.xml) in Google Search Console.",
+        note: "Search changes take Google days to weeks to pick up. The owner sees this checkup under Website › Search, and can submit the sitemap (<website>/sitemap.xml) in Google Search Console.",
       };
     },
   }),

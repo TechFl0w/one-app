@@ -251,7 +251,7 @@ export function checkSite(
   const b = bp.business;
   const site = bp.site;
   if (!site) return { score: 0, findings: [{ level: "problem", title: "No website yet", detail: "There's nothing for Google to find. I can make the website from your setup in a minute.", assistantCanFix: true }] };
-  if (!site.enabled) f.push({ level: "problem", title: "The website is switched off", detail: "Google can't list a site that's off. Turn it on under Website.", assistantCanFix: false });
+  if (!site.enabled) f.push({ level: "problem", title: "The website is switched off", detail: "Google can't list a site that's off. Publish it from the Website page.", assistantCanFix: false });
 
   const city = addressCity(b.address);
   const title = site.title ?? b.name;
@@ -272,10 +272,10 @@ export function checkSite(
     f.push({ level: "improve", title: `The title and description don't mention ${city}`, detail: `Most local searches include a place ("eye exam ${city}"). Naming ${city} in the description helps Google and searchers see you're local.`, assistantCanFix: true });
   }
 
-  if (!b.address) f.push({ level: "problem", title: "No address on the website", detail: "Google needs the address to show the business in map and \"near me\" results. Add it under Website › Details, written exactly as on your Google Business Profile.", assistantCanFix: true });
+  if (!b.address) f.push({ level: "problem", title: "No address on the website", detail: "Google needs the address to show the business in map and \"near me\" results. Add it under Website › Settings › Contact and address, written exactly as on your Google Business Profile.", assistantCanFix: true });
   else if (!parseAddress(b.address)) f.push({ level: "improve", title: "The address is hard to read for Google", detail: 'Write it as "street, city, province or state and postal code", e.g. "2150 Main St, Vancouver, BC V5T 3C9", the same as on your Google Business Profile.', assistantCanFix: true });
   else f.push({ level: "good", title: "Address", detail: b.address });
-  if (!b.phone) f.push({ level: "problem", title: "No phone number on the website", detail: "Name, address and phone, the same everywhere, are what Google checks to trust a local business. Add the phone under Website › Details.", assistantCanFix: true });
+  if (!b.phone) f.push({ level: "problem", title: "No phone number on the website", detail: "Name, address and phone, the same everywhere, are what Google checks to trust a local business. Add the phone under Website › Settings › Contact and address.", assistantCanFix: true });
   else f.push({ level: "good", title: "Phone", detail: b.phone });
 
   const sections = [...site.sections, ...(site.pages ?? []).flatMap((p) => p.sections)];
@@ -283,8 +283,8 @@ export function checkSite(
   if (!hasHours) f.push({ level: "improve", title: "No opening hours Google can read", detail: "Hours show in Google results and maps. Set your hours in the app (Settings › Bookings), or keep them up to date on your Google Business Profile at least.", assistantCanFix: false });
   else f.push({ level: "good", title: "Opening hours", detail: "Google reads them from the site." });
 
-  if (!b.logo) f.push({ level: "improve", title: "No logo", detail: "The logo shows in search results and link previews. Upload it under Website › Details.", assistantCanFix: false });
-  if (!site.image && !b.cover) f.push({ level: "improve", title: "No main photo", detail: "A good photo of the shop or your work shows when the site is shared and helps Google show it. Upload one under Website › Details.", assistantCanFix: false });
+  if (!b.logo) f.push({ level: "improve", title: "No logo", detail: "The logo shows in search results and link previews. Send it to the assistant in the chat and it goes on the website.", assistantCanFix: false });
+  if (!site.image && !b.cover) f.push({ level: "improve", title: "No main photo", detail: "A good photo of the shop or your work shows when the site is shared and helps Google show it. Send one to the assistant in the chat and it goes on the website.", assistantCanFix: false });
 
   const text = sections.map((s) => (s.type === "about" ? s.text : s.type === "hero" ? `${s.title ?? ""} ${s.subtitle ?? ""}` : s.type === "services" || s.type === "team" || s.type === "contact" ? (s.intro ?? "") : s.type === "banner" ? s.text : s.type === "reviews" ? s.quotes.map((q) => q.text).join(" ") : "")).join(" ");
   const custom = sections.some((s) => s.type === "custom");
@@ -297,7 +297,7 @@ export function checkSite(
 
   if (!b.reviewUrl) f.push({ level: "improve", title: "No Google review link", detail: "Reviews are one of the biggest reasons a business shows up in Google Maps. Add your Google review link (Settings › Business) so review requests send customers straight there.", assistantCanFix: false });
   if (!b.listings?.google) f.push({ level: "improve", title: "Website and booking link not confirmed on Google", detail: "Put the website link and the booking link on your Google Business Profile, then tick it off under Settings › Integrations.", assistantCanFix: false });
-  if (!ctx.customDomain) f.push({ level: "improve", title: "No own domain yet", detail: "On your own domain (yourbusiness.com) every link and mention builds up your own name, and you keep it if you ever move. Connect one under Website › Domain.", assistantCanFix: false });
+  if (!ctx.customDomain) f.push({ level: "improve", title: "No own domain yet", detail: "On your own domain (yourbusiness.com) every link and mention builds up your own name, and you keep it if you ever move. Connect one under Website › Settings › Domain.", assistantCanFix: false });
   else f.push({ level: "good", title: "Own domain", detail: "The website is on the business's own domain." });
 
   const pages = site.pages ?? [];
