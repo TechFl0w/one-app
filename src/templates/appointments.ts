@@ -1,6 +1,7 @@
 import type { Automation, Page, Table } from "@/schema/blueprint";
 import { hours, list, multi, type Question, type Seed, type Template } from "./types";
 import { automation, block, COLORS, date, datetime, derived, email, finish, link, longText, money, num, optId, page, phone, status, text, check } from "./kit";
+import { invoicingTables } from "./invoicing";
 
 /** What kind of appointments: words the questions and suggests services. Everything stays editable. */
 const KINDS: Record<string, { label: string; who: string; services: string[] }> = {
@@ -41,6 +42,7 @@ const services: Question & { kind: "list" } = {
   default: KINDS.other.services,
   defaultFor: (a) => kindOf(a).services,
 };
+const recordPage = (id: string, label: string, table: string, blocks: Page["layout"]["blocks"]): Page => ({ id, label, menuOrder: 99, hidden: true, recordOf: table, layout: { columns: 12, blocks } });
 const nineToSix: [string, string][] = [["09:00", "18:00"]];
 const opening: Question & { kind: "hours" } = {
   id: "opening",
@@ -61,6 +63,7 @@ const extras: Question & { kind: "multi" } = {
     { id: "rebook", label: "Rebooking nudges", hint: "Remind clients after 3 weeks" },
     { id: "reviews", label: "Review requests", hint: "Ask happy clients for a review after their visit" },
     { id: "chair_rent", label: "Chair or room rent", hint: "Renters and the rent they owe you" },
+    { id: "documents", label: "Quotes & invoices", hint: "Treatment plans or packages clients accept online, invoices they pay online" },
   ],
   default: ["reminders"],
 };
@@ -161,6 +164,12 @@ export const appointments: Template = {
       if (st && "options" in st) st.options.splice(1, 0, { id: optId("Awaiting deposit"), label: "Awaiting deposit", color: COLORS.AMBER });
     }
 
+    // Quotes (a treatment plan, a package of sessions) and invoices, with appointment-style small print.
+    const inv = want.has("documents")
+      ? invoicingTables({ customers: "tbl_clients", quoteTerms: "Valid for 30 days.", invoiceTerms: "Payment due within 14 days. Thank you!" })
+      : null;
+    if (inv) tables.push(...inv.tables);
+
     const pages: Page[] = [
       page("pg_today", "Today", "sun", 0, [
         block("blk_today_count", "number", [0, 0, 4, 1], { table: "tbl_bookings", agg: "count", filters: [{ field: "fld_start", op: "eq", value: "@today" }] }, { title: "Bookings today" }),
@@ -188,6 +197,28 @@ export const appointments: Template = {
               block("blk_rent_due", "number", [0, 0, 4, 1], { table: "tbl_rent", agg: "sum", field: "fld_amount", filters: [{ field: "fld_paid_on", op: "empty" }] }, { title: "Rent still to come in" }),
               block("blk_rent", "table", [0, 1, 8, 6], { table: "tbl_rent", sort: [{ field: "fld_due", dir: "desc" }] }, { title: "Rent payments", quickSet: { field: "fld_paid_on", buttons: [{ value: "@today", label: "Paid today" }] } }),
               block("blk_renters", "list", [8, 1, 4, 6], { table: "tbl_renters" }, { title: "Renters" }),
+            ]),
+          ]
+        : []),
+      ...(inv
+        ? [
+            page("pg_quotes", "Quotes", "documents", 6, [
+              block("blk_q_table", "table", [0, 0, 12, 8], { table: "tbl_quotes", sort: [{ field: "_created_at", dir: "desc" }] }, { title: "Quotes", columns: ["fld_q_number", "fld_q_title", "fld_q_client", "fld_q_status", "fld_q_total", "fld_q_sent", "fld_q_valid"] }),
+            ]),
+            page("pg_invoices", "Invoices", "payments", 7, [
+              block("blk_i_table", "table", [0, 0, 12, 6], { table: "tbl_invoices", sort: [{ field: "_created_at", dir: "desc" }] }, { title: "Invoices", columns: ["fld_i_number", "fld_i_title", "fld_i_client", "fld_i_status", "fld_i_total", "fld_i_balance", "fld_i_due"] }),
+              block("blk_i_payments", "table", [0, 6, 12, 4], { table: "tbl_payments", sort: [{ field: "fld_pay_on", dir: "desc" }] }, { title: "Payments received", columns: ["fld_pay_title", "fld_pay_invoice", "fld_pay_amount", "fld_pay_method", "fld_pay_on"] }),
+            ]),
+            recordPage("pg_r_quote", "Quote", "tbl_quotes", [
+              block("blk_rq_doc", "document", [0, 0, 8, 9], { table: "tbl_quotes" }),
+              block("blk_rq_lines", "table", [8, 0, 4, 4], { table: "tbl_quote_lines", filters: [{ field: "fld_ql_parent", op: "eq", value: "@record" }], sort: [{ field: "_created_at", dir: "asc" }] }, { title: "Lines — add or change", columns: ["fld_ql_desc", "fld_ql_qty", "fld_ql_total"] }),
+              block("blk_rq_facts", "details", [8, 4, 4, 3], { table: "tbl_quotes" }, { part: "facts", title: "Quote details" }),
+            ]),
+            recordPage("pg_r_invoice", "Invoice", "tbl_invoices", [
+              block("blk_ri_doc", "document", [0, 0, 8, 9], { table: "tbl_invoices" }),
+              block("blk_ri_lines", "table", [8, 0, 4, 3], { table: "tbl_invoice_lines", filters: [{ field: "fld_il_parent", op: "eq", value: "@record" }], sort: [{ field: "_created_at", dir: "asc" }] }, { title: "Lines — add or change", columns: ["fld_il_desc", "fld_il_qty", "fld_il_total"] }),
+              block("blk_ri_payments", "table", [8, 3, 4, 3], { table: "tbl_payments", filters: [{ field: "fld_pay_invoice", op: "eq", value: "@record" }], sort: [{ field: "fld_pay_on", dir: "desc" }] }, { title: "Payments", columns: ["fld_pay_amount", "fld_pay_method", "fld_pay_on"] }),
+              block("blk_ri_facts", "details", [8, 6, 4, 3], { table: "tbl_invoices" }, { part: "facts", title: "Invoice details" }),
             ]),
           ]
         : []),
@@ -247,8 +278,9 @@ export const appointments: Template = {
         tables,
         pages,
         automations,
-        connections: want.has("deposits") ? [{ id: "con_stripe", provider: "stripe", status: "not_connected" }] : [],
-        modules: ["bookings", "messaging", ...(want.has("deposits") ? (["payments"] as const) : [])],
+        connections: want.has("deposits") || inv ? [{ id: "con_stripe", provider: "stripe", status: "not_connected" }] : [],
+        modules: ["bookings", "messaging", ...(want.has("deposits") || inv ? (["payments"] as const) : [])],
+        ...(inv ? { documents: inv.documents } : {}),
         scheduling: {
           bookings: {
             table: "tbl_bookings", start: "fld_start", end: "fld_end", service: "fld_service", practitioner: "fld_practitioner",
