@@ -30,6 +30,13 @@ describe("documents", () => {
     expect(await assignNumber(bp, "tbl_clients", { fld_c_name: "x" }, async () => 12)).toEqual({ fld_c_name: "x" });
   });
 
+  it("skips numbers another record already has (the sample quotes)", async () => {
+    let n = 0;
+    const used = new Set(["Q-0001", "Q-0002"]);
+    const out = await assignNumber(bp, "tbl_quotes", { fld_q_title: "x" }, async () => ++n, undefined, async (_f, v) => used.has(v));
+    expect(out).toMatchObject({ fld_q_number: "Q-0003" });
+  });
+
   it("dates new quotes and invoices: valid 30 days / due in 14 unless the owner chose otherwise", async () => {
     const now = new Date("2026-12-16T20:00:00Z"); // Dec 16 in Vancouver
     expect(await assignNumber(bp, "tbl_quotes", { fld_q_title: "x" }, async () => 1, now)).toMatchObject({ fld_q_valid: "2027-01-15" });

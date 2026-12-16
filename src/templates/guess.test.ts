@@ -19,6 +19,9 @@ describe("onboarding's open question", () => {
     ["We sell glass ornaments on Etsy", "maker_shop", {}],
     ["Software studio, we need a kanban board", "projects", {}],
     ["Physiotherapy clinic with 3 therapists", "appointments", { kind: "health" }],
+    ["I'm a chiropractor. I need a website, online booking, and quotes and invoices for treatment plans.", "appointments", { kind: "health", extras: ["reminders", "documents"] }],
+    ["Massage therapist, I send invoices after each visit", "appointments", { kind: "wellness", extras: ["reminders", "documents"] }],
+    ["Home builder, renovations and decks", "contractor", { trade: "building" }],
   ])("%s", (text, template, answers) => {
     const g = guessTemplate(text)!;
     expect(g.templateId).toBe(template);

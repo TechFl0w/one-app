@@ -20,3 +20,23 @@ describe("appointments with chair or room rent", () => {
     expect(bp.pages.some((p) => p.id === "pg_rent")).toBe(false);
   });
 });
+
+describe("appointments with quotes and invoices", () => {
+  const build = (extras: string[]) => appointments.build({ name: "Clinic", timezone: "America/Vancouver" }, { kind: "health", extras }).blueprint;
+
+  it("adds quotes, invoices and their pages, with appointment-style terms", () => {
+    const bp = build(["reminders", "documents"]);
+    expect(bp.tables.map((t) => t.id)).toEqual(expect.arrayContaining(["tbl_quotes", "tbl_quote_lines", "tbl_invoices", "tbl_invoice_lines", "tbl_payments"]));
+    expect(bp.pages.map((p) => p.id)).toEqual(expect.arrayContaining(["pg_quotes", "pg_invoices", "pg_r_quote", "pg_r_invoice"]));
+    const quote = bp.documents?.find((d) => d.kind === "quote");
+    expect(quote?.footer).toBe("Valid for 30 days.");
+    expect(quote?.footer).not.toMatch(/deposit/i);
+    expect(bp.scheduling?.bookings.table).toBe("tbl_bookings");
+  });
+
+  it("leaves them out unless asked", () => {
+    const bp = build(["reminders"]);
+    expect(bp.documents ?? []).toHaveLength(0);
+    expect(bp.pages.some((p) => p.id === "pg_quotes")).toBe(false);
+  });
+});
