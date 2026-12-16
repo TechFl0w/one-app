@@ -33,7 +33,14 @@ const moneyIn = (currency: string) => {
 /** Units that only say "one of these" ("1 job", "1 each"): the quantity alone says it better. */
 const GENERIC_UNIT = /^(job|jobs|each|ea|item|items|unit|units|pc|pcs|piece|pieces|lot|ls|lump sum)$/i;
 const unitOf = (l: DocLine) => (l.unit && !GENERIC_UNIT.test(l.unit.trim()) ? l.unit.trim() : undefined);
-const qtyText = (l: DocLine) => `${l.qty ?? 1}${unitOf(l) ? ` ${unitOf(l)}` : ""}`;
+// Common time and visit units read naturally in the plural ("4 hours"); anything else stays as typed.
+const PLURAL_UNIT = /^(hour|day|week|month|visit|session|night|lesson|trip|shift)$/i;
+const unitText = (unit: string, qty: number) => (qty !== 1 && PLURAL_UNIT.test(unit) ? `${unit}s` : unit);
+const qtyText = (l: DocLine) => {
+  const qty = l.qty ?? 1;
+  const unit = unitOf(l);
+  return `${qty}${unit ? ` ${unitText(unit, qty)}` : ""}`;
+};
 
 /** Black or white text, whichever reads better on `hex`. */
 export function inkOn(hex: string): string {
