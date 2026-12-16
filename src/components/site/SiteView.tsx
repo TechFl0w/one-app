@@ -1,28 +1,43 @@
-import { CalendarCheck, Check, Clock, MapPin, Phone, Quote, Star } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CalendarCheck, Clock, FileText, MapPin, Phone, Plus, Quote } from "lucide-react";
 import type { Blueprint, SiteSection, WeeklyHours } from "@/schema/blueprint";
 import type { Catalog } from "@/booking/service";
-import { iconFor, initials, moneyFmt } from "@/components/booking/parts";
+import { initials, moneyFmt } from "@/components/booking/parts";
 import { ContactForm } from "./ContactForm";
 import { EditableText } from "./EditableText";
 import { siteData, type SiteCode, type SiteTextKey } from "@/engine/site";
-import { siteLayout } from "@/engine/siteTemplates";
+import { siteLayout, type SiteLayout } from "@/engine/siteTemplates";
 import { photoAlt } from "@/engine/seo";
-import { stockSetFor } from "@/engine/siteStock";
+import { cityOf, stockSetFor } from "@/engine/siteStock";
 import { SiteFrame } from "./SiteFrame";
+import { siteIcon } from "./siteIcons";
 import type { PickedElement } from "@/sandbox/protocol";
 import { marketingConsentField } from "@/integrations/consent";
 import { themeFontsHref, themeVars } from "@/theme/theme";
 
 const DAYS: [keyof WeeklyHours, string][] = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
+const short = (d: string) => d[0].toUpperCase() + d.slice(1);
 const hm = (s: string) => {
   const [h, m] = s.split(":").map(Number);
   return new Intl.DateTimeFormat("en-CA", { hour: "numeric", minute: m ? "2-digit" : undefined, timeZone: "UTC" }).format(new Date(Date.UTC(2020, 0, 1, h, m)));
 };
+/** Display faces read best at their own weight (a serif display face has only one; a bolder one is faked). */
+const HEADING: Record<string, [number, string]> = {
+  "DM Serif Display": [400, "-0.01em"],
+  "Libre Baskerville": [400, "-0.015em"],
+  "Playfair Display": [500, "-0.015em"],
+  Fraunces: [500, "-0.02em"],
+  "Space Grotesk": [600, "-0.04em"],
+  Outfit: [600, "-0.035em"],
+  "Plus Jakarta Sans": [700, "-0.035em"],
+};
+/** The little label over a section's title, by what the section is. */
+const EYEBROW: Record<string, string> = { sec_offer: "Services", sec_reasons: "How we help", sec_points: "Why us", sec_steps: "How it works", sec_area: "Where we work", sec_faq: "FAQ" };
 
 /**
- * A business's public website: its sections top to bottom, in its theme. Services, team and
- * hours come from the app's own data; booking links to the booking page; the contact form adds
- * a lead. Phones first.
+ * A business's public website: its sections top to bottom, in its theme and template. Services,
+ * team and hours come from the app's own data; booking links to the booking page; the contact
+ * form adds a lead. Phones first. The facts near the top (town, open days, booking, phone) come
+ * only from what the owner has entered: nothing is made up.
  */
 export function SiteView({ bp, sections, catalog, photos, bookHref, contact, currency, edit, code, snapshots, capture, chrome, pageId, homeHref, pick }: {
   bp: Blueprint;
@@ -58,24 +73,81 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
     edit ? <EditableText value={value ?? ""} placeholder={placeholder} multiline={multiline} onSave={(v) => edit(id, key, v)} /> : value;
   const b = bp.business;
   const phoneHref = b.phone ? `tel:${b.phone.replace(/[^+\d]/g, "")}` : null;
+  const mapsHref = b.address ? `https://maps.google.com/?q=${encodeURIComponent(b.address)}` : null;
   // Trades and other quote-first work: the contact buttons ask for a quote.
   const quote = !!stockSetFor(bp).quote;
-  const cta = (kind: "book" | "contact" | "call" | undefined, light = false) => {
-    const cls = light ? "btn bg-card px-5 py-2.5 text-[15px] text-ink hover:bg-ground" : "btn-primary px-5 py-2.5 text-[15px]";
-    if (kind === "book" && bookHref) return <a href={bookHref} className={cls}><CalendarCheck className="h-4 w-4" /> Book online</a>;
+  // The template: how the top bar, opening, lists, cards and headings are laid out.
+  const L = siteLayout(bp.site);
+  const img = (p?: { path: string }) => (p ? photos[p.path] : undefined);
+  const wrap = "mx-auto w-full max-w-[1200px] px-5 sm:px-8";
+
+  // ---- Facts the owner has given (never invented): town, open days, booking, phone.
+  const city = cityOf(b.address);
+  const hours = bp.scheduling?.hours;
+  const dayText = (d: keyof WeeklyHours) => (hours?.[d]?.length ? hours[d]!.map(([a, z]) => `${hm(a)}–${hm(z)}`).join(", ") : null);
+  const open = DAYS.map(([d], i) => (dayText(d) ? i : -1)).filter((i) => i >= 0);
+  const openDays =
+    !open.length ? null
+    : open.length === 7 ? "7 days a week"
+    : open[open.length - 1] - open[0] === open.length - 1 ? (open.length === 1 ? DAYS[open[0]][1] : `${short(DAYS[open[0]][0])}–${short(DAYS[open[open.length - 1]][0])}`)
+    : `${open.length} days a week`;
+  // Days with the same hours side by side, for the footer ("Mon–Fri 9 a.m.–5 p.m.").
+  const hourLines: string[] = [];
+  for (let i = 0; i < DAYS.length; ) {
+    const t = dayText(DAYS[i][0]);
+    let j = i;
+    while (j + 1 < DAYS.length && dayText(DAYS[j + 1][0]) === t) j++;
+    if (t) hourLines.push(`${short(DAYS[i][0])}${j > i ? `–${short(DAYS[j][0])}` : ""}  ${t}`);
+    i = j + 1;
+  }
+  type Fact = { Icon: typeof MapPin; label: string; value: string; href?: string };
+  const facts = [
+    city ? { Icon: MapPin, label: "Based in", value: city, href: mapsHref ?? undefined } : null,
+    openDays ? { Icon: Clock, label: "Open", value: openDays } : null,
+    bookHref ? { Icon: CalendarCheck, label: "Booking", value: "Online, any time", href: bookHref } : quote && contact ? { Icon: FileText, label: "Quotes", value: "Ask online", href: "#contact" } : null,
+    phoneHref && b.phone ? { Icon: Phone, label: "Call", value: b.phone, href: phoneHref } : null,
+  ].filter((x): x is Fact => !!x);
+
+  // ---- Links in the top bar: the sections a visitor jumps to, each anchor given once.
+  const hasCatalog = !!catalog?.services?.length && sections.some((s) => s.type === "services");
+  const anchorOf = new Map<string, string>();
+  const links: [string, string][] = [];
+  const take = (sid: string, a: string, label: string) => {
+    if (links.some(([x]) => x === a)) return;
+    anchorOf.set(sid, a);
+    links.push([a, label]);
+  };
+  for (const s of sections) {
+    if (s.type === "services" && hasCatalog) take(s.id, "services", "Services");
+    else if (s.type === "features" && s.id === "sec_offer" && !hasCatalog) take(s.id, "services", "Services");
+    else if (s.type === "about") take(s.id, "about", "About");
+    else if (s.type === "gallery" && s.images.length) take(s.id, "work", "Our work");
+    else if (s.type === "reviews" && s.quotes.length) take(s.id, "reviews", "Reviews");
+    else if (s.type === "features" && s.questions && s.items.length) take(s.id, "faq", "FAQ");
+    else if (s.type === "hours") take(s.id, "visit", "Visit");
+    else if (s.type === "contact" && contact) take(s.id, "contact", "Contact");
+  }
+
+  // ---- Buttons.
+  const mainLabel = bookHref ? "Book online" : quote ? "Get a quote" : "Get in touch";
+  const BTN = "sv-btn group h-12 px-6 text-[15px] font-semibold";
+  /** tone: solid (the accent), light (white, on a coloured ground), glass (on a photo or dark ground). */
+  const cta = (kind: "book" | "contact" | "call" | undefined, tone: "solid" | "light" | "glass" = "solid") => {
+    const cls = tone === "solid" ? `btn-primary ${BTN}` : tone === "light" ? `btn ${BTN} bg-white text-[#141414] hover:bg-white/90` : `btn ${BTN} border border-white/30 bg-white/10 text-white backdrop-blur-md hover:bg-white/20`;
+    const arrow = <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />;
+    if (kind === "book" && bookHref) return <a href={bookHref} className={cls}>Book online {arrow}</a>;
     if (kind === "call" && phoneHref) return <a href={phoneHref} className={cls}><Phone className="h-4 w-4" /> Call us</a>;
-    if (kind === "contact" && contact) return <a href="#contact" className={cls}>{quote ? "Get a quote" : "Get in touch"}</a>;
+    if (kind === "contact" && contact) return <a href="#contact" className={cls}>{quote ? "Get a quote" : "Get in touch"} {arrow}</a>;
     return null;
   };
-  const img = (p?: { path: string }) => (p ? photos[p.path] : undefined);
-  // The template: how the top bar, opening, lists and headings are laid out.
-  const L = siteLayout(bp.site);
-  const directions = (light: boolean) =>
-    b.address ? (
-      <a href={`https://maps.google.com/?q=${encodeURIComponent(b.address)}`} target="_blank" rel="noopener noreferrer" className={`btn px-5 py-2.5 text-[15px] ${light ? "border border-white/40 text-white hover:bg-white/10" : "border border-line text-ink hover:bg-ink/[0.04]"}`}>
-        <MapPin className="h-4 w-4" /> Directions
-      </a>
-    ) : null;
+  /** The second button beside the main one: directions, or a call. */
+  const second = (onDark: boolean, main?: "book" | "contact" | "call") => {
+    const cls = onDark ? `btn ${BTN} border border-white/30 bg-white/10 text-white backdrop-blur-md hover:bg-white/20` : `btn ${BTN} border border-line bg-card text-ink hover:border-ink/40`;
+    if (phoneHref && main !== "call" && quote) return <a href={phoneHref} className={cls}><Phone className="h-4 w-4" /> <span className="num">{b.phone}</span></a>;
+    if (mapsHref) return <a href={mapsHref} target="_blank" rel="noopener noreferrer" className={cls}><MapPin className="h-4 w-4" /> Directions</a>;
+    if (phoneHref && main !== "call") return <a href={phoneHref} className={cls}><Phone className="h-4 w-4" /> Call us</a>;
+    return null;
+  };
   const logo = (cls: string) => (
     <span className={`flex shrink-0 items-center justify-center overflow-hidden bg-accent font-semibold text-on-accent ${cls}`}>
       {b.logo && photos[b.logo.path] ? (
@@ -92,10 +164,75 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
     if (!prices.length) return null;
     return <>{new Set(prices).size > 1 && <span className="text-xs font-normal text-muted">from </span>}<span className="num">{money(Math.min(...prices))}</span></>;
   };
-  // Sections after the opening take turns on a tinted ground in some templates.
-  const SECTIONED = new Set(["services", "team", "about", "features", "gallery", "reviews", "hours", "contact"]);
-  const tones = new Map<string, boolean>();
-  sections.filter((x) => SECTIONED.has(x.type)).forEach((x, i) => tones.set(x.id, L.alternate && i % 2 === 1));
+
+  // ---- Cards, icons and section grounds, by template.
+  const dark = L.hero === "band";
+  const card =
+    L.cards === "raised" ? "rounded-card bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04),0_12px_32px_-16px_rgb(0_0_0/0.18)] ring-1 ring-ink/[0.06] transition duration-300 hover:-translate-y-1 hover:shadow-[0_2px_4px_rgb(0_0_0/0.05),0_24px_48px_-20px_rgb(0_0_0/0.28)]"
+    : L.cards === "outline" ? "rounded-card border border-line bg-card transition-colors duration-300 hover:border-ink/60"
+    : "border-t border-ink/15";
+  const pad = L.cards === "open" ? "pt-6" : "p-7";
+  const tile = (Icon: typeof MapPin, big = false) => (
+    <span aria-hidden className={`flex shrink-0 items-center justify-center rounded-[calc(var(--card-radius)*0.7)] ${big ? "h-14 w-14" : "h-12 w-12"} ${dark ? "bg-accent text-on-accent" : "bg-accent-tint text-accent"}`}>
+      <Icon className={big ? "h-6 w-6" : "h-[22px] w-[22px]"} strokeWidth={1.75} />
+    </span>
+  );
+  const tintCls = L.hero === "centered" ? "bg-card" : dark ? "bg-[color-mix(in_srgb,var(--ink)_4%,var(--ground))]" : "bg-[color-mix(in_srgb,var(--accent)_6%,var(--ground))]";
+  let shown = 0;
+  /** A section's frame: its ground, title and spacing (numbered in the minimal template). */
+  const frame = (s: SiteSection, p: { title: React.ReactNode; intro?: React.ReactNode; eyebrow: string; id?: string; children: React.ReactNode; head?: "top" | "none"; wide?: boolean }) => {
+    shown++;
+    const tint = L.alternate && shown % 2 === 0;
+    const eyebrow = L.cards === "outline" ? `${String(shown).padStart(2, "0")} — ${p.eyebrow}` : p.eyebrow;
+    return (
+      <Block key={s.id} id={p.id ?? anchorOf.get(s.id)} heading={L.heading} cls={tint ? tintCls : ""} divided={!L.alternate && L.heading === "rule" && shown > 1} eyebrow={eyebrow} title={p.title} intro={p.intro} head={p.head ?? "top"}>
+        {p.children}
+      </Block>
+    );
+  };
+  /** The label of a section that draws its own title (its number is the one frame() is about to give it). */
+  const ey = (e: string) => (L.cards === "outline" ? `${String(shown + 1).padStart(2, "0")} — ${e}` : e);
+  const titleOf = (s: SiteSection & { title?: string }, fallback: string) => (edit ? words(s.id, "title", s.title ?? fallback, "Title") : (s.title ?? fallback));
+  const introOf = (s: SiteSection & { intro?: string }) => (edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro);
+
+  /** The facts under the opening, in the template's own style. */
+  const factsView = (style: SiteLayout["facts"]) => {
+    if (!facts.length) return null;
+    const item = (f: Fact, inner: React.ReactNode, cls: string) =>
+      f.href ? <a key={f.label} href={f.href} className={`${cls} transition-opacity hover:opacity-80`} {...(f.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{inner}</a> : <div key={f.label} className={cls}>{inner}</div>;
+    const label = (f: Fact, cls: string) => <span className={`block text-[12px] font-semibold uppercase tracking-[0.14em] ${cls}`}>{f.label}</span>;
+    const value = (f: Fact) => <span className={`mt-1 block text-[16px] font-semibold ${f.label === "Call" ? "num" : ""}`}>{f.value}</span>;
+    if (style === "card")
+      return (
+        <div className={`${wrap} relative z-10 -mt-14 sm:-mt-16`}>
+          <div className={`grid gap-px overflow-hidden rounded-card bg-line shadow-[0_24px_60px_-24px_rgb(0_0_0/0.3)] ring-1 ring-ink/[0.06] ${facts.length >= 4 ? "grid-cols-2 lg:grid-cols-4" : facts.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+            {facts.map((f) => item(f, <span className="flex items-center gap-4">{tile(f.Icon)}<span className="min-w-0">{label(f, "text-muted")}{value(f)}</span></span>, "bg-card px-5 py-5 sm:px-7 sm:py-6"))}
+          </div>
+        </div>
+      );
+    if (style === "strip")
+      return (
+        <div className="border-b border-line bg-accent-tint/70">
+          <div className={`${wrap} flex flex-wrap items-center justify-center gap-x-10 gap-y-3 py-5`}>
+            {facts.map((f) => item(f, <span className="flex items-center gap-2.5 text-[15px]"><f.Icon className="h-[18px] w-[18px] text-accent" strokeWidth={1.75} /><span className="text-muted">{f.label}</span><span className={`font-semibold ${f.label === "Call" ? "num" : ""}`}>{f.value}</span></span>, ""))}
+          </div>
+        </div>
+      );
+    if (style === "band")
+      return (
+        <div className="relative border-t border-white/10">
+          <div className={`${wrap} grid grid-cols-2 lg:grid-cols-4`}>
+            {facts.map((f, i) => item(f, <>{label(f, "text-white/50")}{value(f)}</>, `py-6 ${i % 2 ? "pl-6" : ""} ${i ? "lg:border-l lg:border-white/10 lg:pl-8" : ""}`))}
+          </div>
+        </div>
+      );
+    // line
+    return (
+      <div className={`grid border-y border-line ${facts.length >= 4 ? "grid-cols-2 md:grid-cols-4" : facts.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+        {facts.map((f, i) => item(f, <>{label(f, "text-muted")}{value(f)}</>, `py-5 pr-4 ${i ? "md:border-l md:border-line md:pl-6" : ""}`))}
+      </div>
+    );
+  };
 
   /** One section as visitors see it (null when it has nothing to show). */
   const section = (s: SiteSection): React.ReactNode => {
@@ -106,79 +243,121 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
         const sub = s.subtitle || edit ? words(s.id, "subtitle", s.subtitle, "A line about what you do") : null;
         // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
         const photo = (cls: string) => <img src={pic} alt="" className={cls} />;
-        const dots = { backgroundImage: "radial-gradient(color-mix(in srgb, var(--on-accent) 16%, transparent) 1px, transparent 1.5px)", backgroundSize: "16px 16px" };
+        const dots = { backgroundImage: "radial-gradient(color-mix(in srgb, var(--on-accent) 16%, transparent) 1px, transparent 1.5px)", backgroundSize: "18px 18px" };
+        const main = s.cta;
+        const chip = (onDark: boolean) =>
+          city ? (
+            <span className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[13px] font-medium ${onDark ? "border border-white/20 bg-white/10 text-white backdrop-blur-md" : "border border-line bg-card text-ink"}`}>
+              <span className="h-1.5 w-1.5 rounded-full bg-accent" /> {city}
+            </span>
+          ) : null;
+
         if (L.hero === "split")
           return (
-            <header key={s.id} className="border-b border-line">
-              <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-12 sm:px-6 md:grid-cols-[1.1fr_1fr] md:gap-12 md:py-20">
-                <div>
-                  <h1 className="text-[40px] font-semibold leading-[1.02] tracking-[-0.035em] sm:text-[60px]">{title}</h1>
-                  {sub && <p className="mt-4 max-w-lg text-lg text-muted">{sub}</p>}
-                  <div className="mt-8 flex flex-wrap gap-2.5">{cta(s.cta)}{directions(false)}</div>
+            <header key={s.id} className="relative overflow-hidden">
+              <div className={`${wrap} grid items-center gap-12 py-14 md:grid-cols-[1.08fr_1fr] md:py-20 lg:gap-20`}>
+                <div className="sv-rise">
+                  {city && <p className="mb-6 text-[13px] font-semibold uppercase tracking-[0.2em] text-muted">{city}</p>}
+                  <h1 className="sv-h text-[44px] leading-[0.98] sm:text-[64px] lg:text-[78px]">{title}</h1>
+                  {sub && <p className="mt-6 max-w-lg text-lg leading-relaxed text-muted sm:text-xl">{sub}</p>}
+                  <div className="mt-9 flex flex-wrap gap-3">{cta(main)}{second(false, main)}</div>
+                  <div className="mt-12">{factsView("line")}</div>
                 </div>
-                {pic ? (
-                  photo("aspect-[4/5] max-h-[560px] w-full rounded-card object-cover")
-                ) : (
-                  <div className="flex aspect-[4/5] max-h-[560px] w-full items-center justify-center rounded-card bg-accent text-[72px] font-semibold tracking-[-0.04em] text-on-accent" style={dots}>{initials(b.name)}</div>
-                )}
+                <div className="sv-rise-2 relative">
+                  <div aria-hidden className="absolute -right-4 -top-4 h-full w-full rounded-card bg-accent-tint sm:-right-6 sm:-top-6" />
+                  {pic ? (
+                    photo("relative aspect-[4/5] max-h-[640px] w-full rounded-card object-cover")
+                  ) : (
+                    <div className="relative flex aspect-[4/5] max-h-[640px] w-full items-center justify-center rounded-card bg-accent text-[80px] font-semibold tracking-[-0.04em] text-on-accent" style={dots}>{initials(b.name)}</div>
+                  )}
+                  {(bookHref || phoneHref) && (
+                    <div className="absolute -bottom-5 left-5 flex items-center gap-3 rounded-card border border-line bg-card px-4 py-3 shadow-[0_16px_40px_-16px_rgb(0_0_0/0.3)]">
+                      {tile(bookHref ? CalendarCheck : Phone)}
+                      <span className="pr-2">
+                        <span className="block text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">{bookHref ? "Book online" : "Call us"}</span>
+                        <span className={`block text-[15px] font-semibold ${bookHref ? "" : "num"}`}>{bookHref ? "Any time, day or night" : b.phone}</span>
+                      </span>
+                    </div>
+                  )}
+                </div>
               </div>
             </header>
           );
+
         if (L.hero === "centered")
           return (
-            <header key={s.id} className="relative overflow-hidden">
-              {pic ? photo("absolute inset-0 h-full w-full object-cover") : <div className="absolute inset-0 bg-accent-tint" />}
-              {pic && <div className="absolute inset-0 bg-black/45" />}
-              <div className={`relative mx-auto flex min-h-[64vh] max-w-3xl flex-col items-center justify-center px-4 py-24 text-center ${pic ? "text-white" : "text-ink"}`}>
-                <span aria-hidden className={`mb-6 h-px w-14 ${pic ? "bg-white/70" : "bg-accent"}`} />
-                <h1 className="text-[40px] font-medium leading-[1.08] tracking-[-0.02em] sm:text-[60px]">{title}</h1>
-                {sub && <p className={`mt-4 max-w-xl text-lg ${pic ? "text-white/85" : "text-muted"}`}>{sub}</p>}
-                <div className="mt-8 flex flex-wrap justify-center gap-2.5">{cta(s.cta, !!pic)}{directions(!!pic)}</div>
-              </div>
-            </header>
+            <div key={s.id}>
+              <header className={`relative isolate overflow-hidden ${pic ? "text-white" : "bg-accent-tint text-ink"}`}>
+                {pic && photo("absolute inset-0 -z-10 h-full w-full object-cover")}
+                {pic && <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_center,rgb(0_0_0/0.38),rgb(0_0_0/0.68))]" />}
+                <div className="sv-rise mx-auto flex min-h-[580px] max-w-4xl flex-col items-center justify-center px-5 py-28 text-center md:min-h-[min(80vh,760px)]">
+                  {city && (
+                    <span className={`flex items-center gap-3 text-[13px] font-medium uppercase tracking-[0.24em] ${pic ? "text-white/85" : "text-muted"}`}>
+                      <span className={`h-px w-8 ${pic ? "bg-white/60" : "bg-accent"}`} />{city}<span className={`h-px w-8 ${pic ? "bg-white/60" : "bg-accent"}`} />
+                    </span>
+                  )}
+                  <h1 className="sv-h mt-6 text-[44px] leading-[1.04] sm:text-[64px] lg:text-[76px]">{title}</h1>
+                  {sub && <p className={`mt-6 max-w-xl text-lg leading-relaxed sm:text-xl ${pic ? "text-white/85" : "text-muted"}`}>{sub}</p>}
+                  <div className="mt-10 flex flex-wrap justify-center gap-3">{cta(main)}{second(!!pic, main)}</div>
+                </div>
+              </header>
+              {factsView("strip")}
+            </div>
           );
+
         if (L.hero === "type")
           return (
-            <header key={s.id} className="mx-auto max-w-6xl px-4 pb-6 pt-16 sm:px-6 sm:pt-24">
-              <h1 className="max-w-5xl text-[46px] font-semibold leading-[0.98] tracking-[-0.045em] sm:text-[84px]">{title}</h1>
-              <div className="mt-8 flex flex-wrap items-end justify-between gap-6 border-t border-line pt-6">
-                {sub ? <p className="max-w-md text-lg text-muted">{sub}</p> : <span />}
-                <div className="flex flex-wrap gap-2.5">{cta(s.cta)}{directions(false)}</div>
+            <header key={s.id} className={`${wrap} pt-14 sm:pt-20`}>
+              <div className="sv-rise">
+                <p className="flex items-center gap-3 text-[13px] font-medium uppercase tracking-[0.22em] text-muted"><span className="h-px w-10 bg-ink/40" />{city ?? b.name}</p>
+                <h1 className="sv-h mt-7 max-w-[16ch] text-[48px] leading-[0.98] sm:text-[80px] lg:text-[100px]">{title}</h1>
+                <div className="mt-10 grid items-end gap-8 md:grid-cols-[minmax(0,1fr)_auto]">
+                  {sub ? <p className="max-w-xl text-lg leading-relaxed text-muted sm:text-xl">{sub}</p> : <span />}
+                  <div className="flex flex-wrap gap-3">{cta(main)}{second(false, main)}</div>
+                </div>
               </div>
-              {pic && photo("mt-10 aspect-[16/9] w-full rounded-card object-cover sm:aspect-[21/9]")}
+              {pic && <div className="sv-rise-2 mt-14 overflow-hidden rounded-card">{photo("aspect-[4/3] w-full object-cover sm:aspect-[21/9]")}</div>}
+              <div className="mt-2">{factsView("line")}</div>
             </header>
           );
+
         if (L.hero === "band")
           return (
-            <header key={s.id} className="relative overflow-hidden bg-ink text-ground">
-              {pic && photo("absolute inset-y-0 right-0 h-full w-full object-cover opacity-35 md:w-1/2 md:opacity-100")}
-              {pic && <div className="absolute inset-0 hidden bg-gradient-to-r from-ink via-ink/70 to-transparent md:block" />}
-              <div className="relative mx-auto flex min-h-[60vh] max-w-6xl flex-col justify-center px-4 py-20 sm:px-6">
-                <span aria-hidden className="mb-7 h-1.5 w-16 bg-accent" />
-                <h1 className="max-w-2xl text-[42px] font-semibold leading-[1.02] tracking-[-0.035em] sm:text-[64px]">{title}</h1>
-                {sub && <p className="mt-4 max-w-lg text-lg opacity-75">{sub}</p>}
-                <div className="mt-8 flex flex-wrap gap-2.5">{cta(s.cta)}{directions(true)}</div>
+            <header key={s.id} className="relative isolate overflow-hidden bg-ink text-white">
+              {pic && photo("absolute inset-y-0 right-0 -z-20 h-full w-full object-cover md:w-[58%]")}
+              {pic && <div className="absolute inset-0 -z-10 bg-ink/75 md:bg-transparent md:bg-[linear-gradient(90deg,var(--ink)_0%,var(--ink)_42%,color-mix(in_srgb,var(--ink)_70%,transparent)_62%,color-mix(in_srgb,var(--ink)_15%,transparent)_100%)]" />}
+              <div aria-hidden className="absolute -left-40 top-1/4 -z-10 h-[520px] w-[520px] rounded-full bg-accent opacity-25 blur-[120px]" />
+              <div className={`${wrap} sv-rise flex min-h-[600px] flex-col justify-center py-28 md:min-h-[min(80vh,760px)]`}>
+                <div>{chip(true)}</div>
+                <h1 className="sv-h mt-7 max-w-[14ch] text-[46px] leading-[0.98] sm:text-[68px] lg:text-[84px]">{title}</h1>
+                {sub && <p className="mt-6 max-w-lg text-lg leading-relaxed text-white/70 sm:text-xl">{sub}</p>}
+                <div className="mt-10 flex flex-wrap gap-3">{cta(main)}{second(true, main)}</div>
               </div>
+              {factsView("band")}
             </header>
           );
+
+        // photo: a full-width photo, words over a soft shade, the facts on a floating card.
         return (
-          <header key={s.id} className="relative overflow-hidden">
-            {pic ? photo("absolute inset-0 h-full w-full object-cover") : <div className="absolute inset-0 bg-accent" style={dots} />}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-black/0" />
-            <div className="relative mx-auto flex min-h-[58vh] max-w-6xl flex-col justify-end px-4 pb-12 pt-24 text-white sm:px-6 sm:pb-16">
-              <h1 className="max-w-3xl text-[38px] font-semibold leading-[1.05] tracking-[-0.03em] sm:text-[56px]">{title}</h1>
-              {sub && <p className="mt-3 max-w-xl text-base text-white/85 sm:text-lg">{sub}</p>}
-              <div className="mt-7 flex flex-wrap gap-2.5">
-                {cta(s.cta, true)}
-                {directions(true)}
+          <div key={s.id}>
+            <header className="relative isolate overflow-hidden bg-ink text-white">
+              {pic ? photo("absolute inset-0 -z-10 h-full w-full object-cover") : <div className="absolute inset-0 -z-10 bg-accent" style={dots} />}
+              {pic && <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgb(0_0_0/0.72)_0%,rgb(0_0_0/0.48)_45%,rgb(0_0_0/0.08)_100%)]" />}
+              {pic && <div className="absolute inset-x-0 bottom-0 -z-10 h-1/2 bg-gradient-to-t from-black/55 to-transparent" />}
+              <div className={`${wrap} sv-rise flex min-h-[620px] flex-col justify-center pb-32 pt-32 md:min-h-[min(88vh,820px)]`}>
+                <div>{chip(true)}</div>
+                <h1 className="sv-h mt-6 max-w-[15ch] text-[44px] leading-[1.02] sm:text-[64px] lg:text-[76px]">{title}</h1>
+                {sub && <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/80 sm:text-xl">{sub}</p>}
+                <div className="mt-10 flex flex-wrap gap-3">{cta(main)}{second(true, main)}</div>
               </div>
-            </div>
-          </header>
+            </header>
+            {factsView("card")}
+          </div>
         );
       }
       case "banner":
         return (
-          <div key={s.id} className={`border-b border-line px-4 py-2.5 text-center text-sm font-medium ${s.tone === "amber" ? "bg-amber-50 text-amber-900" : s.tone === "neutral" ? "bg-card text-ink" : "bg-accent text-on-accent"}`}>
+          <div key={s.id} className={`px-4 py-3 text-center text-sm font-medium ${s.tone === "amber" ? "bg-amber-50 text-amber-900" : s.tone === "neutral" ? "border-b border-line bg-card text-ink" : "bg-accent text-on-accent"}`}>
             {words(s.id, "text", s.text, "A special or a notice")}
           </div>
         );
@@ -190,280 +369,444 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
         const groupTitle = (g: string, cls: string) => g && groups.length > 1 && <h3 className={cls}>{g}</h3>;
         // Rows are numbered down the page, across groups.
         const number = new Map(groups.flatMap(inGroup).map((x, i) => [x.id, String(i + 1).padStart(2, "0")]));
-        return (
-          <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} id="services" title={edit ? words(s.id, "title", s.title ?? "Services", "Title") : (s.title ?? "Services")} intro={edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro}>
-            {L.services === "menu" ? (
-              <div className="mx-auto max-w-3xl space-y-10">
-                {groups.map((g) => (
-                  <div key={g || "all"}>
-                    {groupTitle(g, "mb-3 text-center text-[13px] font-semibold uppercase tracking-[0.14em] text-accent")}
-                    <ul className="divide-y divide-line">
-                      {inGroup(g).map((x) => (
-                        <li key={x.id} className="py-4">
-                          <div className="flex items-baseline gap-3">
-                            <span className="text-[17px] font-medium">{x.name}</span>
-                            <span aria-hidden className="flex-1 translate-y-[-4px] border-b border-dotted border-line" />
-                            <span className="shrink-0 font-medium">{price(x)}</span>
-                          </div>
-                          {x.description && <p className="mt-1 text-[14px] text-muted">{x.description}</p>}
-                          <p className="mt-1 text-[13px] text-muted"><span className="num">{x.durationMin} min</span></p>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            ) : L.services === "rows" ? (
-              <div className="space-y-10">
-                {groups.map((g) => (
-                  <div key={g || "all"}>
-                    {groupTitle(g, "mb-3 text-[13px] font-semibold uppercase tracking-[0.12em] text-muted")}
-                    <ol className="border-t border-line">
-                      {inGroup(g).map((x) => (
-                        <li key={x.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-5 border-b border-line py-5">
-                          <span className="num text-[13px] text-faint">{number.get(x.id)}</span>
-                          <div className="min-w-0">
-                            <p className="text-[19px] font-semibold tracking-[-0.015em] sm:text-[22px]">{x.name}</p>
-                            {x.description && <p className="mt-1 max-w-xl text-[14px] text-muted">{x.description}</p>}
-                          </div>
-                          <div className="text-right">
-                            <p className="font-medium">{price(x)}</p>
-                            <p className="num mt-0.5 text-[13px] text-muted">{x.durationMin} min</p>
-                          </div>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="space-y-8">
-                {groups.map((g) => (
-                  <div key={g || "all"}>
-                    {groupTitle(g, "mb-3 text-[15px] font-semibold")}
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {inGroup(g).map((x) => {
-                        const Icon = iconFor(x.name);
-                        return (
-                          <div key={x.id} className="card flex gap-3.5 p-4">
-                            {x.photo && photos[x.photo] ? (
-                              // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                              <img src={photos[x.photo]} alt={x.name} className="h-14 w-14 shrink-0 rounded-lg object-cover" />
-                            ) : (
-                              <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-accent-tint text-accent"><Icon className="h-6 w-6" strokeWidth={1.75} /></span>
-                            )}
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-baseline justify-between gap-3">
-                                <p className="text-[15px] font-semibold leading-snug">{x.name}</p>
-                                {price(x) && <p className="shrink-0 font-medium">{price(x)}</p>}
-                              </div>
-                              {x.description && <p className="mt-1 text-[13px] text-muted">{x.description}</p>}
-                              <p className="mt-1.5 flex items-center gap-1 text-[13px] text-muted"><Clock className="h-3.5 w-3.5" /> <span className="num">{x.durationMin} min</span></p>
+        const linkOr = (key: string, cls: string, inner: React.ReactNode) => (bookHref && !edit ? <a key={key} href={bookHref} className={cls}>{inner}</a> : <div key={key} className={cls}>{inner}</div>);
+        return frame(s, {
+          id: "services",
+          eyebrow: "Services",
+          title: titleOf(s, "Services"),
+          intro: introOf(s),
+          children: (
+            <>
+              {L.services === "menu" ? (
+                <div className={`mx-auto max-w-3xl space-y-12 ${L.cards === "raised" ? `${card} !translate-y-0 px-6 py-8 sm:px-12 sm:py-12` : ""}`}>
+                  {groups.map((g) => (
+                    <div key={g || "all"}>
+                      {groupTitle(g, "mb-4 text-center text-[13px] font-semibold uppercase tracking-[0.18em] text-accent")}
+                      <ul className="divide-y divide-line">
+                        {inGroup(g).map((x) => (
+                          <li key={x.id} className="py-5 first:pt-0 last:pb-0">
+                            <div className="flex items-baseline gap-3">
+                              <span className="sv-hf text-[19px] font-medium">{x.name}</span>
+                              <span aria-hidden className="flex-1 translate-y-[-5px] border-b border-dotted border-ink/25" />
+                              <span className="shrink-0 text-[17px] font-semibold">{price(x)}</span>
                             </div>
-                          </div>
-                        );
-                      })}
+                            <p className="mt-1.5 text-[14px] text-muted">{x.description && <>{x.description} · </>}<span className="num">{x.durationMin} min</span></p>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-            {bookHref && <div className={`mt-6 ${L.services === "menu" ? "text-center" : ""}`}>{cta("book")}</div>}
-          </SectionBlock>
-        );
+                  ))}
+                </div>
+              ) : L.services === "rows" ? (
+                <div className="space-y-12">
+                  {groups.map((g) => (
+                    <div key={g || "all"}>
+                      {groupTitle(g, "mb-4 text-[13px] font-semibold uppercase tracking-[0.16em] text-muted")}
+                      <div className="border-t border-ink/15">
+                        {inGroup(g).map((x) =>
+                          linkOr(
+                            x.id,
+                            "group grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-5 border-b border-ink/15 py-6 transition-colors hover:bg-ink/[0.025] sm:gap-x-8 sm:px-2",
+                            <>
+                              <span className="num text-[13px] text-faint">{number.get(x.id)}</span>
+                              <div className="min-w-0">
+                                <p className="sv-h text-[22px] leading-tight sm:text-[28px]">{x.name}</p>
+                                {x.description && <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-muted">{x.description}</p>}
+                              </div>
+                              <div className="flex items-center gap-4 text-right">
+                                <div>
+                                  <p className="text-[17px] font-semibold">{price(x)}</p>
+                                  <p className="num mt-0.5 text-[13px] text-muted">{x.durationMin} min</p>
+                                </div>
+                                {bookHref && <ArrowUpRight className="hidden h-5 w-5 text-muted transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent sm:block" />}
+                              </div>
+                            </>,
+                          ),
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-10">
+                  {groups.map((g) => (
+                    <div key={g || "all"}>
+                      {groupTitle(g, "mb-4 text-[13px] font-semibold uppercase tracking-[0.16em] text-muted")}
+                      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                        {inGroup(g).map((x) =>
+                          linkOr(
+                            x.id,
+                            `group flex flex-col overflow-hidden ${card}`,
+                            <>
+                              {x.photo && photos[x.photo] ? (
+                                <div className="overflow-hidden">
+                                  {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
+                                  <img src={photos[x.photo]} alt={x.name} className="aspect-[16/10] w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
+                                </div>
+                              ) : (
+                                <div className="px-7 pt-7">{tile(siteIcon(x.name, x.description ?? ""))}</div>
+                              )}
+                              <div className="flex flex-1 flex-col p-7 pt-5">
+                                <p className="text-[19px] font-semibold leading-snug tracking-[-0.01em]">{x.name}</p>
+                                {x.description && <p className="mt-2 line-clamp-3 text-[15px] leading-relaxed text-muted">{x.description}</p>}
+                                <div className="mt-auto flex items-center justify-between gap-3 pt-6 text-[14px]">
+                                  <span className="flex items-center gap-3">
+                                    {price(x) && <span className="text-[16px] font-semibold">{price(x)}</span>}
+                                    <span className="flex items-center gap-1 text-muted"><Clock className="h-3.5 w-3.5" /> <span className="num">{x.durationMin} min</span></span>
+                                  </span>
+                                  {bookHref && <span className="flex items-center gap-1 font-semibold text-accent">Book <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" /></span>}
+                                </div>
+                              </div>
+                            </>,
+                          ),
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {bookHref && <div className={`mt-12 ${L.services === "menu" ? "text-center" : ""}`}>{cta("book")}</div>}
+            </>
+          ),
+        });
       }
       case "team": {
         const people = catalog?.practitioners ?? [];
         if (!people.length) return null;
-        return (
-          <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} title={edit ? words(s.id, "title", s.title ?? "Our team", "Title") : (s.title ?? "Our team")} intro={edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro}>
-            {L.team === "round" ? (
-              <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-4">
+        return frame(s, {
+          eyebrow: "Team",
+          title: titleOf(s, "Our team"),
+          intro: introOf(s),
+          children:
+            L.team === "round" ? (
+              <div className="flex flex-wrap justify-center gap-x-12 gap-y-10">
                 {people.map((p) => (
-                  <div key={p.id} className="text-center">
+                  <div key={p.id} className="w-36 text-center sm:w-44">
                     {p.photo && photos[p.photo] ? (
                       // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                      <img src={photos[p.photo]} alt={p.name} className="mx-auto aspect-square w-28 rounded-full object-cover sm:w-36" />
+                      <img src={photos[p.photo]} alt={p.name} className="mx-auto aspect-square w-full rounded-full object-cover shadow-[0_16px_40px_-20px_rgb(0_0_0/0.4)] ring-4 ring-card" />
                     ) : (
-                      <div className="mx-auto flex aspect-square w-28 items-center justify-center rounded-full bg-accent-tint text-3xl font-semibold tracking-[-0.02em] text-accent sm:w-36">{initials(p.name)}</div>
+                      <div className="sv-hf mx-auto flex aspect-square w-full items-center justify-center rounded-full bg-accent-tint text-4xl text-accent ring-4 ring-card">{initials(p.name)}</div>
                     )}
-                    <p className="mt-3 text-[15px] font-semibold">{p.name}</p>
+                    <p className="sv-hf mt-4 text-[18px] font-medium">{p.name}</p>
                   </div>
                 ))}
               </div>
             ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {people.map((p) => (
-                <div key={p.id} className="card overflow-hidden text-center">
-                  {p.photo && photos[p.photo] ? (
-                    // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                    <img src={photos[p.photo]} alt={p.name} className="aspect-square w-full object-cover" />
-                  ) : (
-                    <div className="flex aspect-square w-full items-center justify-center border-b border-line bg-accent-tint text-3xl font-semibold tracking-[-0.02em] text-accent">{initials(p.name)}</div>
-                  )}
-                  <p className="px-4 py-3 text-sm font-semibold">{p.name}</p>
-                </div>
-              ))}
-            </div>
-            )}
-          </SectionBlock>
-        );
+              <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4">
+                {people.map((p) => (
+                  <div key={p.id} className="group">
+                    <div className="overflow-hidden rounded-card bg-accent-tint">
+                      {p.photo && photos[p.photo] ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+                        <img src={photos[p.photo]} alt={p.name} className="aspect-[4/5] w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]" />
+                      ) : (
+                        <div className="sv-hf flex aspect-[4/5] w-full items-center justify-center text-5xl text-accent">{initials(p.name)}</div>
+                      )}
+                    </div>
+                    <p className="mt-4 text-[17px] font-semibold tracking-[-0.01em]">{p.name}</p>
+                  </div>
+                ))}
+              </div>
+            ),
+        });
       }
       case "about": {
         const pic = img(s.image);
-        return (
-          <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} title={edit ? words(s.id, "title", s.title ?? "About us", "Title") : (s.title ?? "About us")}>
-            <div className={`grid items-center gap-8 ${pic ? "md:grid-cols-2" : ""}`}>
-              <p className="whitespace-pre-line text-[17px] leading-relaxed text-muted">{words(s.id, "text", s.text, "Tell people about your business", true)}</p>
-              {pic && (
-                // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                <img src={pic} alt={photoAlt(s.image?.name, `${s.title ?? "About"} ${b.name}`)} className="aspect-[4/3] w-full rounded-card border border-line object-cover" />
-              )}
+        const text = <p className="whitespace-pre-line text-[17px] leading-[1.75] text-ink/75 sm:text-[19px]">{words(s.id, "text", s.text, "Tell people about your business", true)}</p>;
+        if (!pic) return frame(s, { eyebrow: "About", title: titleOf(s, "About us"), children: <div className="max-w-3xl">{text}</div> });
+        return frame(s, {
+          eyebrow: "About",
+          title: titleOf(s, "About us"),
+          head: "none",
+          children: (
+            <div className="grid items-center gap-12 md:grid-cols-2 lg:gap-20">
+              <div className={L.alternate ? "md:order-2" : ""}>
+                <Head eyebrow={ey("About")} title={titleOf(s, "About us")} heading={L.heading === "center" || L.heading === "split" ? "left" : L.heading} />
+                <div className="mt-6">{text}</div>
+                {(bookHref || contact) && <div className="mt-9">{cta(bookHref ? "book" : "contact", "solid")}</div>}
+              </div>
+              <div className="relative">
+                {L.cards === "raised" && <div aria-hidden className={`absolute -bottom-5 h-full w-full rounded-card bg-accent-tint ${L.alternate ? "-left-5" : "-right-5"}`} />}
+                {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
+                <img src={pic} alt={photoAlt(s.image?.name, `${s.title ?? "About"} ${b.name}`)} className="relative aspect-[4/5] w-full rounded-card object-cover sm:aspect-[5/4]" />
+              </div>
             </div>
-          </SectionBlock>
-        );
+          ),
+        });
       }
       case "gallery": {
         const pics = s.images.map((im, i) => ({ url: img(im), alt: photoAlt(im.name, `${s.title ?? "Our work"} at ${b.name}, photo ${i + 1}`) })).filter((x): x is { url: string; alt: string } => !!x.url);
         if (!pics.length) return null;
-        return (
-          <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} title={edit ? words(s.id, "title", s.title ?? "Our work", "Title") : (s.title ?? "Our work")}>
-            {pics.length === 4 ? (
-              // Four photos sit in an even row (a large first photo would leave a gap).
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-                {pics.map((p, i) => (
-                  // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                  <img key={i} src={p.url} alt={p.alt} loading="lazy" className="aspect-[4/5] w-full rounded-card object-cover" />
-                ))}
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-                {pics.map((p, i) => (
-                  // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                  <img key={i} src={p.url} alt={p.alt} loading="lazy" className={`w-full rounded-card object-cover ${i === 0 ? "col-span-2 row-span-2 aspect-square" : "aspect-square"}`} />
-                ))}
-              </div>
-            )}
-          </SectionBlock>
+        const shot = (p: { url: string; alt: string }, i: number, cls: string) => (
+          <div key={i} className={`group overflow-hidden rounded-card ${cls}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
+            <img src={p.url} alt={p.alt} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.05]" />
+          </div>
         );
+        return frame(s, {
+          eyebrow: "Gallery",
+          title: titleOf(s, "Our work"),
+          children:
+            pics.length >= 5 ? (
+              // A large first photo with the rest around it.
+              <div className="grid auto-rows-[160px] grid-cols-2 gap-3 sm:auto-rows-[220px] md:grid-cols-4 md:gap-4">
+                {pics.slice(0, 7).map((p, i) => shot(p, i, i === 0 ? "col-span-2 row-span-2" : ""))}
+              </div>
+            ) : pics.length === 4 ? (
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">{pics.map((p, i) => shot(p, i, `aspect-[4/5] ${i % 2 ? "md:mt-10" : ""}`))}</div>
+            ) : (
+              <div className={`grid gap-3 md:gap-4 ${pics.length === 1 ? "" : pics.length === 2 ? "grid-cols-2" : "grid-cols-2 md:grid-cols-3"}`}>
+                {pics.map((p, i) => shot(p, i, pics.length === 1 ? "aspect-[21/9]" : pics.length === 3 && i === 0 ? "col-span-2 aspect-[4/3] md:col-span-1 md:aspect-[4/5]" : "aspect-[4/5]"))}
+              </div>
+            ),
+        });
       }
       case "features": {
         const items = s.items.filter((x) => edit || x.title.trim() || x.text.trim());
         // A section with words but no points (where the business works) shows just its title and line.
         if (!items.length && !s.intro?.trim()) return null;
         const fallback = s.questions ? "Questions people ask" : s.numbered ? "How it works" : "What to expect";
-        return (
-          <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} title={edit ? words(s.id, "title", s.title ?? fallback, "Title") : (s.title ?? fallback)} intro={edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro}>
-            {!items.length ? null : s.questions ? (
-              <dl className="max-w-3xl divide-y divide-line border-y border-line">
+        const eyebrow = EYEBROW[s.id] ?? (s.questions ? "FAQ" : s.numbered ? "How it works" : "Why us");
+        const t = (i: number, x: { title: string }, ph: string) => words(s.id, `item.${i}.title`, x.title, ph);
+        const d = (i: number, x: { text: string }, ph: string) => words(s.id, `item.${i}.text`, x.text, ph, true);
+        if (!items.length)
+          return frame(s, {
+            eyebrow,
+            title: titleOf(s, fallback),
+            intro: introOf(s),
+            children: city ? (
+              <span className={`inline-flex items-center gap-3 ${L.cards === "open" ? "" : `${card} !translate-y-0 px-5 py-4`}`}>
+                {tile(MapPin)}
+                <span>
+                  <span className="block text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">Based in</span>
+                  <span className="block text-[17px] font-semibold">{city}</span>
+                </span>
+              </span>
+            ) : null,
+          });
+        if (s.questions)
+          return frame(s, {
+            eyebrow,
+            title: titleOf(s, fallback),
+            head: "none",
+            children: (
+              <div className="grid gap-12 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-20">
+                <div>
+                  <Head eyebrow={ey(eyebrow)} title={titleOf(s, fallback)} intro={introOf(s)} heading={L.heading === "center" || L.heading === "split" ? "left" : L.heading} />
+                  {contact && (
+                    <p className="mt-8 text-[15px] text-muted">
+                      Something else on your mind?{" "}
+                      <a href="#contact" className="font-semibold text-accent underline-offset-4 hover:underline">{quote ? "Ask us" : "Get in touch"}</a>
+                    </p>
+                  )}
+                </div>
+                <div className="border-t border-ink/15">
+                  {items.map((x, i) =>
+                    edit ? (
+                      <div key={i} className="border-b border-ink/15 py-6">
+                        <p className="text-[18px] font-semibold">{t(i, x, "A question")}</p>
+                        <div className="mt-2 text-[16px] leading-relaxed text-muted">{d(i, x, "The answer")}</div>
+                      </div>
+                    ) : (
+                      <details key={i} className="group border-b border-ink/15" {...(i === 0 ? { open: true } : {})}>
+                        <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-6 text-[18px] font-semibold tracking-[-0.01em] [&::-webkit-details-marker]:hidden">
+                          {x.title}
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line transition-transform duration-300 group-open:rotate-45 group-open:border-accent group-open:text-accent"><Plus className="h-4 w-4" /></span>
+                        </summary>
+                        <p className="-mt-1 max-w-2xl pb-6 pr-12 text-[16px] leading-relaxed text-muted">{x.text}</p>
+                      </details>
+                    ),
+                  )}
+                </div>
+              </div>
+            ),
+          });
+        if (s.numbered)
+          return frame(s, {
+            eyebrow,
+            title: titleOf(s, fallback),
+            intro: introOf(s),
+            children: (
+              <ol className={`grid gap-10 ${items.length >= 4 ? "sm:grid-cols-2 lg:grid-cols-4" : items.length === 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
                 {items.map((x, i) => (
-                  <div key={i} className="py-5">
-                    <dt className="text-[17px] font-semibold tracking-[-0.01em]">{words(s.id, `item.${i}.title`, x.title, "A question")}</dt>
-                    <dd className="mt-1.5 text-[15px] leading-relaxed text-muted">{words(s.id, `item.${i}.text`, x.text, "The answer", true)}</dd>
-                  </div>
-                ))}
-              </dl>
-            ) : s.numbered ? (
-              <ol className={`grid gap-8 ${items.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
-                {items.map((x, i) => (
-                  <li key={i} className="border-t-2 border-accent pt-5">
-                    <span className="num text-[13px] font-semibold tracking-[0.12em] text-accent">{String(i + 1).padStart(2, "0")}</span>
-                    <p className="mt-2 text-[19px] font-semibold tracking-[-0.015em]">{words(s.id, `item.${i}.title`, x.title, "A step")}</p>
-                    <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{words(s.id, `item.${i}.text`, x.text, "What happens", true)}</p>
+                  <li key={i} className="relative">
+                    <div className="flex items-center gap-4">
+                      <span className={`sv-h flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-[22px] ${dark ? "bg-accent text-on-accent" : "bg-accent-tint text-accent"}`}>{i + 1}</span>
+                      {i < items.length - 1 && <span aria-hidden className="hidden h-px flex-1 bg-gradient-to-r from-accent/50 to-transparent md:block" />}
+                    </div>
+                    <p className="mt-6 text-[20px] font-semibold tracking-[-0.015em]">{t(i, x, "A step")}</p>
+                    <div className="mt-2 text-[16px] leading-relaxed text-muted">{d(i, x, "What happens")}</div>
                   </li>
                 ))}
               </ol>
-            ) : (
-              <div className={`grid gap-4 ${items.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
-                {items.map((x, i) => (
-                  <div key={i} className="card p-6">
-                    <span aria-hidden className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-tint text-accent"><Check className="h-4 w-4" /></span>
-                    <p className="mt-4 text-[17px] font-semibold tracking-[-0.01em]">{words(s.id, `item.${i}.title`, x.title, "A point")}</p>
-                    <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{words(s.id, `item.${i}.text`, x.text, "A sentence about it", true)}</p>
+            ),
+          });
+        // Many short points (reasons people come): a compact list; a few: full cards.
+        const many = items.length >= 5;
+        return frame(s, {
+          eyebrow,
+          title: titleOf(s, fallback),
+          intro: introOf(s),
+          children: many ? (
+            <div className="grid gap-x-10 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+              {items.map((x, i) => {
+                const Icon = siteIcon(x.title, x.text);
+                return (
+                  <div key={i} className="flex gap-4 border-t border-ink/10 py-6">
+                    <Icon aria-hidden className="mt-0.5 h-6 w-6 shrink-0 text-accent" strokeWidth={1.75} />
+                    <div className="min-w-0">
+                      <p className="text-[17px] font-semibold tracking-[-0.01em]">{t(i, x, "A point")}</p>
+                      <div className="mt-1.5 text-[15px] leading-relaxed text-muted">{d(i, x, "A sentence about it")}</div>
+                    </div>
                   </div>
-                ))}
-              </div>
-            )}
-          </SectionBlock>
-        );
+                );
+              })}
+            </div>
+          ) : (
+            <div className={`grid gap-5 ${items.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2"} ${items.length === 4 ? "lg:grid-cols-4" : ""}`}>
+              {items.map((x, i) => (
+                <div key={i} className={`${card} ${pad}`}>
+                  {tile(siteIcon(x.title, x.text))}
+                  <p className="mt-6 text-[19px] font-semibold tracking-[-0.015em]">{t(i, x, "A point")}</p>
+                  <div className="mt-2 text-[15px] leading-relaxed text-muted">{d(i, x, "A sentence about it")}</div>
+                </div>
+              ))}
+            </div>
+          ),
+        });
       }
       case "cta": {
-        const button = cta(s.cta, true);
-        if (!button && !edit) return null;
         const pic = img(s.image);
+        const inset = L.cards === "raised";
+        // On a photo or a dark ground the main button keeps the accent; on the accent it turns white.
+        const onAccent = !pic && inset;
+        const button = cta(s.cta, onAccent ? "light" : "solid");
+        if (!button && !edit) return null;
         const title = edit ? words(s.id, "title", s.title ?? "Ready when you are", "Title") : (s.title ?? "Ready when you are");
         const text = s.text || edit ? words(s.id, "text", s.text, "A line under the title (optional)") : null;
-        return (
-          <section key={s.id} className={`relative overflow-hidden ${pic ? "bg-ink text-white" : "bg-accent text-on-accent"}`}>
+        const inner = (
+          <div className={`relative isolate overflow-hidden ${inset ? "rounded-[calc(var(--card-radius)*1.4)]" : ""} ${pic ? "bg-ink text-white" : onAccent ? "bg-accent text-on-accent" : "bg-ink text-white"}`}>
             {pic && (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
-                <img src={pic} alt="" className="absolute inset-0 h-full w-full object-cover" />
-                <div className="absolute inset-0 bg-black/55" />
+                <img src={pic} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" />
+                <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgb(0_0_0/0.78),rgb(0_0_0/0.45))]" />
               </>
             )}
-            <div className="relative mx-auto flex max-w-3xl flex-col items-center px-4 py-16 text-center sm:px-6 sm:py-20">
-              <h2 className="text-[30px] font-semibold tracking-[-0.025em] sm:text-[40px]">{title}</h2>
-              {text && <p className="mt-3 max-w-xl text-base opacity-85 sm:text-lg">{text}</p>}
-              {button && <div className="mt-8 flex flex-wrap justify-center gap-2.5">{button}</div>}
+            {!pic && <div aria-hidden className={`absolute -right-32 -top-32 -z-10 h-96 w-96 rounded-full blur-[100px] ${onAccent ? "bg-white/20" : "bg-accent/40"}`} />}
+            <div className={`${inset ? "px-7 py-14 sm:px-16 sm:py-20" : `${wrap} py-20 sm:py-28`} flex flex-col items-start justify-between gap-8 md:flex-row md:items-center`}>
+              <div className="max-w-2xl">
+                <h2 className="sv-h text-[34px] leading-[1.05] sm:text-[48px]">{title}</h2>
+                {text && <p className="mt-4 max-w-xl text-lg opacity-80">{text}</p>}
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-3">{button}</div>
             </div>
-          </section>
+          </div>
         );
+        return <section key={s.id} className={inset ? `${wrap} py-12 sm:py-16` : ""}>{inner}</section>;
       }
-      case "reviews":
-        return (
-          <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} title={edit ? words(s.id, "title", s.title ?? "What clients say", "Title") : (s.title ?? "What clients say")}>
-            <div className="grid gap-4 md:grid-cols-3">
-              {s.quotes.map((q, i) => (
-                <figure key={i} className="card flex flex-col p-5">
-                  <div className="mb-3 flex gap-0.5 text-accent">{Array.from({ length: 5 }, (_, k) => <Star key={k} className="h-4 w-4" fill="currentColor" />)}</div>
-                  <Quote className="h-4 w-4 text-faint" />
-                  <blockquote className="mt-1.5 text-[15px] leading-relaxed">{words(s.id, `quote.${i}.text`, q.text, "What they said", true)}</blockquote>
-                  <figcaption className="mt-auto pt-4 text-[13px] font-medium text-muted">— {words(s.id, `quote.${i}.name`, q.name, "Their name")}</figcaption>
-                </figure>
-              ))}
-            </div>
-            {s.link && b.reviewUrl && <a href={b.reviewUrl} target="_blank" rel="noopener noreferrer" className="mt-5 inline-block text-sm font-medium text-accent hover:underline">Read more reviews</a>}
-          </SectionBlock>
-        );
-      case "hours": {
-        const hours = bp.scheduling?.hours;
-        return (
-          <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} id="visit" title={edit ? words(s.id, "title", s.title ?? "Visit us", "Title") : (s.title ?? "Visit us")}>
-            <div className="grid gap-4 md:grid-cols-2">
+      case "reviews": {
+        const quotes = s.quotes;
+        const one = quotes.length === 1;
+        return frame(s, {
+          id: anchorOf.get(s.id),
+          eyebrow: "Reviews",
+          title: titleOf(s, "What clients say"),
+          children: (
+            <>
+              <div className={one ? "mx-auto max-w-3xl" : `grid gap-5 ${quotes.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
+                {quotes.map((q, i) => (
+                  <figure key={i} className={`flex flex-col ${one ? "items-center text-center" : `${card} !translate-y-0 ${pad}`}`}>
+                    <Quote aria-hidden className={`${one ? "h-10 w-10" : "h-8 w-8"} rotate-180 fill-accent/15 text-accent`} strokeWidth={1.5} />
+                    <blockquote className={`sv-hf mt-5 leading-relaxed ${one ? "text-[24px] sm:text-[30px]" : "text-[17px]"}`}>{words(s.id, `quote.${i}.text`, q.text, "What they said", true)}</blockquote>
+                    <figcaption className={`mt-auto flex items-center gap-3 pt-7 text-[15px] font-semibold ${one ? "justify-center" : ""}`}>
+                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-accent-tint text-[13px] font-semibold text-accent">{initials(q.name || "?")}</span>
+                      {words(s.id, `quote.${i}.name`, q.name, "Their name")}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+              {s.link && b.reviewUrl && (
+                <a href={b.reviewUrl} target="_blank" rel="noopener noreferrer" className={`group mt-10 inline-flex items-center gap-1.5 text-[15px] font-semibold text-accent ${one ? "w-full justify-center" : ""}`}>
+                  Read more reviews <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+                </a>
+              )}
+            </>
+          ),
+        });
+      }
+      case "hours":
+        return frame(s, {
+          id: "visit",
+          eyebrow: "Visit",
+          title: titleOf(s, "Visit us"),
+          children: (
+            <div className="grid gap-5 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+              <div className={`${card} !translate-y-0 flex flex-col ${pad}`}>
+                {tile(MapPin)}
+                {b.address ? <p className="sv-hf mt-6 text-[22px] leading-snug sm:text-[26px]">{b.address}</p> : <p className="mt-6 text-[17px] text-muted">{phoneHref ? "Call us to find us." : "Get in touch below."}</p>}
+                {phoneHref && <a href={phoneHref} className="num mt-4 inline-flex items-center gap-2 text-[17px] font-semibold hover:text-accent"><Phone className="h-4 w-4" /> {b.phone}</a>}
+                <div className="mt-auto flex flex-wrap gap-3 pt-8">
+                  {bookHref && cta("book")}
+                  {mapsHref && <a href={mapsHref} target="_blank" rel="noopener noreferrer" className={`btn ${BTN} border border-line bg-card text-ink hover:border-ink/40`}><MapPin className="h-4 w-4" /> Directions</a>}
+                </div>
+              </div>
               {hours && (
-                <div className="card overflow-hidden">
-                  <p className="flex items-center gap-2 border-b border-line px-4 py-3 text-sm font-semibold"><Clock className="h-4 w-4 text-accent" /> Opening hours</p>
-                  <dl className="divide-y divide-line-soft px-4 text-sm">
+                <div className={`${card} !translate-y-0 ${pad}`}>
+                  <p className="flex items-center gap-2.5 text-[13px] font-semibold uppercase tracking-[0.16em] text-muted"><Clock className="h-4 w-4 text-accent" /> Opening hours</p>
+                  <dl className="mt-4 divide-y divide-line text-[15px]">
                     {DAYS.map(([d, label]) => (
-                      <div key={d} className="flex h-10 items-center justify-between">
-                        <dt className="text-muted">{label}</dt>
-                        <dd className="num font-medium">{hours[d]?.length ? hours[d]!.map(([a, z]) => `${hm(a)}–${hm(z)}`).join(", ") : "Closed"}</dd>
+                      <div key={d} className="flex h-12 items-center justify-between gap-4">
+                        <dt className={dayText(d) ? "font-medium" : "text-muted"}>{label}</dt>
+                        <dd className={`num ${dayText(d) ? "font-semibold" : "text-muted"}`}>{dayText(d) ?? "Closed"}</dd>
                       </div>
                     ))}
                   </dl>
                 </div>
               )}
-              <div className="card flex flex-col gap-3 p-5">
-                {b.address && (
-                  <a href={`https://maps.google.com/?q=${encodeURIComponent(b.address)}`} target="_blank" rel="noopener noreferrer" className="flex items-start gap-2 font-medium hover:underline">
-                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-accent" /> {b.address}
-                  </a>
-                )}
-                {phoneHref && <a href={phoneHref} className="flex items-center gap-2 font-medium hover:underline"><Phone className="h-4 w-4 text-accent" /> <span className="num">{b.phone}</span></a>}
-                {!b.address && !phoneHref && <p className="text-sm text-muted">Get in touch below.</p>}
-                {bookHref && <div className="mt-auto pt-3">{cta("book")}</div>}
-              </div>
             </div>
-          </SectionBlock>
-        );
-      }
+          ),
+        });
       case "contact":
-        return contact ? (
-          <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} id="contact" title={edit ? words(s.id, "title", s.title ?? "Get in touch", "Title") : (s.title ?? "Get in touch")} intro={edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro}>
-            <ContactForm action={contact} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} pageId={pageId} />
-          </SectionBlock>
-        ) : null;
+        return contact
+          ? frame(s, {
+              id: "contact",
+              eyebrow: "Contact",
+              title: titleOf(s, "Get in touch"),
+              head: "none",
+              children: (
+                <div className="grid gap-12 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-20">
+                  <div>
+                    <Head eyebrow={ey("Contact")} title={titleOf(s, "Get in touch")} intro={introOf(s)} heading={L.heading === "center" || L.heading === "split" ? "left" : L.heading} />
+                    <div className="mt-10 space-y-5">
+                      {phoneHref && (
+                        <a href={phoneHref} className="flex items-center gap-4 hover:opacity-80">
+                          {tile(Phone)}
+                          <span><span className="block text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">Call</span><span className="num block text-[17px] font-semibold">{b.phone}</span></span>
+                        </a>
+                      )}
+                      {b.address && mapsHref && (
+                        <a href={mapsHref} target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 hover:opacity-80">
+                          {tile(MapPin)}
+                          <span><span className="block text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">Find us</span><span className="block text-[17px] font-semibold">{b.address}</span></span>
+                        </a>
+                      )}
+                      {openDays && (
+                        <div className="flex items-center gap-4">
+                          {tile(Clock)}
+                          <span><span className="block text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">Open</span><span className="block text-[17px] font-semibold">{openDays}</span></span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <div className="sv-form">
+                    <ContactForm action={contact} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} pageId={pageId} />
+                  </div>
+                </div>
+              ),
+            })
+          : null;
       case "custom": {
         const c = code?.[s.component];
         if (!c) return null;
@@ -500,34 +843,72 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
   // Tailor Waves' look, so the theme can't come from the page around it).
   const vars: Record<string, string> = themeVars(bp.theme);
   if (vars["--font-body"] && !vars["--font-heading"]) vars["--font-heading"] = vars["--font-body"];
+  const [hw, ht] = HEADING[bp.theme?.headingFont ?? bp.theme?.font ?? ""] ?? [600, "-0.03em"];
+  vars["--sv-hw"] = String(hw);
+  vars["--sv-ht"] = ht;
+  // Round corners get round buttons.
+  if ((bp.theme?.radius ?? 0) >= 14) vars["--sv-br"] = "999px";
   const fonts = themeFontsHref(bp.theme);
+  const first = sections[0];
+  const nav = L.nav === "float" && first?.type !== "hero" ? "bar" : L.nav;
+  const mainHref = bookHref ?? (contact ? "#contact" : phoneHref);
+  // Phones: the main button and a call button stay at the bottom of the screen.
+  const dock = !bare && !edit && !!mainHref;
   return (
-    <div className="site-plain min-h-screen bg-ground text-ink" style={{ ...vars, ...(vars["--font-body"] ? { fontFamily: "var(--font-body)" } : {}) } as React.CSSProperties}>
+    <div className="site-plain sv min-h-screen bg-ground text-ink antialiased" style={{ ...vars, ...(vars["--font-body"] ? { fontFamily: "var(--font-body)" } : {}) } as React.CSSProperties}>
       {fonts && <link rel="stylesheet" href={fonts} />}
       {!bare && (() => {
-        const dark = L.nav === "dark";
-        const name = homeHref ? <a href={homeHref} className="truncate text-[15px] font-semibold tracking-[-0.01em]">{b.name}</a> : <span className="truncate text-[15px] font-semibold tracking-[-0.01em]">{b.name}</span>;
-        const phone = phoneHref && <a href={phoneHref} className={`num hidden rounded-md px-2.5 py-1.5 text-[13px] sm:inline-flex ${dark ? "opacity-70 hover:opacity-100" : "text-muted hover:bg-ink/[0.04] hover:text-ink"}`}>{b.phone}</a>;
-        const main = bookHref ? <a href={bookHref} className="btn-primary py-1.5">Book</a> : contact ? <a href="#contact" className="btn-primary py-1.5">{quote ? "Get a quote" : "Contact"}</a> : null;
-        if (L.nav === "center")
+        const name = (cls: string) => (homeHref ? <a href={homeHref} className={`truncate ${cls}`}>{b.name}</a> : <span className={`truncate ${cls}`}>{b.name}</span>);
+        const brand = (onDark: boolean, cls = "") => (
+          <span className={`flex min-w-0 items-center gap-3 ${cls}`}>
+            {(b.logo || L.hero !== "type") && logo(`h-9 w-9 text-[13px] ${L.team === "round" ? "rounded-full" : "rounded-[calc(var(--card-radius)*0.6)]"}`)}
+            {name(`sv-hf text-[17px] font-semibold tracking-[-0.01em] ${onDark ? "text-white" : ""}`)}
+          </span>
+        );
+        const navLinks = (cls: string) =>
+          links.length > 1 && (
+            <span className={`hidden items-center gap-1 lg:flex ${cls}`}>
+              {links.slice(0, 5).map(([a, label]) => (
+                <a key={a} href={`#${a}`} className="rounded-full px-3.5 py-2 text-[14px] font-medium opacity-75 transition hover:bg-current/[0.06] hover:opacity-100">{label}</a>
+              ))}
+            </span>
+          );
+        const phone = (onDark: boolean) =>
+          phoneHref && (
+            <a href={phoneHref} aria-label={`Call ${b.phone}`} className={`flex h-10 items-center gap-2 rounded-full px-3 text-[14px] font-medium transition ${onDark ? "text-white/80 hover:text-white" : "text-muted hover:text-ink"}`}>
+              <Phone className="h-4 w-4" /><span className="num hidden xl:inline">{b.phone}</span>
+            </a>
+          );
+        const main = mainHref && mainHref !== phoneHref ? <a href={mainHref} className="btn-primary sv-btn h-10 px-5 text-[14px] font-semibold">{mainLabel}</a> : null;
+        if (nav === "float")
           return (
-            <nav data-site-section="nav" className="sticky top-0 z-30 border-b border-line bg-ground/90 backdrop-blur">
-              <div className="mx-auto grid h-16 max-w-6xl grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 sm:px-6">
-                <span className="min-w-0">{phone}</span>
-                <span className="flex min-w-0 items-center gap-2.5" style={{ fontFamily: "var(--font-heading)" }}>{logo("h-8 w-8 rounded-full text-xs")}<span className="hidden sm:contents">{name}</span></span>
-                <span className="flex justify-end">{main}</span>
+            <div data-site-section="nav" className="sticky top-0 z-40 h-0">
+              <div className={`${wrap} pt-4`}>
+                <nav className="flex h-16 items-center gap-3 rounded-full bg-card/90 pl-3 pr-2.5 text-ink shadow-[0_8px_32px_-12px_rgb(0_0_0/0.35)] ring-1 ring-black/5 backdrop-blur-xl">
+                  {brand(false)}
+                  {navLinks("ml-auto")}
+                  <span className={`flex items-center gap-1.5 ${links.length > 1 ? "lg:ml-2" : ""} ml-auto`}>{phone(false)}{main}</span>
+                </nav>
+              </div>
+            </div>
+          );
+        if (nav === "center")
+          return (
+            <nav data-site-section="nav" className="sticky top-0 z-40 border-b border-line bg-ground/85 backdrop-blur-xl">
+              <div className={`${wrap} grid h-[72px] grid-cols-[1fr_auto_1fr] items-center gap-3`}>
+                <span className="flex min-w-0 items-center">{links.length > 1 ? <>{navLinks("-ml-3.5")}<span className="lg:hidden">{phone(false)}</span></> : phone(false)}</span>
+                {brand(false, "justify-center")}
+                <span className="flex items-center justify-end gap-1.5">{links.length > 1 && <span className="hidden lg:inline">{phone(false)}</span>}{main}</span>
               </div>
             </nav>
           );
+        const onDark = nav === "dark";
         return (
-          <nav data-site-section="nav" className={`sticky top-0 z-30 ${dark ? "bg-ink text-ground" : "border-b border-line bg-ground/90 backdrop-blur"}`}>
-            <div className="mx-auto flex h-14 max-w-6xl items-center gap-2.5 px-4 sm:px-6">
-              {logo("h-8 w-8 rounded-lg text-xs")}
-              {name}
-              <span className="ml-auto flex items-center gap-2">
-                {phone}
-                {main}
-              </span>
+          <nav data-site-section="nav" className={`sticky top-0 z-40 ${onDark ? "border-b border-white/10 bg-ink/90 text-white backdrop-blur-xl" : "border-b border-line bg-ground/85 backdrop-blur-xl"}`}>
+            <div className={`${wrap} flex h-[72px] items-center gap-3`}>
+              {brand(onDark)}
+              {navLinks("ml-auto")}
+              <span className="ml-auto flex items-center gap-1.5 lg:ml-3">{phone(onDark)}{main}</span>
             </div>
           </nav>
         );
@@ -536,60 +917,97 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
       {sections.map((s) => {
         const el = section(s);
         // Marked so the editor's comment mode knows which section a click was in.
-        return el && <div key={s.id} data-site-section={s.id} data-site-section-type={s.type} {...(s.type === "custom" ? { "data-site-component": s.component } : {})}>{el}</div>;
+        return el && <div key={s.id} data-site-section={s.id} data-site-section-type={s.type} className={s.type === "hero" || s.type === "custom" || s.type === "banner" ? "" : "sv-reveal"} {...(s.type === "custom" ? { "data-site-component": s.component } : {})}>{el}</div>;
       })}
 
       {!bare && (
-      <footer data-site-section="footer" className={L.footer === "dark" ? "bg-ink text-ground" : "border-t border-line"}>
-        {(() => {
-          const dark = L.footer === "dark";
-          const soft = dark ? "opacity-70" : "text-muted";
-          const hero = sections.find((x) => x.type === "hero");
-          const line = hero?.type === "hero" ? hero.subtitle : undefined;
-          return (
-            <div className="mx-auto max-w-6xl px-4 sm:px-6">
-              <div className="grid gap-8 py-10 md:grid-cols-[1.4fr_1fr_auto]">
-                <div>
-                  <p className="text-[17px] font-semibold tracking-[-0.01em]" style={{ fontFamily: "var(--font-heading)" }}>{b.name}</p>
-                  {line && <p className={`mt-1.5 max-w-sm text-sm ${soft}`}>{line}</p>}
+        <footer data-site-section="footer" className={`${L.footer === "dark" ? "bg-ink text-white" : "border-t border-line bg-card"} ${dock ? "pb-24 sm:pb-0" : ""}`}>
+          {(() => {
+            const onDark = L.footer === "dark";
+            const soft = onDark ? "text-white/60" : "text-muted";
+            const hero = sections.find((x) => x.type === "hero");
+            const line = hero?.type === "hero" ? hero.subtitle : undefined;
+            const col = (title: string, body: React.ReactNode) => (
+              <div>
+                <p className={`text-[12px] font-semibold uppercase tracking-[0.16em] ${onDark ? "text-white/45" : "text-faint"}`}>{title}</p>
+                <div className="mt-4 space-y-2.5 text-[15px]">{body}</div>
+              </div>
+            );
+            const link = "block transition-opacity hover:opacity-70";
+            return (
+              <div className={wrap}>
+                <div className="grid gap-12 py-16 sm:py-20 md:grid-cols-[1.5fr_repeat(3,minmax(0,1fr))]">
+                  <div>
+                    <span className="flex items-center gap-3">
+                      {logo(`h-10 w-10 text-[13px] ${L.team === "round" ? "rounded-full" : "rounded-[calc(var(--card-radius)*0.6)]"}`)}
+                      <span className="sv-h text-[22px]">{b.name}</span>
+                    </span>
+                    {line && <p className={`mt-5 max-w-sm text-[15px] leading-relaxed ${soft}`}>{line}</p>}
+                    {mainHref && mainHref !== phoneHref && <a href={mainHref} className="btn-primary sv-btn mt-7 h-11 px-5 text-[14px] font-semibold">{mainLabel}</a>}
+                  </div>
+                  {(b.address || phoneHref) &&
+                    col(
+                      "Visit",
+                      <>
+                        {b.address && mapsHref && <a href={mapsHref} target="_blank" rel="noopener noreferrer" className={`${link} ${soft}`}>{b.address}</a>}
+                        {phoneHref && <a href={phoneHref} className={`${link} num font-semibold`}>{b.phone}</a>}
+                      </>,
+                    )}
+                  {hourLines.length > 0 && col("Hours", hourLines.map((h) => <p key={h} className={`num whitespace-pre text-[14px] ${soft}`}>{h}</p>))}
+                  {links.length > 0 && col("Explore", links.map(([a, label]) => <a key={a} href={`#${a}`} className={`${link} ${soft}`}>{label}</a>))}
                 </div>
-                {(b.address || b.phone) && (
-                  <div className={`space-y-2 text-sm ${soft}`}>
-                    {b.address && <p className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /> {b.address}</p>}
-                    {phoneHref && <a href={phoneHref} className="flex items-center gap-2 hover:underline"><Phone className="h-4 w-4 shrink-0" /> <span className="num">{b.phone}</span></a>}
-                  </div>
-                )}
-                {(bookHref || contact) && (
-                  <div className="flex flex-col items-start gap-2 text-sm font-medium">
-                    {bookHref && <a href={bookHref} className="hover:underline">Book online</a>}
-                    {contact && <a href="#contact" className="hover:underline">Get in touch</a>}
-                  </div>
-                )}
+                <div className={`flex flex-wrap items-center justify-between gap-3 border-t py-6 text-[13px] ${onDark ? "border-white/10 text-white/45" : "border-line text-faint"}`}>
+                  <span>© <span className="num">{new Date().getFullYear()}</span> {b.name}</span>
+                  {city && <span>{city}</span>}
+                </div>
               </div>
-              <div className={`flex border-t py-5 text-[13px] ${dark ? "border-white/15 opacity-50" : "border-line text-faint"}`}>
-                <span>© <span className="num">{new Date().getFullYear()}</span> {b.name}</span>
-              </div>
-            </div>
-          );
-        })()}
-      </footer>
+            );
+          })()}
+        </footer>
+      )}
+
+      {dock && (
+        <div className="fixed inset-x-0 bottom-0 z-40 flex gap-2.5 border-t border-line bg-ground/90 p-3 backdrop-blur-xl sm:hidden">
+          {phoneHref && mainHref !== phoneHref && <a href={phoneHref} aria-label="Call us" className="btn sv-btn h-12 w-12 shrink-0 border border-line bg-card px-0 text-ink"><Phone className="h-5 w-5" /></a>}
+          <a href={mainHref!} className="btn-primary sv-btn h-12 flex-1 text-[15px] font-semibold">{mainHref === phoneHref ? "Call us" : mainLabel}</a>
+        </div>
       )}
     </div>
   );
 }
 
-function SectionBlock({ id, title, intro, children, heading = "left", tint = false }: { id?: string; title: React.ReactNode; intro?: React.ReactNode; children: React.ReactNode; heading?: "left" | "center" | "rule"; tint?: boolean }) {
+/** A section's title, with its small label above (and a line or rule, by template). */
+function Head({ eyebrow, title, intro, heading }: { eyebrow: string; title: React.ReactNode; intro?: React.ReactNode; heading: SiteLayout["heading"] }) {
   const center = heading === "center";
+  const label = (
+    <p className={`flex items-center gap-3 text-[13px] font-semibold uppercase tracking-[0.18em] text-accent ${center ? "justify-center" : ""}`}>
+      {heading === "rule" && <span aria-hidden className="h-[2px] w-8 bg-accent" />}
+      {eyebrow}
+    </p>
+  );
+  const h2 = <h2 className="sv-h mt-4 text-[34px] leading-[1.08] sm:text-[46px]">{title}</h2>;
+  if (heading === "split")
+    return (
+      <div className="grid items-end gap-6 md:grid-cols-2 md:gap-16">
+        <div>{label}{h2}</div>
+        {intro && <p className="max-w-xl text-lg leading-relaxed text-muted md:pb-2">{intro}</p>}
+      </div>
+    );
   return (
-    <section id={id} className={`scroll-mt-20 ${tint ? "bg-accent-tint/50" : ""}`}>
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
-        <div className={center ? "text-center" : ""}>
-          {heading === "rule" && <span aria-hidden className="mb-4 block h-[3px] w-10 bg-accent" />}
-          <h2 className="text-[28px] font-semibold tracking-[-0.025em] sm:text-[34px]">{title}</h2>
-          {center && <span aria-hidden className="mx-auto mt-4 block h-px w-12 bg-accent" />}
-          {intro && <p className={`mt-2 max-w-2xl text-base text-muted ${center ? "mx-auto mt-4" : ""}`}>{intro}</p>}
-        </div>
-        <div className="mt-7">{children}</div>
+    <div className={center ? "mx-auto max-w-2xl text-center" : "max-w-3xl"}>
+      {label}
+      {h2}
+      {intro && <p className={`mt-5 text-lg leading-relaxed text-muted ${center ? "mx-auto" : "max-w-2xl"}`}>{intro}</p>}
+    </div>
+  );
+}
+
+function Block({ id, eyebrow, title, intro, children, heading, cls, divided, head }: { id?: string; eyebrow: string; title: React.ReactNode; intro?: React.ReactNode; children: React.ReactNode; heading: SiteLayout["heading"]; cls: string; divided: boolean; head: "top" | "none" }) {
+  return (
+    <section id={id} className={`scroll-mt-24 ${cls}`}>
+      <div className={`mx-auto w-full max-w-[1200px] px-5 py-20 sm:px-8 sm:py-28 ${divided ? "border-t border-line" : ""}`}>
+        {head === "top" && <Head eyebrow={eyebrow} title={title} intro={intro} heading={heading} />}
+        <div className={head === "top" ? "mt-12 sm:mt-14" : ""}>{children}</div>
       </div>
     </section>
   );

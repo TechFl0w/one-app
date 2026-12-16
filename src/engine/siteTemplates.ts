@@ -9,20 +9,24 @@ export type SiteTemplateId = (typeof SITE_TEMPLATE_IDS)[number];
 
 /** How a template lays out the built-in parts. SiteView reads it; "fresh" is the original look. */
 export interface SiteLayout {
-  /** The top bar: a plain bar, the name in the middle, or dark. */
-  nav: "bar" | "center" | "dark";
+  /** The top bar: a glass bar floating over the opening, a plain bar, the name in the middle, or dark. */
+  nav: "float" | "bar" | "center" | "dark";
   /** The opening: a full photo, words beside a photo, centred words, large words, or a dark band. */
   hero: "photo" | "split" | "centered" | "type" | "band";
   /** Services and prices: cards, a price list like a menu, or numbered rows. */
   services: "cards" | "menu" | "rows";
-  /** Section headings: on the left, centred, or with a short line above. */
-  heading: "left" | "center" | "rule";
+  /** Section headings: on the left, centred, with a short line above, or the title beside its intro. */
+  heading: "left" | "center" | "rule" | "split";
   /** Every other section on a tinted ground. */
   alternate: boolean;
   /** Team: cards, or round photos. */
   team: "cards" | "round";
   /** The footer: plain or dark. */
   footer: "plain" | "dark";
+  /** The facts under the opening (town, days open, booking, phone): a card over the photo, a strip, a dark band, or a line. */
+  facts: "card" | "strip" | "band" | "line";
+  /** Points, reasons and services without prices: raised cards, outlined boxes, or open columns. */
+  cards: "raised" | "outline" | "open";
 }
 
 /** The parts in the order a template puts them under its opening. */
@@ -91,9 +95,9 @@ export interface SiteDesign {
 export const SITE_TEMPLATES: readonly SiteTemplate[] = [
   {
     id: "fresh",
-    label: "Fresh",
-    hint: "A big photo up top, services as cards",
-    layout: { nav: "bar", hero: "photo", services: "cards", heading: "left", alternate: false, team: "cards", footer: "plain" },
+    label: "Horizon",
+    hint: "Photo-led: a full-width photo with your key facts on a floating card",
+    layout: { nav: "float", hero: "photo", services: "cards", heading: "split", alternate: true, team: "cards", footer: "dark", facts: "card", cards: "raised" },
     order: ["services", "team", "about", "hours", "contact"],
     design: { accent: "#0E7490", background: "white", fonts: "clean", corners: "round" },
     suits: ["bookings"],
@@ -101,37 +105,37 @@ export const SITE_TEMPLATES: readonly SiteTemplate[] = [
   {
     id: "studio",
     label: "Studio",
-    hint: "Bold words beside a photo, clean lines",
-    layout: { nav: "bar", hero: "split", services: "rows", heading: "rule", alternate: false, team: "cards", footer: "plain" },
+    hint: "Minimal: big confident words beside a photo, crisp lines",
+    layout: { nav: "bar", hero: "split", services: "rows", heading: "rule", alternate: false, team: "cards", footer: "plain", facts: "line", cards: "outline" },
     order: ["services", "about", "team", "hours", "contact"],
     design: { accent: "#1F2328", background: "white", fonts: "modern", corners: "square" },
     suits: ["shop", "bookings"],
   },
   {
     id: "classic",
-    label: "Classic",
-    hint: "Calm and centred, prices like a menu",
-    layout: { nav: "center", hero: "centered", services: "menu", heading: "center", alternate: true, team: "round", footer: "plain" },
+    label: "Haven",
+    hint: "Warm: a soft, centred welcome and prices like a menu",
+    layout: { nav: "center", hero: "centered", services: "menu", heading: "center", alternate: true, team: "round", footer: "plain", facts: "strip", cards: "raised" },
     order: ["about", "services", "team", "hours", "contact"],
-    design: { accent: "#A4512F", background: "warm", fonts: "elegant", corners: "soft" },
+    design: { accent: "#A4512F", background: "warm", fonts: "warm", corners: "round" },
     suits: ["bookings", "shop"],
   },
   {
     id: "editorial",
-    label: "Editorial",
-    hint: "Large words, lots of space, your story first",
-    layout: { nav: "bar", hero: "type", services: "rows", heading: "left", alternate: false, team: "round", footer: "plain" },
+    label: "Journal",
+    hint: "Light editorial: large serif words, lots of space, your story first",
+    layout: { nav: "bar", hero: "type", services: "rows", heading: "left", alternate: false, team: "round", footer: "plain", facts: "line", cards: "open" },
     order: ["about", "services", "team", "contact", "hours"],
     design: { accent: "#17694F", background: "stone", fonts: "editorial", corners: "square" },
     suits: ["creator"],
   },
   {
     id: "bold",
-    label: "Bold",
-    hint: "A dark opening and strong colour",
-    layout: { nav: "dark", hero: "band", services: "cards", heading: "rule", alternate: true, team: "cards", footer: "dark" },
+    label: "Midnight",
+    hint: "Bold and dark: a dramatic opening and one strong colour",
+    layout: { nav: "dark", hero: "band", services: "cards", heading: "rule", alternate: true, team: "cards", footer: "dark", facts: "band", cards: "raised" },
     order: ["services", "about", "team", "hours", "contact"],
-    design: { accent: "#B0436A", background: "white", fonts: "friendly", corners: "soft" },
+    design: { accent: "#C2410C", background: "white", fonts: "friendly", corners: "soft" },
     suits: ["shop", "creator"],
   },
 ];
