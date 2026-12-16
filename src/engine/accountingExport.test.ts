@@ -18,6 +18,7 @@ describe("accounting export", () => {
     const csv = invoicesCsv(bp, await all("tbl_invoices"), await all("tbl_invoice_lines"), new Map([[c.id, c]]), { from: "2026-11-01", to: "2026-11-30" })!;
     const lines = csv.trim().split("\r\n");
     expect(lines).toHaveLength(2);
-    expect(lines[1]).toBe("INV-0001,Sarah Whitfield,sarah@example.com,2026-11-10,,Sod,2,100,200,5,Open");
+    // New invoices are due 14 days after they are issued unless the business set otherwise.
+    expect(lines[1]).toBe("INV-0001,Sarah Whitfield,sarah@example.com,2026-11-10,2026-11-24,Sod,2,100,200,5,Open");
   });
 });
