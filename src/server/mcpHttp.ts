@@ -67,8 +67,8 @@ async function viaOAuth(token: string, businessId: string, origin: string): Prom
   const owner = { tokenId: "oauth", businessId, userId };
   const db = tenantDb(businessId, "mcp"); // the AI app works on this business only
   return {
-    backend: supabaseOwnerBackend(db, businessId, { verifiedManager: true }),
-    approve: (a) => requestApproval(db, owner, a),
+    backend: supabaseOwnerBackend(db, businessId, { verifiedManager: true, origin }),
+    approve: (a) => requestApproval(db, owner, a, origin),
     db,
   };
 }
@@ -91,8 +91,10 @@ export async function handleMcp(req: Request, pathBusinessId?: string): Promise<
     businessId = owner.businessId;
     const db = tenantDb(owner.businessId, "mcp"); // the token's business only
     scoped = db;
-    backend = supabaseOwnerBackend(db, owner.businessId, { verifiedManager: true });
-    approve = (a) => requestApproval(db, owner, a);
+    // Links and approvals stay on the address the app called (staging, a preview or live).
+    const origin = new URL(req.url).origin;
+    backend = supabaseOwnerBackend(db, owner.businessId, { verifiedManager: true, origin });
+    approve = (a) => requestApproval(db, owner, a, origin);
   } else {
     if (!pathBusinessId) log.warn("mcp.oauth_rejected", { reason: "no_business_in_url", ua: req.headers.get("user-agent")?.slice(0, 80) });
     if (!pathBusinessId) return unauthorized(req, undefined, `Use your business’s own server URL (${mcpBusinessUrl(new URL(req.url).origin, "<business id>")}), shown under Connect AI apps.`);

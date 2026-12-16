@@ -53,7 +53,7 @@ export function Approvals({ rows, resolve }: { rows: ApprovalRow[]; resolve: (id
         <li key={r.id} className="card space-y-3 p-4">
           <p className="text-xs text-muted">Your assistant asked {new Intl.DateTimeFormat("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(r.created_at))}</p>
           <ul className="list-disc space-y-1 pl-5 text-sm">
-            {r.items.map((i, n) => <li key={n}>{i}</li>)}
+            {r.items.map((i, n) => <li key={n} className="whitespace-pre-line">{i}</li>)}
           </ul>
           {done[r.id] ? (
             <p className="text-sm text-muted">{done[r.id]}</p>

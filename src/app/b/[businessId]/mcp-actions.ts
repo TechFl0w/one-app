@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { requestOrigin } from "@/server/requestOrigin";
 import { createClient } from "@/lib/supabase/server";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { createToken, revokeToken } from "@/server/mcp";
@@ -71,7 +72,8 @@ export async function resolveApproval(businessId: string, id: string, approve: b
   if (!approve) {
     await resolvePending(supabase, [id], "cancelled");
   } else {
-    const r = await runConfirmedAction(supabaseOwnerBackend(supabase, businessId), action);
+    // Links an approved action makes (a quote's customer link) use the address the owner is on.
+    const r = await runConfirmedAction(supabaseOwnerBackend(supabase, businessId, { origin: await requestOrigin() }), action);
     report = r.report;
     await resolvePending(supabase, [id], r.ok ? "confirmed" : "failed");
     if (!r.ok) {

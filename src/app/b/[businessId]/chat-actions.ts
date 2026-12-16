@@ -8,6 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasModelCredentials, markResolved, MISSING_KEY_TEXT, newItem, withNote } from "@/agent/chatFlow";
 import type { ChatItem } from "@/agent/transcript";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
+import { requestOrigin } from "@/server/requestOrigin";
 import { ALLOWANCE_USED_TEXT, modelForTurn } from "@/agent/models";
 import { aiAllowanceLeft, warnIfAllowanceLow, historyForNextTurn, loadConversation, logUsage, loadPending, resolvePending, savePending, saveConversation, listConversations, deleteConversation, renameConversation, type ChatSummary } from "@/server/ownerChat";
 import { undoBlueprintChange } from "./actions";
@@ -31,7 +32,7 @@ async function session(businessId: string) {
   // chats either — RLS on owner_conversations).
   const { data: m } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId).maybeSingle();
   if (!m || !["owner", "admin"].includes(m.role as string)) throw new Error("Only owners and admins can use the assistant.");
-  return { supabase, userId, backend: supabaseOwnerBackend(supabase, businessId) };
+  return { supabase, userId, backend: supabaseOwnerBackend(supabase, businessId, { origin: await requestOrigin() }) };
 }
 
 /**

@@ -7,7 +7,7 @@ import { hashToken, newToken } from "@/mcp/tokens";
 
 const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
 export const mcpUrl = (businessId?: string) => `${appUrl()}/api/mcp${businessId ? `/${businessId}` : ""}`;
-export const approvalsUrl = (businessId: string) => `${appUrl()}/b/${businessId}/approvals`;
+export const approvalsUrl = (businessId: string, base?: string) => `${(base ?? appUrl()).replace(/\/$/, "")}/b/${businessId}/approvals`;
 
 export interface TokenOwner {
   tokenId: string;
@@ -42,10 +42,10 @@ export async function revokeToken(admin: SupabaseClient, businessId: string, use
 }
 
 /** Parks a risky MCP call for the token's owner to approve in Tailor Waves. */
-export async function requestApproval(admin: SupabaseClient, owner: TokenOwner, action: PendingAction) {
+export async function requestApproval(admin: SupabaseClient, owner: TokenOwner, action: PendingAction, base?: string) {
   const { error } = await admin.from("agent_pending_actions").insert({
     id: action.id, business_id: owner.businessId, user_id: owner.userId, tool: action.tool, input: action.input, items: action.items, origin: "mcp",
   });
   if (error) throw new Error(`Couldn’t save the approval: ${error.message}`);
-  return { approvalUrl: approvalsUrl(owner.businessId) };
+  return { approvalUrl: approvalsUrl(owner.businessId, base) };
 }
