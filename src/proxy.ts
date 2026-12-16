@@ -6,8 +6,9 @@ import { forwardUrl, isAppAddress, isReservedSiteSlug, sitePath, siteRoute } fro
 import { LANDING_PATH, frontDoorRoute } from "@/engine/frontDoor";
 
 // Open to signed-out visitors, but still run through Clerk so they can see who is signed in:
-// sign-in pages, onboarding, shop-owner invites (the token is the key), and the MCP server (it checks its own OAuth / personal tokens).
-const PUBLIC_PATHS = ["/login", "/sign-up", "/start", "/invite", "/api/mcp", "/api/oauth-metadata", "/.well-known"];
+// sign-in pages, onboarding, shop-owner invites (the token is the key), the MCP server (it checks its own OAuth / personal tokens)
+// and the connection check's client document (the sign-in service fetches it).
+const PUBLIC_PATHS = ["/login", "/sign-up", "/start", "/invite", "/api/mcp", "/api/mcp-check/client.json", "/api/oauth-metadata", "/.well-known"];
 
 /** Routes the request: public pages and self-authenticating APIs pass; the rest needs a Clerk session. */
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
