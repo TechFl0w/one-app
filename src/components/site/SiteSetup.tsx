@@ -10,7 +10,7 @@ import { DEFAULT_PARTS, SITE_PARTS, startLists, type SiteExtra, type SiteKind, t
 import { importDetails, importSections, type SiteImport } from "@/engine/siteImport";
 import type { SiteSetupState } from "@/engine/siteSetupState";
 import { onSetupEditedByAssistant, registerSiteSetup } from "@/components/chat/siteSetupBridge";
-import { MAX_ITEMS, TextItems, WorkItems } from "./SectionItems";
+import { MAX_ITEMS } from "./SectionItems";
 import { allStockPhotoUrls, stockSetFor, stockUrl } from "@/engine/siteStock";
 import { toWebImage } from "@/lib/heic";
 import {
@@ -40,7 +40,7 @@ import { WebsiteImport } from "./WebsiteImport";
 type Img = { path: string; name: string };
 type Upload = (name: string, size: number, mime: string) => Promise<{ path: string; url: string } | { error: string }>;
 
-const STEPS = ["Template", "Design", "Words and parts"] as const;
+const STEPS = ["Template", "Design"] as const;
 const noContact = async () => ({ message: "This is a preview. The form works on your live website." });
 const fontsHref = `https://fonts.googleapis.com/css2?${[...new Set(SITE_FONT_PAIRS.flatMap((f) => [f.heading, f.body]))].filter((f) => f !== "Inter").map((f) => `family=${f.replace(/ /g, "+")}:wght@500;600`).join("&")}&display=swap`;
 
@@ -104,7 +104,9 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const [pending, run] = useTransition();
 
   // Service cards are only the owner's own when the services aren't live from bookings.
-  const choice: SiteSetupChoice = { template, design, kind, parts: picked, words, lists: liveServices ? { faq: lists.faq, work: lists.work } : lists, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra ? { extra } : {}) };
+  // Everything else that fits is built too, hidden from visitors: the owner shows it on the page with one click.
+  const offParts = SITE_PARTS.map((p) => p.id).filter((p) => parts[p] && !picked.includes(p));
+  const choice: SiteSetupChoice = { template, design, kind, parts: picked, ...(offParts.length ? { hidden: offParts } : {}), words, lists: liveServices ? { faq: lists.faq, work: lists.work } : lists, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra ? { extra } : {}) };
   // The assistant sees this setup while it's open, and can change it (it shows here at once).
   const latest = useRef<SiteSetupState | null>(null);
   useEffect(() => {
@@ -117,8 +119,8 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
         setWords(s.words);
         setPicked(s.parts);
         setLists(s.lists);
-        // The owner sees the change in the step that has the words and parts.
-        setStep(2);
+        // The owner sees the change in the preview beside the design.
+        setStep(1);
       }),
     [],
   );
@@ -146,15 +148,6 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const pickTemplate = (id: SiteTemplateId) => {
     setTemplate(id);
     setDesign(designOf(id));
-  };
-  const toggle = (p: SitePart) => {
-    setPicked((x) => (x.includes(p) ? x.filter((y) => y !== p) : [...x, p]));
-    // Ticking Recent work opens a first piece to fill in.
-    if (p === "work" && !picked.includes("work") && !lists.work.length) setLists((l) => ({ ...l, work: [{ title: "", text: "" }] }));
-  };
-  const list = <K extends keyof SiteLists>(k: K, items: Required<SiteLists>[K]) => setLists((l) => ({ ...l, [k]: items.slice(0, MAX_ITEMS) }) as Required<SiteLists>);
-  const word = (k: keyof SiteWords, v: string) => {
-    setWords((w) => ({ ...w, [k]: v }));
   };
 
   /** Uploads a photo to the business's website folder; shown here from the file itself. */
@@ -222,7 +215,8 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
         setMsg(r.message ?? "Couldn’t make the website.");
         return;
       }
-      router.push(after && !r.draft ? after : `/b/${businessId}/website${r.draft ? "?view=check" : ""}`);
+      // Straight onto the page, to change words and parts where they are.
+      router.push(after && !r.draft ? after : `/b/${businessId}/website`);
       router.refresh();
     });
 
@@ -350,8 +344,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
       ) : (
         <div className="grid gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
           <section className="space-y-5">
-            {step === 1 ? (
-              <>
+            <>
                 <div>
                   <h2 className="text-[17px] font-semibold">Design it</h2>
                   <p className="mt-1 text-sm text-muted">For your website and booking page. The app itself keeps the Tailor Waves look.</p>
@@ -434,54 +427,6 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
                     )}
                   </div>
                 </Field>
-                {nav("Next: words and parts")}
-              </>
-            ) : (
-              <>
-                <div>
-                  <h2 className="text-[17px] font-semibold">Words and parts</h2>
-                  <p className="mt-1 text-sm text-muted">Started from what the app knows about {bp.business.name}. Change anything; you can edit it all again later.</p>
-                </div>
-                <Field label="Headline">
-                  <input className="input" value={words.headline} maxLength={120} onChange={(e) => word("headline", e.target.value)} placeholder={bp.business.name} />
-                </Field>
-                <Field label="One line about what you do">
-                  <input className="input" value={words.line} maxLength={300} onChange={(e) => word("line", e.target.value)} />
-                </Field>
-                {picked.includes("about") && (
-                  <Field label="About" hint="In your own words. The points and steps on the page start from general words for your kind of business; change them on the page after.">
-                    <textarea className="input min-h-[120px]" value={words.about} maxLength={3000} onChange={(e) => word("about", e.target.value)} />
-                  </Field>
-                )}
-                <Field label="On the page" hint={`Everything that fits ${bp.business.name} is already on. Untick what you don’t want.`}>
-                  <div className="grid gap-1.5">
-                    {/* Only the parts that work for this business: everything that fits is ticked already. */}
-                    {SITE_PARTS.filter((p) => parts[p.id]).map((p) => (
-                      <label key={p.id} className="flex cursor-pointer items-start gap-2.5 rounded-md border border-line px-3 py-2 hover:border-accent">
-                        <input type="checkbox" className="mt-0.5" checked={picked.includes(p.id)} onChange={() => toggle(p.id)} />
-                        <span>
-                          <span className="block text-sm">{p.label}</span>
-                          <span className="block text-xs text-muted">{p.hint}</span>
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </Field>
-                {picked.includes("services") && !liveServices && (
-                  <Field label="Services" hint="The cards under Our services. Add, change or remove them.">
-                    <TextItems kind="services" items={lists.services} onChange={(x) => list("services", x)} />
-                  </Field>
-                )}
-                {picked.includes("work") && (
-                  <Field label="Recent work" hint="Each piece shows as a photo card. Visitors click it to read the whole story.">
-                    <WorkItems items={lists.work} previews={allPhotos} photo={(f) => put(f, "work")} onChange={(x) => list("work", x)} />
-                  </Field>
-                )}
-                {picked.includes("faq") && (
-                  <Field label="Questions and answers" hint="Started from common questions for your kind of business. Change them to your own.">
-                    <TextItems kind="faq" items={lists.faq} onChange={(x) => list("faq", x)} />
-                  </Field>
-                )}
                 <details className="rounded-md border border-line px-3 py-2.5">
                   <summary className="cursor-pointer text-sm font-medium">Address and phone <span className="font-normal text-muted">(optional)</span></summary>
                   <p className="mt-1 text-xs text-muted">Only if people visit or call you. They show with directions and a tap-to-call button.</p>
@@ -496,9 +441,9 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
                     </div>
                   </div>
                 </details>
+                <p className="text-[13px] text-muted">Next you change the words, cards and photos right on the page. Parts that fit {bp.business.name} but aren’t shown yet wait there as a thin strip, one click to show.</p>
                 {nav(null)}
-              </>
-            )}
+            </>
           </section>
           {previewPane}
         </div>

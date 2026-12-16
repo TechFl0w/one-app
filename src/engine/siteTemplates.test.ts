@@ -143,4 +143,15 @@ describe("starting again on a live website", () => {
     expect(out.site?.draft).toBeUndefined();
     expect(out.theme?.colors?.accent).toBe("#6B3A5B");
   });
+  it("builds the parts that fit but weren't picked, hidden, so the owner can show them on the page", () => {
+    const site = buildSite(demoBlueprint, choice(demoBlueprint, { parts: ["services", "about", "contact"], hidden: ["team", "hours", "about"] }));
+    const byType = (t: string) => site.sections.filter((x) => x.type === t);
+    expect(byType("team")[0]?.hidden).toBe(true);
+    expect(byType("hours")[0]?.hidden).toBe(true);
+    // A picked part stays shown even when it is also listed as hidden.
+    expect(byType("about")[0]?.hidden).toBeUndefined();
+    expect(byType("services")[0]?.hidden).toBeUndefined();
+    const bp = commit(demoBlueprint, [{ op: "setSite", site }]);
+    expect(bp.site?.sections.filter((x) => x.hidden).length).toBe(2);
+  });
 });
