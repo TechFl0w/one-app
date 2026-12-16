@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
 import { CopyButton } from "@/components/booking/ShareBookingLink";
-import { ExternalLink, Plus } from "lucide-react";
+import { ChevronDown, ExternalLink, Plus } from "lucide-react";
 import Link from "next/link";
 import { sectionCode, siteCode, siteCurrency, siteData, sitePhotoPaths } from "@/engine/site";
 import { libraryParts, partUsage, sitePlaces } from "@/engine/siteLibrary";
@@ -205,7 +205,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const pageHref = (id: string, m = mode) => `${base}?${new URLSearchParams({ ...(m === "sections" ? { view: "sections" } : {}), ...(id ? { page: id } : {}) })}`.replace(/\?$/, "");
 
   return (
-    <div className="mx-auto max-w-[1400px]">
+    <div className={`mx-auto ${tab === "pages" ? "max-w-[1760px]" : "max-w-[1400px]"}`}>
       <div className="mb-5 flex flex-wrap items-start gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
@@ -285,7 +285,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
             ))}
 
           {tab === "pages" ? (
-            <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
+            <div className="grid gap-5 lg:grid-cols-[190px_minmax(0,1fr)]">
               {/* Every page by its short name; the full title is for search engines and link previews. */}
               <nav aria-label="Pages" className="lg:sticky lg:top-4 lg:self-start">
                 <ul className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:pb-0">
@@ -317,10 +317,15 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                   </div>
                 </div>
                 {/* What search engines and link previews show for this page. */}
-                <details className="mb-4 rounded-md border border-line bg-card">
-                  <summary className="cursor-pointer list-none px-3 py-2 text-[13px]">
-                    <span className="text-muted">In search and link previews: </span>
-                    <span className="text-ink">{current.title}</span>
+                {/* Keyed on the page: switching pages starts from that page's own title and description. */}
+                <details key={current.id || "home"} className="group mb-4 rounded-md border border-line bg-card">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md px-3 py-2 text-[13px] hover:bg-ink/[0.03] [&::-webkit-details-marker]:hidden">
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="text-muted">In search and link previews: </span>
+                      <span className="text-ink">{current.title}</span>
+                    </span>
+                    <span className="shrink-0 text-xs font-medium text-accent group-open:hidden">Edit</span>
+                    <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
                   </summary>
                   <form action={savePageSearch.bind(null, businessId, current.id)} className="grid gap-3 border-t border-line px-3 py-3">
                     <div>
