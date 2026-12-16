@@ -13,7 +13,7 @@ import { allow, LIMITS } from "./rateLimit";
 import { AI_APPS_OFF, aiAppsAllowed } from "./billing";
 import { log } from "@/lib/log";
 import type { OwnerBackend, PendingAction } from "@/agent/types";
-import { mcpBusinessUrl, resourceMetadataUrl } from "@/mcp/urls";
+import { mcpBusinessUrl, resourceMetadataUrl, wrongAudience } from "@/mcp/urls";
 
 /**
  * Serves the MCP server over Streamable HTTP (stateless). Two ways in:
@@ -38,7 +38,7 @@ function unauthorized(req: Request, businessId: string | undefined, message = "S
  * and names the person; they must be an owner or admin of the business in the URL. Calls then run
  * like a personal access token's (service role, scoped to that business, approvals in their name).
  */
-async function viaOAuth(token: string, businessId: string): Promise<{ backend: OwnerBackend; approve: (a: PendingAction) => Promise<{ approvalUrl: string }>; db: ReturnType<typeof tenantDb> } | string> {
+async function viaOAuth(token: string, businessId: string, origin: string): Promise<{ backend: OwnerBackend; approve: (a: PendingAction) => Promise<{ approvalUrl: string }>; db: ReturnType<typeof tenantDb> } | string> {
   if (!isClerkConfigured()) return "Sign-in for AI apps isn’t switched on for this server yet.";
   let userId: string;
   try {
@@ -46,6 +46,12 @@ async function viaOAuth(token: string, businessId: string): Promise<{ backend: O
     if (t.revoked || t.expired || !t.subject) {
       log.warn("mcp.oauth_rejected", { business_id: businessId, reason: t.revoked ? "revoked" : t.expired ? "expired" : "no_subject", client: t.clientId });
       return "Your sign-in expired. Reconnect Tailor Waves in your AI app.";
+    }
+    // A token made for another copy of Tailor Waves (say, live while this is staging) never works
+    // here: say so plainly, so the owner removes the old connector instead of signing in again and again.
+    if (wrongAudience(t.aud, origin)) {
+      log.warn("mcp.oauth_rejected", { business_id: businessId, reason: "wrong_audience", client: t.clientId });
+      return `This connection was made for another Tailor Waves address. Remove it from your AI app and add it again with ${mcpBusinessUrl(origin, businessId)}.`;
     }
     userId = t.subject;
   } catch (e) {
@@ -90,7 +96,7 @@ export async function handleMcp(req: Request, pathBusinessId?: string): Promise<
   } else {
     if (!pathBusinessId) log.warn("mcp.oauth_rejected", { reason: "no_business_in_url", ua: req.headers.get("user-agent")?.slice(0, 80) });
     if (!pathBusinessId) return unauthorized(req, undefined, `Use your business’s own server URL (${mcpBusinessUrl(new URL(req.url).origin, "<business id>")}), shown under Connect AI apps.`);
-    const r = await viaOAuth(bearer, pathBusinessId);
+    const r = await viaOAuth(bearer, pathBusinessId, new URL(req.url).origin);
     if (typeof r === "string") return unauthorized(req, pathBusinessId, r);
     ({ backend, approve, db: scoped } = r);
     businessId = pathBusinessId;
