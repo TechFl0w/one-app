@@ -160,15 +160,18 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
     else if (s.type === "hours") take(s.id, "visit", "Visit");
     else if (s.type === "contact" && contact) take(s.id, "contact", "Contact");
   }
-  // The website's own pages in the menu (pages the owner put there), after a link home on a page of its own.
+  // The website's own pages in the menu (pages the owner put there). A page of its own always gets a link home first.
   const menu = menuPages(bp.site).flatMap((p) => { const href = pageHref(p.id); return href && p.id !== pageId ? [{ key: p.id, href, label: p.label }] : []; });
-  // Menu pages always show; the page's own jumps fill up the rest of the bar.
+  // Menu pages always show; the page's own jumps fill up the rest of the bar. A menu page
+  // takes the place of a jump with the same name (the "Our work" page over the #work jump).
+  const taken = new Set(menu.map((m) => m.label.trim().toLowerCase()));
+  const jumps = links.filter(([, label]) => !taken.has(label.trim().toLowerCase()));
   const navItems = [
-    ...(menu.length && homeHref && pageId ? [{ key: "home", href: homeHref, label: "Home" }] : []),
-    ...links.slice(0, Math.max(0, 5 - menu.length - (homeHref && pageId && menu.length ? 1 : 0))).map(([a, label]) => ({ key: a, href: `#${a}`, label })),
+    ...(homeHref && pageId ? [{ key: "home", href: homeHref, label: "Home" }] : []),
+    ...jumps.slice(0, Math.max(0, 5 - menu.length - (homeHref && pageId ? 1 : 0))).map(([a, label]) => ({ key: a, href: `#${a}`, label })),
     ...menu,
   ];
-  const footerItems = [...links.map(([a, label]) => ({ key: a, href: `#${a}`, label })), ...menu];
+  const footerItems = [...jumps.map(([a, label]) => ({ key: a, href: `#${a}`, label })), ...menu];
 
   // ---- Buttons.
   const mainLabel = bookHref ? "Book online" : quote ? "Get a quote" : "Get in touch";

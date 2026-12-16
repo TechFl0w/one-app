@@ -379,7 +379,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                     );
                   const all = (
                     <>
-                      {editing && <SitePageMenu key={`${blueprint.version}:${editing.id}`} site={vsite!} page={editing} />}
+                      {editing && <SitePageMenu key={`menu:${blueprint.version}:${editing.id}`} site={vsite!} page={editing} />}
                       {editors}
                     </>
                   );
