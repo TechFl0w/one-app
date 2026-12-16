@@ -20,10 +20,12 @@ import { tailorPlan } from "@/app/plan-actions";
 import { applyTailoring, type Tailoring } from "@/templates/tailor";
 import { encodePlan } from "@/engine/planCode";
 import { SignUpToBuild } from "@/components/auth/SignUpToBuild";
+import { WebsiteImport } from "@/components/site/WebsiteImport";
+import { importDescription, type SiteImport } from "@/engine/siteImport";
 
 /** The interview's answers, kept in this browser while the owner signs up (so nothing is asked twice). */
 const DRAFT_KEY = "one-onboarding-draft";
-type Draft = { templateId: string; name: string; answers: Answers; known: string[]; about?: string; hidePages?: string[]; tailoring?: Tailoring; at: number };
+type Draft = { templateId: string; name: string; answers: Answers; known: string[]; about?: string; hidePages?: string[]; tailoring?: Tailoring; imported?: SiteImport; at: number };
 function saveDraft(d: Omit<Draft, "at">) {
   try {
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...d, at: Date.now() }));
@@ -61,6 +63,8 @@ type Progress = {
   step: number;
   readFor: string;
   shaped: Shaped | null;
+  /** What the owner kept from their current website (optional: older saves don't have it). */
+  imported?: SiteImport | null;
 };
 function readProgress(): Progress | null {
   try {
@@ -80,7 +84,7 @@ const clearDraft = () => {
 };
 const shapeKey = (templateId: string, words: string) => `${templateId}\n${words.trim()}`;
 
-type BuildAction = (input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: Tailoring }) => Promise<{ error?: string }>;
+type BuildAction = (input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: Tailoring; imported?: SiteImport }) => Promise<{ error?: string }>;
 
 /**
  * Onboarding interview: kind of business + name → 3 short questions → "Here's what I'll build"
@@ -97,6 +101,9 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   const [answers, setAnswers] = useState<Answers>({});
   // Pages the owner took off the menu on the preview (hidden, can be shown again later).
   const [hidePages, setHidePages] = useState<string[]>([]);
+  // What the owner kept from their current website: it fills the name, the description and, once
+  // built, the website and the shop's details.
+  const [imported, setImported] = useState<SiteImport | null>(null);
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -205,7 +212,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   const leaving = useRef(false);
   const [saveAgain, setSaveAgain] = useState(0);
 
-  const buildFrom = (d: { templateId: string; name: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: Tailoring }) =>
+  const buildFrom = (d: { templateId: string; name: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: Tailoring; imported?: SiteImport }) =>
     startTransition(async () => {
       if (!build) return;
       // On success build() redirects to the new app and never comes back here, so the saved progress
@@ -213,14 +220,22 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
       // again, so nothing is lost.
       leaving.current = true;
       clearDraft();
-      const r = await build({ templateId: d.templateId, name: d.name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers: d.answers, about: d.about, hidePages: d.hidePages, tailoring: d.tailoring });
+      const r = await build({ templateId: d.templateId, name: d.name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers: d.answers, about: d.about, hidePages: d.hidePages, tailoring: d.tailoring, ...(d.imported ? { imported: d.imported } : {}) });
       if (r?.error) {
         leaving.current = false;
         setSaveAgain((n) => n + 1);
         setError(r.error);
       }
     });
-  const submit = () => template && buildFrom({ templateId: template.id, name, answers: effective, about, hidePages, tailoring: shapedNow?.tailoring });
+  const submit = () => template && buildFrom({ templateId: template.id, name, answers: effective, about, hidePages, tailoring: shapedNow?.tailoring, ...(imported ? { imported } : {}) });
+
+  /** Uses what the owner kept from their current website: its name, and a description from it when they haven't written one. */
+  const keepWebsite = (kept: SiteImport) => {
+    setImported(kept);
+    if (kept.name && !name.trim()) setName(kept.name.slice(0, 80));
+    const desc = importDescription(kept);
+    if (desc && about.trim().length < 15) describe(desc);
+  };
 
   // A refresh lands where the owner was: put back what's saved in this browser, once, on arrival.
   const [restored, setRestored] = useState(false);
@@ -241,6 +256,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
       setHidePages(p.hidePages);
       setStep(p.step);
       setShaped(p.shaped);
+      setImported(p.imported ?? null);
       readFor.current = p.readFor;
     }
     setRestored(true);
@@ -254,11 +270,11 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
     try {
       if (empty) localStorage.removeItem(PROGRESS_KEY);
       else {
-        const p: Progress = { v: PROGRESS_VERSION, at: Date.now(), templateId, name, about, picking, known, answers, hidePages, step, readFor: readFor.current, shaped };
+        const p: Progress = { v: PROGRESS_VERSION, at: Date.now(), templateId, name, about, picking, known, answers, hidePages, step, readFor: readFor.current, shaped, imported };
         localStorage.setItem(PROGRESS_KEY, JSON.stringify(p));
       }
     } catch {}
-  }, [restored, templateId, name, about, picking, known, answers, hidePages, step, shaped, saveAgain]);
+  }, [restored, templateId, name, about, picking, known, answers, hidePages, step, shaped, imported, saveAgain]);
   // A refresh after the questions: the shaped plan may not have come back yet; ask once more.
   /* eslint-disable react-hooks/set-state-in-effect -- asks the server once the saved progress is back */
   useEffect(() => {
@@ -280,6 +296,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
     setHidePages([]);
     setShaped(null);
     setShaping(false);
+    setImported(null);
     setError(null);
     setStep(0);
   };
@@ -297,6 +314,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
     setKnown(d.known);
     setAbout(d.about ?? "");
     setHidePages(d.hidePages ?? []);
+    setImported(d.imported ?? null);
     if (d.tailoring) setShaped({ for: shapeKey(d.templateId, d.about ?? ""), tailoring: d.tailoring, suggested: {} });
     buildFrom(d);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
@@ -368,6 +386,9 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
               </button>
             ))}
           </div>
+          <div className="border-t border-line pt-4">
+            <WebsiteImport compact used={imported} onUse={keepWebsite} />
+          </div>
           <div>
             <label className="label" htmlFor="biz-name">Business name</label>
             <input id="biz-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Studio Mila" maxLength={80} />
@@ -435,7 +456,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
         ) : (
           <SignUpToBuild
             withClerk={signUp}
-            beforeOpen={() => template && saveDraft({ templateId: template.id, name: name.trim(), answers: effective, known, about, hidePages, tailoring: shapedNow?.tailoring })}
+            beforeOpen={() => template && saveDraft({ templateId: template.id, name: name.trim(), answers: effective, known, about, hidePages, tailoring: shapedNow?.tailoring, ...(imported ? { imported } : {}) })}
           />
         )}
       </div>

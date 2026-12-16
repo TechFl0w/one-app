@@ -1,4 +1,5 @@
-import { ArrowRight, ArrowUpRight, CalendarCheck, Clock, FileText, MapPin, Phone, Plus, Quote } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CalendarCheck, Clock, FileText, Mail, MapPin, Phone, Plus, Quote } from "lucide-react";
+import { socialName } from "@/engine/siteImport";
 import type { Blueprint, SiteSection, WeeklyHours } from "@/schema/blueprint";
 import type { Catalog } from "@/booking/service";
 import { initials, moneyFmt } from "@/components/booking/parts";
@@ -83,7 +84,9 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
 
   // ---- Facts the owner has given (never invented): town, open days, booking, phone.
   const city = cityOf(b.address);
-  const hours = bp.scheduling?.hours;
+  // Opening hours: what their old website listed (on the hours section) when set, else the booking hours.
+  const hoursSec = sections.find((x) => x.type === "hours");
+  const hours = (hoursSec?.type === "hours" ? hoursSec.opening : undefined) ?? bp.scheduling?.hours;
   const dayText = (d: keyof WeeklyHours) => (hours?.[d]?.length ? hours[d]!.map(([a, z]) => `${hm(a)}–${hm(z)}`).join(", ") : null);
   const open = DAYS.map(([d], i) => (dayText(d) ? i : -1)).filter((i) => i >= 0);
   const openDays =
@@ -961,12 +964,18 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                     {line && <p className={`mt-5 max-w-sm text-[15px] leading-relaxed ${soft}`}>{line}</p>}
                     {mainHref && mainHref !== phoneHref && <a href={mainHref} className="btn-primary sv-btn mt-7 h-11 px-5 text-[14px] font-semibold">{mainLabel}</a>}
                   </div>
-                  {(b.address || phoneHref) &&
+                  {(b.address || phoneHref || b.email || !!b.socials?.length) &&
                     col(
                       "Visit",
                       <>
                         {b.address && mapsHref && <a href={mapsHref} target="_blank" rel="noopener noreferrer" className={`${link} ${soft}`}>{b.address}</a>}
                         {phoneHref && <a href={phoneHref} className={`${link} num font-semibold`}>{b.phone}</a>}
+                        {b.email && <a href={`mailto:${b.email}`} className={`${link} ${soft} inline-flex items-center gap-2 break-all`}><Mail className="h-4 w-4 shrink-0" /> {b.email}</a>}
+                        {!!b.socials?.length && (
+                          <span className="flex flex-wrap gap-x-4 gap-y-1">
+                            {b.socials.map((u) => <a key={u} href={u} target="_blank" rel="noopener noreferrer" className={`${link} font-medium`}>{socialName(u) ?? "Link"}</a>)}
+                          </span>
+                        )}
                       </>,
                     )}
                   {hourLines.length > 0 && col("Hours", hourLines.map((h) => <p key={h} className={`num whitespace-pre text-[14px] ${soft}`}>{h}</p>))}

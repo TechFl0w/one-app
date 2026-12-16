@@ -8,12 +8,13 @@ import { templateById, withHiddenPages, type Answers } from "@/templates";
 import { resolveSeed } from "@/templates/types";
 import { applyTailoring, cleanTailoring } from "@/templates/tailor";
 import { withLearnings } from "@/server/control";
+import { cleanImport } from "@/engine/siteImport";
 
 /**
  * Onboarding "Build it": builds the template on the server from the answers, then seeds it.
  * "Something else" (blank) starts empty and the assistant builds it from the owner's own words.
  */
-export async function buildBusiness(input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: unknown }): Promise<{ error?: string }> {
+export async function buildBusiness(input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: unknown; imported?: unknown }): Promise<{ error?: string }> {
   const name = input.name.trim();
   if (!name || name.length > 80) return { error: "Give your business a name (up to 80 characters)." };
   const template = templateById(input.templateId);
@@ -51,6 +52,10 @@ export async function buildBusiness(input: { templateId: string; name: string; t
       const row = await createRecord(supabase, id, s.table, resolveSeed(s.data, ids)).catch((e) => void console.error("seed failed", s.table, e));
       if (row && s.ref) ids.set(s.ref, row.id);
     }
+    // Their current website, read during onboarding: what they kept makes their new website
+    // (hidden until they publish it) and fills in the shop's details. Never in the way of the app.
+    const imported = input.imported ? cleanImport(input.imported) : null;
+    if (imported) await websiteFromImport(id, blueprint, imported).catch((e) => void console.error("website from import failed", e));
     // Blank: open the first page with the assistant building from the owner's description.
     // Taking payments or bookings: first stop is getting paid online and sharing the booking page / website.
     // Anything else (e.g. projects): straight into the app.
@@ -64,4 +69,29 @@ export async function buildBusiness(input: { templateId: string; name: string; t
     return { error: e instanceof Error ? e.message : "Something went wrong" };
   }
   redirect(next);
+}
+
+/** The new business's website from what the owner kept of their current one (photos copied first). */
+async function websiteFromImport(businessId: string, bp: import("@/schema/blueprint").Blueprint, imported: import("@/engine/siteImport").SiteImport): Promise<void> {
+  const { DEFAULT_PARTS, likelyKind } = await import("@/engine/siteStart");
+  const { recommendedTemplate, templateFor } = await import("@/engine/siteTemplates");
+  const { buildWebsite, copyImportedPhotos } = await import("@/app/b/[businessId]/website/actions");
+  const kind = likelyKind(bp);
+  const template = recommendedTemplate(kind);
+  const urls = [...(imported.logo ? [imported.logo] : []), ...(imported.photos ?? [])];
+  const got = urls.length ? await copyImportedPhotos(businessId, urls) : [];
+  const copied = Array.isArray(got) ? [...got] : [];
+  const logo = imported.logo ? copied.shift() : null;
+  const pics = copied.filter((x): x is { path: string; name: string; url: string } => !!x).map(({ path, name }) => ({ path, name }));
+  const r = await buildWebsite(businessId, {
+    template,
+    kind,
+    design: templateFor(template).design,
+    parts: DEFAULT_PARTS[kind],
+    imported,
+    ...(logo ? { logo: { path: logo.path, name: logo.name } } : {}),
+    ...(pics[0] ? { cover: pics[0] } : {}),
+    ...(pics.length > 1 ? { gallery: pics.slice(1, 7) } : {}),
+  });
+  if (!r.ok) console.error("website from import:", r.message);
 }

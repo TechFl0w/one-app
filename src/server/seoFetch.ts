@@ -68,30 +68,39 @@ interface Got {
   robots?: string;
   type?: string;
 }
+interface GotBytes extends Omit<Got, "body"> {
+  bytes: Buffer;
+  /** Cut off at the size limit. */
+  cut: boolean;
+}
+type GetOptions = { maxBytes?: number; timeoutMs?: number; accept?: string; ua?: string };
 
-function getOnce(u: URL): Promise<Got> {
+function getOnce(u: URL, o: GetOptions = {}): Promise<GotBytes> {
+  const max = o.maxBytes ?? MAX_BYTES;
   return new Promise((resolve, reject) => {
     const mod = u.protocol === "https:" ? https : http;
-    const req = mod.get(u, { lookup: safeLookup, headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml,text/plain,application/xml;q=0.9,*/*;q=0.5", "accept-language": "en" }, timeout: TIMEOUT_MS }, (res) => {
+    const req = mod.get(u, { lookup: safeLookup, headers: { "user-agent": o.ua ?? UA, accept: o.accept ?? "text/html,application/xhtml+xml,text/plain,application/xml;q=0.9,*/*;q=0.5", "accept-language": "en" }, timeout: o.timeoutMs ?? TIMEOUT_MS }, (res) => {
       const status = res.statusCode ?? 0;
       const location = typeof res.headers.location === "string" ? res.headers.location : undefined;
       const robots = [res.headers["x-robots-tag"]].flat().filter(Boolean).join(", ") || undefined;
       const type = typeof res.headers["content-type"] === "string" ? res.headers["content-type"] : undefined;
       if (status >= 300 && status < 400) {
         res.resume();
-        return resolve({ status, location, body: "", robots, type });
+        return resolve({ status, location, bytes: Buffer.alloc(0), cut: false, robots, type });
       }
       let size = 0;
+      let cut = false;
       const chunks: Buffer[] = [];
       res.on("data", (c: Buffer) => {
         size += c.length;
-        if (size > MAX_BYTES) {
+        if (size > max) {
+          cut = true;
           res.destroy();
           return;
         }
         chunks.push(c);
       });
-      res.on("close", () => resolve({ status, location, body: Buffer.concat(chunks).toString("utf8"), robots, type }));
+      res.on("close", () => resolve({ status, location, bytes: Buffer.concat(chunks), cut, robots, type }));
       res.on("error", reject);
     });
     req.on("timeout", () => req.destroy(new SeoFetchError("The website took too long to answer.")));
@@ -99,11 +108,11 @@ function getOnce(u: URL): Promise<Got> {
   });
 }
 
-/** GET with redirects followed by hand, each hop checked again. */
-async function get(input: string | URL): Promise<Got & { finalUrl: string }> {
+/** GET of a public address, with redirects followed by hand and each hop checked again. */
+export async function getPublic(input: string | URL, o: GetOptions = {}): Promise<GotBytes & { finalUrl: string }> {
   let u = typeof input === "string" ? publicUrl(input) : input;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const r = await getOnce(u);
+    const r = await getOnce(u, o);
     if (r.status >= 300 && r.status < 400 && r.location) {
       u = publicUrl(new URL(r.location, u).toString());
       continue;
@@ -111,6 +120,12 @@ async function get(input: string | URL): Promise<Got & { finalUrl: string }> {
     return { ...r, finalUrl: u.toString() };
   }
   throw new SeoFetchError("The website redirects too many times.");
+}
+
+/** The same, read as text. */
+async function get(input: string | URL): Promise<Got & { finalUrl: string }> {
+  const r = await getPublic(input);
+  return { status: r.status, location: r.location, robots: r.robots, type: r.type, body: r.bytes.toString("utf8"), finalUrl: r.finalUrl };
 }
 
 /** The page plus its host's robots.txt and sitemap, as the checkup needs them. */
