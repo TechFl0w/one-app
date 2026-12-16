@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
 import { CopyButton } from "@/components/booking/ShareBookingLink";
-import { ChevronDown, ExternalLink, Eye, Plus } from "lucide-react";
+import { ChevronDown, ExternalLink, Eye } from "lucide-react";
 import Link from "next/link";
 import { sectionCode, siteCode, siteCurrency, siteData, sitePhotoPaths } from "@/engine/site";
 import { libraryParts, partUsage, sitePlaces } from "@/engine/siteLibrary";
@@ -22,6 +22,7 @@ import { saveSiteSnapshot, saveSiteStyle, saveTracking, siteImageTarget, savePag
 import { checkDraftPage, discardSiteDraft, publishPreviewedDraft, publishSiteDraft, restoreSiteVersion, saveDraftStyle, saveSiteDraft, startSiteDraft } from "./actions";
 import { draftBlueprint, draftOtherChanges, draftPages, liveSiteChanged, readyToPublish } from "@/engine/siteDraft";
 import { DraftAction, DraftEditProvider, PreviewToggle } from "@/components/site/SiteDraft";
+import { NewSitePage, SitePageMenu } from "@/components/site/SitePageSettings";
 import { SitePreview } from "@/components/site/SitePreview";
 import { SiteView } from "@/components/site/SiteView";
 import { blueprintAt, siteVersions } from "@/server/blueprints";
@@ -148,7 +149,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
     };
     const bookHref = blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null;
     const preview = (b: typeof blueprint, place: ReturnType<typeof placeIn>) =>
-      place && <SiteView bp={forBrowser(b)} sections={place.sections} catalog={cat} photos={photos} bookHref={bookHref} contact={null} currency={siteCurrency(b)} code={siteCode(b, place.sections)} {...(place.page ? { chrome: place.page.chrome ?? "standard", pageId: place.page.id } : {})} />;
+      place && <SiteView bp={forBrowser(b)} sections={place.sections} catalog={cat} photos={photos} bookHref={bookHref} contact={null} currency={siteCurrency(b)} code={siteCode(b, place.sections)} pageLinks={Object.fromEntries((b.site?.pages ?? []).map((p) => [p.id, `${base}?view=check&page=${p.id}`]))} {...(place.page ? { chrome: place.page.chrome ?? "standard", pageId: place.page.id, homeHref: `${base}?view=check&page=home` } : {})} />;
     const then = await blueprintAt(supabase, businessId, draft.from).catch(() => null);
     const liveMoved = then ? liveSiteChanged(then, blueprint) : false;
     const other = draftOtherChanges(blueprint);
@@ -328,9 +329,10 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                     );
                   })}
                 </ul>
-                <Link href={`/b/${businessId}/landing-pages`} className="mt-2 inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-accent hover:bg-accent-tint">
-                  <Plus className="h-3.5 w-3.5" aria-hidden /> Add a page
-                </Link>
+                {(() => {
+                  const add = <NewSitePage bp={forBrowser(view)} landingHref={`/b/${businessId}/landing-pages`} />;
+                  return draft ? <DraftEditProvider blueprint={forBrowser(view)} rev={draft.rev} save={saveSiteDraft.bind(null, businessId)}>{add}</DraftEditProvider> : add;
+                })()}
               </nav>
 
               <div className="min-w-0">
@@ -375,13 +377,19 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                         <SiteEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} site={vsite!} upload={siteImageTarget.bind(null, businessId)} photos={photos} />
                       </div>
                     );
+                  const all = (
+                    <>
+                      {editing && <SitePageMenu key={`${blueprint.version}:${editing.id}`} site={vsite!} page={editing} />}
+                      {editors}
+                    </>
+                  );
                   // While drafting, saving goes into the draft.
                   return draft ? (
                     <DraftEditProvider blueprint={forBrowser(view)} rev={draft.rev} save={saveSiteDraft.bind(null, businessId)}>
-                      {editors}
+                      {all}
                     </DraftEditProvider>
                   ) : (
-                    editors
+                    all
                   );
                 })()}
                 {refresh.length > 0 && <SnapshotRefresher key={blueprint.version} sections={refresh} theme={blueprint.theme} style={site.style} photos={photos} save={saveSiteSnapshot.bind(null, businessId)} />}

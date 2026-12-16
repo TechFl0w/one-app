@@ -46,7 +46,9 @@ function edited(s: ListSection, e: SiteListEdit): ListSection {
   if (e.title !== undefined) next = { ...next, title: one(e.title) || undefined };
   if (e.intro !== undefined) next = { ...next, intro: one(e.intro) || undefined };
   if (e.items) {
-    const old = s.items as { title: string; text: string; image?: { path: string; name: string } }[];
+    const old = s.items as { title: string; text: string; image?: { path: string; name: string }; page?: string }[];
+    /** A changed item keeps its page link when its title stays the same. */
+    const linkOf = (title: string) => old.find((o) => o.page && o.title.trim().toLowerCase() === one(title).toLowerCase())?.page;
     const items = e.items.map((x, i) => {
       if ("keep" in x) {
         const o = old[x.keep - 1];
@@ -57,10 +59,12 @@ function edited(s: ListSection, e: SiteListEdit): ListSection {
         if (x.image) throw new Error("Only recent work has photos.");
         const text = one(x.text);
         if (text.length > 300) throw new Error(`Item ${i + 1}: keep the text under 300 characters (it's ${text.length}).`);
-        return { title: one(x.title), text };
+        const page = linkOf(x.title);
+        return { title: one(x.title), text, ...(page ? { page } : {}) };
       }
       if (x.image && !photoOk(x.image.path)) throw new Error(`Item ${i + 1}: use a photo the owner attached in the chat (its saved path).`);
-      return { title: one(x.title), text: story(x.text), ...(x.image ? { image: x.image } : {}) };
+      const page = linkOf(x.title);
+      return { title: one(x.title), text: story(x.text), ...(x.image ? { image: x.image } : {}), ...(page ? { page } : {}) };
     });
     next = { ...next, items: items.filter((x) => x.title || x.text || ("image" in x && x.image)) } as ListSection;
   }
@@ -97,15 +101,16 @@ export function siteListOps(bp: Blueprint, e: SiteListEdit): { ops: Operation[];
 export function siteListLines(bp: Blueprint): string[] {
   if (!bp.site) return [];
   const site = draftBlueprint(bp).site!;
-  const where = [{ name: "Home page", sections: site.sections }, ...(site.pages ?? []).map((p) => ({ name: `landing page ${p.id}`, sections: p.sections }))];
+  const where = [{ name: "Home page", sections: site.sections }, ...(site.pages ?? []).map((p) => ({ name: `page ${p.id} "${p.title}"${p.menu ? ` (in the top menu as "${p.menu}")` : ""}`, sections: p.sections }))];
   const out: string[] = [];
   for (const w of where)
     for (const s of w.sections.filter(isList)) {
       const kind = s.type === "work" ? "recent work" : s.questions ? "questions and answers" : "cards";
-      out.push(`- ${s.id} (${kind}, ${w.name})${s.title ? ` "${s.title}"` : ""}:`);
-      (s.items as { title: string; text: string; image?: unknown }[]).forEach((x, i) => {
+      const all = s.type === "work" && s.page ? `, links to ${s.page} (all the work)` : "";
+      out.push(`- ${s.id} (${kind}, ${w.name})${s.title ? ` "${s.title}"` : ""}${all}:`);
+      (s.items as { title: string; text: string; image?: unknown; page?: string }[]).forEach((x, i) => {
         const t = x.text.length > 160 ? `${x.text.slice(0, 160)}…` : x.text;
-        out.push(`  ${i + 1}. ${x.title || "(no title)"}: ${t.replace(/\n+/g, " ")}${x.image ? " [photo]" : ""}`);
+        out.push(`  ${i + 1}. ${x.title || "(no title)"}: ${t.replace(/\n+/g, " ")}${x.image ? " [photo]" : ""}${x.page ? ` → ${x.page}` : ""}`);
       });
       if (!s.items.length) out.push("  (empty)");
     }

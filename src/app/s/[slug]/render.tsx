@@ -108,6 +108,9 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
     ...(site.contact ? [{ id: "sec_offer_ended_contact", type: "contact" as const, title: "Get in touch" }] : []),
   ];
   const sections = ended ? endedSections : page ? page.sections : site.sections;
+  // Every page's address, for cards, recent work and the menu that link to them.
+  const onHost = await onSiteHost();
+  const pageLinks = Object.fromEntries((site.pages ?? []).map((p) => [p.id, onHost ? s.urls.landing(p.slug) : `/s/${slug}/${p.slug}`]));
   const cat = bp.scheduling ? await loadCatalog(bp, s.backend).catch(() => null) : null;
   const photos = s.demo ? stockPhotoUrls(sitePhotoPaths(bp, cat)) : await signPhotos(s.businessId, sitePhotoPaths(bp, cat));
   const currency = siteCurrency(bp);
@@ -145,7 +148,8 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
         currency={currency}
         code={siteCode(bp, sections)}
         snapshots={snapshots}
-        {...(page ? { chrome: ended ? "standard" : (page.chrome ?? "standard"), pageId: page.id, homeHref: (await onSiteHost()) ? s.urls.home : `/s/${slug}` } : {})}
+        pageLinks={pageLinks}
+        {...(page ? { chrome: ended ? "standard" : (page.chrome ?? "standard"), pageId: page.id, homeHref: onHost ? s.urls.home : `/s/${slug}` } : {})}
       />
       {/* A preview isn't a visit: no ad pixels, visit counts or click counts. */}
       {!s.demo && !s.preview && <SiteTracking tracking={site.tracking} />}

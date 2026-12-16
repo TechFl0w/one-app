@@ -813,6 +813,8 @@ export type RecurringCharge = z.infer<typeof RecurringCharge>;
 // ---------- public website ----------
 
 const SiteImage = z.strictObject({ path: z.string().min(1).max(500), name: z.string().max(255) });
+/** A page of the website besides the home page (lp_…). */
+export const SitePageId = z.string().regex(/^lp_[a-z0-9_]{1,40}$/);
 const sectionBase = { id: z.string().regex(/^sec_[a-z0-9_]{1,40}$/), title: z.string().max(120).optional() };
 /**
  * One part of the business's public website, top to bottom. Live sections (services, team,
@@ -821,7 +823,13 @@ const sectionBase = { id: z.string().regex(/^sec_[a-z0-9_]{1,40}$/), title: z.st
  */
 export const SiteSection = z.discriminatedUnion("type", [
   z.strictObject({ ...sectionBase, type: z.literal("hero"), subtitle: z.string().max(300).optional(), image: SiteImage.optional(), cta: z.enum(["book", "contact", "call"]).optional() }),
-  z.strictObject({ ...sectionBase, type: z.literal("services"), intro: z.string().max(500).optional() }),
+  z.strictObject({
+    ...sectionBase,
+    type: z.literal("services"),
+    intro: z.string().max(500).optional(),
+    /** A page with more about a service, by the service's id: its card links there. */
+    pages: z.record(z.string().max(80), SitePageId).optional(),
+  }),
   z.strictObject({ ...sectionBase, type: z.literal("team"), intro: z.string().max(500).optional() }),
   z.strictObject({ ...sectionBase, type: z.literal("about"), text: z.string().max(3000), image: SiteImage.optional() }),
   z.strictObject({ ...sectionBase, type: z.literal("gallery"), images: z.array(SiteImage).max(24) }),
@@ -835,7 +843,8 @@ export const SiteSection = z.discriminatedUnion("type", [
     ...sectionBase,
     type: z.literal("features"),
     intro: z.string().max(500).optional(),
-    items: z.array(z.strictObject({ title: z.string().max(80), text: z.string().max(300) })).max(12),
+    /** `page`: a page with more about this card (its "Read more" link). */
+    items: z.array(z.strictObject({ title: z.string().max(80), text: z.string().max(300), page: SitePageId.optional() })).max(12),
     numbered: z.boolean().optional(),
     /** Questions and answers (title is the question, text the answer). */
     questions: z.boolean().optional(),
@@ -848,7 +857,10 @@ export const SiteSection = z.discriminatedUnion("type", [
     ...sectionBase,
     type: z.literal("work"),
     intro: z.string().max(500).optional(),
-    items: z.array(z.strictObject({ title: z.string().max(80), text: z.string().max(2000), image: SiteImage.optional() })).max(12),
+    /** `page`: the piece's own page; a click opens it instead of the story popup. */
+    items: z.array(z.strictObject({ title: z.string().max(80), text: z.string().max(2000), image: SiteImage.optional(), page: SitePageId.optional() })).max(12),
+    /** A page with all the work: the section links to it ("See all our work"). */
+    page: SitePageId.optional(),
   }),
   /** A closing band with one big button: book, get in touch or call. */
   z.strictObject({ ...sectionBase, type: z.literal("cta"), text: z.string().max(300).optional(), cta: z.enum(["book", "contact", "call"]).optional(), image: SiteImage.optional() }),
@@ -872,7 +884,6 @@ export type SiteSection = z.infer<typeof SiteSection>;
 
 /** Addresses a landing page can't take (they're the site's own routes). */
 export const RESERVED_PAGE_SLUGS = ["og", "book", "api", "s", "demo", "admin", "login", "sitemap", "robots"];
-export const SitePageId = z.string().regex(/^lp_[a-z0-9_]{1,40}$/);
 
 /**
  * A landing page: its own address on the website (/s/<site>/<slug>) for one offer, campaign or
@@ -893,6 +904,8 @@ export const SitePage = z.strictObject({
   noindex: z.boolean().optional(),
   /** Last day of the offer (business's date). After it, visitors see that it has ended, not the offer. */
   endsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  /** Its label in the website's top menu (and footer); unset: not in the menu. */
+  menu: z.string().min(1).max(30).optional(),
 });
 export type SitePage = z.infer<typeof SitePage>;
 

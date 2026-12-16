@@ -8,6 +8,8 @@ export interface WorkCard {
   text: string;
   url?: string;
   alt: string;
+  /** The piece's own page: the card opens it instead of the story popup. */
+  href?: string;
 }
 
 /** The first sentence or so of a write-up, for the card. */
@@ -35,8 +37,9 @@ export function WorkGrid({ items, cardClass = "card transition-colors hover:bord
   return (
     <>
       <div className={`grid gap-5 ${items.length >= 3 ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2"}`}>
-        {items.map((x, i) => (
-          <button key={i} type="button" onClick={() => show(i)} className={`${cardClass} group flex flex-col overflow-hidden text-left`}>
+        {items.map((x, i) => {
+          const inner = (
+          <>
             {x.url ? (
               // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
               <span className={`block overflow-hidden ${bare ? "rounded-card" : ""}`}>
@@ -50,8 +53,15 @@ export function WorkGrid({ items, cardClass = "card transition-colors hover:bord
               {x.text && <span className="mt-1.5 text-[15px] leading-relaxed text-muted">{workTeaser(x.text)}</span>}
               <span className="mt-auto inline-flex items-center gap-1 pt-4 text-[14px] font-semibold text-accent">Read more <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" /></span>
             </span>
-          </button>
-        ))}
+          </>
+          );
+          const cls = `${cardClass} group flex flex-col overflow-hidden text-left`;
+          return x.href ? (
+            <a key={i} href={x.href} className={cls}>{inner}</a>
+          ) : (
+            <button key={i} type="button" onClick={() => show(i)} className={cls}>{inner}</button>
+          );
+        })}
       </div>
       <dialog
         ref={ref}

@@ -93,6 +93,8 @@ export default async function SitePreviewPage({ params, searchParams }: { params
         contact={site.contact ? previewContact : null}
         currency={siteCurrency(bp)}
         code={siteCode(bp, sections)}
+        // Links to the website's pages open them here, in the preview.
+        pageLinks={Object.fromEntries((site.pages ?? []).map((p) => [p.id, `/s/${booking?.slug ?? "site"}/${p.slug}`]))}
         {...(lp ? { chrome: lp.chrome ?? "standard", pageId: lp.id, homeHref: "#preview-home" } : {})}
       />
     </PreviewLinks>
