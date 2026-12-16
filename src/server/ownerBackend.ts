@@ -48,7 +48,10 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
     siteLinks: async () => {
       // Imported here: siteDomain.ts → site.ts imports this file.
       const { siteUrlsFor } = await import("./siteDomain");
-      return siteUrlsFor(supabase, businessId);
+      // `origin` keeps links on the address in use (staging, live); the editor link opens the page in Tailor Waves.
+      const urls = await siteUrlsFor(supabase, businessId, opts.origin);
+      const app = (opts.origin ?? process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+      return urls ? { ...urls, ...(app ? { edit: (pageId: string) => `${app}/b/${businessId}/website?page=${encodeURIComponent(pageId)}` } : {}) } : null;
     },
     siteActivity: async (days) => {
       await manager();

@@ -39,6 +39,14 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof loadSite>>>;
 const pageOf = (s: Loaded, pageSlug?: string) => (pageSlug ? (s.blueprint.site?.pages?.find((p) => p.slug === pageSlug) ?? null) : null);
 const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
 
+/** Where the preview picture is served: the app, or on staging and previews (*.vercel.app) the address in use. */
+async function previewBase(): Promise<string> {
+  const h = await headers();
+  const host = (h.get("x-forwarded-host") ?? h.get("host") ?? "").toLowerCase();
+  if (/^[a-z0-9.-]+\.vercel\.app$/.test(host)) return `https://${host}`;
+  return appUrl();
+}
+
 /** True when the visitor is on the site's own address (its own domain or <slug>.SITE_DOMAIN), not /s/<slug> on the app. */
 async function onSiteHost(): Promise<boolean> {
   const host = ((await headers()).get("host") ?? "").toLowerCase().split(":")[0];
@@ -61,9 +69,10 @@ export async function siteMetadata(slug: string, pageSlug?: string): Promise<Met
   if (pageSlug && !page) return {};
   const title = page ? page.title : (bp.site!.title ?? b.name);
   const description = page?.description ?? bp.site!.description ?? `${b.name}: ${tagline(bp)}`;
-  const hasImage = !!(page?.image ?? bp.site!.image ?? b.cover);
-  // Photo links are signed for an hour; the preview asks this address, which always signs a fresh one.
-  const image = hasImage && appUrl() ? `${appUrl()}/s/${slug}/og${page ? `?page=${page.id}` : ""}` : undefined;
+  // Always a preview picture: the page's photo (signed fresh on every ask), else a card with its title,
+  // so ChatGPT and social apps never fill a blank preview with a picture from someone else's site.
+  const base = s.demo ? "" : await previewBase();
+  const image = base ? `${base}/s/${slug}/og${page ? `?page=${page.id}` : ""}` : undefined;
   const url = page ? s.urls.landing(page.slug) : s.urls.home;
   const ended = page && offerState(page, b.timezone).state === "ended";
   return {
