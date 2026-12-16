@@ -16,6 +16,7 @@ export function WebsiteImport({ onUse, used, compact = false }: { onUse: (kept: 
   const [off, setOff] = useState<Set<string>>(new Set());
   const [own, setOwn] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [basic, setBasic] = useState<string | null>(null);
   const [pending, run] = useTransition();
 
   const read = () => {
@@ -28,6 +29,7 @@ export function WebsiteImport({ onUse, used, compact = false }: { onUse: (kept: 
       if (!rows.length) return setError("I read that website but found nothing I could use. Carry on and fill things in yourself.");
       setFound(r.import);
       setOff(new Set());
+      setBasic(r.full ? null : (r.why ?? "basic"));
     });
   };
 
@@ -75,6 +77,7 @@ export function WebsiteImport({ onUse, used, compact = false }: { onUse: (kept: 
       {found && (
         <div className="space-y-3">
           <p className="text-sm font-medium">Here’s what I found. Untick anything you don’t want.</p>
+          {basic && <p className="text-[13px] text-muted">I could only pick up the basics this time, so add your services and team yourself later.<span className="sr-only"> ({basic})</span></p>}
           <ul className="max-h-80 space-y-1 overflow-y-auto rounded-md border border-line p-2">
             {textRows.map((r) => (
               <li key={r.key}>

@@ -35,7 +35,7 @@ const TOTAL_MS = 25_000;
 const BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 TailorWavesImport/1.0";
 
 export type ReadFailure = "bad_url" | "unreachable" | "blocked" | "not_html" | "empty";
-export type ReadResult = { ok: true; import: SiteImport; cost: number } | { ok: false; reason: ReadFailure; message: string };
+export type ReadResult = { ok: true; import: SiteImport; cost: number; full: boolean; why?: string } | { ok: false; reason: ReadFailure; message: string };
 
 const FAIL: Record<ReadFailure, string> = {
   bad_url: "That doesn’t look like a website address. Try something like yourbusiness.com.",
@@ -82,7 +82,8 @@ export async function readWebsite(input: string, budget: number): Promise<ReadRe
   const gathered: Gathered = { home: home.finalUrl, pages, images: candidateImages(pages) };
   let reading: Partial<ModelReading> | null = null;
   let cost = 0;
-  if (budget > 0.002 && hasModelCredentials()) {
+  let why = !hasModelCredentials() ? "no model" : budget <= 0.002 ? `budget ${budget.toFixed(4)}` : "";
+  if (!why) {
     try {
       const response = await new Anthropic({ maxRetries: 1, timeout: 30_000 }).messages.create({
         model: READ_MODEL,
@@ -92,15 +93,17 @@ export async function readWebsite(input: string, budget: number): Promise<ReadRe
         messages: [{ role: "user", content: readingInput(gathered) }],
       });
       cost = requestCost(READ_MODEL, response.usage).costUsd;
-      if (response.stop_reason === "end_turn") {
+      if (response.stop_reason !== "end_turn") why = `stopped: ${response.stop_reason}`;
+      else {
         const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
         reading = JSON.parse(text) as Partial<ModelReading>;
       }
     } catch (e) {
       console.error("website reading failed", e);
+      why = e instanceof Error ? e.message.slice(0, 200) : "model error";
     }
   }
-  return { ok: true, import: cleanReading(gathered, reading), cost };
+  return { ok: true, import: cleanReading(gathered, reading), cost, full: !!reading, ...(why ? { why } : {}) };
 }
 
 const IMAGE_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" };
