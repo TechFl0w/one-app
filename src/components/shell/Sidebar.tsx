@@ -101,7 +101,7 @@ export function Sidebar({ basePath, businesses = [], top, footer, counts = {} }:
       </div>
       {!editing && <SearchButton onClick={() => setOpen(false)} />}
       {!editing && top}
-      <nav className="flex-1 space-y-px overflow-y-auto" aria-label="Pages">
+      <nav className="flex-1 space-y-px" aria-label="Pages">
         {editing &&
           pages.map((p, i) => (
             <div key={p.id} className={`group flex items-center gap-1 rounded-md px-1 py-0.5 ${p.hidden ? "opacity-50" : ""} ${p.id === activeId ? "bg-accent-tint" : ""}`}>
@@ -209,7 +209,7 @@ export function Sidebar({ basePath, businesses = [], top, footer, counts = {} }:
       {open && (
         <div className={`fixed inset-0 z-40 ${menu === "side" ? "md:hidden" : ""}`}>
           <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-rail p-3 shadow-pop">
+          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col overflow-y-auto bg-rail p-3 shadow-pop">
             <button
               type="button"
               className="absolute right-3 top-3 rounded-md p-1.5 hover:bg-ground"
@@ -224,7 +224,7 @@ export function Sidebar({ basePath, businesses = [], top, footer, counts = {} }:
       )}
       <AddPageDialog open={addingPage} onClose={() => setAddingPage(false)} basePath={basePath} />
       {/* Desktop sidebar */}
-      {menu === "side" && <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-line bg-rail p-3 md:flex">{nav}</aside>}
+      {menu === "side" && <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col overflow-y-auto border-r border-line bg-rail p-3 md:flex">{nav}</aside>}
     </>
   );
 }
