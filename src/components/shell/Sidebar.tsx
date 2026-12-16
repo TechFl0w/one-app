@@ -166,7 +166,7 @@ export function Sidebar({ basePath, businesses = [], top, footer, bottom, counts
       <div className="mt-3 border-t border-line pt-3">
         {footer}
         {bottom ? (
-          <div className="mt-2 flex items-center gap-2 border-t border-line pt-2">
+          <div className="sticky -bottom-3 -mx-3 mt-2 flex items-center gap-2 border-t border-line bg-rail px-3 pt-2 pb-3">
             <div className="min-w-0 flex-1">{bottom}</div>
             <ThemeToggle />
           </div>
