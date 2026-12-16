@@ -24,7 +24,7 @@ const NAMES: Record<SiteSection["type"], string> = { hero: "Top banner", service
  * The owner edits their website's words and photos here: section by section, move, remove, add.
  * Live sections (services, team, hours) only take a title — their content comes from the app.
  */
-export function SiteEditor({ site, upload, photos, page }: { /** A landing page instead of the home page. */ page?: SitePage; site: Site; upload: (name: string, size: number, mime: string) => Promise<{ path: string; url: string } | { error: string }>; photos: Record<string, string> }) {
+export function SiteEditor({ site, upload, photos, page, draft }: { /** A landing page instead of the home page. */ page?: SitePage; /** Edits go into a draft, not the live site. */ draft?: boolean; site: Site; upload: (name: string, size: number, mime: string) => Promise<{ path: string; url: string } | { error: string }>; photos: Record<string, string> }) {
   const edit = useEditOptional();
   const [sections, setSections] = useState<SiteSection[]>(page?.sections ?? site.sections);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -53,7 +53,7 @@ export function SiteEditor({ site, upload, photos, page }: { /** A landing page 
       ? await edit.applyNow([{ op: "putSitePage", page: { ...page, sections: clean } }], `Update ${page.title}`)
       : await edit.applyNow([{ op: "setSite", site: { ...site, sections: clean } }], "Update the website");
     setBusy(false);
-    setMsg(err ? { text: err, bad: true } : { text: "Saved — your website is updated." });
+    setMsg(err ? { text: err, bad: true } : { text: draft ? "Saved in your draft. Visitors see it once you publish." : "Saved — your website is updated." });
   };
   // Section ids are unique across the whole site, so a landing page's new sections carry its id.
   const taken = new Set([...site.sections, ...(site.pages ?? []).flatMap((p) => p.sections), ...sections].map((s) => s.id));
