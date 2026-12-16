@@ -68,7 +68,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     url.pathname = door.rewrite;
     return NextResponse.rewrite(url);
   }
-  if (door && "redirect" in door) return NextResponse.redirect(door.redirect, 307);
+  if (door && "redirect" in door) return NextResponse.redirect(door.redirect, door.permanent ? 308 : 307);
   if (door) return NextResponse.next();
   // The landing page is open to everyone on the app's address too (previews show it there).
   if (path === LANDING_PATH) return NextResponse.next();
