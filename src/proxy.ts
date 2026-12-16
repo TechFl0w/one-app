@@ -85,6 +85,19 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     url.pathname = siteRoute(path);
     return NextResponse.rewrite(url);
   }
+  // A hidden website's private preview link (/s/<slug>?preview=<key>): keep the key in a cookie for
+  // that site's pages, so every page and link of the preview works, and show a clean address.
+  // The key itself is checked where the site loads (server/site.ts); here it only moves.
+  const previewSite = /^\/s\/([a-z0-9][a-z0-9-]{2,39})(\/|$)/.exec(path);
+  const previewKey = request.nextUrl.searchParams.get("preview");
+  if (previewSite && previewKey && /^[A-Za-z0-9_-]{16,64}$/.test(previewKey)) {
+    const clean = request.nextUrl.clone();
+    clean.searchParams.delete("preview");
+    const res = NextResponse.redirect(clean);
+    res.cookies.set("tw_site_preview", previewKey, { path: `/s/${previewSite[1]}`, httpOnly: true, secure: request.nextUrl.protocol === "https:", sameSite: "lax", maxAge: 60 * 60 * 24 * 30 });
+    res.headers.set("cache-control", "no-store");
+    return res;
+  }
   if (path === "/demo" || path.startsWith("/demo/") || path.startsWith("/book/") || path.startsWith("/s/") || path.startsWith("/d/") || path === "/paid") return NextResponse.next();
   // Terms, privacy and the security contact are for everyone, signed in or not.
   if (path.startsWith("/legal") || path.startsWith("/.well-known/security.txt")) return NextResponse.next();
