@@ -14,7 +14,8 @@ import { SiteFrame } from "./SiteFrame";
 import { siteIcon } from "./siteIcons";
 import type { PickedElement } from "@/sandbox/protocol";
 import { marketingConsentField } from "@/integrations/consent";
-import { themeFontsHref, themeVars } from "@/theme/theme";
+import { siteThemeVars, themeFontsHref } from "@/theme/theme";
+import { siteStyleFonts } from "@/engine/siteLibrary";
 
 const DAYS: [keyof WeeklyHours, string][] = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
 const short = (d: string) => d[0].toUpperCase() + d.slice(1);
@@ -910,14 +911,16 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
 
   // The site wears its own theme wherever it shows, the app's editor included (the app itself keeps
   // Tailor Waves' look, so the theme can't come from the page around it).
-  const vars: Record<string, string> = themeVars(bp.theme);
+  // Website › Style sits on top of the theme, so a colour or font saved there shows here too.
+  const vars: Record<string, string> = siteThemeVars(bp.theme, bp.site?.style);
   if (vars["--font-body"] && !vars["--font-heading"]) vars["--font-heading"] = vars["--font-body"];
-  const [hw, ht] = HEADING[bp.theme?.headingFont ?? bp.theme?.font ?? ""] ?? [600, "-0.03em"];
+  const [hw, ht] = HEADING[bp.site?.style?.headingFont ?? bp.theme?.headingFont ?? bp.theme?.font ?? ""] ?? [600, "-0.03em"];
   vars["--sv-hw"] = String(hw);
   vars["--sv-ht"] = ht;
-  // Round corners get round buttons.
-  if ((bp.theme?.radius ?? 0) >= 14) vars["--sv-br"] = "999px";
-  const fonts = themeFontsHref(bp.theme);
+  // Round corners get round buttons, unless Website › Style picks a button shape.
+  if (bp.site?.style?.buttons && vars["--button-radius"]) vars["--sv-br"] = vars["--button-radius"];
+  else if ((bp.theme?.radius ?? 0) >= 14) vars["--sv-br"] = "999px";
+  const fonts = [themeFontsHref(bp.theme), ...siteStyleFonts(bp.site?.style).map((f) => `https://fonts.googleapis.com/css2?family=${f.replace(/ /g, "+")}:wght@400;500;600;700&display=swap`)].filter((h): h is string => !!h);
   const first = sections[0];
   const nav = L.nav === "float" && first?.type !== "hero" ? "bar" : L.nav;
   const mainHref = bookHref ?? (contact ? "#contact" : phoneHref);
@@ -925,7 +928,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
   const dock = !bare && !edit && !!mainHref;
   return (
     <div className="site-plain sv min-h-screen bg-ground text-ink antialiased" style={{ ...vars, ...(vars["--font-body"] ? { fontFamily: "var(--font-body)" } : {}) } as React.CSSProperties}>
-      {fonts && <link rel="stylesheet" href={fonts} />}
+      {fonts.map((h) => <link key={h} rel="stylesheet" href={h} />)}
       {!bare && (() => {
         const name = (cls: string) => (homeHref ? <a href={homeHref} className={`truncate ${cls}`}>{b.name}</a> : <span className={`truncate ${cls}`}>{b.name}</span>);
         const brand = (onDark: boolean, cls = "") => (

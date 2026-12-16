@@ -115,6 +115,19 @@ describe("the design", () => {
   });
 });
 
+describe("text colour and buttons while designing", () => {
+  it("keeps a picked text colour readable and saves the button shape as the website's style", () => {
+    const t = designTheme({ accent: "#2C5AA8", background: "white", fonts: "warm", corners: "round", text: "#FFE066" }, undefined);
+    expect(t.colors?.ink).toBeDefined();
+    expect(t.colors?.ink).not.toBe("#FFE066");
+    const plain = designTheme({ accent: "#2C5AA8", background: "white", fonts: "warm", corners: "round" }, undefined);
+    expect(plain.colors?.ink).not.toBe(t.colors?.ink);
+    const site = buildSite(demoBlueprint, choice(demoBlueprint, { design: { accent: "#A4512F", background: "warm", fonts: "elegant", corners: "soft", buttons: "pill" } }));
+    expect(site.style).toEqual({ buttons: "pill" });
+    expect(buildSite(demoBlueprint, choice(demoBlueprint)).style).toBeUndefined();
+  });
+});
+
 describe("starting again on a live website", () => {
   it("goes into a draft: the live site stays, landing pages and settings are kept, and publishing makes it live", () => {
     const live = commit(demoBlueprint, [{ op: "setSite", site: { ...buildSite(demoBlueprint, choice(demoBlueprint, { template: "fresh" })), enabled: true, favicon: { path: "x/site/1/i.png", name: "i.png" } } }]);
