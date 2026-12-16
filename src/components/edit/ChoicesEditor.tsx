@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Scissors } from "lucide-react";
 import { Dialog } from "./Dialog";
 import { useEditOptional } from "./editContext";
 import { newId } from "@/engine/editing";
@@ -57,7 +57,7 @@ export function ChoicesEditor({ open, onClose, table, fieldId }: { open: boolean
                 ))}
               </div>
               <button type="button" onClick={() => setOptions((x) => x.filter((_, n) => n !== i))} className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label={`Remove ${o.label}`}>
-                <Trash2 className="h-4 w-4" />
+                <Scissors className="h-4 w-4" />
               </button>
             </li>
           ))}

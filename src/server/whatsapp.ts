@@ -9,6 +9,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { lineStatusFromSender, STARTER_TEMPLATES, waAddress, type InboundWhatsApp, type LineStatus } from "@/whatsapp/core";
 import type { Conversation, InboundDeps } from "@/whatsapp/inbound";
 import { CUSTOMER_MIN_STEP_USD, runCustomerTurn } from "@/agent/customerAgent";
+import { aiProblem } from "@/agent/aiErrors";
+import { alertPlatformAdmins } from "./platformAlerts";
 import type { Message } from "@/agent/ownerAgent";
 import { supabaseOwnerBackend } from "./ownerBackend";
 import { aiAllowanceLeft, logUsage, warnIfAllowanceLow } from "./ownerChat";
@@ -174,7 +176,11 @@ export function inboundDeps(admin: SupabaseClient): InboundDeps {
       // the owner takes over (a failed check throws, which also hands over).
       const { total, left } = await aiAllowanceLeft(admin, conv.businessId);
       if (left < CUSTOMER_MIN_STEP_USD) return null;
-      const turn = await runCustomerTurn({ backend, ctx: { phone: conv.customerPhone, profileName: msg.profileName }, history, message: msg.body, spendLimitUsd: left });
+      // A failure hands the customer to the owner (inbound.ts); one on our side also alerts the admins.
+      const turn = await runCustomerTurn({ backend, ctx: { phone: conv.customerPhone, profileName: msg.profileName }, history, message: msg.body, spendLimitUsd: left }).catch(async (e: unknown) => {
+        await alertPlatformAdmins(aiProblem(e), "customer messages");
+        throw e;
+      });
       // No user made this turn: logged with a null user_id (service role; RLS never lets a signed-in user insert one).
       await logUsage(admin, conv.businessId, turn.usage, { userId: null });
       await warnIfAllowanceLow(admin, conv.businessId, { total, left: left - turn.usage.costUsd });

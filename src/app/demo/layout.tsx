@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { CalendarCheck, Inbox, Zap } from "lucide-react";
+import { Inbox, Zap } from "lucide-react";
+import { SewingButton } from "@/components/brand/SewingIcons";
 import { AppShell } from "@/components/shell/AppShell";
 import { currentDemo } from "@/demo/current";
 import { menuCounts } from "@/engine/menuCounts";
@@ -30,7 +31,7 @@ export default async function DemoLayout({ children }: LayoutProps<"/demo">) {
           {/* Only businesses that take online bookings have a public booking page. */}
           {demo.blueprint.scheduling && (
             <Link href="/book/demo" className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-              <CalendarCheck className="h-4 w-4" /> Booking page
+              <SewingButton className="h-4 w-4" /> Booking page
             </Link>
           )}
           <Link href="/demo/automations" className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">

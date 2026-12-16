@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toWebImage } from "@/lib/heic";
-import { ArrowDown, ArrowUp, ImagePlus, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ImagePlus, Plus, Scissors } from "lucide-react";
 import { useEditOptional } from "@/components/edit/editContext";
 import type { Site, SitePage, SiteSection } from "@/schema/blueprint";
 import { publishableSections } from "@/engine/site";
@@ -24,7 +24,7 @@ const NAMES: Record<SiteSection["type"], string> = { hero: "Top banner", service
  * The owner edits their website's words and photos here: section by section, move, remove, add.
  * Live sections (services, team, hours) only take a title — their content comes from the app.
  */
-export function SiteEditor({ site, upload, photos, page }: { /** A landing page instead of the home page. */ page?: SitePage; site: Site; upload: (name: string, size: number, mime: string) => Promise<{ path: string; url: string } | { error: string }>; photos: Record<string, string> }) {
+export function SiteEditor({ site, upload, photos, page, inDraft }: { /** A landing page instead of the home page. */ page?: SitePage; /** Edits go into a draft, not the live site. */ inDraft?: boolean; site: Site; upload: (name: string, size: number, mime: string) => Promise<{ path: string; url: string } | { error: string }>; photos: Record<string, string> }) {
   const edit = useEditOptional();
   const [sections, setSections] = useState<SiteSection[]>(page?.sections ?? site.sections);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
@@ -53,7 +53,7 @@ export function SiteEditor({ site, upload, photos, page }: { /** A landing page 
       ? await edit.applyNow([{ op: "putSitePage", page: { ...page, sections: clean } }], `Update ${page.title}`)
       : await edit.applyNow([{ op: "setSite", site: { ...site, sections: clean } }], "Update the website");
     setBusy(false);
-    setMsg(err ? { text: err, bad: true } : { text: "Saved — your website is updated." });
+    setMsg(err ? { text: err, bad: true } : { text: inDraft ? "Saved in your draft. Visitors see it once you publish." : "Saved — your website is updated." });
   };
   // Section ids are unique across the whole site, so a landing page's new sections carry its id.
   const taken = new Set([...site.sections, ...(site.pages ?? []).flatMap((p) => p.sections), ...sections].map((s) => s.id));
@@ -68,7 +68,7 @@ export function SiteEditor({ site, upload, photos, page }: { /** A landing page 
             <span className="ml-auto flex gap-1">
               <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="rounded-md p-1.5 text-muted hover:bg-ink/[0.04] hover:text-ink disabled:opacity-30" aria-label="Move up"><ArrowUp className="h-4 w-4" /></button>
               <button type="button" disabled={i === sections.length - 1} onClick={() => move(i, 1)} className="rounded-md p-1.5 text-muted hover:bg-ink/[0.04] hover:text-ink disabled:opacity-30" aria-label="Move down"><ArrowDown className="h-4 w-4" /></button>
-              {s.type !== "hero" && <button type="button" onClick={() => setSections((x) => x.filter((_, n) => n !== i))} className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label="Remove section"><Trash2 className="h-4 w-4" /></button>}
+              {s.type !== "hero" && <button type="button" onClick={() => setSections((x) => x.filter((_, n) => n !== i))} className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label="Remove section"><Scissors className="h-4 w-4" /></button>}
             </span>
           </div>
           {s.type !== "banner" && <input className={field} value={s.title ?? ""} onChange={(e) => set(i, { title: e.target.value })} placeholder="Heading" aria-label="Heading" />}
@@ -95,7 +95,7 @@ export function SiteEditor({ site, upload, photos, page }: { /** A landing page 
                 <button key={im.path} type="button" onClick={() => set(i, { images: s.images.filter((_, n) => n !== k) })} className="group relative" aria-label={`Remove ${im.name}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- local preview or signed URL */}
                   {previews[im.path] ? <img src={previews[im.path]} alt="" className="h-16 w-16 rounded-md border border-line object-cover" /> : <span className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-md border border-line bg-ground p-1 text-xs text-muted">{im.name}</span>}
-                  <span className="absolute inset-0 hidden items-center justify-center rounded-md bg-black/60 text-white group-hover:flex"><Trash2 className="h-4 w-4" /></span>
+                  <span className="absolute inset-0 hidden items-center justify-center rounded-md bg-black/60 text-white group-hover:flex"><Scissors className="h-4 w-4" /></span>
                 </button>
               ))}
               <label className="flex h-16 w-16 cursor-pointer items-center justify-center rounded-md border border-dashed border-line text-muted hover:border-accent hover:text-accent">

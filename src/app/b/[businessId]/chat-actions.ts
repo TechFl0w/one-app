@@ -8,16 +8,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasModelCredentials, markResolved, MISSING_KEY_TEXT, newItem, withNote } from "@/agent/chatFlow";
 import type { ChatItem } from "@/agent/transcript";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
-import { ALLOWANCE_USED_TEXT } from "@/agent/models";
+import { ALLOWANCE_USED_TEXT, modelForTurn } from "@/agent/models";
 import { aiAllowanceLeft, warnIfAllowanceLow, historyForNextTurn, loadConversation, logUsage, loadPending, resolvePending, savePending, saveConversation, listConversations, deleteConversation, renameConversation, type ChatSummary } from "@/server/ownerChat";
 import { undoBlueprintChange } from "./actions";
 import { getClaims } from "@/lib/auth";
 import { tenantDb } from "@/lib/supabase/tenant";
+import { messageForOwner } from "@/agent/aiErrors";
+import { alertPlatformAdmins } from "@/server/platformAlerts";
 
 /** Chat panel server actions for a real business. The caller is the signed-in user (RLS). */
 
 /** `chatId`: the chat this happened in (a new chat gets its id with its first message). */
-export type ChatResult = { ok: true; chatId: string | null; transcript: ChatItem[]; changed: boolean } | { ok: false; error: string };
+/** On failure, `retry`: sending the same message again can work (it wasn't saved, so nothing repeats). */
+export type ChatResult = { ok: true; chatId: string | null; transcript: ChatItem[]; changed: boolean } | { ok: false; error: string; retry?: boolean };
 
 async function session(businessId: string) {
   const supabase = await createClient({ source: "ai" });
@@ -31,9 +34,16 @@ async function session(businessId: string) {
   return { supabase, userId, backend: supabaseOwnerBackend(supabase, businessId) };
 }
 
-const fail = (e: unknown): { ok: false; error: string } => {
+/**
+ * A failed action: the owner sees a plain message, never the AI provider's raw error. Problems on
+ * Tailor Waves' side (our provider account out of credit, or its key refused) alert the platform
+ * admins, and read as ours to fix, not the shop's.
+ */
+const fail = async (e: unknown): Promise<{ ok: false; error: string; retry?: boolean }> => {
   console.error(e);
-  return { ok: false, error: e instanceof Error ? e.message : "Something went wrong." };
+  const { text, problem } = messageForOwner(e);
+  await alertPlatformAdmins(problem, "owner chat");
+  return { ok: false, error: text, ...(problem?.retry ? { retry: true } : {}) };
 };
 
 /**
@@ -74,14 +84,17 @@ export async function sendOwnerMessage(businessId: string, chatId: string | null
     // Each business gets a free AI allowance (enough to build its app); past it, the assistant stops.
     const allowance = await aiAllowanceLeft(supabase, businessId);
     if (allowance.left < 0.05) {
-      transcript.push(newItem("assistant", ALLOWANCE_USED_TEXT, { response: { text: ALLOWANCE_USED_TEXT, changed: false, allowanceUsed: true } }));
+      transcript.push(newItem("assistant", ALLOWANCE_USED_TEXT, { response: { text: ALLOWANCE_USED_TEXT, changed: false, allowanceUsed: true, allowance: { used: allowance.used, total: allowance.total } } }));
       const id = await saveConversation(supabase, businessId, userId, convo.id, convo.history, transcript);
       return { ok: true, chatId: id, transcript, changed: false };
     }
-    const { data: biz } = await supabase.from("businesses").select("ai_model").eq("id", businessId).maybeSingle();
+    const { data: biz } = await supabase.from("businesses").select("ai_model, created_at").eq("id", businessId).maybeSingle();
     const imageFiles = images.length ? await saveChatImages(supabase, businessId, images) : undefined;
-    const turn = await runOwnerTurn({ backend, history: historyForNextTurn(convo.history), message, pageId, images, imageFiles, modelId: biz?.ai_model, spendLimitUsd: allowance.left });
+    const turn = await runOwnerTurn({ backend, history: historyForNextTurn(convo.history), message, pageId, images, imageFiles, modelId: modelForTurn(biz?.ai_model, biz?.created_at), spendLimitUsd: allowance.left });
     await logUsage(supabase, businessId, turn.usage);
+    // Stopped partway on a problem on our side: the admins hear about it (never fails the turn).
+    await alertPlatformAdmins(turn.problem ?? null, "owner chat");
+    if (turn.response.allowanceUsed) turn.response.allowance = { used: Math.round((allowance.used + turn.usage.costUsd) * 100) / 100, total: allowance.total };
     // Notifications are written by the server only (service role).
     await Promise.resolve()
       .then(() => warnIfAllowanceLow(tenantDb(businessId), businessId, { total: allowance.total, left: allowance.left - turn.usage.costUsd }))
@@ -92,7 +105,7 @@ export async function sendOwnerMessage(businessId: string, chatId: string | null
     if (turn.response.changed) revalidatePath(`/b/${businessId}`, "layout");
     return { ok: true, chatId: id, transcript, changed: turn.response.changed };
   } catch (e) {
-    return fail(e);
+    return await fail(e);
   }
 }
 
@@ -135,7 +148,7 @@ export async function resolveConfirmation(businessId: string, chatId: string, it
     if (changed) revalidatePath(`/b/${businessId}`, "layout");
     return { ok: true, chatId, transcript, changed };
   } catch (e) {
-    return fail(e);
+    return await fail(e);
   }
 }
 
@@ -158,7 +171,7 @@ export async function resolvePreview(businessId: string, chatId: string, itemId:
     await saveConversation(supabase, businessId, userId, chatId, history, transcript);
     return { ok: true, chatId, transcript, changed: decision === "undo" };
   } catch (e) {
-    return fail(e);
+    return await fail(e);
   }
 }
 
@@ -168,7 +181,7 @@ export async function listChats(businessId: string): Promise<{ ok: true; chats: 
     const { supabase, userId } = await session(businessId);
     return { ok: true, chats: await listConversations(supabase, businessId, userId) };
   } catch (e) {
-    return fail(e);
+    return await fail(e);
   }
 }
 
@@ -179,7 +192,7 @@ export async function openChat(businessId: string, chatId: string): Promise<Chat
     const convo = await loadConversation(supabase, businessId, userId, chatId);
     return { ok: true, chatId: convo.id, transcript: convo.transcript, changed: false };
   } catch (e) {
-    return fail(e);
+    return await fail(e);
   }
 }
 
@@ -189,7 +202,7 @@ export async function renameChat(businessId: string, chatId: string, title: stri
     await renameConversation(supabase, businessId, userId, chatId, title);
     return { ok: true };
   } catch (e) {
-    return fail(e);
+    return await fail(e);
   }
 }
 
@@ -199,6 +212,6 @@ export async function deleteChat(businessId: string, chatId: string): Promise<{ 
     await deleteConversation(supabase, businessId, userId, chatId);
     return { ok: true };
   } catch (e) {
-    return fail(e);
+    return await fail(e);
   }
 }

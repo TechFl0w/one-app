@@ -15,7 +15,7 @@ export interface TokenRow {
 
 /** The one-line setup for Claude Code with a personal token. */
 export const claudeCodeCommand = (url: string, token: string) =>
-  `claude mcp add --transport http one-app ${url} --header "Authorization: Bearer ${token}"`;
+  `claude mcp add --transport http tailor-waves ${url} --header "Authorization: Bearer ${token}"`;
 
 function CopyField({ label, value }: { label: string; value: string }) {
   return (

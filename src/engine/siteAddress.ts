@@ -132,13 +132,22 @@ export function cleanLandingLabel(input: string): string | null {
  * front page shows its only landing page (`landingHome`); with several, the main website when it's
  * on the owner's domain, else the website right there (visitors never land on a Tailor Waves address).
  */
+/**
+ * The route a site's own path is served from. A website's sitemap lives at /s/<slug>/site-map.xml:
+ * Next.js treats any folder named sitemap.xml as its own sitemap file, which under /s/[slug] never
+ * matches, so <site>/sitemap.xml and /s/<slug>/sitemap.xml are rewritten there.
+ */
+export function siteRoute(pathname: string): string {
+  return pathname.replace(/^(\/s\/[^/]+)\/sitemap\.xml$/, "$1/site-map.xml");
+}
+
 export function sitePath(kind: "home" | "landing", slug: string, path: string, homeUrl: string, opts: { landingHome?: string | null; root?: boolean } = {}): { rewrite: string } | { redirect: string } {
   const front = path === "/" || path === "";
   if (kind === "landing" && front) {
     if (opts.landingHome) return { rewrite: `/s/${slug}/${opts.landingHome}` };
     if (opts.root) return { redirect: homeUrl };
   }
-  return { rewrite: front ? `/s/${slug}` : `/s/${slug}${path}` };
+  return { rewrite: front ? `/s/${slug}` : siteRoute(`/s/${slug}${path}`) };
 }
 
 /** At most this many old landing addresses keep forwarding. */
@@ -174,6 +183,16 @@ export function isAppAddress(host: string, env: { appUrl?: string; siteDomain?: 
   const own = [app, env.siteDomain?.toLowerCase() ?? ""].filter(Boolean).map((h) => guessApex(h));
   const apex = guessApex(host);
   return own.includes(apex);
+}
+
+/**
+ * Tailor Waves' own pages (the app, tailorwaves.com, previews), not a business's site: an app address
+ * that isn't <slug>.<SITE_DOMAIN>. Decides who gets Tailor Waves' /favicon.ico.
+ */
+export function isOwnAddress(host: string, env: { appUrl?: string; siteDomain?: string }): boolean {
+  const site = env.siteDomain?.toLowerCase();
+  if (site && host.endsWith(`.${site}`) && host !== `www.${site}`) return false;
+  return isAppAddress(host, env);
 }
 
 /** A connected domain as the Website › Domain screen sees it (fresh from the hosting). */

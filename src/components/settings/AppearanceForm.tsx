@@ -9,7 +9,7 @@ import { applyThemeMode, type ThemeMode } from "@/theme/mode";
 import { useThemeMode } from "@/theme/useMode";
 import type { FormResult } from "@/app/b/[businessId]/settings-actions";
 
-const DEFAULT_ACCENT = "#17694F";
+const DEFAULT_ACCENT = "#0E4F63";
 const OWN_COLOURS = ["ground", "card", "ink", "muted", "line"] as const;
 
 function Segmented<T extends string | number>({ value, options, onChange, label }: { value: T; options: { value: T; label: React.ReactNode }[]; onChange: (v: T) => void; label: string }) {
@@ -44,7 +44,8 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
 }
 
 /**
- * The business's look, editable by the owner: accent, fonts, corners, buttons, menu. Everything is
+ * Appearance: light or dark and where the menu sits (the app keeps the Tailor Waves look), and the
+ * look clients see on the booking page and website: accent, fonts, corners, buttons. Everything is
  * stored on the blueprint theme (through a change set), so the assistant can change the same things.
  */
 export function AppearanceForm({ theme, save }: { theme: Theme | null; save: (t: Theme | null) => Promise<FormResult> }) {
@@ -94,16 +95,19 @@ export function AppearanceForm({ theme, save }: { theme: Theme | null; save: (t:
     <div className="space-y-5">
       {previewFonts && <link rel="stylesheet" href={previewFonts} />}
 
-      <section className="card">
-        <header className="border-b border-line px-4 py-3"><h2 className="text-sm font-semibold">Light or dark</h2></header>
-        <Row title="Mode" hint="Your choice on this device. Everyone picks their own.">
-          <Segmented label="Mode" value={mode} options={modes} onChange={applyThemeMode} />
+      <section className="card divide-y divide-line-soft">
+        <header className="border-b border-line px-4 py-3"><h2 className="text-sm font-semibold">The app</h2><p className="text-xs text-muted">The app keeps the Tailor Waves look for everyone.</p></header>
+        <Row title="Light or dark" hint="Your choice on this device. Everyone picks their own.">
+          <Segmented label="Light or dark" value={mode} options={modes} onChange={applyThemeMode} />
+        </Row>
+        <Row title="Menu" hint="Where the page menu sits on a computer, for your whole team. Saved with the button below.">
+          <Segmented label="Menu" value={menu} onChange={setMenu} options={[{ value: "side", label: "Side" }, { value: "top", label: "Top" }, { value: "minimal", label: "Menu button only" }]} />
         </Row>
       </section>
 
       <section className="card divide-y divide-line-soft">
-        <header className="border-b border-line px-4 py-3"><h2 className="text-sm font-semibold">Business look</h2><p className="text-xs text-muted">For everyone on your team, and your booking page and website.</p></header>
-        <Row title="Accent colour" hint="Buttons, links, the selected page. In dark mode it’s lightened to stay readable.">
+        <header className="border-b border-line px-4 py-3"><h2 className="text-sm font-semibold">Booking page and website</h2><p className="text-xs text-muted">What your clients see. Your website can also have its own style in Website › Design.</p></header>
+        <Row title="Accent colour" hint="Buttons, links and highlights.">
           <div className="flex flex-wrap items-center gap-2">
             {ACCENT_PRESETS.map((p) => (
               <button
@@ -146,9 +150,6 @@ export function AppearanceForm({ theme, save }: { theme: Theme | null; save: (t:
         <Row title="Buttons">
           <Segmented label="Buttons" value={squareButtons ? "match" : "standard"} onChange={(v) => setSquareButtons(v === "match")} options={[{ value: "standard", label: "Standard" }, { value: "match", label: "Match corners" }]} />
         </Row>
-        <Row title="Menu" hint="Where the page menu sits on a computer.">
-          <Segmented label="Menu" value={menu} onChange={setMenu} options={[{ value: "side", label: "Side" }, { value: "top", label: "Top" }, { value: "minimal", label: "Menu button only" }]} />
-        </Row>
         {ownColours && (
           <Row title="Your own colours" hint="Background and text colours matched from a design. Used in light mode.">
             <div className="flex flex-wrap items-center gap-2">
@@ -174,16 +175,15 @@ export function AppearanceForm({ theme, save }: { theme: Theme | null; save: (t:
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border border-line bg-card p-4" style={{ borderRadius: radius }}>
               <div>
-                <p className="text-xs text-muted">Expected takings</p>
-                <p className="num mt-1 text-[24px] font-medium tracking-[-0.03em]">£1,240.00</p>
-                <h3 className="mt-2 text-[15px] font-semibold" style={{ fontFamily: headingFont ? `"${headingFont}", ui-serif, Georgia, serif` : undefined }}>Good morning</h3>
+                <h3 className="text-[15px] font-semibold" style={{ fontFamily: headingFont ? `"${headingFont}", ui-serif, Georgia, serif` : undefined }}>Book a visit</h3>
+                <p className="mt-1 text-xs text-muted">Pick a time that suits you</p>
+                <span className="mt-2 inline-flex items-center gap-1.5 rounded px-1.5 text-xs font-medium leading-[18px]" style={{ background: "var(--accent-tint)", color: "var(--accent)" }}>
+                  <span className="h-1.5 w-1.5 rounded-[2px]" style={{ background: "var(--accent)" }} />Open today
+                </span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded px-1.5 text-xs font-medium leading-[18px]" style={{ background: "var(--accent-tint)", color: "var(--accent)" }}>
-                  <span className="h-1.5 w-1.5 rounded-[2px]" style={{ background: "var(--accent)" }} />Confirmed
-                </span>
-                <span className="btn-ghost" style={{ borderRadius: squareButtons ? Math.min(radius, 12) : 6 }}>Block time</span>
-                <span className="btn-primary" style={{ background: set.accent, color: "#fff", borderRadius: squareButtons ? Math.min(radius, 12) : 6 }}>+ New booking</span>
+                <span className="btn-ghost" style={{ borderRadius: squareButtons ? Math.min(radius, 12) : 6 }}>See prices</span>
+                <span className="btn-primary" style={{ background: set.accent, color: "#fff", borderRadius: squareButtons ? Math.min(radius, 12) : 6 }}>Book now</span>
               </div>
             </div>
           </div>

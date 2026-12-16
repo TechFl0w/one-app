@@ -312,7 +312,7 @@ export function MediaUploader({
                 <span className="absolute inset-x-1 bottom-1 rounded bg-bad px-1 py-0.5 text-center text-[10px] font-medium text-on-accent">Failed</span>
               ) : (
                 <span className="absolute inset-x-2 bottom-2 h-1.5 overflow-hidden rounded-full bg-white/70">
-                  <span className="block h-full bg-accent transition-[width]" style={{ width: `${Math.round(p.progress * 100)}%` }} />
+                  <span className="tw-progress-fill block h-full bg-accent transition-[width]" style={{ width: `${Math.round(p.progress * 100)}%` }} />
                 </span>
               )}
             </div>

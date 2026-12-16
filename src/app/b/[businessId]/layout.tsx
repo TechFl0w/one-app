@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Bell, Globe, History, Inbox, Megaphone, Plug, Settings, ShieldCheck, Zap, BarChart3 } from "lucide-react";
+import { Bell, Globe, History, Inbox, Megaphone, Plug, ShieldCheck, Zap } from "lucide-react";
+import { Spool, TapeMeasure } from "@/components/brand/SewingIcons";
 import { getAccount } from "@/server/payments";
 import QRCode from "qrcode";
 import { AppShell } from "@/components/shell/AppShell";
@@ -20,43 +21,34 @@ export const maxDuration = 300;
 export default async function BusinessLayout({ children, params }: LayoutProps<"/b/[businessId]">) {
   const { businessId } = await params;
   const { blueprint, businesses, supabase, userId } = await getBusinessContext(businessId);
-  const { count } = await supabase
-    .from("inbox_messages")
-    .select("id", { count: "exact", head: true })
-    .eq("business_id", businessId)
-    .is("read_at", null);
-  const { count: waCount } = await supabase
-    .from("conversations")
-    .select("id", { count: "exact", head: true })
-    .eq("business_id", businessId)
-    .gt("unread", 0);
-  const unread = (count ?? 0) + (waCount ?? 0);
-  const { count: alerts } = await supabase
-    .from("notifications")
-    .select("id", { count: "exact", head: true })
-    .eq("business_id", businessId)
-    .is("read_at", null);
-  const { count: approvals } = await supabase
-    .from("agent_pending_actions")
-    .select("id", { count: "exact", head: true })
-    .eq("business_id", businessId)
-    .eq("origin", "mcp")
-    .eq("status", "pending");
-  // A broken count never takes the app down.
-  const counts = await menuCounts(blueprint, withComputed(supabaseStore(supabase, businessId), blueprint)).catch(() => ({}));
-  // Every business that takes online bookings has a public booking page (made on first visit).
-  const booking = blueprint.scheduling ? await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null) : null;
-  const bookingUrl = booking?.enabled ? `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}/book/${booking.slug}` : null;
-  const qrSvg = bookingUrl ? await QRCode.toString(bookingUrl, { type: "svg", margin: 1, color: { dark: "#1f1b14", light: "#ffffff" } }) : "";
+  const unreadOf = (table: string, filter: (q: ReturnType<typeof countOf>) => ReturnType<typeof countOf>) => filter(countOf(table)).then((r) => r.count ?? 0);
+  function countOf(table: string) {
+    return supabase.from(table).select("id", { count: "exact", head: true }).eq("business_id", businessId);
+  }
   // Things a new business still needs (shown as "Finish setting up" until done).
   const takesMoney = blueprint.documents?.some((d) => d.kind === "invoice") || !!blueprint.scheduling?.deposit;
-  // undefined: couldn't be read just now — then it isn't counted, so the badge doesn't jump around.
-  const account = takesMoney ? await getAccount(supabase, businessId).catch(() => undefined) : null;
+  // Everything the menu shows loads side by side: one wait instead of one per count.
+  const [inboxUnread, waUnread, alerts, approvals, counts, booking, account, conversation, plan] = await Promise.all([
+    unreadOf("inbox_messages", (q) => q.is("read_at", null)),
+    unreadOf("conversations", (q) => q.gt("unread", 0)),
+    unreadOf("notifications", (q) => q.is("read_at", null)),
+    unreadOf("agent_pending_actions", (q) => q.eq("origin", "mcp").eq("status", "pending")),
+    // A broken count never takes the app down.
+    menuCounts(blueprint, withComputed(supabaseStore(supabase, businessId), blueprint)).catch(() => ({})),
+    // Every business that takes online bookings has a public booking page (made on first visit).
+    blueprint.scheduling ? ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null) : null,
+    // undefined: couldn't be read just now — then it isn't counted, so the badge doesn't jump around.
+    takesMoney ? getAccount(supabase, businessId).catch(() => undefined) : null,
+    // The chat panel opens on the owner's most recent chat.
+    userId ? loadConversation(supabase, businessId, userId).catch(() => ({ id: null, transcript: [] })) : { id: null, transcript: [] },
+    // The plan: a lapsed or failing plan, a stop date, or a trial in its last days.
+    planBanner(businessId),
+  ]);
+  const unread = inboxUnread + waUnread;
+  const bookingUrl = booking?.enabled ? `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}/book/${booking.slug}` : null;
+  const qrSvg = bookingUrl ? await QRCode.toString(bookingUrl, { type: "svg", margin: 1, color: { dark: "#1f1b14", light: "#ffffff" } }) : "";
   const todo = [takesMoney && account !== undefined && !account?.chargesEnabled, !blueprint.site && !blueprint.scheduling].filter(Boolean).length;
-  // The chat panel opens on the owner's most recent chat.
-  const { id: chatId, transcript } = userId ? await loadConversation(supabase, businessId, userId).catch(() => ({ id: null, transcript: [] })) : { id: null, transcript: [] };
-  // The plan: a lapsed or failing plan, a stop date, or a trial in its last days.
-  const plan = await planBanner(businessId);
+  const { id: chatId, transcript } = conversation;
   const planNotice = plan.notice;
   return (
     <AppShell
@@ -106,7 +98,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
               <span className="ml-auto num rounded bg-amber-100 px-1.5 text-[11px] font-medium leading-[18px] text-amber-900">{todo}</span>
             </Link>
           )}
-          {bookingUrl && <ShareBooking url={bookingUrl} qrSvg={qrSvg} business={blueprint.business.name} />}
+          {bookingUrl && <ShareBooking url={bookingUrl} qrSvg={qrSvg} business={blueprint.business.name} accent={blueprint.theme?.colors?.accent} />}
           <Link href={`/b/${businessId}/website`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
             <Globe className="h-4 w-4" /> Website
           </Link>
@@ -116,7 +108,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
           </Link>
           {blueprint.site && (
             <Link href={`/b/${businessId}/analytics`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-              <BarChart3 className="h-4 w-4" /> Analytics
+              <TapeMeasure className="h-4 w-4" /> Analytics
             </Link>
           )}
           <Link href={`/b/${businessId}/automations`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
@@ -126,7 +118,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
             <History className="h-4 w-4" /> Activity
           </Link>
           <Link href={`/b/${businessId}/settings`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-            <Settings className="h-4 w-4" /> Settings
+            <Spool className="h-4 w-4" /> Settings
           </Link>
         </div>
       }

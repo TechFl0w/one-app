@@ -6,6 +6,7 @@ import { makerShop } from "./makerShop";
 import { mechanic } from "./mechanic";
 import { contractor } from "./contractor";
 import { projectsTemplate } from "./projects";
+import { glassesShop } from "./glassesShop";
 
 export type { Answers, Built, Question, Seed, Template } from "./types";
 
@@ -19,7 +20,7 @@ const blank: Template = {
   build: (business) => ({ blueprint: emptyBlueprint({ ...business, type: "other" }), seed: [] }),
 };
 
-export const TEMPLATES: Template[] = [appointments, mechanic, contractor, chairRental, makerShop, projectsTemplate, blank];
+export const TEMPLATES: Template[] = [appointments, mechanic, contractor, chairRental, makerShop, glassesShop, projectsTemplate, blank];
 export const templateById = (id: string) => TEMPLATES.find((t) => t.id === id);
 
 /**

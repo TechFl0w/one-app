@@ -39,6 +39,14 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
-      - run: scripts/e2e-local.sh
+      - run: mkdir -p "$RUNNER_TEMP/screens" && SCREENSHOTS="$RUNNER_TEMP/screens" scripts/e2e-local.sh
       - if: failure()
         run: tail -n 200 /tmp/next-e2e.log
+      # The pictures the e2e scripts take (e.g. how the chat looks), to look at without running it.
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
+          if-no-files-found: ignore

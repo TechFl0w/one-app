@@ -258,7 +258,7 @@ function setPicking(on: boolean) {
   picking = on;
   if (!pickBox) {
     pickBox = document.createElement("div");
-    pickBox.style.cssText = "position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #17694f;background:rgba(23,105,79,.08);border-radius:3px;display:none;transition:all 60ms";
+    pickBox.style.cssText = "position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #0e4f63;background:rgba(14,79,99,.08);border-radius:3px;display:none;transition:all 60ms";
     document.body.appendChild(pickBox);
     const stop = (e: Event) => {
       if (!picking || !pickable(e.target)) return;
@@ -988,9 +988,30 @@ class Boundary extends React.Component<{ children: React.ReactNode }, { error: s
 }
 
 const MODULES: Record<string, unknown> = { react: React, "react/jsx-runtime": jsxRuntime, "@one/kit": kit };
-function load(compiled: string): React.ComponentType {
+
+/**
+ * "@site/library": the website's shared parts. Each part's code runs the first time something
+ * renders it (a page only gets the parts it uses), and parts may use other parts.
+ */
+function siteLibrary(parts: Record<string, string>): Record<string, unknown> {
+  const lib: Record<string, unknown> = {};
+  const loaded = new Map<string, React.ComponentType>();
+  for (const name of Object.keys(parts)) {
+    Object.defineProperty(lib, name, {
+      enumerable: true,
+      get() {
+        if (!loaded.has(name)) loaded.set(name, load(parts[name], lib));
+        return loaded.get(name);
+      },
+    });
+  }
+  return lib;
+}
+
+function load(compiled: string, library?: Record<string, unknown>): React.ComponentType {
   const mod = { exports: {} as Record<string, unknown> };
   const require = (name: string) => {
+    if (name === "@site/library" && library) return library;
     if (!(name in MODULES)) throw new Error(`Can't import ${name}`);
     return MODULES[name];
   };
@@ -1042,7 +1063,7 @@ window.addEventListener("message", (e: MessageEvent<HostToFrame>) => {
     currentSchema = m.schema;
     const root = document.getElementById("root")!;
     try {
-      const C = load(m.compiled);
+      const C = load(m.compiled, m.library && typeof m.library === "object" ? siteLibrary(m.library) : undefined);
       createRoot(root).render(
         <KitContext.Provider value={{ schema: m.schema, props: m.props, site: m.site }}>
           <Boundary>

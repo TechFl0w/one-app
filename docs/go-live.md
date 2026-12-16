@@ -44,7 +44,8 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 - [ ] Keys: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (`pk_live_…` in prod — a `pk_test_` key stops prod) and `CLERK_SECRET_KEY`.
 
 ## 3. Vercel
-- [ ] Domains: `app.tailorwaves.com` (production). `tailorwaves.com` → redirect to the marketing site or `app.`.
+- [ ] Domains: `app.tailorwaves.com` (production). `tailorwaves.com` and `www.tailorwaves.com` on the same project
+      with **no redirect**: the app shows the landing page there and sends every other path to `app.` (`src/engine/frontDoor.ts`).
 - [ ] Site domain (bought): add `tailorwaves.site` (no redirect — **not** the www redirect Vercel suggests) **and**
       `*.tailorwaves.site`; remove `www.tailorwaves.site`. The app sends the bare domain to the app itself.
       Moving from `sites.tailorwaves.com`: set `SITE_DOMAIN=tailorwaves.site` and `SITE_DOMAIN_PREVIOUS=sites.tailorwaves.com`

@@ -11,6 +11,7 @@ import {
   DocumentId,
   RecurringCharge,
   Site,
+  SiteDraft,
   SitePage,
   SitePageId,
   FunctionId,
@@ -70,6 +71,8 @@ export const Operation = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("removeRecurring"), recurringId: z.string() }),
   /** Replace the public website (sections, contact form); null removes it. */
   z.strictObject({ op: z.literal("setSite"), site: Site.nullable() }),
+  /** Website › draft: changes worked out before they go live; null drops the draft. setSite keeps it. */
+  z.strictObject({ op: z.literal("setSiteDraft"), draft: SiteDraft.nullable() }),
   /** Adds or replaces one landing page (matched by id); the website must exist. */
   z.strictObject({ op: z.literal("putSitePage"), page: SitePage }),
   z.strictObject({ op: z.literal("removeSitePage"), pageId: SitePageId }),
@@ -149,6 +152,7 @@ export const OP_RISK: Record<OpName, "safe" | "risky"> = {
   setPageIcon: "safe",
   setPageBadge: "safe",
   setSite: "safe",
+  setSiteDraft: "safe",
   putSitePage: "safe",
   removeSitePage: "safe",
   setDocument: "safe",

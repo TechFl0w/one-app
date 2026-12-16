@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toWebImage } from "@/lib/heic";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, ArrowUp, Check, History, ImagePlus, SquarePen, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, Check, History, ImagePlus, Scissors, X } from "lucide-react";
+import { BrandMark, StitchLoader } from "@/components/brand/Brand";
+import { Needle, StitchedTick } from "@/components/brand/SewingIcons";
 import type { ChatImage } from "@/agent/ownerAgent";
 import type { BuildPlan } from "@/agent/types";
 import { Markdown } from "./Markdown";
@@ -16,6 +18,7 @@ import { useEdit, type EditMode } from "@/components/edit/EditProvider";
 import { deleteChat, listChats, openChat, renameChat, resolveConfirmation, resolvePreview, sendOwnerMessage } from "@/app/b/[businessId]/chat-actions";
 import type { ChatSummary } from "@/server/ownerChat";
 import { chatTitle } from "@/agent/transcript";
+import { imageTiles } from "@/lib/imageTiles";
 import { confirmDemoActions, sendDemoMessage } from "@/app/demo/chat-actions";
 import { ASK_ASSISTANT, type AskAssistant } from "./askAssistant";
 
@@ -55,6 +58,8 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   const [images, setImages] = useState<(ChatImage & { url: string })[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
+  // A message the AI couldn't answer (busy, or paused on our side): kept so it can go again as is.
+  const [retry, setRetry] = useState<{ message: string; attached: ChatImage[]; shown: string; bubbleId: string } | null>(null);
   const addFiles = async (files: FileList | File[]) => {
     const all = [...files];
     const picked = all.filter((f) => f.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|heic|heif|bmp)$/i.test(f.name)).slice(0, Math.max(0, 8 - images.length));
@@ -62,9 +67,18 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
       if (all.length) setError("That isn’t an image. Attach a PNG or JPEG screenshot.");
       return;
     }
-    const ready = await Promise.all(picked.map(shrinkImage));
-    const ok = ready.filter((r): r is ChatImage & { url: string } => !!r);
-    setError(ok.length < picked.length ? "Couldn’t read one of the images — try a PNG or JPEG screenshot." : null);
+    // A long page design goes as a few readable pieces; each counts toward the 8 a message carries.
+    let room = 8 - images.length;
+    const ok: (ChatImage & { url: string })[] = [];
+    let failed = false;
+    for (const f of picked) {
+      if (room <= 0) break;
+      const parts = await shrinkImage(f, Math.min(6, room));
+      if (!parts.length) failed = true;
+      ok.push(...parts);
+      room -= parts.length;
+    }
+    setError(failed ? "Couldn’t read one of the images — try a PNG or JPEG screenshot." : null);
     setImages((x) => [...x, ...ok].slice(0, 8));
   };
   // Images from the clipboard: Chrome fills `files`, Safari only `items`.
@@ -72,7 +86,20 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     const files = data.files.length ? [...data.files] : [...data.items].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter((f): f is File => !!f);
     return files.filter((f) => f.type.startsWith("image/"));
   };
-  const [busy, startTransition] = useTransition();
+  // Assistant turns run outside React transitions on purpose. React holds every pending transition
+  // until all of them finish, so a build step that takes a minute would also hold back the owner's
+  // own clicks, like opening Settings, until it was done.
+  const [running, setRunning] = useState(0);
+  const busy = running > 0;
+  const runTurn = (work: () => Promise<void>) => {
+    setRunning((n) => n + 1);
+    void work()
+      .catch((e) => {
+        console.error("assistant", e);
+        setError("Something went wrong. Try again in a moment.");
+      })
+      .finally(() => setRunning((n) => n - 1));
+  };
   // Demo only: the browser holds the model history and pending actions.
   const demo = useRef<{ history: Message[]; pending: Map<string, PendingAction> }>({ history: [], pending: new Map() });
   const listRef = useRef<HTMLDivElement>(null);
@@ -86,26 +113,48 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   const designs = useRef<ChatImage[]>([]);
   const checked = useRef(new Set<string>());
   const basePath = mode.kind === "server" ? `/b/${mode.businessId}` : "/demo";
+  // Where the owner is now, and where they were when the last message went. A build only moves them
+  // to the screen it's checking if they're still where they were: someone who went to Settings
+  // mid-build stays there.
+  const here = useRef(pathname);
+  useEffect(() => {
+    here.current = pathname;
+  }, [pathname]);
+  const sentFrom = useRef(pathname);
 
   const deliver = (message: string, attached: ChatImage[], shown: string) => {
     setError(null);
-    setTranscript((t) => [...t, item("owner", shown)]);
-    startTransition(async () => {
+    setRetry(null);
+    sentFrom.current = here.current;
+    const bubble = item("owner", shown);
+    setTranscript((t) => [...t, bubble]);
+    // Nothing was saved for a failed message, so sending it again repeats nothing.
+    const failed = (r: { error: string; retry?: boolean }) => {
+      setError(r.error);
+      if (r.retry) setRetry({ message, attached, shown, bubbleId: bubble.id });
+    };
+    runTurn(async () => {
       if (mode.kind === "server") {
         const r = await sendOwnerMessage(mode.businessId, chatRef.current, pageId, message, attached, shown);
-        if (!r.ok) return setError(r.error);
+        if (!r.ok) return failed(r);
         setChatId(r.chatId);
         setTranscript(r.transcript);
         if (r.changed) router.refresh();
         return;
       }
       const r = await sendDemoMessage(blueprint, demo.current.history, message, pageId, attached);
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) return failed(r);
       demo.current.history = r.history;
       r.pending.forEach((p) => demo.current.pending.set(p.id, p));
       setTranscript((t) => [...t, item("assistant", r.response.text, { response: r.response })]);
       if (r.response.changed) adoptBlueprint(r.blueprint);
     });
+  };
+
+  const sendAgain = () => {
+    if (!retry || busy) return;
+    setTranscript((t) => t.filter((i) => i.id !== retry.bubbleId));
+    deliver(retry.message, retry.attached, retry.shown);
   };
 
   const send = (text: string) => {
@@ -129,7 +178,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
 
   const act = (chat: ChatItem, action: "keep" | "undo" | "confirm" | "cancel") => {
     setError(null);
-    startTransition(async () => {
+    runTurn(async () => {
       if (mode.kind === "server") {
         const r =
           !chatRef.current
@@ -210,6 +259,8 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
 
   // Self-check of the component just written; if it can't be pictured, the build simply moves on.
   const selfCheck = useEffectEvent(async (target: { componentId: string; pageId?: string; site?: boolean; sitePage?: string }) => {
+    // The owner went somewhere else while this step ran: don't pull them back for the picture.
+    if (here.current !== sentFrom.current && (target.site || (target.pageId && target.pageId !== pageId))) return continuePlan();
     // Website sections are pictured in Settings › Website, which shows the site (or the landing page) as visitors see it.
     if (target.site) router.push(`${basePath}/website${target.sitePage ? `?page=${target.sitePage}` : ""}`);
     else if (target.pageId && target.pageId !== pageId) router.push(`${basePath}/p/${target.pageId}`);
@@ -245,6 +296,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     checked.current.add(last.id);
     if (last.response?.plan) plan.current = last.response.plan;
     if (last.response?.allowanceUsed) return; // out of AI allowance: nothing carries on by itself
+    if (last.response?.problem) return; // the AI stopped partway: the owner says when to carry on
     if (last.response?.confirm && !last.resolved) return; // waits for the owner
     const verify = last.response?.verify;
     if (verify?.length) void selfCheck(verify[0]);
@@ -258,7 +310,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     if (!ask?.message) return;
     e.preventDefault();
     setOpen(true);
-    if (busy) return setDraft(ask.message);
+    if (busy || ask.draft) return setDraft(ask.message);
     round.current = 0;
     deliver(ask.message, [], ask.shown ?? ask.message);
   });
@@ -312,7 +364,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     if (mode.kind !== "server" || busy) return;
     setShowList(true);
     setError(null);
-    startTransition(async () => {
+    runTurn(async () => {
       const r = await listChats(mode.businessId);
       if (!r.ok) return setError(r.error);
       setChats(r.chats);
@@ -321,7 +373,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   const pick = (id: string) => {
     if (mode.kind !== "server" || busy) return;
     if (id === chatId) return setShowList(false);
-    startTransition(async () => {
+    runTurn(async () => {
       const r = await openChat(mode.businessId, id);
       if (!r.ok) return setError(r.error);
       show(r.chatId, r.transcript);
@@ -329,7 +381,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   };
   const remove = (id: string) => {
     if (mode.kind !== "server" || busy) return;
-    startTransition(async () => {
+    runTurn(async () => {
       const r = await deleteChat(mode.businessId, id);
       if (!r.ok) return setError(r.error);
       setChats((x) => x?.filter((c) => c.id !== id) ?? null);
@@ -376,9 +428,10 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={`btn-primary fixed bottom-5 right-5 z-30 shadow-pop! ${editing ? "hidden" : ""}`}
+        className={`btn-primary fixed bottom-5 right-5 z-30 shadow-pop! max-sm:h-12 max-sm:w-12 max-sm:rounded-full max-sm:p-0 ${editing ? "hidden" : ""}`}
       >
-        <Sparkles className="h-4 w-4" /> Ask the assistant
+        <BrandMark size={20} className="shrink-0 rounded-[5px] ring-1 ring-[rgb(244_239_230/0.35)]" />
+        <span className="max-sm:sr-only">Ask the assistant</span>
       </button>
     );
   }
@@ -394,13 +447,17 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
         void addFiles(e.dataTransfer.files);
       }}
     >
+      {/* A strip of the teal cloth with a coral running stitch along its hem. */}
+      <div aria-hidden className="relative h-2 shrink-0 bg-[var(--cloth-teal)] [background-image:var(--weave-teal)]">
+        <span className="tw-stitch-x absolute inset-x-3 bottom-[2px] h-px" />
+      </div>
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line px-4">
         {showList ? (
           <button type="button" className="-ml-1.5 rounded-md p-1.5 text-muted hover:bg-ink/[0.05] hover:text-ink" onClick={() => setShowList(false)} aria-label="Back to the chat">
             <ArrowLeft className="h-4 w-4" />
           </button>
         ) : (
-          <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" />
+          <BrandMark size={20} className="shrink-0 rounded-[5px]" />
         )}
         {showList ? (
           <h2 className="flex-1 text-sm font-semibold">Your chats</h2>
@@ -413,7 +470,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
           </button>
         )}
         <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ink/[0.05] hover:text-ink disabled:opacity-40" onClick={newChat} disabled={busy || (!transcript.length && !showList)} aria-label="New chat" title="New chat">
-          <SquarePen className="h-4 w-4" />
+          <Needle className="h-4 w-4" />
         </button>
         <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ink/[0.05] hover:text-ink" onClick={() => setOpen(false)} aria-label="Close assistant">
           <X className="h-4 w-4" />
@@ -437,10 +494,19 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
           </div>
         )}
         {transcript.map((m) => (
-          <ChatBubble key={m.id} item={m} busy={busy} onAction={(a) => act(m, a)} />
+          <ChatBubble key={m.id} item={m} busy={busy} onAction={(a) => act(m, a)} settingsHref={mode.kind === "server" ? `${basePath}/settings` : undefined} />
         ))}
-        {busy && <p className="text-[13px] text-faint" role="status">Thinking…</p>}
-        {error && <p className="rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-800" role="alert">{error}</p>}
+        {busy && (
+          <div role="status" className="max-w-[220px] text-[13px] text-faint">
+            <StitchLoader className="mb-1 h-6 rounded-sm" />
+            Stitching that in…
+          </div>
+        )}
+        {error && retry ? (
+          <AssistantPaused text={error} busy={busy} onSendAgain={sendAgain} />
+        ) : (
+          error && <p className="rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-800" role="alert">{error}</p>
+        )}
       </div>
 
       {images.length > 0 && (
@@ -543,7 +609,7 @@ function ChatList({ chats, current, busy, error, onPick, onDelete, onNew }: { ch
       <div className="flex gap-2 border-b border-line p-3">
         <input className="input h-9 flex-1 py-1 text-sm" placeholder="Search chats" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search chats" />
         <button type="button" className="btn-primary h-9 px-3 text-[13px]" onClick={onNew} disabled={busy}>
-          <SquarePen className="h-3.5 w-3.5" /> New chat
+          <Needle className="h-3.5 w-3.5" /> New chat
         </button>
       </div>
       <ul className="min-h-0 flex-1 overflow-y-auto p-2" aria-label="Your chats">
@@ -562,7 +628,7 @@ function ChatList({ chats, current, busy, error, onPick, onDelete, onNew }: { ch
               </span>
             ) : (
               <button type="button" className="mr-1 shrink-0 rounded-md p-1.5 text-faint opacity-0 hover:bg-ink/[0.05] hover:text-ink focus:opacity-100 group-hover:opacity-100" onClick={() => setAsking(c.id)} aria-label={`Delete “${c.title}”`}>
-                <Trash2 className="h-3.5 w-3.5" />
+                <Scissors className="h-3.5 w-3.5" />
               </button>
             )}
           </li>
@@ -581,7 +647,35 @@ const RESOLVED_LABEL: Record<NonNullable<ChatItem["resolved"]>, string> = {
   failed: "Didn’t work",
 };
 
-function ChatBubble({ item: m, busy, onAction }: { item: ChatItem; busy: boolean; onAction: (a: "keep" | "undo" | "confirm" | "cancel") => void }) {
+/** The assistant couldn't answer: a calm note in the app's own look, with the message kept to send again. */
+function AssistantPaused({ text, busy, onSendAgain }: { text: string; busy: boolean; onSendAgain: () => void }) {
+  return (
+    <div className="rounded-lg border border-line bg-card p-3 text-sm" role="status" data-role="assistant-paused">
+      <p className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold"><Needle className="h-3.5 w-3.5 text-thread" aria-hidden />The assistant couldn’t answer</p>
+      <p className="mb-3 text-[13px] text-muted">{text}</p>
+      <button type="button" className="btn-primary px-3 py-1 text-[13px]" disabled={busy} onClick={onSendAgain}>Send again</button>
+    </div>
+  );
+}
+
+/** The shop's AI credit is used up: how much, and what happens next. */
+function AllowanceCard({ used, total, settingsHref }: { used: number; total: number; settingsHref?: string }) {
+  const share = Math.min(100, Math.round((used / (total || 1)) * 100));
+  return (
+    <div className="rounded-lg border border-line bg-card p-3 text-sm" data-role="allowance-used">
+      <div className="mb-1.5 flex items-baseline justify-between text-[13px]">
+        <span className="font-semibold">AI credit</span>
+        <span className="text-muted"><span className="num">${used.toFixed(2)}</span> of <span className="num">${total.toFixed(2)}</span> used</span>
+      </div>
+      <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="AI credit used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={share}>
+        <div className="h-full rounded-full bg-bad" style={{ width: `${share}%` }} />
+      </div>
+      {settingsHref && <a href={settingsHref} className="btn-primary inline-block px-3 py-1 text-[13px]">Add AI credit</a>}
+    </div>
+  );
+}
+
+function ChatBubble({ item: m, busy, onAction, settingsHref }: { item: ChatItem; busy: boolean; onAction: (a: "keep" | "undo" | "confirm" | "cancel") => void; settingsHref?: string }) {
   if (m.role === "owner") {
     return <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-lg bg-accent-tint px-3 py-2 text-sm text-ink">{m.text}</p>;
   }
@@ -589,6 +683,7 @@ function ChatBubble({ item: m, busy, onAction }: { item: ChatItem; busy: boolean
   return (
     <div className="space-y-2">
       <Markdown text={m.text} data-role="assistant-text" className="text-sm leading-relaxed" />
+      {r?.allowanceUsed && r.allowance && <AllowanceCard used={r.allowance.used} total={r.allowance.total} settingsHref={settingsHref} />}
       {r?.preview && (
         <div className="rounded-lg border border-line bg-card p-3 text-sm">
           <p className="mb-1 text-[13px] font-semibold">{r.preview.summary}</p>
@@ -623,15 +718,20 @@ function ChatBubble({ item: m, busy, onAction }: { item: ChatItem; busy: boolean
 }
 
 function Resolved({ value }: { value: NonNullable<ChatItem["resolved"]> }) {
+  // Kept or done: sewn in, with the coral stitched tick.
+  const sewn = value === "kept" || value === "confirmed";
   return (
     <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
-      <Check className="h-3.5 w-3.5" /> {RESOLVED_LABEL[value]}
+      {sewn ? <StitchedTick className="h-3.5 w-3.5 text-thread" /> : <Check className="h-3.5 w-3.5" />} {RESOLVED_LABEL[value]}
     </p>
   );
 }
 
-/** Scales an image down (longest side 1280px, JPEG) so a few fit in one message. */
-async function shrinkImage(picked: File): Promise<(ChatImage & { url: string }) | null> {
+/**
+ * Scales an image down (JPEG) so a few fit in one message: one image, longest side 1280px, or for
+ * a long page design a few readable pieces from top to bottom (see imageTiles).
+ */
+async function shrinkImage(picked: File, maxTiles: number): Promise<(ChatImage & { url: string })[]> {
   try {
     const file = await toWebImage(picked);
     // createImageBitmap where available; an <img> otherwise (older Safari, some formats).
@@ -644,18 +744,21 @@ async function shrinkImage(picked: File): Promise<(ChatImage & { url: string }) 
           img.src = URL.createObjectURL(file);
         }),
     );
-    const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const url = canvas.toDataURL("image/jpeg", 0.82);
-    return { mediaType: "image/jpeg", data: url.slice(url.indexOf(",") + 1), url };
+    const out: (ChatImage & { url: string })[] = [];
+    for (const t of imageTiles(bitmap.width, bitmap.height, maxTiles)) {
+      const canvas = document.createElement("canvas");
+      canvas.width = t.w;
+      canvas.height = t.h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return [];
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bitmap, t.sx, t.sy, t.sw, t.sh, 0, 0, t.w, t.h);
+      const url = canvas.toDataURL("image/jpeg", 0.82);
+      out.push({ mediaType: "image/jpeg", data: url.slice(url.indexOf(",") + 1), url });
+    }
+    return out;
   } catch {
-    return null;
+    return [];
   }
 }

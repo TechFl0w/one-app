@@ -14,6 +14,7 @@ import { PageIcon } from "./Icon";
 import type { MenuCount } from "@/engine/menuCounts";
 import { TONE, toneOf } from "@/components/blocks/tone";
 import { ThemeToggle } from "./ThemeToggle";
+import { BrandMark, Logo } from "@/components/brand/Brand";
 
 export interface SidebarProps {
   basePath: string;
@@ -60,6 +61,8 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
 
   const nav = (
     <>
+      {/* The app wears Tailor Waves' own look: its logo heads the menu and the open page is sewn in. */}
+      <Logo size={22} className="mb-3 px-1.5 pt-0.5 text-[15px] text-ink" />
       <div className="relative mb-4">
         <button
           type="button"
@@ -137,13 +140,17 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
               href={`${basePath}/p/${p.id}`}
               onClick={() => setOpen(false)}
               aria-current={active ? "page" : undefined}
-              className={`group flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors ${
-                active ? "bg-card text-ink shadow-[0_0_0_1px_var(--line),0_1px_2px_rgb(0_0_0/0.04)]" : "text-muted hover:bg-ink/[0.04] hover:text-ink"
+              className={`group relative flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors ${
+                active
+                  ? "bg-[color-mix(in_srgb,var(--sand)_45%,var(--card))] text-ink"
+                  : "text-muted hover:bg-ink/[0.04] hover:text-ink"
               }`}
             >
               <PageIcon name={p.icon} className={`h-4 w-4 shrink-0 ${active ? "text-accent" : ""}`} />
               <span className="truncate">{p.label}</span>
               <CountPill count={counts[p.id]} active={active} />
+              {/* The open page, sewn in: a coral running stitch along its foot. */}
+              {active && <span aria-hidden className="tw-stitch-x pointer-events-none absolute inset-x-2.5 bottom-[3px] h-[1.5px] rounded-full" />}
             </Link>
           );
         })}
@@ -165,6 +172,7 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
         <button type="button" className="-ml-1 rounded-md p-1.5 hover:bg-ground" onClick={() => setOpen(true)} aria-label="Open menu">
           <Menu className="h-5 w-5" />
         </button>
+        <BrandMark size={24} />
         <span className="truncate font-semibold">{businessName}</span>
       </header>
       {/* Desktop top bar for the "top" menu: pages inline, everything else behind More. */}

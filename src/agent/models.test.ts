@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defaultAiModel, lowAllowanceNotice, resolveAiModel } from "./models";
+import { defaultAiModel, lowAllowanceNotice, modelForTurn, resolveAiModel } from "./models";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -33,5 +33,26 @@ describe("low AI credit warning", () => {
     // Small allowances still warn at 50 cents.
     expect(lowAllowanceNotice({ total: 1, left: 0.4 })).not.toBeNull();
     expect(lowAllowanceNotice({ total: 0, left: 0 })).toBeNull();
+  });
+});
+
+describe("model for a new app's first build", () => {
+  const now = new Date("2026-12-14T18:00:00Z");
+  it("uses Balanced instead of Fast on the business's first day", () => {
+    vi.stubEnv("ONE_AI_MODEL", "claude-haiku-5-5");
+    expect(modelForTurn(null, "2026-12-14T17:00:00Z", now)).toBe("claude-sonnet-5-5");
+    expect(modelForTurn(undefined, "2026-12-13T18:30:00Z", now)).toBe("claude-sonnet-5-5");
+  });
+  it("goes back to the default after the first day, or when the age is unknown", () => {
+    vi.stubEnv("ONE_AI_MODEL", "claude-haiku-5-5");
+    expect(modelForTurn(null, "2026-12-13T17:00:00Z", now)).toBe("claude-haiku-5-5");
+    expect(modelForTurn(null, null, now)).toBe("claude-haiku-5-5");
+    expect(modelForTurn(null, "not a date", now)).toBe("claude-haiku-5-5");
+  });
+  it("never lowers a stronger default or overrides the business's own choice", () => {
+    vi.stubEnv("ONE_AI_MODEL", "claude-opus-5-5");
+    expect(modelForTurn(null, "2026-12-14T17:00:00Z", now)).toBe("claude-opus-5-5");
+    vi.stubEnv("ONE_AI_MODEL", "claude-haiku-5-5");
+    expect(modelForTurn("claude-haiku-5-5", "2026-12-14T17:00:00Z", now)).toBe("claude-haiku-5-5");
   });
 });

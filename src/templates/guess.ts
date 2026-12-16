@@ -20,6 +20,7 @@ const RULES: { template: string; when: RegExp; answers?: Answers }[] = [
   { template: "appointments", when: /\b(physio\w*|therap\w*|clinic|chiro\w*|dentist|osteo\w*|counsell?\w*)\b/i, answers: { kind: "health" } },
   { template: "appointments", when: /\b(coach\w*|tutor\w*|lessons?|teach\w*|trainer)\b/i, answers: { kind: "coaching" } },
   { template: "projects", when: /\b(projects?|roadmaps?|sprints?|backlog|kanban|to-?do lists?|task (lists?|boards?|management)|software|saas|start-?up|tech company|dev(elopment)? (team|studio)|agency|youtube channel\w*|podcast)\b/i },
+  { template: "glasses_shop", when: /\b(glasses|eyewear|eye ?wear|optical (shop|store)|opticians?|frames? (shop|store)|sunglasses|spectacles)\b/i },
   { template: "maker_shop", when: /\b(sell|shop|etsy|orders?|products?|handmade|make (candles|soap|jewel\w*|cakes|art)|bakery|candles?|jewel\w*)\b/i },
   { template: "appointments", when: /\b(appointments?|bookings?|book online|clients book)\b/i, answers: { kind: "other" } },
 ];

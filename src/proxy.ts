@@ -2,11 +2,12 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { clerkMiddleware } from "@clerk/nextjs/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { isClerkConfigured } from "@/lib/clerkEnv";
-import { forwardUrl, isAppAddress, isReservedSiteSlug, sitePath } from "@/engine/siteAddress";
+import { forwardUrl, isAppAddress, isReservedSiteSlug, sitePath, siteRoute } from "@/engine/siteAddress";
+import { LANDING_PATH, frontDoorRoute } from "@/engine/frontDoor";
 
 // Open to signed-out visitors, but still run through Clerk so they can see who is signed in:
-// sign-in pages, onboarding, and the MCP server (it checks its own OAuth / personal tokens).
-const PUBLIC_PATHS = ["/login", "/sign-up", "/start", "/api/mcp", "/api/oauth-metadata", "/.well-known"];
+// sign-in pages, onboarding, shop-owner invites (the token is the key), and the MCP server (it checks its own OAuth / personal tokens).
+const PUBLIC_PATHS = ["/login", "/sign-up", "/start", "/invite", "/api/mcp", "/api/oauth-metadata", "/.well-known"];
 
 /** Routes the request: public pages and self-authenticating APIs pass; the rest needs a Clerk session. */
 export async function proxy(request: NextRequest, event: NextFetchEvent) {
@@ -33,7 +34,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     if (isReservedSiteSlug(slug)) return new NextResponse("Not found", { status: 404 });
     if (/^[a-z0-9][a-z0-9-]{2,39}$/.test(slug) && !path.startsWith("/book/") && !path.startsWith("/_next/") && !path.startsWith("/api/")) {
       const to = request.nextUrl.clone();
-      to.pathname = path === "/" ? `/s/${slug}` : `/s/${slug}${path}`;
+      to.pathname = path === "/" ? `/s/${slug}` : siteRoute(`/s/${slug}${path}`);
       return NextResponse.rewrite(to);
     }
     return NextResponse.next();
@@ -60,12 +61,28 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     // An owner's domain that isn't (or is no longer) connected to a site: never Tailor Waves itself.
     return new NextResponse("This address isn’t set up yet.", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   }
+  // Our own front door: tailorwaves.com (and www) shows the landing page; the rest lives on the app's address.
+  const door = frontDoorRoute(host, path, request.nextUrl.search, process.env.NEXT_PUBLIC_APP_URL);
+  if (door && "rewrite" in door) {
+    const url = request.nextUrl.clone();
+    url.pathname = door.rewrite;
+    return NextResponse.rewrite(url);
+  }
+  if (door && "redirect" in door) return NextResponse.redirect(door.redirect, 307);
+  if (door) return NextResponse.next();
+  // The landing page is open to everyone on the app's address too (previews show it there).
+  if (path === LANDING_PATH) return NextResponse.next();
   // The demo and the onboarding preview run without a session or database.
   // /demo?type=mechanic picks which business type the demo shows (remembered in a cookie).
   if (path === "/demo" && request.nextUrl.searchParams.has("type")) {
     const res = NextResponse.redirect(new URL("/demo", request.url));
     res.cookies.set("demo_type", request.nextUrl.searchParams.get("type")!.replace(/[^a-z_]/g, "").slice(0, 30), { path: "/demo", sameSite: "lax" });
     return res;
+  }
+  if (siteRoute(path) !== path) {
+    const url = request.nextUrl.clone();
+    url.pathname = siteRoute(path);
+    return NextResponse.rewrite(url);
   }
   if (path === "/demo" || path.startsWith("/demo/") || path.startsWith("/book/") || path.startsWith("/s/") || path.startsWith("/d/") || path === "/paid") return NextResponse.next();
   // Terms, privacy and the security contact are for everyone, signed in or not.

@@ -5,7 +5,8 @@ import { CLICK_KINDS, CLICK_KIND_LABEL, type PageClicks } from "@/engine/siteCli
 import { toWebImage } from "@/lib/heic";
 import Link from "next/link";
 import QRCode from "qrcode";
-import { Copy, Download, ExternalLink, ImagePlus, Megaphone, Pencil, Plus, Search, Share2, Trash2 } from "lucide-react";
+import { Copy, Download, ExternalLink, ImagePlus, Megaphone, Plus, Scissors, Search, Share2 } from "lucide-react";
+import { Needle } from "@/components/brand/SewingIcons";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { useEditOptional } from "@/components/edit/editContext";
 import { Dialog } from "@/components/edit/Dialog";
@@ -147,7 +148,7 @@ export function LandingPages({ bp, siteUrl, editBase, stats, clicks = {}, photos
                     <span className="flex justify-end gap-1">
                       <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => setShare(p)}><Share2 className="h-3.5 w-3.5" /> Share</button>
                       <a className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${p.title}`}><ExternalLink className="h-4 w-4" /></a>
-                      <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" onClick={() => setOpen({ page: p })} aria-label={`Settings for ${p.title}`}><Pencil className="h-4 w-4" /></button>
+                      <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" onClick={() => setOpen({ page: p })} aria-label={`Settings for ${p.title}`}><Needle className="h-4 w-4" /></button>
                       <button
                         type="button"
                         className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink"
@@ -161,7 +162,7 @@ export function LandingPages({ bp, siteUrl, editBase, stats, clicks = {}, photos
                       >
                         <Copy className="h-4 w-4" />
                       </button>
-                      <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-bad" onClick={() => setRemoving(p)} aria-label={`Delete ${p.title}`}><Trash2 className="h-4 w-4" /></button>
+                      <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ground hover:text-bad" onClick={() => setRemoving(p)} aria-label={`Delete ${p.title}`}><Scissors className="h-4 w-4" /></button>
                     </span>
                   </td>
                 </tr>

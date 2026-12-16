@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type Anthropic from "@anthropic-ai/sdk";
+import Anthropic from "@anthropic-ai/sdk";
 import { OWNER_SYSTEM, runConfirmedAction, runOwnerTurn, setupSummary, type ModelCall } from "./ownerAgent";
 import { ownerToolDefinitions } from "./ownerTools";
 import { connectionsFrom } from "./connections";
@@ -49,7 +49,7 @@ describe("owner agent", () => {
     expect(JSON.stringify(req.messages[0].content)).toContain('blk_cal calendar \\"Today’s calendar\\" from tbl_bookings');
     expect(req.tools!.map((t) => (t as Anthropic.Beta.BetaTool).name)).toEqual([
       "query_records", "get_record", "create_record", "update_record", "delete_record", "change_setup", "write_component", "plan_build", "read_component", "edit_component", "write_function", "read_function", "list_api_keys", "test_function", "create_invoice_from_quote", "invoice_work", "find_free_times", "book_appointment", "create_payment_link",
-      "site_activity", "domain_status", "list_payments", "refund_payment", "cancel_recurring_charge",
+      "site_activity", "domain_status", "seo_check", "list_payments", "refund_payment", "cancel_recurring_charge",
       "youtube_overview", "youtube_comments", "youtube_comment_action", "youtube_post_video", "youtube_cancel_upload", "explain_automation",
     ]);
     expect(JSON.stringify(req.messages[0].content)).toContain('looking at page \\"Today\\" (pg_today)');
@@ -488,5 +488,76 @@ describe("times the assistant reads", () => {
     const r = withLocalTimes(bp, "tbl_b", { id: "1", fld_start: "2026-12-01T17:00:00Z", fld_day: "2026-12-01" });
     expect(r._local).toEqual({ fld_start: expect.stringMatching(/^2026-12-01 \d\d:00 \(UTC−0[78]:00\)$/) });
     expect(withLocalTimes(bp, "tbl_b", { id: "2", fld_day: "2026-12-01" })).not.toHaveProperty("_local");
+  });
+});
+
+describe("a reply cut off in the middle of its tool calls", () => {
+  const cutOff = msg([{ type: "text", text: "Building the page", citations: null } as Block, { type: "tool_use", id: "tu_a", name: "write_component", input: {} } as Block, { type: "tool_use", id: "tu_b", name: "write_component", input: {} } as Block], "max_tokens");
+
+  it("runs none of the calls, tells the model, and lets it carry on", async () => {
+    const { backend } = setup();
+    const { model, requests } = scripted(cutOff, say("Done, in smaller parts"));
+    const r = await runOwnerTurn({ backend, history: [], message: "build my design", model });
+    expect(r.response.text).toBe("Done, in smaller parts");
+    const answered = requests[1].messages.at(-1)!.content as Anthropic.Beta.BetaToolResultBlockParam[];
+    expect(answered.map((b) => [b.tool_use_id, b.is_error])).toEqual([["tu_a", true], ["tu_b", true]]);
+  });
+
+  it("repairs a saved chat that ended on unanswered calls, so the next message works", async () => {
+    const { backend } = setup();
+    const { model, requests } = scripted(say("Here's your site"));
+    const broken = [
+      { role: "user" as const, content: "build my design" },
+      { role: "assistant" as const, content: cutOff.content as Anthropic.Beta.BetaContentBlockParam[] },
+    ];
+    const r = await runOwnerTurn({ backend, history: broken, message: "here it is again", model });
+    expect(r.response.text).toBe("Here's your site");
+    const next = requests[0].messages.at(-1)!.content as Anthropic.Beta.BetaContentBlockParam[];
+    expect(next.slice(0, 2).map((b) => b.type)).toEqual(["tool_result", "tool_result"]);
+    expect(next.some((b) => b.type === "text" && b.text.includes("here it is again"))).toBe(true);
+  });
+
+  it("never saves a chat that ends on unanswered calls", async () => {
+    const { backend } = setup();
+    const { model } = scripted(msg([{ type: "tool_use", id: "tu_x", name: "write_component", input: {} } as Block], "refusal"));
+    const r = await runOwnerTurn({ backend, history: [], message: "x", model });
+    const last = r.history.at(-1)!;
+    expect(last.role).toBe("user");
+    expect((last.content as Anthropic.Beta.BetaToolResultBlockParam[])[0].tool_use_id).toBe("tu_x");
+  });
+});
+
+describe("when the AI provider fails", () => {
+  const outOfCredit = () =>
+    Anthropic.APIError.generate(400, { type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." }, request_id: "req_t" }, undefined, new Headers());
+  const failing = (...before: Anthropic.Beta.BetaMessage[]) => {
+    const { model: scriptedModel, requests } = scripted(...before);
+    let calls = 0;
+    const model: ModelCall = async (params) => {
+      if (calls++ < before.length) return scriptedModel(params);
+      throw outOfCredit();
+    };
+    return { model, requests };
+  };
+
+  it("before anything was done: the error reaches the caller, which keeps the owner's message", async () => {
+    const { backend } = setup();
+    const { model } = failing();
+    await expect(runOwnerTurn({ backend, history: [], message: "hi", model })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("partway through: keeps what was done and ends with a plain note, never the raw error", async () => {
+    const { backend, state } = setup();
+    const { model } = failing(call("change_setup", { summary: "Rename Clients to Guests", ops: [{ op: "rename", target: { kind: "page", pageId: "pg_clients" }, label: "Guests" }] }));
+    const r = await runOwnerTurn({ backend, history: [], message: "call clients guests", model });
+    expect(state.blueprint.pages.find((p) => p.id === "pg_clients")!.label).toBe("Guests");
+    expect(r.response.changed).toBe(true);
+    expect(r.response.preview).toBeTruthy();
+    expect(r.response.problem).toBe("platform_credit");
+    expect(r.problem?.alertAdmins).toBe(true);
+    expect(r.response.text).toMatch(/^I stopped partway because the assistant paused on our side/);
+    expect(r.response.text).not.toMatch(/credit balance|Anthropic|400/);
+    expect(r.usage.requests).toBe(1);
+    expect(r.history.at(-1)!.role).toBe("user");
   });
 });

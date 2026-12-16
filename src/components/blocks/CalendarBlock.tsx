@@ -29,7 +29,13 @@ export function CalendarBlock({
   now = new Date(),
   view,
   anchor,
+  cloth = false,
+  requested,
 }: {
+  /** Tailor Waves' own look: the "now" line is a coral stitch, requested bookings are tacked on. */
+  cloth?: boolean;
+  /** Bookings in this status wait for the owner's OK (tacked with a dashed thread until approved). */
+  requested?: { field: string; option: string };
   block: Block;
   table: Table;
   records: RecordRow[];
@@ -190,21 +196,34 @@ export function CalendarBlock({
                 <div key={h} className="border-t border-line-soft" style={{ height: HOUR_PX }} />
               ))}
               {(!week || c.key === todayKey) && nowTop >= 0 && nowTop <= height && (
-                <div className="absolute inset-x-0 z-[5] border-t-[1.5px] border-bad before:absolute before:-left-1 before:-top-[4.5px] before:h-[7px] before:w-[7px] before:rounded-full before:bg-bad" style={{ top: nowTop }} aria-hidden />
+                cloth ? (
+                  // Now: a coral running stitch with a knot at the start.
+                  <div className="tw-stitch-x absolute inset-x-0 z-[5] h-[2px] -translate-y-px before:absolute before:-left-1 before:-top-[2.5px] before:h-[7px] before:w-[7px] before:rounded-full before:bg-thread" style={{ top: nowTop }} aria-hidden />
+                ) : (
+                  <div className="absolute inset-x-0 z-[5] border-t-[1.5px] border-bad before:absolute before:-left-1 before:-top-[4.5px] before:h-[7px] before:w-[7px] before:rounded-full before:bg-bad" style={{ top: nowTop }} aria-hidden />
+                )
               )}
-              {c.items.map(({ r, top, height: h, time, lane, lanes }) => (
-                <OpenRecord
-                  key={r.id}
-                  table={table.id}
-                  recordId={r.id}
-                  className="absolute overflow-hidden rounded-md border px-2 py-1 text-xs leading-snug ring-1 ring-card hover:z-[6] hover:brightness-95 border-[color-mix(in_srgb,var(--accent)_30%,var(--card))] bg-[color-mix(in_srgb,var(--accent)_10%,var(--card))] text-[color-mix(in_srgb,var(--accent)_70%,var(--ink))]"
-                  style={{ top, height: h, left: `calc(${(lane / lanes) * 100}% + 4px)`, width: `calc(${100 / lanes}% - 8px)` }}
-                  title={`${time} · ${recordLabel(table, r, labels)}`}
-                >
-                  <p className="truncate font-semibold">{recordLabel(table, r, labels)}</p>
-                  <p className="num truncate text-[10.5px] opacity-75">{time}</p>
-                </OpenRecord>
-              ))}
+              {c.items.map(({ r, top, height: h, time, lane, lanes }) => {
+                const waiting = !!requested && r.data[requested.field] === requested.option;
+                return (
+                  <OpenRecord
+                    key={r.id}
+                    table={table.id}
+                    recordId={r.id}
+                    className={`absolute overflow-hidden rounded-md px-2 py-1 text-xs leading-snug ring-1 ring-card hover:z-[6] hover:brightness-95 ${
+                      waiting
+                        ? // Requested: tacked on with a dashed thread until the owner approves it.
+                          `border-[1.5px] border-dashed text-ink ${cloth ? "border-thread bg-[color-mix(in_srgb,var(--sand)_25%,var(--card))]" : "border-warn bg-amber-50"}`
+                        : "border border-[color-mix(in_srgb,var(--accent)_30%,var(--card))] bg-[color-mix(in_srgb,var(--accent)_10%,var(--card))] text-[color-mix(in_srgb,var(--accent)_70%,var(--ink))]"
+                    }`}
+                    style={{ top, height: h, left: `calc(${(lane / lanes) * 100}% + 4px)`, width: `calc(${100 / lanes}% - 8px)` }}
+                    title={`${time} · ${recordLabel(table, r, labels)}${waiting ? " · requested" : ""}`}
+                  >
+                    <p className="truncate font-semibold">{recordLabel(table, r, labels)}</p>
+                    <p className={`num truncate text-[10.5px] ${waiting ? "text-muted" : "opacity-75"}`}>{time}{waiting && " · requested"}</p>
+                  </OpenRecord>
+                );
+              })}
             </div>
           </div>
         ))}

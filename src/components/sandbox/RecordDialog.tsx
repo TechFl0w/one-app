@@ -10,7 +10,7 @@ import { MediaUploader } from "@/components/media/Media";
 import { AddField, ChoiceInput, HoursInput } from "./FormParts";
 import { useEditOptional } from "@/components/edit/editContext";
 import { applyChangeSet } from "@/engine/changeSet";
-import { Check, Trash2 } from "lucide-react";
+import { Check, Scissors } from "lucide-react";
 import { singular } from "@/lib/words";
 import { belongsTo, impliedParent, narrowings, parentFieldOf } from "@/engine/hierarchy";
 export { singular };
@@ -315,7 +315,7 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
               </label>
               {removing && (
                 <button type="button" className="rounded p-0.5 text-faint hover:bg-ink/[0.06] hover:text-bad" aria-label={`Remove ${f.label}`} title={`Remove “${f.label}”`} onClick={() => setAskRemove(f)}>
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Scissors className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
@@ -328,7 +328,7 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
                 </label>
                 {removing && f.id !== t.primaryField && (
                   <button type="button" className="-mt-0.5 rounded p-0.5 text-faint hover:bg-ink/[0.06] hover:text-bad" aria-label={`Remove ${f.label}`} title={`Remove “${f.label}”`} onClick={() => setAskRemove(f)}>
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Scissors className="h-3.5 w-3.5" />
                   </button>
                 )}
               </div>
@@ -358,7 +358,7 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
         <AddField table={t.id} onAdded={(f) => setAdded((x) => [...x, f])} />
         {edit && shown.some((f) => f.id !== t.primaryField) && (
           <button type="button" className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink hover:underline" onClick={() => { setRemoving((r) => !r); setAskRemove(null); }}>
-            {removing ? <><Check className="h-4 w-4" /> Done removing</> : <><Trash2 className="h-4 w-4" /> Remove fields</>}
+            {removing ? <><Check className="h-4 w-4" /> Done removing</> : <><Scissors className="h-4 w-4" /> Remove fields</>}
           </button>
         )}
       </div>

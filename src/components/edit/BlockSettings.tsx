@@ -2,7 +2,7 @@
 
 import { Select } from "@/components/ui/Select";
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Scissors } from "lucide-react";
 import type { Block, Field, LayoutKey, Table } from "@/schema/blueprint";
 import { ADDABLE_FIELD_TYPES, newFieldOp } from "@/engine/editing";
 import { Dialog } from "./Dialog";
@@ -106,7 +106,7 @@ function FieldsEditor({ table }: { table: Table }) {
               aria-label={`Remove ${f.label}`}
               onClick={() => push({ op: "removeField", tableId: table.id, fieldId: f.id })}
             >
-              <Trash2 className="h-4 w-4" />
+              <Scissors className="h-4 w-4" />
             </button>
           </li>
         ))}

@@ -1,4 +1,3 @@
-import { revalidatePath } from "next/cache";
 import Link from "next/link";
 import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
@@ -8,7 +7,7 @@ import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { signPhotos } from "@/server/site";
 import { siteClicks, siteStats } from "@/server/siteStats";
 import { siteUrlsFor } from "@/server/siteDomain";
-import { defaultSite, sitePhotoPaths } from "@/engine/site";
+import { sitePhotoPaths } from "@/engine/site";
 import { LandingPages } from "@/components/site/LandingPages";
 import { siteImageTarget } from "../website/actions";
 
@@ -24,16 +23,6 @@ export default async function LandingPagesPage({ params }: { params: Promise<{ b
   const stats = page && site ? await siteStats(supabase, businessId).catch(() => ({})) : {};
   const clicks = page && site ? await siteClicks(supabase, businessId).catch(() => ({})) : {};
 
-  async function makeSite() {
-    "use server";
-    const { createClient } = await import("@/lib/supabase/server");
-    const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
-    const db = await createClient();
-    const bp = await getCurrentBlueprint(db, businessId);
-    if (!bp.site) await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: "Make the website", ops: [{ op: "setSite", site: defaultSite(bp) }] });
-    revalidatePath(`/b/${businessId}`, "layout");
-  }
-
   return (
     <div className="mx-auto max-w-5xl">
       <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Landing pages</h1>
@@ -44,10 +33,10 @@ export default async function LandingPagesPage({ params }: { params: Promise<{ b
       {!page ? (
         <div className="max-w-2xl rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">Only owners and admins can change landing pages.</div>
       ) : !site ? (
-        <form action={makeSite} className="max-w-2xl rounded-lg border border-dashed border-line p-8 text-center">
-          <p className="text-sm text-muted">Landing pages live on your website. We’ll make its first version from your setup — you can change everything after.</p>
-          <button className="btn-primary mt-4">Make my website</button>
-        </form>
+        <div className="max-w-2xl rounded-lg border border-dashed border-line p-8 text-center">
+          <p className="text-sm text-muted">Landing pages live on your website. Make the website first: pick what it’s for and a style, and you can change everything after.</p>
+          <Link href={`/b/${businessId}/website`} className="btn-primary mt-4 inline-flex">Start my website</Link>
+        </div>
       ) : (
         <>
           {!site.enabled && (
