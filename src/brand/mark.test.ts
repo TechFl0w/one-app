@@ -18,6 +18,14 @@ describe("Tailor Waves mark", () => {
     expect(markSvg(64)).toContain('id="twmft"');
     expect(markSvg(32)).toContain('id="twmst"');
   });
+
+  it("points each mark at its own cloth when two share a page", () => {
+    const a = markSvg(24, "twmA");
+    const b = markSvg(24, "twmB");
+    expect(a).toContain('fill="url(#twmAst)"');
+    expect(b).toContain('fill="url(#twmBst)"');
+    expect(b).not.toContain("twmA");
+  });
 });
 
 describe("fabric", () => {
