@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Maximize2, MessageSquarePlus, Minimize2, MousePointerClick, Sparkles, X } from "lucide-react";
+import { Maximize2, MessageSquarePlus, Minimize2, Monitor, MousePointerClick, Smartphone, Sparkles, X } from "lucide-react";
 import { shortPageName } from "@/engine/siteNames";
 import { askAssistant } from "@/components/chat/askAssistant";
 import { commentLabel, siteCommentsMessage, siteCommentsShown, type SiteCommentTarget } from "@/engine/siteComments";
@@ -14,6 +14,10 @@ import { pageFor, pageSource, withPageLink, type PageLinkRef } from "@/engine/si
 import type { Operation } from "@/schema/changeSet";
 import { SiteView } from "./SiteView";
 import { CommentBox } from "@/components/edit/CommentBox";
+import { addSection, editSection, newSectionId, sectionLabel, SITE_SECTION_KINDS, type SiteEditOp, type SiteSectionKind } from "@/engine/siteEdit";
+import type { SiteEditor } from "./SiteEditChrome";
+import { SiteMediaPicker, type UploadTarget } from "./SiteMediaPicker";
+import { SitePreviewFrame } from "./SitePreviewFrame";
 
 /** A comment pinned where the owner clicked (x, y within the page preview). */
 interface Pin {
@@ -33,7 +37,7 @@ const noContact = async () => ({ message: "This is a preview — the form works 
  * (also inside custom sections) to pin a comment on it; the comments go to the assistant together. Links and the contact form don't
  * go anywhere here; Save publishes the words through the same change set as the section editor.
  */
-export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, code, capture, page, inDraft }: { /** A landing page instead of the home page. */ page?: SitePage; /** Edits go into a draft, not the live site. */ inDraft?: boolean; bp: Blueprint; site: Site; catalog: Catalog | null; photos: Record<string, string>; bookHref: string | null; currency: string; code?: SiteCode; capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> } }) {
+export function SiteLiveEditor({ bp, site, catalog, photos: saved, bookHref, currency, code, capture, page, inDraft, upload }: { /** A landing page instead of the home page. */ page?: SitePage; /** Edits go into a draft, not the live site. */ inDraft?: boolean; bp: Blueprint; site: Site; catalog: Catalog | null; photos: Record<string, string>; bookHref: string | null; currency: string; code?: SiteCode; capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> }; /** Where a new photo goes (without it, no uploading here). */ upload?: UploadTarget }) {
   const edit = useEditOptional();
   const original = page?.sections ?? site.sections;
   const [sections, setSections] = useState(original);
@@ -47,8 +51,25 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
   const [lit, setLit] = useState<string | null>(null);
   // Full screen: the page fills the window, with the toolbar on top (Escape or the button closes it).
   const [full, setFull] = useState(false);
+  // Click to edit: what's selected (a section's bar or a card), the photo and icon picker, and computer or phone.
+  const [selected, setSelected] = useState<string | null>(null);
+  const [picking, setPicking] = useState<{ section: string; item?: number; kind: "card" | "photo" | "gallery" } | null>(null);
+  const [device, setDevice] = useState<"computer" | "phone">("computer");
+  // Photos uploaded here, shown before they're saved.
+  const [fresh, setFresh] = useState<Record<string, string>>({});
+  const photos = { ...saved, ...fresh };
   const page$ = useRef<HTMLDivElement>(null);
   const router = useRouter();
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || picking) return;
+      if (e.target instanceof HTMLElement && e.target.isContentEditable) return;
+      setSelected(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected, picking]);
   useEffect(() => {
     if (!full) return;
     const was = document.body.style.overflow;
@@ -72,7 +93,9 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
     const r = page$.current!.getBoundingClientRect();
     return { x: clientX - r.left, y: clientY - r.top, width: r.width };
   };
-  const ui = (t: EventTarget | null) => t instanceof Element && !!t.closest("[data-comment-ui]");
+  /** An element, also one inside the phone view's frame (another window, so instanceof doesn't hold). */
+  const elOf = (t: EventTarget | null) => (t && typeof (t as Element).closest === "function" ? (t as Element) : null);
+  const ui = (t: EventTarget | null) => !!elOf(t)?.closest("[data-comment-ui]");
   /** What a click means: an icon as a whole, and click-to-type words as the heading or paragraph they're in. */
   const subject = (raw: Element) => {
     const el = raw.closest("svg") ?? raw;
@@ -146,6 +169,71 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
     setMsg({ text: inDraft ? "Saved in your draft. Visitors see it once you publish." : "Saved — your website is updated." });
   };
 
+  const change = (next: (x: typeof sections) => typeof sections) => {
+    setSections(next);
+    setDirty(true);
+    setMsg(null);
+  };
+  const services = !!catalog?.services?.length;
+  const editor: SiteEditor = {
+    selected,
+    select: setSelected,
+    op: (id: string, e: SiteEditOp) => change((x) => editSection(x, id, e)),
+    add: (afterId: string | null, kind: SiteSectionKind) => {
+      const id = newSectionId(site, sections, kind, page);
+      change((x) => addSection(x, afterId, kind, id));
+      setSelected(`sec:${id}`);
+      // Bring the new section into view once it's drawn.
+      setTimeout(() => page$.current?.ownerDocument.querySelector(`[data-site-section="${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+    },
+    media: (t) => (upload ? setPicking(t) : setMsg({ text: "Photos can’t be added here.", bad: true })),
+    link: { pages: others, set: (ref, to) => void setLink(ref, to) },
+    buttons: [...(bookHref ? (["book"] as const) : []), ...(site.contact ? (["contact"] as const) : []), ...(bp.business.phone ? (["call"] as const) : [])],
+    kinds: SITE_SECTION_KINDS.map((k) => k.kind).filter((k) => (k !== "contact" || site.contact) && (k !== "services" || services) && (k !== "team" || !!catalog?.practitioners?.length)),
+  };
+  // The picker: what it's for, and the photos already on the website to pick from.
+  const target = picking && sections.find((x) => x.id === picking.section);
+  const item = target && picking?.item !== undefined && (target.type === "features" || target.type === "work") ? target.items[picking.item] : undefined;
+  const usedPhotos = (() => {
+    const seen = new Map<string, { path: string; name: string; url: string }>();
+    const put = (im?: { path: string; name: string }) => { if (im && photos[im.path] && !seen.has(im.path)) seen.set(im.path, { ...im, url: photos[im.path] }); };
+    put(bp.business.cover);
+    for (const x of sections) {
+      if ("image" in x) put(x.image);
+      if (x.type === "gallery") x.images.forEach(put);
+      if (x.type === "work" || x.type === "features") x.items.forEach((i) => put(i.image));
+    }
+    for (const [path, url] of Object.entries(fresh)) if (!seen.has(path)) seen.set(path, { path, name: path.split("/").pop() ?? "photo", url });
+    return [...seen.values()];
+  })();
+  const remember = (imgs: { path: string; url: string }[]) => setFresh((f) => ({ ...f, ...Object.fromEntries(imgs.filter((i) => !saved[i.path]).map((i) => [i.path, i.url])) }));
+
+  const view = (
+    <SiteView
+      bp={bp}
+      sections={sections}
+      catalog={catalog}
+      photos={photos}
+      bookHref={bookHref}
+      contact={site.contact ? noContact : null}
+      currency={currency}
+      code={code}
+      capture={capture}
+      {...(page ? { chrome: page.chrome ?? "standard", pageId: page.id, homeHref: "#" } : {})}
+      pageLinks={pageLinks}
+      linking={commenting ? undefined : { pages: others, set: (ref, to) => void setLink(ref, to) }}
+      editor={commenting ? undefined : editor}
+      edit={(id, key, value) => change((x) => setSectionText(x, id, key, value))}
+      pick={commenting ? (sectionId, p) => {
+        const sec = page$.current?.querySelector<HTMLElement>(`[data-site-section="${CSS.escape(sectionId)}"]`);
+        setDraft({
+          target: { sectionId, sectionType: "custom", component: sec?.dataset.siteComponent, tag: p.tag, text: p.text, path: p.path },
+          ...local(p.clientX, p.clientY),
+        });
+      } : undefined}
+    />
+  );
+
   const toggleFull = () => {
     setDraft(null);
     setHover(null);
@@ -158,7 +246,7 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
         {full && <span className="max-w-[16rem] truncate text-sm font-semibold text-ink">{shortPageName(page?.title ?? "Home", "Home")}</span>}
         {commenting ? <MessageSquarePlus className="h-4 w-4 text-accent" /> : <MousePointerClick className="h-4 w-4 text-accent" />}
         <p className="min-w-0 flex-1 text-[13px] text-muted">
-          {commenting ? "Click anything on the page to leave a comment, then send them to the assistant." : "Click any words on the page to change them. Services, team and hours come from your app."}
+          {commenting ? "Click anything on the page to leave a comment, then send them to the assistant." : "Click words to type over them, or a card or section to move, copy, hide or change it. Use + to add."}
         </p>
         {msg && <span role="status" className={`text-[13px] ${msg.bad ? "text-bad" : "text-accent"}`}>{msg.text}</span>}
         {dirty && (
@@ -166,7 +254,7 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
             Discard
           </button>
         )}
-        <button
+        {device === "computer" && <button
           type="button"
           aria-pressed={commenting}
           className={`btn-ghost px-3 py-1.5 text-sm ${commenting ? "border-accent bg-accent-tint text-ink" : ""}`}
@@ -177,7 +265,14 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
           }}
         >
           <MessageSquarePlus className="h-4 w-4" /> {commenting ? "Done commenting" : "Comment"}
-        </button>
+        </button>}
+        <div role="group" aria-label="Show the page on" className="inline-flex gap-0.5 rounded-md border border-line bg-rail p-0.5">
+          {(["computer", "phone"] as const).map((d) => (
+            <button key={d} type="button" aria-pressed={device === d} onClick={() => { setDevice(d); setSelected(null); setDraft(null); setHover(null); }} title={d === "computer" ? "As on a computer" : "As on a phone"} className={`inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-xs font-medium ${device === d ? "bg-card text-ink shadow-[0_0_0_1px_var(--line)]" : "text-muted hover:text-ink"}`}>
+              {d === "computer" ? <Monitor className="h-3.5 w-3.5" /> : <Smartphone className="h-3.5 w-3.5" />} {d === "computer" ? "Computer" : "Phone"}
+            </button>
+          ))}
+        </div>
         <button type="button" className="btn-primary px-3 py-1.5 text-sm" disabled={!dirty || busy} onClick={save}>
           {busy ? "Saving…" : "Save"}
         </button>
@@ -215,7 +310,10 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
         className={full ? "min-h-0 flex-1 overflow-y-auto" : "max-h-[calc(100dvh-6.5rem)] min-h-[520px] overflow-y-auto"}
         onClickCapture={(e) => {
           if (commenting) return pickHere(e);
-          if ((e.target as HTMLElement).closest("a")) e.preventDefault();
+          const t = elOf(e.target);
+          if (t?.closest("a")) e.preventDefault();
+          // A click outside the selected card or section's bar puts the bar away.
+          if (selected && !ui(e.target) && !t?.closest("[data-edit-item]")) setSelected(null);
         }}
         // Comment mode: clicks pick things — no typing into words, no buttons pressing.
         onMouseDownCapture={pickHere}
@@ -230,32 +328,15 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
         onMouseLeave={() => setHover(null)}
       >
         <div ref={page$} className={`relative ${commenting ? "cursor-crosshair [&_*]:cursor-crosshair" : ""}`}>
-        <SiteView
-          bp={bp}
-          sections={sections}
-          catalog={catalog}
-          photos={photos}
-          bookHref={bookHref}
-          contact={site.contact ? noContact : null}
-          currency={currency}
-          code={code}
-          capture={capture}
-          {...(page ? { chrome: page.chrome ?? "standard", pageId: page.id, homeHref: "#" } : {})}
-          pageLinks={pageLinks}
-          linking={commenting ? undefined : { pages: others, set: (ref, to) => void setLink(ref, to) }}
-          edit={(id, key, value) => {
-            setSections((x) => setSectionText(x, id, key, value));
-            setDirty(true);
-            setMsg(null);
-          }}
-          pick={commenting ? (sectionId, p) => {
-            const sec = page$.current?.querySelector<HTMLElement>(`[data-site-section="${CSS.escape(sectionId)}"]`);
-            setDraft({
-              target: { sectionId, sectionType: "custom", component: sec?.dataset.siteComponent, tag: p.tag, text: p.text, path: p.path },
-              ...local(p.clientX, p.clientY),
-            });
-          } : undefined}
-        />
+        {device === "phone" ? (
+          <div className="flex justify-center bg-rail px-3 py-6">
+            <div className="w-[402px] max-w-full overflow-hidden rounded-[30px] border-[6px] border-[#1d2427] bg-white shadow-[0_16px_40px_-16px_rgb(0_0_0/0.4)]">
+              <SitePreviewFrame theme={bp.theme} width={390} height={760} label="Your website on a phone">{view}</SitePreviewFrame>
+            </div>
+          </div>
+        ) : (
+          view
+        )}
         {hover && <div aria-hidden className="pointer-events-none absolute z-40 rounded-[3px] border-2 border-accent bg-accent/[0.06]" style={{ left: hover.x - 2, top: hover.y - 2, width: hover.w + 4, height: hover.h + 4 }} />}
         {pins.map((p, i) => (
           <span
@@ -273,6 +354,28 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
         {draft && <CommentBox key={`${draft.x}:${draft.y}`} at={draft} label={commentLabel(draft.target)} onAdd={addPin} onCancel={() => setDraft(null)} />}
         </div>
       </div>
+      {picking && target && upload && (
+        <SiteMediaPicker
+          title={picking.kind === "gallery" ? "Add photos" : picking.kind === "photo" ? `Photo: ${sectionLabel(target)}` : `Picture for “${item?.title || "this card"}”`}
+          icons={picking.kind === "card" && target.type === "features"}
+          many={picking.kind === "gallery"}
+          hint={item ? `${item.title} ${item.text} ${bp.business.name}` : bp.business.name}
+          current={{ icon: item && "icon" in item ? item.icon : undefined, image: item?.image?.path ?? ("image" in target && picking.kind === "photo" ? target.image?.path : undefined) }}
+          used={usedPhotos}
+          upload={upload}
+          onIcon={(name) => { editor.op(target.id, { op: "media", index: picking.item ?? 0, media: { icon: name } }); setPicking(null); }}
+          onPhotos={(imgs) => {
+            remember(imgs);
+            const pics = imgs.map(({ path, name }) => ({ path, name }));
+            if (picking.kind === "gallery") editor.op(target.id, { op: "addPhotos", images: pics });
+            else if (picking.kind === "photo") editor.op(target.id, { op: "photo", image: pics[0] });
+            else editor.op(target.id, { op: "media", index: picking.item ?? 0, media: { image: pics[0] } });
+            setPicking(null);
+          }}
+          onClear={picking.kind === "card" ? () => { editor.op(target.id, { op: "media", index: picking.item ?? 0, media: null }); setPicking(null); } : undefined}
+          onClose={() => setPicking(null)}
+        />
+      )}
     </div>
   );
 }
