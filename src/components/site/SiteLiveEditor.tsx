@@ -276,6 +276,11 @@ export function SiteLiveEditor({ bp, site, catalog, photos: saved, bookHref, cur
         <button type="button" className="btn-primary px-3 py-1.5 text-sm" disabled={!dirty || busy} onClick={save}>
           {busy ? "Saving…" : "Save"}
         </button>
+        {full && (
+          <button type="button" className="btn-ghost px-3 py-1.5 text-sm" onClick={() => askAssistant({ message: "" })} title="The assistant can see this page and change it for you">
+            <Sparkles className="h-4 w-4" /> Ask the assistant
+          </button>
+        )}
         <button type="button" className="btn-ghost px-3 py-1.5 text-sm" onClick={toggleFull} title={full ? "Back to the normal view (Esc)" : "Edit the page using the whole window"} aria-pressed={full}>
           {full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />} {full ? "Exit full screen" : "Full screen"}
         </button>
