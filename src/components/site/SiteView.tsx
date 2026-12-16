@@ -31,7 +31,7 @@ const HEADING: Record<string, [number, string]> = {
   "Plus Jakarta Sans": [700, "-0.035em"],
 };
 /** The little label over a section's title, by what the section is. */
-const EYEBROW: Record<string, string> = { sec_offer: "Services", sec_reasons: "How we help", sec_points: "Why us", sec_steps: "How it works", sec_area: "Where we work", sec_faq: "FAQ" };
+const EYEBROW: Record<string, string> = { sec_offer: "Services", sec_reasons: "How we help", sec_points: "Why us", sec_steps: "The process", sec_area: "Where we work", sec_faq: "FAQ" };
 
 /**
  * A business's public website: its sections top to bottom, in its theme and template. Services,
@@ -432,7 +432,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                   {groups.map((g) => (
                     <div key={g || "all"}>
                       {groupTitle(g, "mb-4 text-[13px] font-semibold uppercase tracking-[0.16em] text-muted")}
-                      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                      <div className={`grid gap-5 ${inGroup(g).length === 1 ? "max-w-md" : inGroup(g).length === 2 || inGroup(g).length === 4 ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3"}`}>
                         {inGroup(g).map((x) =>
                           linkOr(
                             x.id,
@@ -489,6 +489,21 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                       <div className="sv-hf mx-auto flex aspect-square w-full items-center justify-center rounded-full bg-accent-tint text-4xl text-accent ring-4 ring-card">{initials(p.name)}</div>
                     )}
                     <p className="sv-hf mt-4 text-[18px] font-medium">{p.name}</p>
+                  </div>
+                ))}
+              </div>
+            ) : people.some((p) => !(p.photo && photos[p.photo])) ? (
+              // Without everyone's photo, big empty portraits look unfinished: a neat card each.
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {people.map((p) => (
+                  <div key={p.id} className={`flex items-center gap-5 ${card} !translate-y-0 p-5`}>
+                    {p.photo && photos[p.photo] ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+                      <img src={photos[p.photo]} alt={p.name} className="h-16 w-16 shrink-0 rounded-full object-cover" />
+                    ) : (
+                      <span className="sv-hf flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-accent-tint text-xl text-accent">{initials(p.name)}</span>
+                    )}
+                    <p className="text-[17px] font-semibold tracking-[-0.01em]">{p.name}</p>
                   </div>
                 ))}
               </div>
@@ -567,7 +582,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
         // A section with words but no points (where the business works) shows just its title and line.
         if (!items.length && !s.intro?.trim()) return null;
         const fallback = s.questions ? "Questions people ask" : s.numbered ? "How it works" : "What to expect";
-        const eyebrow = EYEBROW[s.id] ?? (s.questions ? "FAQ" : s.numbered ? "How it works" : "Why us");
+        const eyebrow = EYEBROW[s.id] ?? (s.questions ? "FAQ" : s.numbered ? "The process" : "Why us");
         const t = (i: number, x: { title: string }, ph: string) => words(s.id, `item.${i}.title`, x.title, ph);
         const d = (i: number, x: { text: string }, ph: string) => words(s.id, `item.${i}.text`, x.text, ph, true);
         if (!items.length)
@@ -744,8 +759,9 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           children: (
             <div className="grid gap-5 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
               <div className={`${card} !translate-y-0 flex flex-col ${pad}`}>
-                {tile(MapPin)}
-                {b.address ? <p className="sv-hf mt-6 text-[22px] leading-snug sm:text-[26px]">{b.address}</p> : <p className="mt-6 text-[17px] text-muted">{phoneHref ? "Call us to find us." : "Get in touch below."}</p>}
+                {tile(b.address ? MapPin : bookHref ? CalendarCheck : Phone)}
+                <p className="sv-hf mt-6 text-[22px] leading-snug sm:text-[26px]">{b.address ?? (bookHref ? "Book a time online" : phoneHref ? "Call to book a time" : "Get in touch")}</p>
+                {!b.address && bookHref && <p className="mt-2 text-[16px] text-muted">Pick a time that suits you, any time of day.</p>}
                 {phoneHref && <a href={phoneHref} className="num mt-4 inline-flex items-center gap-2 text-[17px] font-semibold hover:text-accent"><Phone className="h-4 w-4" /> {b.phone}</a>}
                 <div className="mt-auto flex flex-wrap gap-3 pt-8">
                   {bookHref && cta("book")}
