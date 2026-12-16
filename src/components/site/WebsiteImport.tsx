@@ -10,7 +10,7 @@ import { readCurrentWebsite } from "@/app/site-import-actions";
  * server, and they tick what to keep before anything is used. Nothing is saved here; `onUse` gets
  * only what they kept. Failing to read it never blocks them: they carry on as before.
  */
-export function WebsiteImport({ onUse, used, compact = false }: { onUse: (kept: SiteImport) => void; used?: SiteImport | null; compact?: boolean }) {
+export function WebsiteImport({ onUse, used, compact = false, businessId }: { onUse: (kept: SiteImport) => void; used?: SiteImport | null; compact?: boolean; businessId?: string }) {
   const [url, setUrl] = useState(used?.url ?? "");
   const [found, setFound] = useState<SiteImport | null>(null);
   const [off, setOff] = useState<Set<string>>(new Set());
@@ -23,7 +23,7 @@ export function WebsiteImport({ onUse, used, compact = false }: { onUse: (kept: 
     setError(null);
     setFound(null);
     run(async () => {
-      const r = await readCurrentWebsite(url);
+      const r = await readCurrentWebsite(url, businessId);
       if ("error" in r) return setError(r.error);
       const rows = importRows(r.import);
       if (!rows.length) return setError("I read that website but found nothing I could use. Carry on and fill things in yourself.");

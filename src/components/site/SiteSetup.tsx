@@ -270,7 +270,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
 
       {step === 0 ? (
         <section className="space-y-4">
-          <WebsiteImport used={imported} onUse={(k) => void applyImport(k)} />
+          <WebsiteImport businessId={businessId} used={imported} onUse={(k) => void applyImport(k)} />
           {busy === "import" && <p className="flex items-center gap-2 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> Copying your photos…</p>}
           <div>
             <h2 className="text-[17px] font-semibold">Pick a template</h2>

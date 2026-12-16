@@ -2,7 +2,7 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { hasModelCredentials } from "@/agent/chatFlow";
-import { requestCost } from "@/agent/usage";
+import { requestCost, type TurnUsage } from "@/agent/usage";
 import { FILES_BUCKET, filePathFor, safeFileName } from "@/lib/files";
 import { getPublic } from "@/server/seoFetch";
 import {
@@ -35,7 +35,7 @@ const TOTAL_MS = 25_000;
 const BROWSER_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 TailorWavesImport/1.0";
 
 export type ReadFailure = "bad_url" | "unreachable" | "blocked" | "not_html" | "empty";
-export type ReadResult = { ok: true; import: SiteImport; cost: number; full: boolean; why?: string } | { ok: false; reason: ReadFailure; message: string };
+export type ReadResult = { ok: true; import: SiteImport; cost: number; usage?: TurnUsage; full: boolean; why?: string } | { ok: false; reason: ReadFailure; message: string };
 
 const FAIL: Record<ReadFailure, string> = {
   bad_url: "That doesn’t look like a website address. Try something like yourbusiness.com.",
@@ -82,6 +82,7 @@ export async function readWebsite(input: string, budget: number): Promise<ReadRe
   const gathered: Gathered = { home: home.finalUrl, pages, images: candidateImages(pages) };
   let reading: Partial<ModelReading> | null = null;
   let cost = 0;
+  let usage: TurnUsage | undefined;
   let why = !hasModelCredentials() ? "no model" : budget <= 0.002 ? `budget ${budget.toFixed(4)}` : "";
   if (!why) {
     try {
@@ -92,7 +93,9 @@ export async function readWebsite(input: string, budget: number): Promise<ReadRe
         system: READING_PROMPT,
         messages: [{ role: "user", content: readingInput(gathered) }],
       });
-      cost = requestCost(READ_MODEL, response.usage).costUsd;
+      const c = requestCost(READ_MODEL, response.usage);
+      cost = c.costUsd;
+      usage = { model: READ_MODEL, requests: 1, inputTokens: c.inputTokens, outputTokens: c.outputTokens, cacheReadTokens: c.cacheReadTokens, cacheWriteTokens: c.cacheWriteTokens, costUsd: c.costUsd };
       if (response.stop_reason !== "end_turn") why = `stopped: ${response.stop_reason}`;
       else {
         const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
@@ -103,7 +106,7 @@ export async function readWebsite(input: string, budget: number): Promise<ReadRe
       why = e instanceof Error ? e.message.slice(0, 200) : "model error";
     }
   }
-  return { ok: true, import: cleanReading(gathered, reading), cost, full: !!reading, ...(why ? { why } : {}) };
+  return { ok: true, import: cleanReading(gathered, reading), cost, ...(usage ? { usage } : {}), full: !!reading, ...(why ? { why } : {}) };
 }
 
 const IMAGE_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" };
