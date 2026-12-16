@@ -10,7 +10,7 @@ import { siteCurrency, sitePhotoPaths } from "@/engine/site";
 import { availableParts, likelyKind } from "@/engine/siteStart";
 import { designFrom, recommendedTemplate, templateFor } from "@/engine/siteTemplates";
 import { SiteSetup } from "@/components/site/SiteSetup";
-import { buildWebsite, siteImageTarget } from "../actions";
+import { buildWebsite, copyImportedPhotos, siteImageTarget } from "../actions";
 
 /**
  * Website › setup: pick a template, design it, check the words, then build the whole website from
@@ -61,6 +61,7 @@ export default async function WebsiteSetupPage({ params, searchParams }: { param
           existing={existing}
           upload={siteImageTarget.bind(null, businessId)}
           build={buildWebsite.bind(null, businessId)}
+          copyPhotos={copyImportedPhotos.bind(null, businessId)}
           {...(fromSetup ? { after: `/b/${businessId}/welcome?step=website` } : {})}
         />
       )}

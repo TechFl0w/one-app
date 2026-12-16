@@ -1,5 +1,5 @@
 import { contactTarget, tagline } from "@/engine/site";
-import { availableParts, pageOrder, partSection, siteCta, SITE_PARTS, type SiteKind, type SitePart } from "@/engine/siteStart";
+import { availableParts, pageOrder, partSection, siteCta, SITE_PARTS, type SiteExtra, type SiteKind, type SitePart } from "@/engine/siteStart";
 import { stockImage, stockSetFor } from "@/engine/siteStock";
 import { SITE_TEMPLATE_IDS, type Blueprint, type Site, type SiteContent, type SiteDraft, type SiteSection, type Theme } from "@/schema/blueprint";
 import { liveContent } from "@/engine/siteDraft";
@@ -271,6 +271,19 @@ export interface SiteSetupChoice {
   /** Photos uploaded during setup (already in the business's folder). */
   cover?: { path: string; name: string };
   gallery?: { path: string; name: string }[];
+  /** What their current website listed: services, people, questions and opening hours. */
+  extra?: SiteExtra;
+}
+
+/** The parts a website can have, counting what the owner's current website adds (its own services, questions or hours). */
+export function partsWith(bp: Blueprint, extra: SiteExtra | undefined): Record<SitePart, boolean> {
+  const ok = availableParts(bp);
+  return {
+    ...ok,
+    services: ok.services || !!extra?.services?.length,
+    faq: ok.faq || !!extra?.faq?.length,
+    hours: ok.hours || (!!extra?.hours && Object.keys(extra.hours).length > 0),
+  };
 }
 
 /**
@@ -280,7 +293,7 @@ export interface SiteSetupChoice {
  */
 export function buildSite(bp: Blueprint, c: SiteSetupChoice): Site {
   const t = templateFor(c.template);
-  const ok = availableParts(bp);
+  const ok = partsWith(bp, c.extra);
   const parts = pageOrder(t.order).filter((p) => c.parts.includes(p) && ok[p] && SITE_PARTS.some((x) => x.id === p));
   const contact = parts.includes("contact") ? contactTarget(bp) : undefined;
   const cta = siteCta(bp, c.kind, !!contact);
@@ -292,8 +305,15 @@ export function buildSite(bp: Blueprint, c: SiteSetupChoice): Site {
   const cover = c.cover ?? (bp.business.cover ? undefined : stockImage(stockSetFor(bp).hero));
   const sections: SiteSection[] = [{ id: "sec_hero", type: "hero", title: headline, ...(line ? { subtitle: line } : {}), ...(cover ? { image: cover } : {}), ...(cta ? { cta } : {}) }];
   for (const p of parts) {
-    const s = partSection(bp, c.kind, p, { about, cta, photos: gallery });
+    const s = partSection(bp, c.kind, p, { about, cta, photos: gallery, extra: c.extra });
     if (s) sections.push(s);
+  }
+  // The people their current website named, when the app has no team of its own to show.
+  const people = c.extra?.team?.length && !bp.scheduling ? c.extra.team.slice(0, 6) : null;
+  if (people) {
+    const at = sections.findIndex((s) => s.type === "about");
+    const team: SiteSection = { id: "sec_people", type: "features", title: c.kind === "creator" ? "Who I work with" : "Meet the team", items: people.map((x) => ({ ...x })) };
+    sections.splice(at >= 0 ? at + 1 : Math.min(2, sections.length), 0, team);
   }
   // Photos they uploaded always show, even with the Photos part unticked.
   if (gallery.length && !parts.includes("photos")) {

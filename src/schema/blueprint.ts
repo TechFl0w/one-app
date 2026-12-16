@@ -430,6 +430,8 @@ export const BusinessInfo = z.strictObject({
   /** How clients reach the business (on quotes and invoices). */
   email: z.email().max(254).optional(),
   website: z.string().max(200).optional(),
+  /** The business's own pages on Instagram, Facebook, TikTok and the like (shown at the foot of the website). */
+  socials: z.array(z.url({ protocol: /^https$/ }).max(300)).max(8).optional(),
   /** Sales-tax registration shown on invoices, e.g. "GST/HST 123456789 RT0001". */
   taxNumber: z.string().max(60).optional(),
   /** Uploaded images (file paths in the business's storage) for the booking page and website. */
@@ -825,7 +827,8 @@ export const SiteSection = z.discriminatedUnion("type", [
   z.strictObject({ ...sectionBase, type: z.literal("gallery"), images: z.array(SiteImage).max(24) }),
   z.strictObject({ ...sectionBase, type: z.literal("reviews"), quotes: z.array(z.strictObject({ text: z.string().max(600), name: z.string().max(80) })).max(12), link: z.boolean().optional() }),
   z.strictObject({ ...sectionBase, type: z.literal("banner"), text: z.string().max(300), tone: z.enum(["accent", "amber", "neutral"]).optional() }),
-  z.strictObject({ ...sectionBase, type: z.literal("hours") }),
+  /** Opening hours and how to find the business: `opening` (from their old website) when set, else the booking hours. */
+  z.strictObject({ ...sectionBase, type: z.literal("hours"), opening: WeeklyHours.optional() }),
   z.strictObject({ ...sectionBase, type: z.literal("contact"), intro: z.string().max(500).optional() }),
   /** A few short points side by side ("What to expect"), or numbered steps ("How it works"). */
   z.strictObject({
