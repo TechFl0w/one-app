@@ -27,12 +27,13 @@ import { makeInvoiceFromQuote, invoiceWork } from "@/engine/documents";
 import type { UndoToken } from "@/engine/commit";
 import type { BuildPlan, OwnerBackend, PendingAction } from "./types";
 import { recordUpdateIsRisky } from "@/engine/risk";
-import { availableSlots, bookSlot } from "@/booking/service";
+import { availableSlots, bookSlot, catalog } from "@/booking/service";
 import { overlapFixOps } from "@/engine/editing";
 import { allSiteSections, defaultSite, withLandingSection, withSiteSection } from "@/engine/site";
 import { applyChangeSet } from "@/engine/changeSet";
 import { applySiteSetupEdit, SiteSetupEdit, type SiteSetupState } from "@/engine/siteSetupState";
 import { opsIntoDraft, siteForAssistant, SiteListEdit, siteListOps } from "@/engine/siteListEdit";
+import { LinkSitePage, linkSitePageOps, MakeSitePage, makeSitePageOps } from "@/engine/sitePageEdit";
 import { compileComponent, compileFunction } from "@/codegen/compile";
 import { checkDataRules } from "@/engine/dataRules";
 import { describeCondition, describeStep, describeTrigger, planStep } from "@/automations/engine";
@@ -751,6 +752,56 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops });
       fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
       return { ok: true, in_draft: inDraft, tell_owner: inDraft ? "It's in the website draft; visitors see it once they publish." : "It's on the live website now." };
+    },
+  }),
+
+  tool({
+    name: "make_site_page",
+    description:
+      "Add a page to the built website: more about one service, card or piece of recent work, a page with all the recent work, or any other page (About us, Areas we cover). " +
+      "With from, the page starts with that thing's own words and photo and its card gets a Read more link to it (a piece of work opens its page instead of the popup; a recent-work section without item gets a \"See all our work\" button). " +
+      "menu puts the page in the top menu. Goes in the website draft when one is open, else live (the owner can undo it). Not while the website setup is open.",
+    input: MakeSitePage,
+    risk: "safe",
+    run: async (b, i, fx) => {
+      if (fx.siteSetup) throw new Error("The website setup is open: finish it first (Build), then add pages.");
+      const bp = await b.blueprint();
+      const services = i.from?.service && bp.scheduling ? (await catalog(bp, b)).services : [];
+      const { ops, inDraft, page } = makeSitePageOps(bp, i, services);
+      const summary = `${inDraft ? "Draft: " : ""}Add the page ${page.title}`;
+      const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary, ops }, false);
+      if (!r.ok) throw new Error(r.error);
+      fx.changed = true;
+      const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops });
+      fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
+      return {
+        ok: true,
+        in_draft: inDraft,
+        page: { id: page.id, address: page.slug, title: page.title, in_menu: page.menu ?? false, sections: page.sections.map((s) => s.type) },
+        tell_owner: `${inDraft ? "It's in the website draft; visitors see it once they publish." : "It's on the live website now."} It has only the words and photo that were already there: they can add more on Website (open the page from the page list).`,
+      };
+    },
+  }),
+
+  tool({
+    name: "link_site_page",
+    description:
+      "Link a card, a piece of recent work, a service or a whole recent-work section to a page that's already on the website (page: its lp_ id), or take the link away (page: null). " +
+      "Goes in the website draft when one is open, else live.",
+    input: LinkSitePage,
+    risk: "safe",
+    run: async (b, i, fx) => {
+      if (fx.siteSetup) throw new Error("The website setup is open: finish it first (Build).");
+      const bp = await b.blueprint();
+      const services = i.service && bp.scheduling ? (await catalog(bp, b)).services : [];
+      const { ops, inDraft } = linkSitePageOps(bp, i, services);
+      const summary = `${inDraft ? "Draft: " : ""}${i.page ? "Link to a page" : "Remove a page link"}`;
+      const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary, ops }, false);
+      if (!r.ok) throw new Error(r.error);
+      fx.changed = true;
+      const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops });
+      fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
+      return { ok: true, in_draft: inDraft };
     },
   }),
 

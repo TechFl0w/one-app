@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, CalendarCheck, Clock, FileText, Mail, MapPin, Phone, Plus, Quote } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CalendarCheck, Clock, FileText, Link2, Mail, MapPin, Menu, Phone, Plus, Quote } from "lucide-react";
 import { socialName } from "@/engine/siteImport";
 import type { Blueprint, SiteSection, WeeklyHours } from "@/schema/blueprint";
 import type { Catalog } from "@/booking/service";
@@ -7,6 +7,7 @@ import { ContactForm } from "./ContactForm";
 import { EditableText } from "./EditableText";
 import { WorkGrid } from "./WorkSection";
 import { siteData, type SiteCode, type SiteTextKey } from "@/engine/site";
+import { menuPages, type PageLinkRef } from "@/engine/sitePages";
 import { siteLayout, type SiteLayout } from "@/engine/siteTemplates";
 import { photoAlt } from "@/engine/seo";
 import { cityOf, stockSetFor } from "@/engine/siteStock";
@@ -42,7 +43,7 @@ const EYEBROW: Record<string, string> = { sec_offer: "Services", sec_reasons: "H
  * form adds a lead. Phones first. The facts near the top (town, open days, booking, phone) come
  * only from what the owner has entered: nothing is made up.
  */
-export function SiteView({ bp, sections, catalog, photos, bookHref, contact, currency, edit, code, snapshots, capture, chrome, pageId, homeHref, pick }: {
+export function SiteView({ bp, sections, catalog, photos, bookHref, contact, currency, edit, code, snapshots, capture, chrome, pageId, homeHref, pick, pageLinks, linking }: {
   bp: Blueprint;
   sections: SiteSection[];
   catalog: Catalog | null;
@@ -66,6 +67,10 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
   homeHref?: string;
   /** Editor, comment mode: a click inside a custom section picks an element there. */
   pick?: (sectionId: string, picked: PickedElement & { clientX: number; clientY: number }) => void;
+  /** The address of each of the website's pages, by id: cards, recent work and the menu link to them. Without it, nothing links to a page. */
+  pageLinks?: Record<string, string>;
+  /** Editor: each card, piece of work and service gets a picker for the page it links to (or "new": make one from it). */
+  linking?: { pages: { id: string; name: string }[]; set: (ref: PageLinkRef, to: string | null) => void };
 }) {
   const bare = (chrome ?? bp.site?.chrome) === "none";
   // One custom section without Tailor Waves' bar and footer is the whole website: it scrolls itself.
@@ -82,6 +87,29 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
   // The template: how the top bar, opening, lists, cards and headings are laid out.
   const L = siteLayout(bp.site);
   const img = (p?: { path: string }) => (p ? photos[p.path] : undefined);
+  /** A page's address, when it's one of the website's pages. */
+  const pageHref = (id?: string) => (id && pageLinks?.[id]) || undefined;
+  /** Editor only: which page this card, piece of work or service opens, with "Make a page for this". */
+  const linkPick = (ref: PageLinkRef, current: string | undefined, label = "Page") => {
+    if (!edit || !linking) return null;
+    const known = !!current && linking.pages.some((p) => p.id === current);
+    return (
+      <label data-comment-ui className="mt-3 flex items-center gap-2 rounded-md border border-dashed border-line bg-card/80 px-2.5 py-1.5 text-[13px] text-muted" onClick={(e) => e.stopPropagation()}>
+        <Link2 aria-hidden className="h-3.5 w-3.5 shrink-0" />
+        <span className="shrink-0">{label}</span>
+        <select
+          className="min-w-0 flex-1 truncate bg-transparent py-0.5 text-ink outline-none"
+          value={known ? current : ""}
+          onChange={(e) => linking.set(ref, e.target.value || null)}
+          aria-label={`${label} this links to`}
+        >
+          <option value="">No page</option>
+          {linking.pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          <option value="new">+ Make a page for this</option>
+        </select>
+      </label>
+    );
+  };
   const wrap = "mx-auto w-full max-w-[1200px] px-5 sm:px-8";
 
   // ---- Facts the owner has given (never invented): town, open days, booking, phone.
@@ -133,6 +161,18 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
     else if (s.type === "hours") take(s.id, "visit", "Visit");
     else if (s.type === "contact" && contact) take(s.id, "contact", "Contact");
   }
+  // The website's own pages in the menu (pages the owner put there). A page of its own always gets a link home first.
+  const menu = menuPages(bp.site).flatMap((p) => { const href = pageHref(p.id); return href && p.id !== pageId ? [{ key: p.id, href, label: p.label }] : []; });
+  // Menu pages always show; the page's own jumps fill up the rest of the bar. A menu page
+  // takes the place of a jump with the same name (the "Our work" page over the #work jump).
+  const taken = new Set(menu.map((m) => m.label.trim().toLowerCase()));
+  const jumps = links.filter(([, label]) => !taken.has(label.trim().toLowerCase()));
+  const navItems = [
+    ...(homeHref && pageId ? [{ key: "home", href: homeHref, label: "Home" }] : []),
+    ...jumps.slice(0, Math.max(0, 5 - menu.length - (homeHref && pageId ? 1 : 0))).map(([a, label]) => ({ key: a, href: `#${a}`, label })),
+    ...menu,
+  ];
+  const footerItems = [...jumps.map(([a, label]) => ({ key: a, href: `#${a}`, label })), ...menu];
 
   // ---- Buttons.
   const mainLabel = bookHref ? "Book online" : quote ? "Get a quote" : "Get in touch";
@@ -375,7 +415,13 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
         const groupTitle = (g: string, cls: string) => g && groups.length > 1 && <h3 className={cls}>{g}</h3>;
         // Rows are numbered down the page, across groups.
         const number = new Map(groups.flatMap(inGroup).map((x, i) => [x.id, String(i + 1).padStart(2, "0")]));
-        const linkOr = (key: string, cls: string, inner: React.ReactNode) => (bookHref && !edit ? <a key={key} href={bookHref} className={cls}>{inner}</a> : <div key={key} className={cls}>{inner}</div>);
+        // A service with a page of its own opens it (the page has the booking button); the rest open booking.
+        const svcPage = (id: string) => pageHref(s.pages?.[id]);
+        const linkOr = (key: string, cls: string, inner: React.ReactNode) => {
+          const href = svcPage(key) ?? bookHref;
+          if (edit) return <div key={key} className={cls}>{inner}{linking && <div className="col-span-full px-7 pb-5">{linkPick({ section: s.id, service: key }, s.pages?.[key])}</div>}</div>;
+          return href ? <a key={key} href={href} className={cls}>{inner}</a> : <div key={key} className={cls}>{inner}</div>;
+        };
         return frame(s, {
           id: "services",
           eyebrow: "Services",
@@ -392,11 +438,12 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                         {inGroup(g).map((x) => (
                           <li key={x.id} className="py-5 first:pt-0 last:pb-0">
                             <div className="flex items-baseline gap-3">
-                              <span className="sv-hf text-[19px] font-medium">{x.name}</span>
+                              {svcPage(x.id) && !edit ? <a href={svcPage(x.id)} className="sv-hf text-[19px] font-medium underline-offset-4 hover:underline">{x.name}</a> : <span className="sv-hf text-[19px] font-medium">{x.name}</span>}
                               <span aria-hidden className="flex-1 translate-y-[-5px] border-b border-dotted border-ink/25" />
                               <span className="shrink-0 text-[17px] font-semibold">{price(x)}</span>
                             </div>
                             <p className="mt-1.5 text-[14px] text-muted">{x.description && <>{x.description} · </>}<span className="num">{x.durationMin} min</span></p>
+                            {linkPick({ section: s.id, service: x.id }, s.pages?.[x.id])}
                           </li>
                         ))}
                       </ul>
@@ -424,7 +471,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                                   <p className="text-[17px] font-semibold">{price(x)}</p>
                                   <p className="num mt-0.5 text-[13px] text-muted">{x.durationMin} min</p>
                                 </div>
-                                {bookHref && <ArrowUpRight className="hidden h-5 w-5 text-muted transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent sm:block" />}
+                                {(bookHref || svcPage(x.id)) && <ArrowUpRight className="hidden h-5 w-5 text-muted transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent sm:block" />}
                               </div>
                             </>,
                           ),
@@ -460,7 +507,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                                     {price(x) && <span className="text-[16px] font-semibold">{price(x)}</span>}
                                     <span className="flex items-center gap-1 text-muted"><Clock className="h-3.5 w-3.5" /> <span className="num">{x.durationMin} min</span></span>
                                   </span>
-                                  {bookHref && <span className="flex items-center gap-1 font-semibold text-accent">Book <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" /></span>}
+                                  {(bookHref || svcPage(x.id)) && <span className="flex items-center gap-1 font-semibold text-accent">{svcPage(x.id) ? "Learn more" : "Book"} <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" /></span>}
                                 </div>
                               </div>
                             </>,
@@ -584,13 +631,19 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
         });
       }
       case "features": {
-        const items = s.items.filter((x) => edit || x.title.trim() || x.text.trim());
+        // Kept with their place in the list, so an item's link and words stay with it.
+        const items = s.items.map((x, n) => ({ ...x, n })).filter((x) => edit || x.title.trim() || x.text.trim());
         // A section with words but no points (where the business works) shows just its title and line.
         if (!items.length && !s.intro?.trim()) return null;
         const fallback = s.questions ? "Questions people ask" : s.numbered ? "How it works" : "What to expect";
         const eyebrow = EYEBROW[s.id] ?? (s.questions ? "FAQ" : s.numbered ? "The process" : "Why us");
-        const t = (i: number, x: { title: string }, ph: string) => words(s.id, `item.${i}.title`, x.title, ph);
-        const d = (i: number, x: { text: string }, ph: string) => words(s.id, `item.${i}.text`, x.text, ph, true);
+        const t = (_i: number, x: { title: string; n: number }, ph: string) => words(s.id, `item.${x.n}.title`, x.title, ph);
+        const d = (_i: number, x: { text: string; n: number }, ph: string) => words(s.id, `item.${x.n}.text`, x.text, ph, true);
+        /** "Read more" to the card's own page. */
+        const more = (x: { page?: string; title: string }, cls = "mt-4") => {
+          const href = pageHref(x.page);
+          return href ? <a href={href} className={`group/more ${cls} inline-flex items-center gap-1 text-[14px] font-semibold text-accent`} aria-label={`Read more about ${x.title}`}>Read more <ArrowRight className="h-4 w-4 transition-transform group-hover/more:translate-x-0.5" /></a> : null;
+        };
         if (!items.length)
           return frame(s, {
             eyebrow,
@@ -679,6 +732,8 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                     <div className="min-w-0">
                       <p className="text-[17px] font-semibold tracking-[-0.01em]">{t(i, x, "A point")}</p>
                       <div className="mt-1.5 text-[15px] leading-relaxed text-muted">{d(i, x, "A sentence about it")}</div>
+                      {more(x, "mt-2")}
+                      {linkPick({ section: s.id, item: x.n }, x.page)}
                     </div>
                   </div>
                 );
@@ -687,10 +742,12 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           ) : (
             <div className={`grid gap-5 ${items.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2"} ${items.length === 4 ? "lg:grid-cols-4" : ""}`}>
               {items.map((x, i) => (
-                <div key={i} className={`${card} ${pad}`}>
+                <div key={i} className={`${card} ${pad} flex flex-col`}>
                   {tile(siteIcon(x.title, x.text))}
                   <p className="mt-6 text-[19px] font-semibold tracking-[-0.015em]">{t(i, x, "A point")}</p>
                   <div className="mt-2 text-[15px] leading-relaxed text-muted">{d(i, x, "A sentence about it")}</div>
+                  {more(x, "mt-auto pt-4")}
+                  {linkPick({ section: s.id, item: x.n }, x.page)}
                 </div>
               ))}
             </div>
@@ -709,6 +766,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
             title: titleOf(s, fallback),
             intro: introOf(s),
             children: (
+              <>
               <div className={`grid gap-5 ${cols(s.items.length)}`}>
                 {s.items.map((x, i) => {
                   const url = img(x.image);
@@ -723,23 +781,37 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                       <div className={L.cards === "open" ? "pt-5" : "p-6"}>
                         <p className="sv-hf text-[19px] leading-snug">{words(s.id, `item.${i}.title`, x.title, "What you did")}</p>
                         <p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-muted">{words(s.id, `item.${i}.text`, x.text, "The story: what the client needed and how it went", true)}</p>
+                        {linkPick({ section: s.id, item: i }, x.page, "Own page")}
                       </div>
                     </div>
                   );
                 })}
               </div>
+              {linkPick({ section: s.id }, s.page, "Page with all the work")}
+              </>
             ),
           });
         }
         const items = s.items
           .filter((x) => x.title.trim() || x.text.trim() || img(x.image))
-          .map((x, i) => ({ title: x.title, text: x.text, url: img(x.image), alt: photoAlt(x.image?.name, `${x.title || fallback} by ${b.name}, photo ${i + 1}`) }));
+          .map((x, i) => ({ title: x.title, text: x.text, url: img(x.image), alt: photoAlt(x.image?.name, `${x.title || fallback} by ${b.name}, photo ${i + 1}`), ...(pageHref(x.page) ? { href: pageHref(x.page) } : {}) }));
         if (!items.length) return null;
+        // On the page with all the work, its own "See all" link isn't needed.
+        const all = s.page !== pageId ? pageHref(s.page) : undefined;
         return frame(s, {
           eyebrow: "Recent work",
           title: titleOf(s, fallback),
           intro: introOf(s),
-          children: <WorkGrid items={items} cardClass={cardCls} open={L.cards === "open"} />,
+          children: (
+            <>
+              <WorkGrid items={items} cardClass={cardCls} open={L.cards === "open"} />
+              {all && (
+                <div className="mt-10">
+                  <a href={all} className={`btn ${BTN} border border-line bg-card text-ink hover:border-ink/40`}>See all our work <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" /></a>
+                </div>
+              )}
+            </>
+          ),
         });
       }
       case "cta": {
@@ -938,12 +1010,26 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           </span>
         );
         const navLinks = (cls: string) =>
-          links.length > 1 && (
+          (navItems.length > 1 || menu.length > 0) && (
             <span className={`hidden items-center gap-1 lg:flex ${cls}`}>
-              {links.slice(0, 5).map(([a, label]) => (
-                <a key={a} href={`#${a}`} className="rounded-full px-3.5 py-2 text-[14px] font-medium opacity-75 transition hover:bg-current/[0.06] hover:opacity-100">{label}</a>
+              {navItems.map((x) => (
+                <a key={x.key} href={x.href} className="whitespace-nowrap rounded-full px-3.5 py-2 text-[14px] font-medium opacity-75 transition hover:bg-current/[0.06] hover:opacity-100">{x.label}</a>
               ))}
             </span>
+          );
+        // Phones: the website's pages behind a menu button (the jumps within a page aren't needed there).
+        const phoneMenu = (onDark: boolean) =>
+          menu.length > 0 && (
+            <details key={pageId ?? "home"} className="relative lg:hidden">
+              <summary aria-label="Menu" className={`flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full transition [&::-webkit-details-marker]:hidden ${onDark ? "text-white/80 hover:text-white" : "text-muted hover:text-ink"}`}>
+                <Menu className="h-5 w-5" />
+              </summary>
+              <span className="absolute right-0 top-12 z-50 flex min-w-[12rem] flex-col rounded-card border border-line bg-card p-1.5 text-ink shadow-[0_16px_40px_-16px_rgb(0_0_0/0.35)]">
+                {[...(homeHref && pageId ? [{ key: "home", href: homeHref, label: "Home" }] : []), ...menu].map((x) => (
+                  <a key={x.key} href={x.href} className="rounded-md px-3 py-2 text-[15px] font-medium hover:bg-ink/[0.05]">{x.label}</a>
+                ))}
+              </span>
+            </details>
           );
         const phone = (onDark: boolean) =>
           phoneHref && (
@@ -951,7 +1037,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
               <Phone className="h-4 w-4" /><span className="num hidden xl:inline">{b.phone}</span>
             </a>
           );
-        const main = mainHref && mainHref !== phoneHref ? <a href={mainHref} className="btn-primary sv-btn h-10 px-5 text-[14px] font-semibold">{mainLabel}</a> : null;
+        const main = mainHref && mainHref !== phoneHref ? <a href={mainHref} className="btn-primary sv-btn h-10 whitespace-nowrap px-5 text-[14px] font-semibold">{mainLabel}</a> : null;
         if (nav === "float")
           return (
             <div data-site-section="nav" className="sticky top-0 z-40 h-0">
@@ -959,7 +1045,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                 <nav className="flex h-16 items-center gap-3 rounded-full bg-card/90 pl-3 pr-2.5 text-ink shadow-[0_8px_32px_-12px_rgb(0_0_0/0.35)] ring-1 ring-black/5 backdrop-blur-xl">
                   {brand(false)}
                   {navLinks("ml-auto")}
-                  <span className={`flex items-center gap-1.5 ${links.length > 1 ? "lg:ml-2" : ""} ml-auto`}>{phone(false)}{main}</span>
+                  <span className={`flex items-center gap-1.5 ${navItems.length > 1 || menu.length ? "lg:ml-2" : ""} ml-auto`}>{phone(false)}{phoneMenu(false)}{main}</span>
                 </nav>
               </div>
             </div>
@@ -968,9 +1054,9 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           return (
             <nav data-site-section="nav" className="sticky top-0 z-40 border-b border-line bg-ground/85 backdrop-blur-xl">
               <div className={`${wrap} grid h-[72px] grid-cols-[1fr_auto_1fr] items-center gap-3`}>
-                <span className="flex min-w-0 items-center">{links.length > 1 ? <>{navLinks("-ml-3.5")}<span className="lg:hidden">{phone(false)}</span></> : phone(false)}</span>
+                <span className="flex min-w-0 items-center">{navItems.length > 1 || menu.length ? <>{navLinks("-ml-3.5")}<span className="lg:hidden">{phone(false)}</span></> : phone(false)}</span>
                 {brand(false, "justify-center")}
-                <span className="flex items-center justify-end gap-1.5">{links.length > 1 && <span className="hidden lg:inline">{phone(false)}</span>}{main}</span>
+                <span className="flex items-center justify-end gap-1.5">{(navItems.length > 1 || menu.length > 0) && <span className="hidden lg:inline">{phone(false)}</span>}{phoneMenu(false)}{main}</span>
               </div>
             </nav>
           );
@@ -980,7 +1066,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
             <div className={`${wrap} flex h-[72px] items-center gap-3`}>
               {brand(onDark)}
               {navLinks("ml-auto")}
-              <span className="ml-auto flex items-center gap-1.5 lg:ml-3">{phone(onDark)}{main}</span>
+              <span className="ml-auto flex items-center gap-1.5 lg:ml-3">{phone(onDark)}{phoneMenu(onDark)}{main}</span>
             </div>
           </nav>
         );
@@ -1032,7 +1118,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                       </>,
                     )}
                   {hourLines.length > 0 && col("Hours", hourLines.map((h) => <p key={h} className={`num whitespace-pre text-[14px] ${soft}`}>{h}</p>))}
-                  {links.length > 0 && col("Explore", links.map(([a, label]) => <a key={a} href={`#${a}`} className={`${link} ${soft}`}>{label}</a>))}
+                  {footerItems.length > 0 && col("Explore", footerItems.map((x) => <a key={x.key} href={x.href} className={`${link} ${soft}`}>{x.label}</a>))}
                 </div>
                 <div className={`flex flex-wrap items-center justify-between gap-3 border-t py-6 text-[13px] ${onDark ? "border-white/10 text-white/45" : "border-line text-faint"}`}>
                   <span>© <span className="num">{new Date().getFullYear()}</span> {b.name}</span>

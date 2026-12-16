@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Maximize2, MessageSquarePlus, Minimize2, MousePointerClick, Sparkles, X } from "lucide-react";
 import { shortPageName } from "@/engine/siteNames";
 import { askAssistant } from "@/components/chat/askAssistant";
@@ -9,6 +10,8 @@ import { useEditOptional } from "@/components/edit/editContext";
 import type { Catalog } from "@/booking/service";
 import type { Blueprint, Site, SitePage } from "@/schema/blueprint";
 import { publishableSections, setSectionText, type SiteCode } from "@/engine/site";
+import { pageFor, pageSource, withPageLink, type PageLinkRef } from "@/engine/sitePages";
+import type { Operation } from "@/schema/changeSet";
 import { SiteView } from "./SiteView";
 import { CommentBox } from "@/components/edit/CommentBox";
 
@@ -45,6 +48,7 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
   // Full screen: the page fills the window, with the toolbar on top (Escape or the button closes it).
   const [full, setFull] = useState(false);
   const page$ = useRef<HTMLDivElement>(null);
+  const router = useRouter();
   useEffect(() => {
     if (!full) return;
     const was = document.body.style.overflow;
@@ -104,12 +108,38 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
     setMsg({ text: "Sent to the assistant." });
   };
 
+  /** This page saved with these sections (the home page with the whole site, else the page). */
+  const saveOp = (secs: typeof sections): Operation =>
+    page ? { op: "putSitePage", page: { ...page, sections: publishableSections(secs) } } : { op: "setSite", site: { ...site, sections: publishableSections(secs) } };
+  // The website's other pages a card can link to, and their stand-in addresses here (links don't go anywhere in the editor).
+  const others = (bp.site?.pages ?? []).filter((p) => p.id !== page?.id).map((p) => ({ id: p.id, name: shortPageName(p.title, p.slug) }));
+  const pageLinks = Object.fromEntries((bp.site?.pages ?? []).map((p) => [p.id, "#"]));
+  const setLink = async (ref: PageLinkRef, to: string | null) => {
+    setMsg(null);
+    if (to !== "new") {
+      setSections((x) => withPageLink(x, ref, to));
+      setDirty(true);
+      return;
+    }
+    // Make a page from the card (its words and photo), link it, save, and open it to fill in.
+    const src = pageSource(sections, ref, catalog?.services ?? []);
+    if (!src) return setMsg({ text: "Save your changes first, then make the page.", bad: true });
+    const made = pageFor(bp, src, { menu: src.kind === "allWork" });
+    setBusy(true);
+    // The page's own save comes first: saving the home page saves the whole site, pages included.
+    const err = await edit.applyNow([saveOp(withPageLink(sections, ref, made.id)), { op: "putSitePage", page: made }], `Make a page for ${src.title || "a card"}`);
+    setBusy(false);
+    if (err) return setMsg({ text: err, bad: true });
+    setDirty(false);
+    const u = new URL(window.location.href);
+    u.searchParams.set("page", made.id);
+    router.push(`${u.pathname}${u.search}`);
+  };
+
   const save = async () => {
     setBusy(true);
     setMsg(null);
-    const err = page
-      ? await edit.applyNow([{ op: "putSitePage", page: { ...page, sections: publishableSections(sections) } }], `Edit the words of ${page.title}`)
-      : await edit.applyNow([{ op: "setSite", site: { ...site, sections: publishableSections(sections) } }], "Edit the website’s words");
+    const err = await edit.applyNow([saveOp(sections)], page ? `Edit the words of ${page.title}` : "Edit the website’s words");
     setBusy(false);
     if (err) return setMsg({ text: err, bad: true });
     setDirty(false);
@@ -210,7 +240,9 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
           currency={currency}
           code={code}
           capture={capture}
-          {...(page ? { chrome: page.chrome ?? "standard", pageId: page.id } : {})}
+          {...(page ? { chrome: page.chrome ?? "standard", pageId: page.id, homeHref: "#" } : {})}
+          pageLinks={pageLinks}
+          linking={commenting ? undefined : { pages: others, set: (ref, to) => void setLink(ref, to) }}
           edit={(id, key, value) => {
             setSections((x) => setSectionText(x, id, key, value));
             setDirty(true);
