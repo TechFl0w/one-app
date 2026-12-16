@@ -66,8 +66,8 @@ describe("building the website", () => {
     const bp = contractor();
     const photo = (n: number) => ({ path: `${"b".repeat(8)}/site/${n}/p.jpg`, name: "p.jpg" });
     const site = buildSite(bp, choice(bp, { kind: "shop", parts: ["about", "services", "team", "contact"], gallery: [photo(1), photo(2)], cover: photo(3), words: startWords(bp, "shop") }));
-    expect(site.sections.map((s) => s.type)).toEqual(["hero", "features", "about", "gallery", "contact"]);
-    expect(site.sections[1]).toMatchObject({ id: "sec_offer", title: "Our services" });
+    expect(site.sections.map((s) => s.type)).toEqual(["hero", "about", "gallery", "features", "contact"]);
+    expect(site.sections[3]).toMatchObject({ id: "sec_offer", title: "Our services" });
     expect(site.sections[0]).toMatchObject({ image: photo(3), cta: "contact" });
     expect(site.image).toEqual(photo(3));
   });
