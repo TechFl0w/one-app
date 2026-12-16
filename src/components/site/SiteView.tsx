@@ -1105,7 +1105,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
                     </div>
                   </div>
                   <div className="sv-form">
-                    <ContactForm action={contact} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} pageId={pageId} />
+                    <ContactForm action={contact} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} pageId={pageId} services={[...new Set((catalog?.services ?? []).map((x) => x.name).filter(Boolean))]} />
                   </div>
                 </div>
               ),

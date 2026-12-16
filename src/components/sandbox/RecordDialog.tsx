@@ -28,6 +28,8 @@ export interface RecordFormRequest {
   defaults?: Record<string, unknown>;
   /** A quote or invoice: open the editor with its lines (not the plain field form). */
   document?: boolean;
+  /** Runs once the record was saved (a screen's own follow-up, like marking an enquiry Quoted). */
+  after?: (saved: SandboxRecord) => void;
 }
 
 const SKIP = new Set(["rollup", "formula"]);

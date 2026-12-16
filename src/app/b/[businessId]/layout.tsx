@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Bell, Globe, History, Inbox, Megaphone, ShieldCheck, Zap } from "lucide-react";
+import { Bell, Globe, History, Inbox, MailOpen, Megaphone, ShieldCheck, Zap } from "lucide-react";
+import { ENQUIRY_TABLE, EQ, NEW_ENQUIRY } from "@/engine/enquiries";
 import { Spool, TapeMeasure } from "@/components/brand/SewingIcons";
 import { getAccount } from "@/server/payments";
 import QRCode from "qrcode";
@@ -32,11 +33,13 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
   // Things a new business still needs (shown as "Finish setting up" until done).
   const takesMoney = blueprint.documents?.some((d) => d.kind === "invoice") || !!blueprint.scheduling?.deposit;
   // Everything the menu shows loads side by side: one wait instead of one per count.
-  const [inboxUnread, waUnread, alerts, approvals, counts, booking, account, conversation, plan] = await Promise.all([
+  const [inboxUnread, waUnread, alerts, approvals, newEnquiries, counts, booking, account, conversation, plan] = await Promise.all([
     unreadOf("inbox_messages", (q) => q.is("read_at", null)),
     unreadOf("conversations", (q) => q.gt("unread", 0)),
     unreadOf("notifications", (q) => q.is("read_at", null)),
     unreadOf("agent_pending_actions", (q) => q.eq("origin", "mcp").eq("status", "pending")),
+    // Website enquiries nobody has answered yet.
+    unreadOf("records", (q) => q.eq("table_id", ENQUIRY_TABLE).filter(`data->>${EQ.status}`, "eq", NEW_ENQUIRY)),
     // A broken count never takes the app down.
     menuCounts(blueprint, withComputed(supabaseStore(supabase, businessId), blueprint)).catch(() => ({})),
     // Every business that takes online bookings has a public booking page (made on first visit).
@@ -87,6 +90,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
         <div className="space-y-2">
           <SideGroup label="Messages">
             <SideLink href={`${base}/inbox`} icon={<Inbox className="h-4 w-4 shrink-0" />} badge={unread > 0 && BADGE(unread)}>Inbox</SideLink>
+            <SideLink href={`${base}/enquiries`} icon={<MailOpen className="h-4 w-4 shrink-0" />} badge={newEnquiries > 0 && BADGE(newEnquiries)}>Enquiries</SideLink>
             <SideLink href={`${base}/notifications`} icon={<Bell className="h-4 w-4 shrink-0" />} badge={(alerts ?? 0) > 0 && BADGE(alerts)}>Notifications</SideLink>
             {(approvals ?? 0) > 0 && (
               <SideLink href={`${base}/approvals`} icon={<ShieldCheck className="h-4 w-4 shrink-0" />} badge={BADGE(approvals)}>Approvals</SideLink>

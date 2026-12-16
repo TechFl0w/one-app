@@ -8,6 +8,7 @@ import { sandboxSrcdoc } from "@/components/sandbox/srcdoc";
 import { registerCapture } from "@/components/sandbox/captureRegistry";
 import { tokenizePhotos } from "@/engine/siteSnapshot";
 import { track, utmFromLocation } from "./visit";
+import { detailsText } from "@/engine/enquiries";
 
 type ContactAction = (prev: { ok?: boolean; message?: string }, form: FormData) => Promise<{ ok?: boolean; message?: string }>;
 const noop = () => () => {};
@@ -152,6 +153,10 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
           form.set("email", email);
           form.set("phone", phone);
           form.set("message", text(f.message, 2000));
+          // Quote forms: what they need, where, and any other answers (a list of "Label: value").
+          form.set("service", text(f.service, 200));
+          form.set("address", text(f.address, 300));
+          form.set("details", detailsText(f.details && typeof f.details === "object" && !Array.isArray(f.details) ? (f.details as Record<string, unknown>) : text(f.details, 4000)));
           if (pageId) form.set("page", pageId);
           for (const [k, v] of Object.entries(utmFromLocation())) if (v) form.set(k, v);
           const r = await contact({}, form);
