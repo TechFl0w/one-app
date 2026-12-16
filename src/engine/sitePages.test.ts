@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Blueprint, SiteSection } from "@/schema/blueprint";
+import type { Operation } from "@/schema/changeSet";
 import { TEMPLATES } from "@/templates";
 import { applyChangeSet } from "./changeSet";
 import { startDraft } from "./siteDraft";
@@ -20,7 +21,7 @@ function built(): Blueprint {
   ];
   return Blueprint.parse(applyChangeSet(bp, { baseVersion: bp.version, source: "ui", ops: [{ op: "setSite", site: { enabled: true, sections } }] }).blueprint);
 }
-const apply = (bp: Blueprint, ops: Parameters<typeof applyChangeSet>[1]["ops"]) => Blueprint.parse(applyChangeSet(bp, { baseVersion: bp.version, source: "ai", ops }).blueprint);
+const apply = (bp: Blueprint, ops: Operation[]) => Blueprint.parse(applyChangeSet(bp, { baseVersion: bp.version, source: "ai", ops }).blueprint);
 const sec = (bp: Blueprint, id: string) => bp.site!.sections.find((s) => s.id === id);
 
 describe("website pages for services and work", () => {
