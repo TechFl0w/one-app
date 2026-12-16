@@ -22,7 +22,7 @@ export default async function AnalyticsPage({ params, searchParams }: { params: 
       <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Analytics</h1>
       <p className="mb-5 mt-1 max-w-2xl text-sm text-muted">
         What visitors do on your website and landing pages: visits, leads, and every button they click — booking, calls, directions and more. Counted automatically on every page.{" "}
-        <Link href={`/b/${businessId}/website/search`} className="text-accent hover:underline">How well can Google find you?</Link>
+        <Link href={`/b/${businessId}/website?view=search`} className="text-accent hover:underline">How well can Google find you?</Link>
       </p>
       {!owner ? (
         <div className="max-w-2xl rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">Only owners and admins can see website analytics.</div>
