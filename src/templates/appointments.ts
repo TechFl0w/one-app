@@ -1,6 +1,6 @@
 import type { Automation, Page, Table } from "@/schema/blueprint";
 import { hours, list, multi, type Question, type Seed, type Template } from "./types";
-import { automation, block, COLORS, datetime, email, finish, link, longText, money, num, optId, page, phone, status, text, check } from "./kit";
+import { automation, block, COLORS, date, datetime, derived, email, finish, link, longText, money, num, optId, page, phone, status, text, check } from "./kit";
 
 /** What kind of appointments: words the questions and suggests services. Everything stays editable. */
 const KINDS: Record<string, { label: string; who: string; services: string[] }> = {
@@ -60,6 +60,7 @@ const extras: Question & { kind: "multi" } = {
     { id: "stations", label: "Rooms / stations", hint: "Plan which room or chair each booking uses" },
     { id: "rebook", label: "Rebooking nudges", hint: "Remind clients after 3 weeks" },
     { id: "reviews", label: "Review requests", hint: "Ask happy clients for a review after their visit" },
+    { id: "chair_rent", label: "Chair or room rent", hint: "Renters and the rent they owe you" },
   ],
   default: ["reminders"],
 };
@@ -118,6 +119,40 @@ export const appointments: Template = {
       tables.push({ id: "tbl_stations", label: "Rooms & stations", primaryField: "fld_name", fields: [text("fld_name", "Name", true)] });
       tables[3].fields.push(link("fld_station", "Room / station", "tbl_stations"));
     }
+    // A salon that also rents chairs or rooms to independent stylists: who rents, and their rent.
+    if (want.has("chair_rent")) {
+      tables.push(
+        {
+          id: "tbl_renters",
+          label: "Renters",
+          primaryField: "fld_name",
+          fields: [
+            text("fld_name", "Name", true),
+            phone("fld_phone"),
+            email("fld_email"),
+            text("fld_chair", "Chair or room"),
+            money("fld_rent", "Rent"),
+            date("fld_start", "Starts"),
+            date("fld_end", "Leaves on"),
+          ],
+        },
+        {
+          id: "tbl_rent",
+          label: "Rent payments",
+          primaryField: "fld_renter",
+          fields: [
+            link("fld_renter", "Renter", "tbl_renters", { required: true }),
+            date("fld_due", "Due", true),
+            money("fld_amount", "Amount"),
+            date("fld_paid_on", "Paid on"),
+            derived(status("fld_status", "Status", [["Due", COLORS.AMBER], ["Paid", COLORS.GREEN], ["Late", COLORS.RED]]), [
+              [[{ field: "fld_paid_on", op: "not_empty" }], "Paid"],
+              [[{ field: "fld_due", op: "lt", value: "@today" }], "Late"],
+            ], "Due"),
+          ],
+        },
+      );
+    }
     if (want.has("deposits")) {
       tables[3].fields.push(money("fld_deposit", "Deposit"), status("fld_payment", "Payment", [["Unpaid", COLORS.AMBER], ["Deposit paid", COLORS.BLUE], ["Paid", COLORS.GREEN]]));
       // Online bookings wait in "Awaiting deposit" until paid (or the hold runs out).
@@ -147,6 +182,15 @@ export const appointments: Template = {
         block("blk_services", "table", [0, 0, 8, 5], { table: "tbl_services" }, { title: "Menu" }),
         block("blk_team", "list", [8, 0, 4, 5], { table: "tbl_team" }, { title: "Team" }),
       ]),
+      ...(want.has("chair_rent")
+        ? [
+            page("pg_rent", "Chair rent", "payments", 5, [
+              block("blk_rent_due", "number", [0, 0, 4, 1], { table: "tbl_rent", agg: "sum", field: "fld_amount", filters: [{ field: "fld_paid_on", op: "empty" }] }, { title: "Rent still to come in" }),
+              block("blk_rent", "table", [0, 1, 8, 6], { table: "tbl_rent", sort: [{ field: "fld_due", dir: "desc" }] }, { title: "Rent payments", quickSet: { field: "fld_paid_on", buttons: [{ value: "@today", label: "Paid today" }] } }),
+              block("blk_renters", "list", [8, 1, 4, 6], { table: "tbl_renters" }, { title: "Renters" }),
+            ]),
+          ]
+        : []),
     ];
 
     const automations: Automation[] = [];

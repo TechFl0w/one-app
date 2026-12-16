@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Plus, Sparkles, X, Zap } from "lucide-react";
 import type { Block, Blueprint } from "@/schema/blueprint";
 import type { Built, Question } from "@/templates";
@@ -8,10 +8,14 @@ import { menuPages } from "@/engine/layout";
 import { PageIcon } from "@/components/shell/Icon";
 import { LayoutSketch } from "@/components/control/LayoutSketch";
 
-/** "Here's what I'll build": each page as a small sketch, what it keeps track of, what it starts with. */
+/**
+ * "Here's what I'll build": each page as it will really look (the app itself, with sample records
+ * for this business, in a frame), what it keeps track of, what it starts with. Without a `plan`
+ * link (no preview yet) a page shows as a small sketch.
+ */
 type Switch = { question: Question & { kind: "multi" }; label: string; value: string[]; onChange: (v: string[]) => void };
 
-export function BuildPreview({ built, switches = [], hidden = [], onHiddenChange }: { built: Built; switches?: Switch[]; hidden?: string[]; onHiddenChange?: (ids: string[]) => void }) {
+export function BuildPreview({ built, plan, shaping = false, switches = [], hidden = [], onHiddenChange }: { built: Built; plan?: string; shaping?: boolean; switches?: Switch[]; hidden?: string[]; onHiddenChange?: (ids: string[]) => void }) {
   const bp = built.blueprint;
   const all = menuPages(bp);
   const pages = all.filter((p) => !hidden.includes(p.id));
@@ -48,11 +52,13 @@ export function BuildPreview({ built, switches = [], hidden = [], onHiddenChange
           </div>
           {onHiddenChange && <p className="mt-1.5 text-xs text-muted">Remove what you don’t need; you can add pages back later, or ask the assistant for new ones.</p>}
           <div className="mt-3 rounded-lg border border-line-soft bg-ground p-3">
-            <p className="mb-2 text-sm">
+            <p className="mb-2 flex flex-wrap items-baseline gap-x-1 text-sm">
               <span className="font-medium">{page.label}</span>
-              <span className="text-muted"> — {describePage(page.layout.blocks, bp)}</span>
+              <span className="text-muted">— {describePage(page.layout.blocks, bp)}</span>
+              {shaping && <span className="ml-auto text-xs text-accent" role="status">Fitting it to your business…</span>}
             </p>
-            <LayoutSketch blueprint={bp} blocks={page.layout.blocks} />
+            {plan ? <PageFrame src={`/start/preview/${plan}/p/${page.id}`} title={`${page.label}, with sample records`} /> : <LayoutSketch blueprint={bp} blocks={page.layout.blocks} />}
+            {plan && <p className="mt-2 text-xs text-muted">Sample records, so you can see it working. Your app starts with only what you add.</p>}
           </div>
         </section>
       )}
@@ -120,6 +126,49 @@ export function BuildPreview({ built, switches = [], hidden = [], onHiddenChange
           </ul>
           {bp.automations.some((a) => a.actions.some((x) => x.type === "send_message")) && <p className="mt-1 text-xs text-muted">Messages only go out once you connect WhatsApp or email.</p>}
         </section>
+      )}
+    </div>
+  );
+}
+
+/**
+ * One page of the app as it will look, drawn by the app itself (a same-site frame): at desktop size
+ * scaled down to fit, or at phone size on a narrow screen. Look only: clicks don't reach it.
+ */
+function PageFrame({ src, title }: { src: string; title: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [shown, setShown] = useState<string | null>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setWidth(Math.round(e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const phone = width > 0 && width < 520;
+  const renderWidth = phone ? 390 : 1120;
+  const renderHeight = phone ? 720 : 700;
+  const scale = width ? Math.min(1, width / renderWidth) : 0;
+  const url = `${src}?view=${phone ? "phone" : "desktop"}`;
+  return (
+    <div ref={box} className="relative overflow-hidden rounded-md border border-line bg-card" style={{ height: scale ? Math.round(renderHeight * scale) : 260 }}>
+      {scale > 0 && (
+        <iframe
+          key={url}
+          src={url}
+          title={title}
+          tabIndex={-1}
+          loading="eager"
+          onLoad={() => setShown(url)}
+          className={`pointer-events-none absolute left-0 top-0 origin-top-left border-0 transition-opacity duration-300 ${shown === url ? "opacity-100" : "opacity-0"}`}
+          style={{ width: renderWidth, height: renderHeight, transform: `scale(${scale})` }}
+        />
+      )}
+      {shown !== url && (
+        <div className="absolute inset-0 grid place-items-center text-sm text-muted" role="status">
+          Drawing the page…
+        </div>
       )}
     </div>
   );
