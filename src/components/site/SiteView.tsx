@@ -126,7 +126,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
     else if (s.type === "features" && s.id === "sec_offer" && !hasCatalog) take(s.id, "services", "Services");
     else if (s.type === "about") take(s.id, "about", "About");
     else if (s.type === "work" && s.items.length) take(s.id, "work", "Our work");
-    else if (s.type === "gallery" && s.images.length) take(s.id, "work", "Our work");
+    else if (s.type === "gallery" && s.images.length) take(s.id, "work", "Gallery");
     else if (s.type === "reviews" && s.quotes.length) take(s.id, "reviews", "Reviews");
     else if (s.type === "features" && s.questions && s.items.length) take(s.id, "faq", "FAQ");
     else if (s.type === "hours") take(s.id, "visit", "Visit");
@@ -812,7 +812,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
               <div className={`${card} !translate-y-0 flex flex-col ${hours ? "" : "md:flex-row md:items-end md:justify-between md:gap-10"} ${pad}`}>
                 <div>
                 {tile(b.address ? MapPin : bookHref ? CalendarCheck : Phone)}
-                <p className="sv-hf mt-6 text-[22px] leading-snug sm:text-[26px]">{b.address ?? (bookHref ? "Book a time online" : phoneHref ? "Call to book a time" : "Get in touch")}</p>
+                <p className="sv-hf mt-6 whitespace-pre-line text-[22px] leading-snug sm:text-[26px]">{b.address ?? (bookHref ? "Book a time online" : phoneHref ? "Call to book a time" : "Get in touch")}</p>
                 {!b.address && bookHref && <p className="mt-2 text-[16px] text-muted">Pick a time that suits you, any time of day.</p>}
                 {phoneHref && <a href={phoneHref} className="num mt-4 inline-flex items-center gap-2 text-[17px] font-semibold hover:text-accent"><Phone className="h-4 w-4" /> {b.phone}</a>}
                 </div>
@@ -858,7 +858,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                       {b.address && mapsHref && (
                         <a href={mapsHref} target="_blank" rel="noopener noreferrer" className="flex items-center gap-4 hover:opacity-80">
                           {tile(MapPin)}
-                          <span><span className="block text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">Find us</span><span className="block text-[17px] font-semibold">{b.address}</span></span>
+                          <span><span className="block text-[12px] font-semibold uppercase tracking-[0.14em] text-muted">Find us</span><span className="block whitespace-pre-line text-[17px] font-semibold">{b.address}</span></span>
                         </a>
                       )}
                       {openDays && (
@@ -1018,7 +1018,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                     col(
                       "Visit",
                       <>
-                        {b.address && mapsHref && <a href={mapsHref} target="_blank" rel="noopener noreferrer" className={`${link} ${soft}`}>{b.address}</a>}
+                        {b.address && mapsHref && <a href={mapsHref} target="_blank" rel="noopener noreferrer" className={`${link} ${soft} whitespace-pre-line`}>{b.address}</a>}
                         {phoneHref && <a href={phoneHref} className={`${link} num font-semibold`}>{b.phone}</a>}
                         {b.email && <a href={`mailto:${b.email}`} className={`${link} ${soft} inline-flex items-center gap-2 break-all`}><Mail className="h-4 w-4 shrink-0" /> {b.email}</a>}
                         {!!b.socials?.length && (
