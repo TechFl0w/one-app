@@ -1,4 +1,5 @@
 import type { WeeklyHours } from "@/schema/blueprint";
+import { BOOKING_HOSTS } from "@/engine/siteClicks";
 
 /**
  * Reading an owner's current website, so a new one (and the shop's details) can start from what
@@ -31,6 +32,8 @@ export interface SiteImport {
   services?: { name: string; text: string; price?: string }[];
   team?: { name: string; role: string }[];
   faq?: { question: string; answer: string }[];
+  /** Where people book online now (their Jane, Calendly or Square page). */
+  booking?: string;
   /** Image addresses on the owner's site (copied into the business's folder only once kept). */
   logo?: string;
   photos?: string[];
@@ -86,7 +89,29 @@ export interface PageRead {
   phones: string[];
   emails: string[];
   socials: string[];
+  /** Links to the business's online booking (Jane, Calendly, Square…). */
+  bookings: string[];
   jsonLd: unknown[];
+}
+
+/**
+ * A link to an online booking service, as the business's booking address: the business's own
+ * page on that service (https only, no query or #part, so not one practitioner's or one day's).
+ */
+export function bookingLink(href: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(href);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || u.username || u.password || !BOOKING_HOSTS.test(u.hostname)) return null;
+  const host = u.hostname.toLowerCase();
+  // The business's own subdomain (clinic.janeapp.com) is the whole address; else its path (calendly.com/name).
+  const own = host.split(".").length > 2 && !/^(www|app|book|go)\./.test(host);
+  const path = own ? "" : `${u.pathname.replace(/\/+$/, "")}${u.search}`;
+  if (!own && !path) return null;
+  return `https://${host}${path}`.slice(0, 300);
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", hellip: "…", copy: "©", reg: "®", eacute: "é", egrave: "è", agrave: "à", ccedil: "ç", ouml: "ö", uuml: "ü", auml: "ä" };
@@ -197,6 +222,7 @@ export function readPage(html: string, pageUrl: string): PageRead {
   const phones = new Set<string>();
   const emails = new Set<string>();
   const socials = new Set<string>();
+  const bookings = new Set<string>();
   for (const m of html.matchAll(/<a\b[^>]*>/gi)) {
     const href = attr(m[0], "href");
     if (!href) continue;
@@ -212,7 +238,9 @@ export function readPage(html: string, pageUrl: string): PageRead {
     }
     const abs = absolute(href, base);
     if (!abs) continue;
-    if (socialName(abs)) socials.add(cleanSocial(abs));
+    const booking = bookingLink(abs);
+    if (booking) bookings.add(booking);
+    else if (socialName(abs)) socials.add(cleanSocial(abs));
     else if (sameSite(new URL(abs), here)) links.add(abs.split("?")[0]);
   }
 
@@ -268,13 +296,14 @@ export function readPage(html: string, pageUrl: string): PageRead {
     phones: [...phones],
     emails: [...emails],
     socials: [...socials],
+    bookings: [...bookings],
     jsonLd,
   };
 }
 
 // ---------- which other pages to read ----------
 
-const GOOD_PAGE = /(about|our-?story|who-we-are|services?|what-we-do|treatments?|pricing|prices|rates|menu|team|staff|people|practitioners|meet|contact|location|visit|hours|faq|questions|book|electrical|residential|commercial|repairs?|installation)/i;
+const GOOD_PAGE = /(about|our-?story|who-we-are|services?|what-we-do|treatments?|therap|pricing|prices|rates|fees?|menu|team|staff|people|practitioners|doctors?|providers?|meet|contact|location|visit|hours|faq|questions|book|appointment|electrical|residential|commercial|repairs?|installation|landscap|lawn|garden|maintenance|chiropract|acupunct|massage|naturopath|physio|orthotic|new-patient)/i;
 const BAD_PAGE = /(blog|news|post|article|tag|category|author|cart|checkout|account|login|signin|sign-in|register|privacy|terms|cookie|policy|legal|sitemap|feed|wp-json|wp-admin|\/page\/\d|careers|jobs|search)/i;
 
 /** Up to `max` other pages worth reading (about, services, team, contact…), most useful first. */
@@ -542,6 +571,12 @@ export function cleanReading(g: Gathered, raw: Partial<ModelReading> | null): Si
   const socials = [...new Set([...(ld.socials ?? []), ...g.pages.flatMap((p) => p.socials)])].slice(0, IMPORT_LIMITS.socials);
   if (socials.length) out.socials = socials;
 
+  // Online booking: the address linked most often across the pages.
+  const counts = new Map<string, number>();
+  for (const b of g.pages.flatMap((p) => p.bookings ?? [])) counts.set(b, (counts.get(b) ?? 0) + 1);
+  const booking = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (booking) out.booking = booking;
+
   const seenSvc = new Set<string>();
   const services = (Array.isArray(r.services) ? r.services : [])
     .map((s) => ({ name: clip(s?.name, 80), text: clip(s?.description, 300), price: clip(s?.price, 40) }))
@@ -620,6 +655,7 @@ export function importRows(imp: SiteImport): ImportRow[] {
   one("email", "Email", imp.email);
   one("address", "Address", imp.address);
   if (imp.hours && Object.keys(imp.hours).length) rows.push({ key: "hours", label: "Opening hours", value: hoursLine(imp.hours) });
+  one("booking", "Online booking", imp.booking?.replace(/^https:\/\//, ""));
   imp.services?.forEach((s, i) => rows.push({ key: `services.${i}`, label: "Service", value: s.price ? `${s.name} (${s.price})` : s.name }));
   imp.team?.forEach((t, i) => rows.push({ key: `team.${i}`, label: "Team", value: t.role ? `${t.name}, ${t.role}` : t.name }));
   imp.faq?.forEach((f, i) => rows.push({ key: `faq.${i}`, label: "Question", value: f.question }));
@@ -633,7 +669,7 @@ export function importRows(imp: SiteImport): ImportRow[] {
 export function keptImport(imp: SiteImport, off: Iterable<string>): SiteImport {
   const drop = new Set(off);
   const out: SiteImport = { url: imp.url };
-  for (const k of ["name", "tagline", "about", "industry", "phone", "email", "address", "hours", "logo"] as const) {
+  for (const k of ["name", "tagline", "about", "industry", "phone", "email", "address", "hours", "booking", "logo"] as const) {
     if (imp[k] !== undefined && !drop.has(k)) (out as unknown as Record<string, unknown>)[k] = imp[k];
   }
   const list = <K extends "services" | "team" | "faq" | "socials" | "photos">(k: K) => {
@@ -693,6 +729,8 @@ export function cleanImport(v: unknown): SiteImport | null {
   if (faq.length) out.faq = faq;
   const socials = arr("socials").map(web).filter((x) => x && socialName(x)).map(cleanSocial).slice(0, IMPORT_LIMITS.socials);
   if (socials.length) out.socials = socials;
+  const booking = typeof o.booking === "string" ? bookingLink(o.booking) : null;
+  if (booking) out.booking = booking;
   const logo = web(o.logo);
   if (logo) out.logo = logo;
   const photos = arr("photos").map(web).filter(Boolean).slice(0, IMPORT_LIMITS.photos);

@@ -1,6 +1,10 @@
 import "server-only";
 import http from "node:http";
 import https from "node:https";
+import tls from "node:tls";
+import zlib from "node:zlib";
+import { X509Certificate } from "node:crypto";
+import type { Readable } from "node:stream";
 import { lookup as dnsLookup } from "node:dns";
 import { isIP, type LookupFunction } from "node:net";
 import type { FetchedPage } from "@/engine/seo";
@@ -16,7 +20,12 @@ const TIMEOUT_MS = 8000;
 const MAX_REDIRECTS = 4;
 const UA = "Mozilla/5.0 (compatible; TailorWavesSEOCheck/1.0; +https://tailorwaves.com)";
 
-export class SeoFetchError extends Error {}
+/** `code`: the network's own error code (ENOTFOUND, ECONNRESET, a certificate error…), or "TIMEOUT". */
+export class SeoFetchError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
 
 /** True for addresses that aren't on the public internet (private, loopback, link-local, CGNAT, multicast…). */
 export function isPrivateIp(ip: string): boolean {
@@ -73,13 +82,31 @@ interface GotBytes extends Omit<Got, "body"> {
   /** Cut off at the size limit. */
   cut: boolean;
 }
-type GetOptions = { maxBytes?: number; timeoutMs?: number; accept?: string; ua?: string };
+/**
+ * `browser`: ask the way a browser does (its usual headers, compressed answers), for sites behind
+ * firewalls that turn away anything else. `ca`: certificates to trust besides the usual ones (a
+ * site's missing intermediate certificate, fetched from the address the site's own certificate gives).
+ */
+type GetOptions = { maxBytes?: number; timeoutMs?: number; accept?: string; ua?: string; browser?: boolean; ca?: string[]; headers?: Record<string, string> };
+
+const BROWSER_HEADERS = {
+  "accept-language": "en-CA,en-US;q=0.9,en;q=0.8",
+  "accept-encoding": "gzip, deflate, br",
+  "cache-control": "no-cache",
+  pragma: "no-cache",
+  "upgrade-insecure-requests": "1",
+  "sec-fetch-dest": "document",
+  "sec-fetch-mode": "navigate",
+  "sec-fetch-site": "none",
+  "sec-fetch-user": "?1",
+};
 
 function getOnce(u: URL, o: GetOptions = {}): Promise<GotBytes> {
   const max = o.maxBytes ?? MAX_BYTES;
   return new Promise((resolve, reject) => {
-    const mod = u.protocol === "https:" ? https : http;
-    const req = mod.get(u, { lookup: safeLookup, headers: { "user-agent": o.ua ?? UA, accept: o.accept ?? "text/html,application/xhtml+xml,text/plain,application/xml;q=0.9,*/*;q=0.5", "accept-language": "en" }, timeout: o.timeoutMs ?? TIMEOUT_MS }, (res) => {
+    const headers: Record<string, string> = { "user-agent": o.ua ?? UA, accept: o.accept ?? "text/html,application/xhtml+xml,text/plain,application/xml;q=0.9,*/*;q=0.5", "accept-language": "en", ...(o.browser ? BROWSER_HEADERS : {}), ...(o.headers ?? {}) };
+    const opts = { lookup: safeLookup, headers, timeout: o.timeoutMs ?? TIMEOUT_MS, ...(o.ca && u.protocol === "https:" ? { ca: o.ca } : {}) };
+    const onRes = (res: http.IncomingMessage) => {
       const status = res.statusCode ?? 0;
       const location = typeof res.headers.location === "string" ? res.headers.location : undefined;
       const robots = [res.headers["x-robots-tag"]].flat().filter(Boolean).join(", ") || undefined;
@@ -88,31 +115,109 @@ function getOnce(u: URL, o: GetOptions = {}): Promise<GotBytes> {
         res.resume();
         return resolve({ status, location, bytes: Buffer.alloc(0), cut: false, robots, type });
       }
+      // Compressed answers are unpacked; the size limit counts the unpacked bytes.
+      const enc = String(res.headers["content-encoding"] ?? "").trim().toLowerCase();
+      const body: Readable = enc === "gzip" || enc === "x-gzip" ? res.pipe(zlib.createGunzip()) : enc === "br" ? res.pipe(zlib.createBrotliDecompress()) : enc === "deflate" ? res.pipe(zlib.createInflate()) : res;
       let size = 0;
       let cut = false;
+      let done = false;
       const chunks: Buffer[] = [];
-      res.on("data", (c: Buffer) => {
+      const finish = () => {
+        if (done) return;
+        done = true;
+        resolve({ status, location, bytes: Buffer.concat(chunks), cut, robots, type });
+      };
+      body.on("data", (c: Buffer) => {
+        if (cut) return;
         size += c.length;
         if (size > max) {
           cut = true;
           res.destroy();
+          if (body !== res) body.destroy();
+          finish();
           return;
         }
         chunks.push(c);
       });
-      res.on("close", () => resolve({ status, location, bytes: Buffer.concat(chunks), cut, robots, type }));
-      res.on("error", reject);
+      body.on("end", finish);
+      body.on("close", finish);
+      body.on("error", (e) => (chunks.length ? finish() : reject(new SeoFetchError("The website sent a page that couldn't be read.", (e as NodeJS.ErrnoException).code ?? "BAD_BODY"))));
+      if (body !== res) res.on("error", reject);
+    };
+    const req = u.protocol === "https:" ? https.get(u, opts, onRes) : http.get(u, opts, onRes);
+    req.on("timeout", () => req.destroy(new SeoFetchError("The website took too long to answer.", "TIMEOUT")));
+    req.on("error", (e) => {
+      if (e instanceof SeoFetchError) return reject(e);
+      const code = (e as NodeJS.ErrnoException).code ?? "NO_ANSWER";
+      reject(new SeoFetchError(`The website couldn't be reached (${code}).`, code));
     });
-    req.on("timeout", () => req.destroy(new SeoFetchError("The website took too long to answer.")));
-    req.on("error", (e) => reject(e instanceof SeoFetchError ? e : new SeoFetchError(`The website couldn't be reached (${(e as NodeJS.ErrnoException).code ?? "no answer"}).`)));
   });
+}
+
+/** Certificate errors that mean the site didn't send its whole chain (browsers fill the gap themselves). */
+const CHAIN_ERRORS = new Set(["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "UNABLE_TO_GET_ISSUER_CERT"]);
+const chainCache = new Map<string, string[]>();
+
+/** The "CA Issuers" address in a certificate's access information. */
+const issuerUrl = (info: string | Record<string, string[] | undefined> | undefined): string | undefined => {
+  if (!info) return undefined;
+  if (typeof info === "string") return info.match(/CA Issuers - URI:(\S+)/)?.[1];
+  return info["CA Issuers - URI"]?.[0];
+};
+
+/**
+ * The intermediate certificates a site left out, fetched the way browsers do: its certificate names
+ * where its issuer's certificate is published. Up to two levels; nothing is trusted that the usual
+ * root certificates don't vouch for (the retry still checks the whole chain).
+ */
+async function missingIntermediates(host: string, timeoutMs: number): Promise<string[]> {
+  const hit = chainCache.get(host);
+  if (hit) return hit;
+  const leaf = await new Promise<tls.PeerCertificate>((resolve, reject) => {
+    const socket = tls.connect({ host, port: 443, servername: host, rejectUnauthorized: false, lookup: safeLookup, timeout: timeoutMs }, () => {
+      const c = socket.getPeerCertificate(true);
+      socket.destroy();
+      resolve(c);
+    });
+    socket.on("timeout", () => socket.destroy(new SeoFetchError("The website took too long to answer.", "TIMEOUT")));
+    socket.on("error", reject);
+  });
+  // The last certificate the site did send.
+  let last: tls.DetailedPeerCertificate = leaf as tls.DetailedPeerCertificate;
+  for (let i = 0; i < 5 && last.issuerCertificate && last.issuerCertificate !== last && last.issuerCertificate.fingerprint256 !== last.fingerprint256; i++) last = last.issuerCertificate;
+  const pems: string[] = [];
+  let next = issuerUrl(last.infoAccess as unknown as Record<string, string[]> | undefined);
+  for (let level = 0; level < 2 && next; level++) {
+    const r = await getPublic(next, { maxBytes: 64_000, timeoutMs, accept: "application/pkix-cert,application/x-x509-ca-cert,*/*" });
+    if (r.status !== 200 || !r.bytes.length) break;
+    let cert: X509Certificate;
+    try {
+      cert = new X509Certificate(r.bytes);
+    } catch {
+      break;
+    }
+    pems.push(cert.toString());
+    if (cert.issuer === cert.subject) break;
+    next = issuerUrl(cert.infoAccess);
+  }
+  if (pems.length) chainCache.set(host, pems);
+  return pems;
 }
 
 /** GET of a public address, with redirects followed by hand and each hop checked again. */
 export async function getPublic(input: string | URL, o: GetOptions = {}): Promise<GotBytes & { finalUrl: string }> {
   let u = typeof input === "string" ? publicUrl(input) : input;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const r = await getOnce(u, o);
+    let r: GotBytes;
+    try {
+      r = await getOnce(u, o);
+    } catch (e) {
+      // A site that leaves out part of its certificate chain: fetch the missing part and try once more.
+      if (!(e instanceof SeoFetchError) || !e.code || !CHAIN_ERRORS.has(e.code) || u.protocol !== "https:" || o.ca) throw e;
+      const extra = await missingIntermediates(u.hostname, o.timeoutMs ?? TIMEOUT_MS).catch(() => []);
+      if (!extra.length) throw e;
+      r = await getOnce(u, { ...o, ca: [...tls.rootCertificates, ...extra] });
+    }
     if (r.status >= 300 && r.status < 400 && r.location) {
       u = publicUrl(new URL(r.location, u).toString());
       continue;

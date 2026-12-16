@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { Globe, Loader2 } from "lucide-react";
 import { importRows, keptImport, type SiteImport } from "@/engine/siteImport";
-import { readCurrentWebsite } from "@/app/site-import-actions";
+import { readCurrentWebsite, readPastedDetails } from "@/app/site-import-actions";
 
 /**
  * "Start from your current website": the owner types their site's address, we read it on the
@@ -17,13 +17,14 @@ export function WebsiteImport({ onUse, used, compact = false, businessId }: { on
   const [own, setOwn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [basic, setBasic] = useState<string | null>(null);
+  const [pasted, setPasted] = useState("");
   const [pending, run] = useTransition();
 
-  const read = () => {
+  const read = (text?: string) => {
     setError(null);
     setFound(null);
     run(async () => {
-      const r = await readCurrentWebsite(url, businessId);
+      const r = text === undefined ? await readCurrentWebsite(url, businessId) : await readPastedDetails(url, text, businessId);
       if ("error" in r) return setError(r.error);
       const rows = importRows(r.import);
       if (!rows.length) return setError("I read that website but found nothing I could use. Carry on and fill things in yourself.");
@@ -68,12 +69,28 @@ export function WebsiteImport({ onUse, used, compact = false, businessId }: { on
             }
           }}
         />
-        <button type="button" className="btn-ghost px-3 py-2" disabled={!url.trim() || pending} onClick={read}>
+        <button type="button" className="btn-ghost px-3 py-2" disabled={!url.trim() || pending} onClick={() => read()}>
           {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Read it"}
         </button>
       </div>
-      {pending && <p className="text-[13px] text-muted">Reading your website. This takes up to half a minute.</p>}
+      {pending && <p className="text-[13px] text-muted">{pasted.trim() ? "Reading what you pasted." : "Reading your website. This can take up to a minute."}</p>}
       {error && <p className="text-[13px] text-muted" role="status">{error}</p>}
+      {error && !found && /paste/i.test(error) && (
+        <div className="space-y-2">
+          <label htmlFor="pasted-details" className="text-[13px] font-medium">Paste your details</label>
+          <textarea
+            id="pasted-details"
+            className="input min-h-28 w-full"
+            placeholder="Copy the words from your website’s pages (services, team, opening hours, about) and paste them here."
+            value={pasted}
+            maxLength={30000}
+            onChange={(e) => setPasted(e.target.value)}
+          />
+          <button type="button" className="btn-ghost px-3 py-2" disabled={pasted.trim().length < 30 || pending} onClick={() => read(pasted)}>
+            Read what I pasted
+          </button>
+        </div>
+      )}
       {found && (
         <div className="space-y-3">
           <p className="text-sm font-medium">Here’s what I found. Untick anything you don’t want.</p>

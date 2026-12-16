@@ -3,6 +3,7 @@ import { Blueprint } from "@/schema/blueprint";
 import { TEMPLATES } from "@/templates";
 import { applyChangeSet } from "./changeSet";
 import {
+  bookingLink,
   cleanImport,
   cleanReading,
   fromJsonLd,
@@ -86,6 +87,32 @@ describe("reading a current website", () => {
     expect(pages).toEqual(expect.arrayContaining(["https://www.sparkyelectric.ca/about-us", "https://www.sparkyelectric.ca/contact", "https://www.sparkyelectric.ca/services/panel-upgrades"]));
     expect(pages.some((u) => /blog|privacy/.test(u))).toBe(false);
     expect(pages.length).toBeLessThanOrEqual(5);
+  });
+
+  it("picks up the business's online booking (its own Jane page, not one practitioner's)", () => {
+    expect(bookingLink("https://vancouver-chiropractor.janeapp.com/#/staff_member/1")).toBe("https://vancouver-chiropractor.janeapp.com");
+    expect(bookingLink("https://calendly.com/sparky/estimate?month=2026-12")).toBe("https://calendly.com/sparky/estimate?month=2026-12");
+    expect(bookingLink("https://calendly.com/")).toBeNull();
+    expect(bookingLink("http://clinic.janeapp.com/")).toBeNull();
+    expect(bookingLink("https://janeapp.com.evil.ca/")).toBeNull();
+    const page = readPage(`<a href="https://denman.janeapp.com/#/staff_member/2">Book with Cara</a><a href="https://denman.janeapp.com/">Book online</a><a href="https://www.facebook.com/denman">fb</a>`, HOME);
+    expect(page.bookings).toEqual(["https://denman.janeapp.com"]);
+    expect(page.socials).toEqual(["https://www.facebook.com/denman"]);
+    const g: Gathered = { home: HOME, pages: [page], images: [] };
+    const imp = cleanReading(g, null);
+    expect(imp.booking).toBe("https://denman.janeapp.com");
+    expect(importRows(imp).find((r) => r.key === "booking")?.value).toBe("denman.janeapp.com");
+    expect(keptImport(imp, []).booking).toBe("https://denman.janeapp.com");
+    expect(keptImport(imp, ["booking"]).booking).toBeUndefined();
+    expect(cleanImport({ url: HOME, booking: "https://evil.example.com/x" })?.booking).toBeUndefined();
+    expect(cleanImport({ url: HOME, booking: "https://denman.janeapp.com" })?.booking).toBe("https://denman.janeapp.com");
+  });
+
+  it("reads a clinic's hours, fees and practitioner pages too", () => {
+    const links = ["/office-hours/", "/fee-schedule/", "/dr-cara-barkham-chiropractor/", "/acupuncture/", "/blog/post-1/", "/privacy-policy/"].map((p) => `https://www.vancouver-chiropractor.com${p}`);
+    const picked = pickSubpages(links, "https://www.vancouver-chiropractor.com/", 7);
+    expect(picked).toEqual(expect.arrayContaining(["https://www.vancouver-chiropractor.com/office-hours", "https://www.vancouver-chiropractor.com/fee-schedule", "https://www.vancouver-chiropractor.com/dr-cara-barkham-chiropractor", "https://www.vancouver-chiropractor.com/acupuncture"]));
+    expect(picked.some((u) => /blog|privacy/.test(u))).toBe(false);
   });
 
   it("reads the business's details from its structured data", () => {
