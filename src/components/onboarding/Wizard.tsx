@@ -123,15 +123,10 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   // "Something else": the assistant builds it from the owner's description after sign-up.
   const blank = template?.id === "blank";
   const timezone = typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" : "UTC";
-  const preview = useMemo(() => {
-    if (!template || blank || step !== lastStep) return null;
-    const built = template.build({ name: name.trim() || "Your business", timezone: "UTC" }, effective);
-    return { ...built, blueprint: applyTailoring(built.blueprint, shapedNow?.tailoring, template.id) };
-  }, [template, blank, step, lastStep, name, effective, shapedNow]);
-  const plan = useMemo(
-    () => (template && preview ? encodePlan({ t: template.id, n: name.trim() || "Your business", tz: timezone, a: effective, h: hidePages, ...(shapedNow ? { x: shapedNow.tailoring } : {}) }) : undefined),
-    [template, preview, name, timezone, effective, hidePages, shapedNow],
-  );
+  // (The React compiler memoizes these.)
+  const built = template && !blank && step === lastStep ? template.build({ name: name.trim() || "Your business", timezone: "UTC" }, effective) : null;
+  const preview = template && built ? { ...built, blueprint: applyTailoring(built.blueprint, shapedNow?.tailoring, template.id) } : null;
+  const plan = template && preview ? encodePlan({ t: template.id, n: name.trim() || "Your business", tz: timezone, a: effective, h: hidePages, ...(shapedNow ? { x: shapedNow.tailoring } : {}) }) : undefined;
 
   // Shapes the plan in the background while the owner answers the questions (once per description).
   const shape = (tid: string, words: string, nm: string, a: Answers, given: string[]) => {
