@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { appointments } from "@/templates/appointments";
 import { fillBooking, staffBookingStatus } from "./bookingFill";
 
-const bp = appointments.build({ name: "Van Chiro", timezone: "America/Vancouver" }).blueprint;
+const bp = appointments.build({ name: "Van Chiro", timezone: "America/Vancouver" }, { kind: "health", extras: [] }).blueprint;
 const sc = bp.scheduling!;
 const services: Record<string, Record<string, unknown>> = {
   rec_adjust: { [sc.services.duration]: 30, [sc.services.price!]: 85 },
