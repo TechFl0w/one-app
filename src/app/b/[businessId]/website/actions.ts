@@ -256,6 +256,10 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   const lists = readLists(c.lists, workPhoto);
   const address = str(c.address, 300).trim();
   const phone = str(c.phone, 40).trim();
+  // Booking on another site (Jane App…): the Book buttons open it. An empty box keeps what's saved.
+  const { cleanBookingUrl } = await import("@/engine/bookingLinks");
+  const booking = cleanBookingUrl(str(c.bookingUrl, 600));
+  if ("error" in booking) return { message: booking.error };
   const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
   const bp = await getCurrentBlueprint(db, businessId);
   // What the owner kept from their current website (checked again here): its services, people,
@@ -278,6 +282,7 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
     ...(typedAddress && typedAddress !== bp.business.address ? { address: typedAddress } : {}),
     ...(typedPhone && typedPhone !== bp.business.phone ? { phone: typedPhone } : {}),
     ...(logo && logo.path !== bp.business.logo?.path ? { logo } : {}),
+    ...(booking.url && booking.url !== bp.business.bookingUrl ? { bookingUrl: booking.url } : {}),
     ...(found?.email && !bp.business.email ? { email: found.email } : {}),
     ...(found?.website && !bp.business.website ? { website: found.website } : {}),
     ...(found?.socials?.length && !bp.business.socials?.length ? { socials: found.socials } : {}),

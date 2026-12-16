@@ -120,8 +120,9 @@ declare module "@one/kit" {
    */
   export function useSite(): {
     business: { name: string; phone?: string; address?: string; logo?: string; cover?: string };
-    services: { id: string; name: string; description?: string; category?: string; price: number | null; durationMin: number; photo?: string }[];
-    team: { id: string; name: string; photo?: string }[];
+    /** bookUrl: the service's or person's own booking page when the business books on another site (Jane App…); link it with <a href={bookUrl}>, else use "#book". */
+    services: { id: string; name: string; description?: string; category?: string; price: number | null; durationMin: number; photo?: string; bookUrl?: string }[];
+    team: { id: string; name: string; photo?: string; bookUrl?: string }[];
     /** By day ("mon"…"sun"): [{ start: "09:00", end: "17:00" }]; null without opening hours. */
     hours: Record<string, { start: string; end: string }[]> | null;
     currency: string;

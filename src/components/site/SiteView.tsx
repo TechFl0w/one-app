@@ -22,6 +22,7 @@ import type { PickedElement } from "@/sandbox/protocol";
 import { marketingConsentField } from "@/integrations/consent";
 import { siteThemeVars, themeFontsHref } from "@/theme/theme";
 import { siteStyleFonts } from "@/engine/siteLibrary";
+import { bookingHref, newTab, ownBookingUrl } from "@/engine/bookingLinks";
 
 const DAYS: [keyof WeeklyHours, string][] = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
 const short = (d: string) => d[0].toUpperCase() + d.slice(1);
@@ -48,11 +49,12 @@ const EYEBROW: Record<string, string> = { sec_offer: "Services", sec_reasons: "H
  * form adds a lead. Phones first. The facts near the top (town, open days, booking, phone) come
  * only from what the owner has entered: nothing is made up.
  */
-export function SiteView({ bp, sections: all, catalog, photos, bookHref, contact, currency, edit, code, snapshots, capture, chrome, pageId, homeHref, pick, pageLinks, linking, editor }: {
+export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBooking, contact, currency, edit, code, snapshots, capture, chrome, pageId, homeHref, pick, pageLinks, linking, editor }: {
   bp: Blueprint;
   sections: SiteSection[];
   catalog: Catalog | null;
   photos: Record<string, string>;
+  /** Tailor Waves' own booking page when online booking is on; the business's booking site (Jane App…) takes its place when set. */
   bookHref: string | null;
   contact: ((prev: { ok?: boolean; message?: string }, form: FormData) => Promise<{ ok?: boolean; message?: string }>) | null;
   currency: string;
@@ -89,6 +91,10 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref, contact
   const words = (id: string, key: SiteTextKey, value: string | undefined, placeholder: string, multiline = false) =>
     edit ? <EditableText value={value ?? ""} placeholder={placeholder} multiline={multiline} onSave={(v) => edit(id, key, v)} /> : value;
   const b = bp.business;
+  // Where Book buttons go: the business's own booking site (Jane App…) when set, else Tailor Waves' booking page.
+  const bookHref = bookingHref(bp, { internal: ownBooking });
+  /** A service's Book link: its own booking link, else the main one. */
+  const serviceBook = (id: string) => bookingHref(bp, { internal: ownBooking, serviceId: id });
   const phoneHref = b.phone ? `tel:${b.phone.replace(/[^+\d]/g, "")}` : null;
   const mapsHref = b.address ? `https://maps.google.com/?q=${encodeURIComponent(b.address)}` : null;
   // Trades and other quote-first work: the contact buttons ask for a quote.
@@ -191,7 +197,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref, contact
     const arrow = <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />;
     // The button's own words (opening and closing band), typed over on the page while editing.
     const label = (fallback: string) => (own && edit ? words(own.id, "button", own.label?.trim() || fallback, fallback) : own?.label?.trim() || fallback);
-    if (kind === "book" && bookHref) return <a href={bookHref} className={cls}>{label("Book online")} {arrow}</a>;
+    if (kind === "book" && bookHref) return <a href={bookHref} {...newTab(bookHref)} className={cls}>{label("Book online")} {arrow}</a>;
     if (kind === "call" && phoneHref) return <a href={phoneHref} className={cls}><Phone className="h-4 w-4" /> {label("Call us")}</a>;
     if (kind === "contact" && contact) return <a href="#contact" className={cls}>{label(quote ? "Get a quote" : "Get in touch")} {arrow}</a>;
     return null;
@@ -520,9 +526,10 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref, contact
         // A service with a page of its own opens it (the page has the booking button); the rest open booking.
         const svcPage = (id: string) => pageHref(s.pages?.[id]);
         const linkOr = (key: string, cls: string, inner: React.ReactNode) => {
-          const href = svcPage(key) ?? bookHref;
+          const page = svcPage(key);
+          const href = page ?? serviceBook(key);
           if (edit) return <div key={key} className={cls}>{inner}{linking && <div className="col-span-full px-7 pb-5">{linkPick({ section: s.id, service: key }, s.pages?.[key])}</div>}</div>;
-          return href ? <a key={key} href={href} className={cls}>{inner}</a> : <div key={key} className={cls}>{inner}</div>;
+          return href ? <a key={key} href={href} {...(page ? {} : newTab(href))} className={cls}>{inner}</a> : <div key={key} className={cls}>{inner}</div>;
         };
         return frame(s, {
           id: "services",
@@ -540,7 +547,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref, contact
                         {inGroup(g).map((x) => (
                           <li key={x.id} className="py-5 first:pt-0 last:pb-0">
                             <div className="flex items-baseline gap-3">
-                              {svcPage(x.id) && !edit ? <a href={svcPage(x.id)} className="sv-hf text-[19px] font-medium underline-offset-4 hover:underline">{x.name}</a> : <span className="sv-hf text-[19px] font-medium">{x.name}</span>}
+                              {svcPage(x.id) && !edit ? <a href={svcPage(x.id)} className="sv-hf text-[19px] font-medium underline-offset-4 hover:underline">{x.name}</a> : ownBookingUrl(bp, x.id) && !edit ? <a href={ownBookingUrl(bp, x.id)} {...newTab(ownBookingUrl(bp, x.id))} className="sv-hf text-[19px] font-medium underline-offset-4 hover:underline">{x.name}</a> : <span className="sv-hf text-[19px] font-medium">{x.name}</span>}
                               <span aria-hidden className="flex-1 translate-y-[-5px] border-b border-dotted border-ink/25" />
                               <span className="shrink-0 text-[17px] font-semibold">{price(x)}</span>
                             </div>
@@ -573,7 +580,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref, contact
                                   <p className="text-[17px] font-semibold">{price(x)}</p>
                                   <p className="num mt-0.5 text-[13px] text-muted">{x.durationMin} min</p>
                                 </div>
-                                {(bookHref || svcPage(x.id)) && <ArrowUpRight className="hidden h-5 w-5 text-muted transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent sm:block" />}
+                                {(serviceBook(x.id) || svcPage(x.id)) && <ArrowUpRight className="hidden h-5 w-5 text-muted transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-accent sm:block" />}
                               </div>
                             </>,
                           ),
@@ -609,7 +616,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref, contact
                                     {price(x) && <span className="text-[16px] font-semibold">{price(x)}</span>}
                                     <span className="flex items-center gap-1 text-muted"><Clock className="h-3.5 w-3.5" /> <span className="num">{x.durationMin} min</span></span>
                                   </span>
-                                  {(bookHref || svcPage(x.id)) && <span className="flex items-center gap-1 font-semibold text-accent">{svcPage(x.id) ? "Learn more" : "Book"} <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" /></span>}
+                                  {(serviceBook(x.id) || svcPage(x.id)) && <span className="flex items-center gap-1 font-semibold text-accent">{svcPage(x.id) ? "Learn more" : "Book"} <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" /></span>}
                                 </div>
                               </div>
                             </>,
@@ -628,6 +635,17 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref, contact
       case "team": {
         const people = catalog?.practitioners ?? [];
         if (!people.length) return null;
+        /** A team member with a booking link of their own (their page on Jane App…) gets a Book button on their card. */
+        const memberBook = (p: { id: string; name: string }, cls = "") => {
+          const href = ownBookingUrl(bp, p.id);
+          if (!href) return null;
+          if (edit) return <span className={`mt-1.5 inline-flex items-center gap-1 text-[14px] font-semibold text-accent ${cls}`}>Book with {p.name}</span>;
+          return (
+            <a href={href} {...newTab(href)} className={`group/book mt-1.5 inline-flex items-center gap-1 text-[14px] font-semibold text-accent underline-offset-4 hover:underline ${cls}`}>
+              Book with {p.name} <ArrowUpRight className="h-4 w-4 shrink-0 transition-transform group-hover/book:-translate-y-0.5 group-hover/book:translate-x-0.5" />
+            </a>
+          );
+        };
         return frame(s, {
           eyebrow: "Team",
           title: titleOf(s, "Our team"),
@@ -644,6 +662,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref, contact
                       <div className="sv-hf mx-auto flex aspect-square w-full items-center justify-center rounded-full bg-accent-tint text-4xl text-accent ring-4 ring-card">{initials(p.name)}</div>
                     )}
                     <p className="sv-hf mt-4 text-[18px] font-medium">{p.name}</p>
+                    {memberBook(p, "justify-center")}
                   </div>
                 ))}
               </div>
@@ -658,7 +677,10 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref, contact
                     ) : (
                       <span className="sv-hf flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-accent-tint text-xl text-accent">{initials(p.name)}</span>
                     )}
-                    <p className="text-[17px] font-semibold tracking-[-0.01em]">{p.name}</p>
+                    <div className="min-w-0">
+                      <p className="text-[17px] font-semibold tracking-[-0.01em]">{p.name}</p>
+                      {memberBook(p)}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -675,6 +697,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref, contact
                       )}
                     </div>
                     <p className="mt-4 text-[17px] font-semibold tracking-[-0.01em]">{p.name}</p>
+                    {memberBook(p)}
                   </div>
                 ))}
               </div>
@@ -1176,7 +1199,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref, contact
               <Phone className="h-4 w-4" /><span className="num hidden xl:inline">{b.phone}</span>
             </a>
           );
-        const main = mainHref && mainHref !== phoneHref ? <a href={mainHref} className="btn-primary sv-btn h-10 whitespace-nowrap px-5 text-[14px] font-semibold">{mainLabel}</a> : null;
+        const main = mainHref && mainHref !== phoneHref ? <a href={mainHref} {...newTab(mainHref)} className="btn-primary sv-btn h-10 whitespace-nowrap px-5 text-[14px] font-semibold">{mainLabel}</a> : null;
         if (nav === "float")
           return (
             <div data-site-section="nav" className="sticky top-0 z-40 h-0">
@@ -1260,7 +1283,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref, contact
                       <span className="sv-h text-[22px]">{b.name}</span>
                     </span>
                     {line && <p className={`mt-5 max-w-sm text-[15px] leading-relaxed ${soft}`}>{line}</p>}
-                    {mainHref && mainHref !== phoneHref && <a href={mainHref} className="btn-primary sv-btn mt-7 h-11 px-5 text-[14px] font-semibold">{mainLabel}</a>}
+                    {mainHref && mainHref !== phoneHref && <a href={mainHref} {...newTab(mainHref)} className="btn-primary sv-btn mt-7 h-11 px-5 text-[14px] font-semibold">{mainLabel}</a>}
                   </div>
                   {(b.address || phoneHref || b.email || !!b.socials?.length) &&
                     col(
@@ -1292,7 +1315,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref, contact
       {dock && (
         <div className="fixed inset-x-0 bottom-0 z-40 flex gap-2.5 border-t border-line bg-ground/90 p-3 backdrop-blur-xl sm:hidden">
           {phoneHref && mainHref !== phoneHref && <a href={phoneHref} aria-label="Call us" className="btn sv-btn h-12 w-12 shrink-0 border border-line bg-card px-0 text-ink"><Phone className="h-5 w-5" /></a>}
-          <a href={mainHref!} className="btn-primary sv-btn h-12 flex-1 text-[15px] font-semibold">{mainHref === phoneHref ? "Call us" : mainLabel}</a>
+          <a href={mainHref!} {...newTab(mainHref)} className="btn-primary sv-btn h-12 flex-1 text-[15px] font-semibold">{mainHref === phoneHref ? "Call us" : mainLabel}</a>
         </div>
       )}
     </div>

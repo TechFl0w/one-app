@@ -102,9 +102,11 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
   if (pageSlug && !page) notFound();
   // After its end date an offer page says so (worked out on every visit), so old posts and ads don't promise it.
   const ended = page && offerState(page, bp.business.timezone).state === "ended";
+  // Booking buttons show with Tailor Waves' booking page on, or the business's own booking site (Jane App…).
+  const bookable = s.bookingOn || !!bp.business.bookingUrl;
   const endedSections: SiteSection[] = [
-    { id: "sec_offer_ended", type: "hero", title: "This offer has ended", subtitle: `Thanks for stopping by — ${page?.title ?? "this offer"} is over. Here’s what ${bp.business.name} has on now.`, ...(s.bookingOn ? { cta: "book" as const } : site.contact ? { cta: "contact" as const } : {}) },
-    ...(s.bookingOn ? [{ id: "sec_offer_ended_services", type: "services" as const, title: "Book now" }] : []),
+    { id: "sec_offer_ended", type: "hero", title: "This offer has ended", subtitle: `Thanks for stopping by — ${page?.title ?? "this offer"} is over. Here’s what ${bp.business.name} has on now.`, ...(bookable ? { cta: "book" as const } : site.contact ? { cta: "contact" as const } : {}) },
+    ...(bookable && bp.scheduling ? [{ id: "sec_offer_ended_services", type: "services" as const, title: "Book now" }] : []),
     ...(site.contact ? [{ id: "sec_offer_ended_contact", type: "contact" as const, title: "Get in touch" }] : []),
   ];
   const sections = ended ? endedSections : page ? page.sections : site.sections;

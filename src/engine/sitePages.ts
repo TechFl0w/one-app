@@ -2,6 +2,7 @@ import type { Blueprint, Site, SitePage, SiteSection } from "@/schema/blueprint"
 import { allSiteSections, contactTarget, landingId, landingSlug } from "./site";
 import { shortPageName } from "./siteNames";
 import { stockSetFor } from "./siteStock";
+import { takesBookings } from "./bookingLinks";
 
 /**
  * Website pages beyond the home page and landing pages: a page with more about one service, one
@@ -130,7 +131,7 @@ export function pageFor(bp: Blueprint, src: PageSource, o: { title?: string; men
   const id = landingId(slug, bp);
   const sid = freshIds(bp.site);
   const n = id.slice(3, 22);
-  const booking = !!bp.scheduling;
+  const booking = takesBookings(bp);
   const contact = !!(bp.site?.contact ?? contactTarget(bp));
   const quote = !!stockSetFor(bp).quote;
   const action = booking ? ("book" as const) : contact ? ("contact" as const) : bp.business.phone ? ("call" as const) : undefined;

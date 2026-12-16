@@ -46,6 +46,7 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
   site: SiteData;
   theme?: Theme;
   fonts?: string[];
+  /** Where "#book" goes: Tailor Waves' booking page, or the business's own booking site (opened in a new tab). */
   bookHref: string | null;
   contact: ContactAction | null;
   preview?: boolean;
@@ -166,7 +167,9 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
           if (preview) value = false; // the editor's preview stays put
           else if (href === "#book") {
             if (!bookHref) throw new Error("Online booking isn’t on.");
-            window.location.assign(bookHref);
+            // The business's own booking site (Jane App…) opens in a new tab; Tailor Waves' booking page in this one.
+            if (/^https?:\/\//i.test(bookHref)) window.open(bookHref, "_blank", "noopener,noreferrer");
+            else window.location.assign(bookHref);
           } else if (/^(tel|mailto|sms):/i.test(href)) window.location.assign(href);
           else if (/^https?:\/\//i.test(href)) window.open(href, "_blank", "noopener,noreferrer");
           else if (/^\/(?!\/)/.test(href)) window.location.assign(href);

@@ -411,6 +411,9 @@ export const Module = z.enum(MODULES);
 
 // ---------- blueprint ----------
 
+/** A booking page on another site (Jane App, Calendly, Acuity…): https, on a real host name. */
+export const BookingUrl = z.url({ protocol: /^https$/, hostname: /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i }).max(500);
+
 export const BusinessInfo = z.strictObject({
   name: Label,
   type: z.string().regex(/^[a-z0-9_]{1,40}$/),
@@ -445,6 +448,16 @@ export const BusinessInfo = z.strictObject({
    * the Book button on their Google Business Profile, their Instagram profile, their Facebook page.
    */
   listings: z.strictObject({ google: z.boolean().optional(), instagram: z.boolean().optional(), facebook: z.boolean().optional() }).optional(),
+  /**
+   * The business books on another site (Jane App, Calendly…): every Book button on the website and
+   * landing pages opens it in a new tab, instead of Tailor Waves' booking page (engine/bookingLinks).
+   */
+  bookingUrl: BookingUrl.optional(),
+  /** Booking links of single services or team members, by their record id (a practitioner's own Jane App page). Their cards open these. */
+  bookingUrls: z
+    .record(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), BookingUrl)
+    .refine((m) => Object.keys(m).length <= 200, "At most 200 booking links")
+    .optional(),
 });
 
 // ---------- scheduling (bookings) ----------
