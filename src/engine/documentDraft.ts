@@ -81,7 +81,7 @@ export function catalogTables(bp: Blueprint, def: DocumentDef): { table: string;
   for (const t of bp.tables) {
     if (own.has(t.id) || out.some((o) => o.table === t.id)) continue;
     const name = primaryOf(t);
-    const price = t.fields.find((f) => isMoney(f) && /price|rate|fee|cost/i.test(`${f.id} ${f.label}`) && !/pay rate|wage/i.test(f.label));
+    const price = t.fields.find((f) => isMoney(f) && /price|fee/i.test(`${f.id} ${f.label}`));
     if (name && name.type === "text" && price) out.push({ table: t.id, label: t.label, name: name.id, price: price.id });
   }
   return out;
