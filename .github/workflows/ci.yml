@@ -19,7 +19,8 @@ jobs:
       - run: npx next typegen
       - run: npm run typecheck
       - run: npx eslint -f json -o eslint.json || true
-      - run: node -e 'const r=require("./eslint.json");for(const f of r)for(const m of f.messages)if(m.severity===2)console.log(`::error file=${f.filePath.replace(process.cwd()+"/","")},line=${m.line||1}::${m.ruleId||"fatal"}: ${m.message.replace(/\n/g," ").slice(0,300)}`)'
+      - run: |
+          node -e 'const r=require("./eslint.json");for(const f of r)for(const m of f.messages)if(m.severity===2)console.log(`::error file=${f.filePath.replace(process.cwd()+"/","")},line=${m.line||1}::${m.ruleId||"fatal"} - ${m.message.replace(/\n/g," ").slice(0,300)}`)'
       - run: npx vitest run --reporter=default --reporter=github-actions || true
 
   e2e:
