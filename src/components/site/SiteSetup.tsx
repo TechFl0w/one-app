@@ -506,7 +506,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
                   <p className="mt-1 text-xs text-muted">If clients already book with you somewhere else, paste that link. Every Book button on your website opens it in a new tab.</p>
                   <div className="mt-3">
                     <label className="label" htmlFor="setup-booking-url">Booking link</label>
-                    <input id="setup-booking-url" type="url" inputMode="url" className="input" value={bookingUrl} onChange={(e) => setBookingUrl(e.target.value)} placeholder="https://yourclinic.janeapp.com" />
+                    <input id="setup-booking-url" type="text" inputMode="url" autoComplete="url" spellCheck={false} className="input" value={bookingUrl} onChange={(e) => setBookingUrl(e.target.value)} placeholder="https://yourclinic.janeapp.com" />
                   </div>
                 </details>
                 {nav(null)}

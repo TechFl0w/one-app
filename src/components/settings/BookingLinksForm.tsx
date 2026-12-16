@@ -22,7 +22,7 @@ export function BookingLinksForm({ bookingUrl, services, team, save }: { booking
             <label key={x.id} className="grid items-center gap-1 sm:grid-cols-[minmax(0,180px)_minmax(0,1fr)] sm:gap-3">
               <span className="truncate text-sm">{x.name}</span>
               <input type="hidden" name={`name:${x.id}`} value={x.name} />
-              <input name={`link:${x.id}`} type="url" inputMode="url" defaultValue={x.url ?? ""} placeholder="https://yourclinic.janeapp.com/#/staff_member/1" className="input" aria-label={`Booking link for ${x.name}`} />
+              <input name={`link:${x.id}`} type="text" inputMode="url" autoComplete="url" spellCheck={false} defaultValue={x.url ?? ""} placeholder="https://yourclinic.janeapp.com/#/staff_member/1" className="input" aria-label={`Booking link for ${x.name}`} />
             </label>
           ))}
         </div>
@@ -34,7 +34,7 @@ export function BookingLinksForm({ bookingUrl, services, team, save }: { booking
       <div className="space-y-4 p-5">
         <div>
           <label className="label" htmlFor="booking_url">Booking link</label>
-          <input id="booking_url" name="booking_url" type="url" inputMode="url" className="input" defaultValue={bookingUrl ?? ""} placeholder="https://yourclinic.janeapp.com" />
+          <input id="booking_url" name="booking_url" type="text" inputMode="url" autoComplete="url" spellCheck={false} className="input" defaultValue={bookingUrl ?? ""} placeholder="https://yourclinic.janeapp.com" />
           <p className="mt-1.5 text-xs text-muted">Use another booking site, like Jane App? Paste your booking page here. Every Book button on your website opens it in a new tab. Leave it empty to use online booking here.</p>
         </div>
         {(services.length > 0 || team.length > 0) && (
