@@ -3,8 +3,9 @@ import { cookies } from "next/headers";
 import { removeOAuthClientsLabelled } from "@/server/oauthClients";
 import { CHECK_COOKIE, CHECK_LABEL, CheckError, checkCallback, discover, exchangeCode, revoke, tokenClaims, callTools, type CheckMode } from "@/server/mcpCheck";
 import { UUID, back, managerId } from "../shared";
+import { probeQuote } from "@/server/mcpProbe";
 
-interface State { s: string; v: string; b: string; m: CheckMode; c: string; k?: string; u: string }
+interface State { s: string; v: string; b: string; m: CheckMode; c: string; k?: string; u: string; pt?: string; pi?: string }
 
 /** Where the sign-in service sends the connection check back: swap the code, use the tools, clean up. */
 export async function GET(req: Request) {
@@ -37,6 +38,8 @@ async function run(req: Request): Promise<NextResponse> {
     d = await discover(origin, businessId);
     token = await exchangeCode(d, st.c, st.k, url.searchParams.get("code") ?? "", st.v, checkCallback(origin));
     const claims = tokenClaims(token);
+    // TEST BRANCH ONLY: call the quote tools over MCP like an AI app and show what came back.
+    if (st.pt && st.pi) return NextResponse.json(await probeQuote(d.resource, token, st.pt, st.pi));
     const tools = await callTools(d.resource, token);
     return back(origin, businessId, {
       check: "ok",

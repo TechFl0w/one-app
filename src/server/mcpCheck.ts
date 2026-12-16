@@ -134,7 +134,7 @@ export async function revoke(d: Discovery, clientId: string, secret: string | un
   await fetch(d.revocationEndpoint, { method: "POST", headers, body, signal: AbortSignal.timeout(10_000) }).catch(() => null);
 }
 
-async function rpc(resource: string, token: string, id: number, method: string, params: unknown) {
+export async function rpc(resource: string, token: string, id: number, method: string, params: unknown) {
   const r = await fetch(resource, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-06-18" },

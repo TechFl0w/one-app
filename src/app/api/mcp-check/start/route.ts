@@ -30,7 +30,7 @@ export async function GET(req: Request) {
     }
     const p = pkce();
     const res = NextResponse.redirect(authorizeUrl(d, clientId, checkCallback(origin), p.challenge, p.state));
-    res.cookies.set(CHECK_COOKIE, JSON.stringify({ s: p.state, v: p.verifier, b: businessId, m: mode, c: clientId, k: secret, u: uid }), {
+    res.cookies.set(CHECK_COOKIE, JSON.stringify({ s: p.state, v: p.verifier, b: businessId, m: mode, c: clientId, k: secret, u: uid, pt: url.searchParams.get("probe") ?? undefined, pi: url.searchParams.get("probe_calls") ?? undefined }), {
       httpOnly: true,
       secure: origin.startsWith("https:"),
       sameSite: "lax",
