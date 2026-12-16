@@ -37,6 +37,7 @@ import { cleanBookingUrl } from "@/engine/bookingLinks";
 import { SitePreviewFrame } from "./SitePreviewFrame";
 import { SiteView } from "./SiteView";
 import { WebsiteImport } from "./WebsiteImport";
+import type { SavedImport } from "@/server/websiteImport";
 
 type Img = { path: string; name: string };
 type Upload = (name: string, size: number, mime: string) => Promise<{ path: string; url: string } | { error: string }>;
@@ -51,7 +52,7 @@ const fontsHref = `https://fonts.googleapis.com/css2?${[...new Set(SITE_FONT_PAI
  * live preview on a computer or a phone, then the words and parts. Build makes the whole website
  * from it: hidden until published, or as a draft when there's a live website already.
  */
-export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency, likely, parts: baseParts, own, existing, upload, build, copyPhotos, after }: {
+export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency, likely, parts: baseParts, own, existing, upload, build, copyPhotos, after, saved }: {
   businessId: string;
   bp: Blueprint;
   catalog: Catalog | null;
@@ -71,6 +72,8 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   copyPhotos?: (urls: string[]) => Promise<({ path: string; name: string; url: string } | null)[] | { error: string }>;
   /** Where to go once a new website is built (setup's website step), instead of Website. */
   after?: string;
+  /** Their current website as read in onboarding (photos already copied): a new website starts from it. */
+  saved?: SavedImport;
 }) {
   const router = useRouter();
   const services = useMemo(() => (catalog?.services ?? []).map((s) => s.name), [catalog]);
@@ -183,9 +186,8 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
     }
   };
 
-  /** Uses what the owner kept from their current website: words, details, photos and lists. */
-  const applyImport = async (kept: SiteImport) => {
-    setMsg(null);
+  /** Uses what the owner kept from their current website: words, details and lists (photos below). */
+  const takeImport = (kept: SiteImport) => {
     setImported(kept);
     setWords((w) => ({ headline: kept.name || w.headline, line: kept.tagline || w.line, about: kept.about || w.about }));
     // Their questions and service cards become the lists they edit here.
@@ -200,6 +202,11 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
     // Their online booking found on the current site (Jane App…): the Book buttons open it, unless one's typed already.
     if (kept.booking) setBookingUrl((b) => b || kept.booking!);
     setPicked((p) => [...new Set<SitePart>([...p, ...(kept.services?.length ? (["services"] as SitePart[]) : []), ...(kept.faq?.length ? (["faq"] as SitePart[]) : []), ...(kept.hours ? (["hours"] as SitePart[]) : [])])]);
+  };
+  /** Uses what the owner kept from their current website, and copies its photos. */
+  const applyImport = async (kept: SiteImport) => {
+    setMsg(null);
+    takeImport(kept);
     const urls = [...(kept.logo ? [kept.logo] : []), ...(kept.photos ?? [])];
     if (!urls.length || !copyPhotos) return;
     setBusy("import");
@@ -220,6 +227,20 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
       setBusy(null);
     }
   };
+
+  // A new website starts from what onboarding read on their current one (its photos already copied).
+  const fromSaved = useRef(false);
+  /* eslint-disable react-hooks/set-state-in-effect -- once, on arrival: the reading kept at onboarding */
+  useEffect(() => {
+    if (!saved || existing || fromSaved.current) return;
+    fromSaved.current = true;
+    takeImport(saved.imported);
+    if (saved.logo) takeLogo(saved.logo, photos[saved.logo.path]);
+    if (saved.photos[0]) setCover(saved.photos[0]);
+    if (saved.photos.length > 1) setGallery(saved.photos.slice(1, 7));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const make = () =>
     run(async () => {
@@ -318,6 +339,14 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
 
       {step === 0 ? (
         <section className="space-y-4">
+          {saved && !existing && imported === saved.imported && (
+            <div className={`rounded-lg border px-4 py-3 text-sm ${saved.website === "failed" ? "border-amber-500/40 bg-amber-500/10" : "border-line bg-card"}`}>
+              {saved.website === "failed" && <p className="font-medium">We couldn’t make your website from {hostOf(saved.imported.url)} when you signed up{saved.problem ? `: ${saved.problem.replace(/\.$/, "")}` : ""}.</p>}
+              <p className={saved.website === "failed" ? "mt-1 text-muted" : "text-muted"}>
+                Filled in from {hostOf(saved.imported.url)}: {importedSummary(saved)}. Change anything below, or read another website.
+              </p>
+            </div>
+          )}
           <WebsiteImport businessId={businessId} used={imported} onUse={(k) => void applyImport(k)} />
           {busy === "import" && <p className="flex items-center gap-2 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> Copying your photos…</p>}
           <div>
@@ -509,6 +538,28 @@ function Choices<T extends string>({ label, value, onPick, options }: { label: s
       ))}
     </div>
   );
+}
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "your website";
+  }
+};
+/** "3 services, 2 questions, your logo and 5 photos" */
+function importedSummary(s: SavedImport): string {
+  const n = (k: number, one: string, many: string) => (k ? [`${k} ${k === 1 ? one : many}`] : []);
+  const bits = [
+    ...(s.imported.tagline || s.imported.about ? ["your words"] : []),
+    ...n(s.imported.services?.length ?? 0, "service", "services"),
+    ...n(s.imported.faq?.length ?? 0, "question", "questions"),
+    ...(s.imported.hours ? ["opening hours"] : []),
+    ...(s.imported.phone || s.imported.address ? ["contact details"] : []),
+    ...(s.logo ? ["your logo"] : []),
+    ...n(s.photos.length, "photo", "photos"),
+  ];
+  return bits.length > 1 ? `${bits.slice(0, -1).join(", ")} and ${bits[bits.length - 1]}` : bits[0] ?? "what it found";
 }
 
 type LogoShape = "square" | "round" | "wide";

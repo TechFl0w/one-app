@@ -781,3 +781,61 @@ export function importDetails(imp: SiteImport): { phone?: string; email?: string
     ...(imp.socials?.length ? { socials: imp.socials } : {}),
   };
 }
+
+// ---------- into the app ----------
+
+/** A price as written on a site ("$85", "from $1,200", "$80–120") → the first amount; null when none. */
+export function priceNumber(s: string | undefined): number | null {
+  const m = String(s ?? "").replace(/,/g, "").match(/\d+(?:\.\d{1,2})?/);
+  const n = m ? Number(m[0]) : NaN;
+  return Number.isFinite(n) && n > 0 && n < 1_000_000 ? n : null;
+}
+
+/**
+ * The business's own details from its website, for the ones the app doesn't have yet (nothing
+ * already filled in is replaced): phone, address, email, website, social pages, online booking.
+ */
+export function importBusinessDetails(business: { phone?: string; address?: string; email?: string; website?: string; socials?: string[]; bookingUrl?: string }, imp: SiteImport): { phone?: string; address?: string; email?: string; website?: string; socials?: string[]; bookingUrl?: string } {
+  const d = importDetails(imp);
+  return {
+    ...(d.phone && !business.phone ? { phone: d.phone } : {}),
+    ...(d.address && !business.address ? { address: d.address } : {}),
+    ...(d.email && !business.email ? { email: d.email } : {}),
+    ...(d.website && !business.website ? { website: d.website } : {}),
+    ...(d.socials?.length && !business.socials?.length ? { socials: d.socials } : {}),
+    ...(imp.booking && !business.bookingUrl ? { bookingUrl: imp.booking } : {}),
+  };
+}
+
+/**
+ * The website's services as new rows of the booking setup's services table: the ones it doesn't
+ * have yet (by name), with their price and a short description where the table has room for them.
+ * Without a booking setup there's no services list in the app: they stay on the website.
+ */
+export function importedServiceRows(
+  bp: { scheduling?: { services: { table: string; duration: string; price?: string; description?: string; online?: string } }; tables: { id: string; primaryField?: string; fields: { id: string; type: string }[] }[] },
+  imp: SiteImport,
+  have: string[],
+): Record<string, unknown>[] {
+  const s = bp.scheduling?.services;
+  const table = s && bp.tables.find((t) => t.id === s.table);
+  const nameField = table?.primaryField ?? table?.fields.find((f) => f.type === "text")?.id;
+  if (!s || !table || !nameField || !imp.services?.length) return [];
+  const has = (id?: string) => !!id && table.fields.some((f) => f.id === id);
+  const known = new Set(have.map((n) => n.trim().toLowerCase()));
+  const out: Record<string, unknown>[] = [];
+  for (const x of imp.services) {
+    const key = x.name.trim().toLowerCase();
+    if (!key || known.has(key)) continue;
+    known.add(key);
+    const price = priceNumber(x.price);
+    out.push({
+      [nameField]: x.name,
+      ...(has(s.duration) ? { [s.duration]: 60 } : {}),
+      ...(price !== null && has(s.price) ? { [s.price!]: price } : {}),
+      ...(x.text && has(s.description) ? { [s.description!]: x.text } : {}),
+      ...(has(s.online) ? { [s.online!]: true } : {}),
+    });
+  }
+  return out;
+}

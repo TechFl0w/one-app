@@ -55,7 +55,7 @@ export async function buildBusiness(input: { templateId: string; name: string; t
     // Their current website, read during onboarding: what they kept makes their new website
     // (hidden until they publish it) and fills in the shop's details. Never in the way of the app.
     const imported = input.imported ? cleanImport(input.imported) : null;
-    if (imported) await websiteFromImport(id, blueprint, imported).catch((e) => void console.error("website from import failed", e));
+    if (imported) await websiteFromImport(supabase, id, blueprint, imported).catch((e) => void console.error("website from import failed", e));
     // Blank: open the first page with the assistant building from the owner's description.
     // Taking payments or bookings: first stop is getting paid online and sharing the booking page / website.
     // Anything else (e.g. projects): straight into the app.
@@ -71,27 +71,16 @@ export async function buildBusiness(input: { templateId: string; name: string; t
   redirect(next);
 }
 
-/** The new business's website from what the owner kept of their current one (photos copied first). */
-async function websiteFromImport(businessId: string, bp: import("@/schema/blueprint").Blueprint, imported: import("@/engine/siteImport").SiteImport): Promise<void> {
+/**
+ * Everything the owner kept of their current website: kept with the business, its details, logo and
+ * services filled in, and the first website made from it (hidden until they publish it).
+ */
+async function websiteFromImport(supabase: Awaited<ReturnType<typeof createClient>>, businessId: string, bp: import("@/schema/blueprint").Blueprint, imported: import("@/engine/siteImport").SiteImport): Promise<void> {
   const { DEFAULT_PARTS, likelyKind } = await import("@/engine/siteStart");
   const { recommendedTemplate, templateFor } = await import("@/engine/siteTemplates");
-  const { buildWebsite, copyImportedPhotos } = await import("@/app/b/[businessId]/website/actions");
+  const { buildWebsite } = await import("@/app/b/[businessId]/website/actions");
+  const { startFromWebsite } = await import("@/server/websiteImport");
   const kind = likelyKind(bp);
   const template = recommendedTemplate(kind);
-  const urls = [...(imported.logo ? [imported.logo] : []), ...(imported.photos ?? [])];
-  const got = urls.length ? await copyImportedPhotos(businessId, urls) : [];
-  const copied = Array.isArray(got) ? [...got] : [];
-  const logo = imported.logo ? copied.shift() : null;
-  const pics = copied.filter((x): x is { path: string; name: string; url: string } => !!x).map(({ path, name }) => ({ path, name }));
-  const r = await buildWebsite(businessId, {
-    template,
-    kind,
-    design: templateFor(template).design,
-    parts: DEFAULT_PARTS[kind],
-    imported,
-    ...(logo ? { logo: { path: logo.path, name: logo.name } } : {}),
-    ...(pics[0] ? { cover: pics[0] } : {}),
-    ...(pics.length > 1 ? { gallery: pics.slice(1, 7) } : {}),
-  });
-  if (!r.ok) console.error("website from import:", r.message);
+  await startFromWebsite(supabase, businessId, imported, (input) => buildWebsite(businessId, { template, kind, design: templateFor(template).design, parts: DEFAULT_PARTS[kind], ...input }));
 }
