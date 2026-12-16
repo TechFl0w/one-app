@@ -15,6 +15,7 @@ import { allStockPhotoUrls, stockSetFor, stockUrl } from "@/engine/siteStock";
 import { toWebImage } from "@/lib/heic";
 import {
   SITE_BACKGROUNDS,
+  SITE_BUTTONS,
   SITE_COLOURS,
   SITE_CORNERS,
   SITE_FONT_PAIRS,
@@ -31,6 +32,7 @@ import {
   type SiteTemplateId,
   type SiteWords,
 } from "@/engine/siteTemplates";
+import { readableOn } from "@/theme/theme";
 import { SitePreviewFrame } from "./SitePreviewFrame";
 import { SiteView } from "./SiteView";
 import { WebsiteImport } from "./WebsiteImport";
@@ -229,6 +231,8 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   };
 
   const accent = readableAccent(design.accent);
+  const ground = (SITE_BACKGROUNDS.find((b) => b.id === design.background) ?? SITE_BACKGROUNDS[0]).colors.ground;
+  const shownText = design.text ? readableOn(design.text, ground) : null;
   const theme = designTheme(design, bp.theme);
   const tpl = templateFor(template);
 
@@ -380,6 +384,24 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
                 </Field>
                 <Field label="Corners">
                   <Choices label="Corners" value={design.corners} onPick={(v) => setDesign({ ...design, corners: v })} options={SITE_CORNERS.map((c) => ({ id: c.id, label: c.label, radius: c.radius }))} />
+                </Field>
+                <Field label="Text colour">
+                  <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Text colour">
+                    <button type="button" role="radio" aria-checked={!design.text} onClick={() => { const { text: _t, ...rest } = design; void _t; setDesign(rest); }} className={`rounded-full border px-3 py-1.5 text-xs ${!design.text ? "border-accent bg-accent-tint font-medium" : "border-line hover:border-accent"}`}>Automatic</button>
+                    <label className={`relative flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ${design.text ? "border-accent bg-accent-tint font-medium" : "border-line text-muted hover:border-accent"}`} title="Pick a text colour">
+                      <span className="h-4 w-4 rounded-full border border-line" style={{ background: design.text ?? ground }} />
+                      {design.text ? design.text.toUpperCase() : "Pick a colour"}
+                      <input type="color" className="absolute inset-0 cursor-pointer opacity-0" value={design.text ?? "#1A1A1A"} onChange={(e) => setDesign({ ...design, text: e.target.value.toUpperCase() })} aria-label="Pick a text colour" />
+                    </label>
+                  </div>
+                  <p className="mt-2 text-xs text-muted">
+                    {shownText && shownText.toUpperCase() !== design.text?.toUpperCase()
+                      ? "Shown a little lighter or darker, so it stays easy to read on the background."
+                      : "Text on your colour always switches to light or dark, so it stays easy to read."}
+                  </p>
+                </Field>
+                <Field label="Buttons">
+                  <Choices label="Buttons" value={design.buttons ?? "rounded"} onPick={(v) => setDesign({ ...design, buttons: v })} options={SITE_BUTTONS.map((b) => ({ id: b.id, label: b.label, radius: b.id === "square" ? 0 : b.id === "pill" ? 99 : 6 }))} />
                 </Field>
                 <Field label="Logo" hint="Shows in the top bar. Without one, your initials do.">
                   <PhotoPick busy={busy === "logo"} src={logo ? allPhotos[logo.path] : bp.business.logo ? photos[bp.business.logo.path] : undefined} label={logo || bp.business.logo ? "Change the logo" : "Add your logo"} onPick={async (f) => { const r = await put(f, "logo"); if (r) setLogo(r); }} onClear={logo ? () => setLogo(null) : undefined} square />

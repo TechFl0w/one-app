@@ -231,6 +231,8 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   const fonts = SITE_FONT_PAIRS.find((x) => x.id === d.fonts)?.id;
   const corners = SITE_CORNERS.find((x) => x.id === d.corners)?.id;
   if (!accent || !background || !fonts || !corners) return { message: "Check the design: pick a colour, background, fonts and corners." };
+  const textColour = /^#[0-9a-fA-F]{6}$/.test(String(d.text)) ? String(d.text).toUpperCase() : undefined;
+  const buttons = (["square", "rounded", "pill"] as const).find((b) => b === d.buttons);
   const parts = SITE_PARTS.map((p) => p.id).filter((p) => Array.isArray(c.parts) && c.parts.includes(p));
   const w = (c.words ?? {}) as Record<string, unknown>;
   const words = { headline: str(w.headline, 120), line: str(w.line, 300), about: str(w.about, 3000) };
@@ -280,7 +282,7 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
     ...(found?.socials?.length && !bp.business.socials?.length ? { socials: found.socials } : {}),
   };
   const business = { ...bp.business, ...details };
-  const choice = { template, kind, parts, words, design: { accent, background, fonts, corners }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}), ...(lists ? { lists } : {}) };
+  const choice = { template, kind, parts, words, design: { accent, background, fonts, corners, ...(textColour ? { text: textColour } : {}), ...(buttons ? { buttons } : {}) }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}), ...(lists ? { lists } : {}) };
   const built = buildSite({ ...bp, business }, choice);
   const theme = designTheme(choice.design, bp.theme);
   const ops = [

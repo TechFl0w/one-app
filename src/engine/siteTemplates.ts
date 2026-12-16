@@ -3,7 +3,7 @@ import { availableParts, pageOrder, partSection, siteCta, SITE_PARTS, type SiteE
 import { stockImage, stockSetFor } from "@/engine/siteStock";
 import { SITE_TEMPLATE_IDS, type Blueprint, type Site, type SiteContent, type SiteDraft, type SiteSection, type Theme } from "@/schema/blueprint";
 import { liveContent } from "@/engine/siteDraft";
-import { accentSet, mixHex } from "@/theme/theme";
+import { accentSet, mixHex, readableOn } from "@/theme/theme";
 
 export type SiteTemplateId = (typeof SITE_TEMPLATE_IDS)[number];
 
@@ -90,7 +90,18 @@ export interface SiteDesign {
   background: SiteBackgroundId;
   fonts: SiteFontPairId;
   corners: SiteCornersId;
+  /** The text colour (unset: the background's own); kept readable on the background. */
+  text?: string;
+  /** Button shape (unset: from the corners). Saved as the website's style, as in Website › Style. */
+  buttons?: "square" | "rounded" | "pill";
 }
+
+/** Button shapes offered while designing (the same as Website › Style). */
+export const SITE_BUTTONS = [
+  { id: "square", label: "Square" },
+  { id: "rounded", label: "Rounded" },
+  { id: "pill", label: "Pill" },
+] as const;
 
 export const SITE_TEMPLATES: readonly SiteTemplate[] = [
   {
@@ -177,9 +188,12 @@ export function designTheme(d: SiteDesign, current: Theme | undefined): Theme {
   const fonts = SITE_FONT_PAIRS.find((f) => f.id === d.fonts) ?? SITE_FONT_PAIRS[0];
   const corners = SITE_CORNERS.find((c) => c.id === d.corners) ?? SITE_CORNERS[1];
   const accent = accentSet(readableAccent(d.accent));
+  // A text colour of their own, made readable on the background (muted text follows it).
+  const ink = d.text && /^#[0-9a-fA-F]{6}$/.test(d.text) ? readableOn(d.text, bg.colors.ground) : null;
+  const text = ink ? { ink, muted: readableOn(mixHex(ink, bg.colors.ground, 0.35), bg.colors.ground) } : {};
   return {
     // The tint is mixed into the background so it sits well on warm and stone grounds too.
-    colors: { ...bg.colors, ...accent, accentTint: mixHex(readableAccent(d.accent), bg.colors.ground, 0.88) },
+    colors: { ...bg.colors, ...text, ...accent, accentTint: mixHex(readableAccent(d.accent), bg.colors.ground, 0.88) },
     font: fonts.body,
     headingFont: fonts.heading,
     radius: corners.radius,
@@ -226,11 +240,15 @@ export function aboutText(bp: Blueprint, kind: SiteKind, services: string[] = []
   return `${me ? "Hi, and welcome to" : "Welcome to"} ${name}.${offer}${reach}`;
 }
 
-/** The website the setup builds, put in place of an existing one: its landing pages, style, icon and tracking stay. */
+/**
+ * The website the setup builds, put in place of an existing one: its landing pages, icon and
+ * tracking stay. The look is the new design's, so an older Website › Style is replaced by it.
+ */
 export function replaceHome(live: SiteContent, built: Site): SiteContent {
-  const { chrome: _chrome, ...rest } = live;
+  const { chrome: _chrome, style: _style, ...rest } = live;
   void _chrome;
-  return { ...rest, sections: built.sections, template: built.template, title: built.title, description: built.description, ...(built.image ? { image: built.image } : {}), ...(built.contact ? { contact: built.contact } : {}) };
+  void _style;
+  return { ...rest, sections: built.sections, template: built.template, title: built.title, description: built.description, ...(built.image ? { image: built.image } : {}), ...(built.contact ? { contact: built.contact } : {}), ...(built.style ? { style: built.style } : {}) };
 }
 
 /** The words the owner checks in the third step: the opening and the About text. */
@@ -335,6 +353,7 @@ export function buildSite(bp: Blueprint, c: SiteSetupChoice): Site {
     sections,
     ...(c.cover ? { image: c.cover } : {}),
     ...(contact ? { contact } : {}),
+    ...(c.design.buttons ? { style: { buttons: c.design.buttons } } : {}),
   };
 }
 
