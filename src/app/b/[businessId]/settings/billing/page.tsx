@@ -2,10 +2,10 @@ import { Check } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { getClaims } from "@/lib/auth";
 import { getEntitlements } from "@/server/billing";
-import { billingEnabled, limitLines, PLAN_IDS, PLANS, TRIAL_DAYS } from "@/billing/plans";
+import { ADDON_IDS, ADDONS, billingEnabled, limitLines, PLAN_IDS, PLANS, TRIAL_DAYS } from "@/billing/plans";
 import type { Standing } from "@/billing/entitlements";
 import type { PlanPrice } from "@/server/billingStripe";
-import { choosePlan, openBillingPortal } from "../../billing-actions";
+import { choosePlan, openBillingPortal, toggleAddon } from "../../billing-actions";
 
 const STANDING: Record<Standing, { label: string; tone: string }> = {
   off: { label: "Included", tone: "text-ok" },
@@ -14,6 +14,7 @@ const STANDING: Record<Standing, { label: string; tone: string }> = {
   past_due: { label: "Payment failed", tone: "text-warn" },
   ended: { label: "Read-only", tone: "text-bad" },
 };
+const money = (p: PlanPrice) => new Intl.NumberFormat("en", { style: "currency", currency: p.currency }).format(p.amount);
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" }) : null);
 
 /** Settings › Billing: the plan, the trial, and the way to Stripe's checkout and billing portal. */
@@ -33,7 +34,11 @@ export default async function BillingPage({ params, searchParams }: PageProps<"/
   }
   const e = await getEntitlements(businessId, { fresh: typeof back === "string" });
   const { data: sub } = owner ? await supabase.from("subscriptions").select("stripe_customer_id").eq("business_id", businessId).maybeSingle() : { data: null };
-  const prices: Partial<Record<string, PlanPrice>> = enabled && owner ? await (await import("@/server/billingStripe")).planPrices().catch(() => ({})) : {};
+  const stripePrices = enabled && owner ? await import("@/server/billingStripe") : null;
+  const [prices, addonPrices]: [Partial<Record<string, PlanPrice>>, Partial<Record<string, PlanPrice>>] = stripePrices
+    ? await Promise.all([stripePrices.planPrices().catch(() => ({})), stripePrices.addonPrices().catch(() => ({}))])
+    : [{}, {}];
+  const subscribed = !!e.plan && (e.standing === "active" || e.standing === "past_due");
   const s = STANDING[e.standing];
   const title = e.plan ? `${PLANS[e.plan].label} plan` : e.standing === "off" ? "Everything included" : e.standing === "trial" ? `Free trial (${TRIAL_DAYS} days)` : "No plan";
 
@@ -91,7 +96,7 @@ export default async function BillingPage({ params, searchParams }: PageProps<"/
                 <p className="mt-3">
                   {price ? (
                     <>
-                      <span className="num text-[26px] font-medium tracking-[-0.03em]">{new Intl.NumberFormat("en", { style: "currency", currency: price.currency }).format(price.amount)}</span>
+                      <span className="num text-[26px] font-medium tracking-[-0.03em]">{money(price)}</span>
                       <span className="text-[13px] text-muted"> / {price.interval}</span>
                     </>
                   ) : (
@@ -108,10 +113,51 @@ export default async function BillingPage({ params, searchParams }: PageProps<"/
                 </ul>
                 <form action={choosePlan.bind(null, businessId)} className="mt-4">
                   <input type="hidden" name="plan" value={id} />
+                  {!subscribed &&
+                    ADDON_IDS.filter((a) => !p[ADDONS[a].feature] && addonPrices[a]).map((a) => (
+                      <label key={a} className="mb-3 flex items-start gap-2 text-[13px]">
+                        <input type="checkbox" name="addon" value={a} className="mt-0.5" />
+                        <span>
+                          Add {ADDONS[a].label} <span className="text-muted">(+{money(addonPrices[a]!)} / {addonPrices[a]!.interval})</span>
+                        </span>
+                      </label>
+                    ))}
                   <button className={current ? "btn-ghost w-full border border-line" : "btn-primary w-full"} disabled={!price}>
                     {current ? "Current plan — change in billing" : e.plan && e.standing !== "ended" ? `Switch to ${p.label}` : `Choose ${p.label}`}
                   </button>
                 </form>
+              </div>
+            );
+          })}
+        </section>
+      )}
+
+      {enabled && owner && (
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold">Add-ons</h2>
+          {ADDON_IDS.map((a) => {
+            const addon = ADDONS[a];
+            const price = addonPrices[a];
+            const on = e.addons.includes(a);
+            const inPlan = !!e.plan && PLANS[e.plan][addon.feature];
+            return (
+              <div key={a} className="card flex flex-wrap items-center justify-between gap-3 p-5">
+                <div className="max-w-xl">
+                  <h3 className="text-sm font-semibold">{addon.label}</h3>
+                  <p className="mt-1 text-[13px] text-muted">{addon.blurb}</p>
+                  <p className="mt-2 text-[13px]">
+                    {inPlan ? (on ? "Your plan already includes this, so the add-on can go." : "Included in your plan.") : price ? <span className="num">{money(price)} / {price.interval}</span> : <span className="text-muted">Price not set up yet</span>}
+                    {e.standing === "trial" && !inPlan && <span className="text-muted"> · Included while you’re on the free trial.</span>}
+                  </p>
+                </div>
+                {(!inPlan || on) && subscribed && price && (
+                  <form action={toggleAddon.bind(null, businessId)}>
+                    <input type="hidden" name="addon" value={a} />
+                    <input type="hidden" name="on" value={on ? "0" : "1"} />
+                    <button className={on ? "btn-ghost border border-line" : "btn-primary"}>{on ? `Remove ${addon.label}` : `Add for ${money(price)} / ${price.interval}`}</button>
+                  </form>
+                )}
+                {!inPlan && !subscribed && <p className="text-[13px] text-muted">Tick it when you choose a plan.</p>}
               </div>
             );
           })}

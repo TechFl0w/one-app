@@ -9,7 +9,7 @@ import { getClaims } from "@/lib/auth";
 /** "Connect YouTube": ?business=<id> → Google's consent screen, asking for YouTube access. */
 export async function GET(req: NextRequest) {
   const businessId = req.nextUrl.searchParams.get("business") ?? "";
-  const back = (msg: string) => NextResponse.redirect(new URL(`/b/${businessId}/settings/integrations?youtube=${encodeURIComponent(msg)}#youtube`, req.url));
+  const back = (msg: string) => NextResponse.redirect(new URL(`/b/${businessId}/settings/integrations/youtube?youtube=${encodeURIComponent(msg)}`, req.url));
   if (!youtubeConfigured()) return back("not_configured");
   const supabase = await createClient();
   const { data: claims } = await getClaims();

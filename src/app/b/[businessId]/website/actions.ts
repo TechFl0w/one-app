@@ -188,6 +188,66 @@ export async function startWebsite(businessId: string, choice: { kind: string; p
   return { ok: true };
 }
 
+/**
+ * Website › guided setup: builds a whole website from a template, a design and the owner's words,
+ * with their real details (services, team, hours, contact) read from the app. A first website is
+ * made hidden, ready to look over and publish; for a business that has one, it goes into a draft so
+ * visitors keep the live site. Photos must already be uploaded to the business's own folder.
+ */
+export async function buildWebsite(businessId: string, input: unknown): Promise<{ ok?: boolean; message?: string; draft?: boolean }> {
+  const db = await ownerDb(businessId);
+  if (!db) return { message: "Only owners and admins can make the website." };
+  const { SITE_TEMPLATES, SITE_BACKGROUNDS, SITE_FONT_PAIRS, SITE_CORNERS, buildSite, designTheme, setupDraft } = await import("@/engine/siteTemplates");
+  const { SITE_KINDS, SITE_PARTS } = await import("@/engine/siteStart");
+  const { isBusinessFilePath } = await import("@/lib/files");
+  const c = (input ?? {}) as Record<string, unknown>;
+  const str = (v: unknown, n: number) => (typeof v === "string" ? v : "").slice(0, n);
+  const template = SITE_TEMPLATES.find((t) => t.id === c.template)?.id;
+  if (!template) return { message: "Pick a template." };
+  const kind = SITE_KINDS.find((k) => k.id === c.kind)?.id;
+  if (!kind) return { message: "Pick what the website is for." };
+  const d = (c.design ?? {}) as Record<string, unknown>;
+  const accent = /^#[0-9a-fA-F]{6}$/.test(String(d.accent)) ? String(d.accent) : null;
+  const background = SITE_BACKGROUNDS.find((x) => x.id === d.background)?.id;
+  const fonts = SITE_FONT_PAIRS.find((x) => x.id === d.fonts)?.id;
+  const corners = SITE_CORNERS.find((x) => x.id === d.corners)?.id;
+  if (!accent || !background || !fonts || !corners) return { message: "Check the design: pick a colour, background, fonts and corners." };
+  const parts = SITE_PARTS.map((p) => p.id).filter((p) => Array.isArray(c.parts) && c.parts.includes(p));
+  const w = (c.words ?? {}) as Record<string, unknown>;
+  const words = { headline: str(w.headline, 120), line: str(w.line, 300), about: str(w.about, 3000) };
+  // Photos: only files uploaded to this business's website folder.
+  const photo = (v: unknown) => {
+    const p = v as { path?: unknown; name?: unknown } | null;
+    const path = typeof p?.path === "string" ? p.path : "";
+    return path && isBusinessFilePath(businessId, path) && path.split("/")[1] === "site" ? { path, name: str(p?.name, 255) || "photo" } : null;
+  };
+  const cover = photo(c.cover) ?? undefined;
+  const logo = photo(c.logo);
+  const gallery = (Array.isArray(c.gallery) ? c.gallery : []).slice(0, 12).map(photo).filter((x): x is { path: string; name: string } => !!x);
+  const address = str(c.address, 300).trim();
+  const phone = str(c.phone, 40).trim();
+  const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
+  const bp = await getCurrentBlueprint(db, businessId);
+  // Only what was typed and differs; an empty box never clears what's already saved.
+  const details = { ...(address && address !== bp.business.address ? { address } : {}), ...(phone && phone !== bp.business.phone ? { phone } : {}), ...(logo && logo.path !== bp.business.logo?.path ? { logo } : {}) };
+  const business = { ...bp.business, ...details };
+  const choice = { template, kind, parts, words, design: { accent, background, fonts, corners }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}) };
+  const built = buildSite({ ...bp, business }, choice);
+  const theme = designTheme(choice.design, bp.theme);
+  const ops = [
+    ...(Object.keys(details).length ? [{ op: "updateBusiness" as const, business: details }] : []),
+    ...(bp.site ? [{ op: "setSiteDraft" as const, draft: setupDraft({ ...bp, business }, built, theme) }] : [{ op: "setTheme" as const, theme }, { op: "setSite" as const, site: built }]),
+  ];
+  try {
+    await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: bp.site ? "Website setup: a new design in a draft" : "Website setup: make the website", ops });
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t make the website." };
+  }
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+  return { ok: true, draft: !!bp.site };
+}
+
 /** One page's title and description for search engines and link previews (the home page: pageId ""). */
 export async function savePageSearch(businessId: string, pageId: string, form: FormData): Promise<void> {
   const db = await ownerDb(businessId);
@@ -318,6 +378,28 @@ export async function publishSiteDraft(businessId: string): Promise<ActionResult
   const bp = await getCurrentBlueprint(db, businessId);
   if (!bp.site?.draft) return { message: "There's no draft to publish." };
   if (!readyToPublish(bp)) return { message: "Look over every changed page first." };
+  try {
+    await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: "Publish the website draft", ops: publishOps(bp) });
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t publish." };
+  }
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+  return { ok: true };
+}
+
+/**
+ * Website › Preview › Publish: the owner looked the website over in the preview and is happy with
+ * it, so the draft goes live in one change (one undo puts the old site back), without ticking each page.
+ */
+export async function publishPreviewedDraft(businessId: string): Promise<ActionResult> {
+  const db = await ownerDb(businessId);
+  if (!db) return { message: "Only owners and admins can publish the website." };
+  const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
+  const { draftOtherChanges, draftPages, publishOps } = await import("@/engine/siteDraft");
+  const bp = await getCurrentBlueprint(db, businessId);
+  if (!bp.site?.draft) return { message: "There's no draft to publish." };
+  if (!draftPages(bp).some((p) => p.status !== "same") && !draftOtherChanges(bp).length) return { message: "Your draft doesn’t change anything yet." };
   try {
     await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: "Publish the website draft", ops: publishOps(bp) });
   } catch (e) {

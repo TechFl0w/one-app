@@ -1,36 +1,23 @@
 import Link from "next/link";
-import { revalidatePath } from "next/cache";
-import { Bot, CalendarDays, CreditCard, FileSpreadsheet, Globe, Mail, MessageCircle, MessageSquare, type Plug } from "lucide-react";
+import { Bot, CalendarDays, ChevronRight, CreditCard, FileSpreadsheet, Globe, Mail, Megaphone, MessageCircle, Video, type Plug } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { getAccount, stripeConfigured } from "@/server/payments";
 import { getLine, whatsappConfigured } from "@/server/whatsapp";
 import { resendClient } from "@/server/email";
-import { ensureFeed, feedUrl, resetFeed } from "@/server/calendarFeeds";
-import { listConnections, removeConnection, syncUpcoming } from "@/server/googleCalendar";
-import { redirect } from "next/navigation";
+import { listConnections } from "@/server/googleCalendar";
 import { googleConfigured } from "@/integrations/googleCalendar";
-import { CalendarFeedRow } from "@/components/settings/CalendarFeedRow";
-import { IntegrationCatalog, type CatalogItem } from "@/components/settings/IntegrationCatalog";
-import { recordLabel } from "@/engine/blockData";
-import type { Blueprint } from "@/schema/blueprint";
-import { getClaims } from "@/lib/auth";
-import { mailchimpConfigured, contactSource } from "@/integrations/mailchimp";
-import { audiences as mailchimpAudiences, getStatus as mailchimpStatus } from "@/server/mailchimp";
-import { MailchimpCard } from "@/components/settings/MailchimpCard";
-import { YoutubeCard } from "@/components/settings/YoutubeCard";
+import { mailchimpConfigured } from "@/integrations/mailchimp";
+import { getStatus as mailchimpStatus } from "@/server/mailchimp";
+import { listingProgress } from "@/integrations/listings";
+import { listOAuthClients } from "@/server/oauthClients";
 import { youtubeConfigured } from "@/integrations/youtube";
 import { youtubeStatus } from "@/server/youtube";
-import { disconnectYoutubeChannel, syncYoutube } from "../../youtube-actions";
-import { ListingGuides } from "@/components/settings/ListingGuides";
-import { listingProgress } from "@/integrations/listings";
-import { bookingPageUrl, ensureBookingPage } from "@/server/bookingPage";
-import { addMarketingConsentField, chooseMailchimpAudience, disconnectMailchimp, saveReviewLink, setListingDone, setMailchimpMode, syncMailchimpNow } from "../../marketing-actions";
 
 type Health = "on" | "off" | "attention" | "soon";
 const PILL: Record<Health, [string, string]> = {
   on: ["Connected", "bg-[color-mix(in_srgb,var(--ok)_11%,var(--card))] text-[color-mix(in_srgb,var(--ok)_85%,var(--ink))]"],
-  off: ["Not connected", "bg-line-soft text-muted"],
+  off: ["Not set up", "bg-line-soft text-muted"],
   attention: ["Needs attention", "bg-[color-mix(in_srgb,var(--warn)_13%,var(--card))] text-[color-mix(in_srgb,var(--warn)_85%,var(--ink))]"],
   soon: ["Coming soon", "bg-line-soft text-muted"],
 };
@@ -38,333 +25,158 @@ const BADGE = "inline-flex items-center gap-1.5 rounded px-1.5 text-xs font-medi
 const DOT = <span aria-hidden className="h-1.5 w-1.5 rounded-[2px] bg-current" />;
 const ICON = "flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-ground text-muted";
 
-/** What in the setup uses a channel, in plain words. */
-function usedBy(bp: Blueprint, channel: "email" | "whatsapp" | "sms"): string[] {
-  return bp.automations.filter((a) => a.enabled && a.actions.some((x) => x.type === "send_message" && (x.channel === channel || (x.channel === "auto" && channel !== "sms")))).map((a) => a.label);
-}
+type Row = { icon: typeof Plug; title: string; health: Health; text: string; href: string; download?: boolean };
 
 /**
- * Every outside service the business is connected to, how it's doing, and what uses it — in
- * one place. Each card links to its own settings; the calendar feed lives here.
+ * Integrations, short: one line per connection, what needs the owner first, then what's connected,
+ * then what's left to set up. Each line opens its own page; the full list of apps is one tap away.
  */
-export default async function IntegrationsPage({ params, searchParams }: { params: Promise<{ businessId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function IntegrationsPage({ params }: PageProps<"/b/[businessId]/settings/integrations">) {
   const { businessId } = await params;
-  const sp = await searchParams;
-  const googleMsg = sp.google;
-  const mailchimpMsg = typeof sp.mailchimp === "string" ? sp.mailchimp : undefined;
-  const youtubeMsg = typeof sp.youtube === "string" ? sp.youtube : undefined;
-  const { supabase, blueprint: bp, userId } = await getBusinessContext(businessId);
+  const { supabase, blueprint: bp } = await getBusinessContext(businessId);
   const base = `/b/${businessId}`;
-  const { data: me } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId ?? "").maybeSingle();
-  const canManage = !!me && ["owner", "admin"].includes(me.role as string);
+  const s = `${base}/settings/integrations`;
   const admin = tenantDb(businessId);
-  const [account, line, tokens] = await Promise.all([
+  const sc = bp.scheduling;
+  const youtube = youtubeConfigured();
+  const [account, line, tokens, clients, googleConns, mcStatus, ytStatus] = await Promise.all([
     getAccount(supabase, businessId).catch(() => null),
     getLine(supabase, businessId).catch(() => null),
     supabase.from("api_tokens").select("id", { count: "exact", head: true }).eq("business_id", businessId).is("revoked_at", null),
+    listOAuthClients(businessId).catch(() => []),
+    googleConfigured() && sc ? listConnections(admin, businessId).catch(() => []) : Promise.resolve([]),
+    mailchimpConfigured() ? mailchimpStatus(admin, businessId).catch(() => null) : Promise.resolve(null),
+    youtube ? youtubeStatus(admin, businessId).catch(() => null) : Promise.resolve(null),
   ]);
-  const sc = bp.scheduling;
-  // Calendar feed links show every booking with client names: owners and admins only.
-  const people = sc && canManage ? (await admin.from("records").select("id, data").eq("business_id", businessId).eq("table_id", sc.practitioners.table).limit(50)).data ?? [] : [];
-  const pTable = sc ? bp.tables.find((t) => t.id === sc.practitioners.table) : undefined;
-  const feeds = sc && canManage
-    ? await Promise.all([
-        ensureFeed(admin, businessId, null).then((t) => ({ id: null as string | null, name: "Everyone", url: feedUrl(t) })),
-        ...people.map((p) => ensureFeed(admin, businessId, p.id as string).then((t) => ({ id: p.id as string, name: pTable ? recordLabel(pTable, { id: p.id, data: p.data } as never) : "Staff", url: feedUrl(t) }))),
-      ]).catch(() => [])
-    : [];
   const invoices = bp.documents?.some((d) => d.kind === "invoice");
-  const deposits = !!sc?.deposit;
-  const google = googleConfigured();
-  const googleConns = google ? await listConnections(admin, businessId) : [];
-  const googleFor = (personId: string | null) => googleConns.find((c) => c.personId === personId);
-
-  // Marketing: Mailchimp (connected) and the guided Google / Instagram / Facebook set-ups.
-  const mailchimp = mailchimpConfigured();
-  const mcStatus = mailchimp ? await mailchimpStatus(admin, businessId).catch(() => null) : null;
-  const mcAudiences = mcStatus?.ok && canManage ? await mailchimpAudiences(admin, businessId) : [];
-  const contacts = contactSource(bp);
-  const consentLabel = contacts?.consent ? bp.tables.find((t) => t.id === contacts.table)?.fields.find((f) => f.id === contacts.consent)?.label ?? null : null;
-  const bookingPage = sc ? await ensureBookingPage(supabase, businessId, bp.business.name).catch(() => null) : null;
   const listings = listingProgress(bp);
-  const youtube = youtubeConfigured();
-  const ytStatus = youtube ? await youtubeStatus(admin, businessId).catch(() => null) : null;
-
-  const connectHref = (personId: string | null) => `/api/integrations/google/start?business=${businessId}${personId ? `&person=${personId}` : ""}`;
-
-  async function syncGoogleNow() {
-    "use server";
-    const { supabase: db, blueprint: current } = await getBusinessContext(businessId);
-    const { data: claims } = await getClaims();
-    const { data: m } = await db.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
-    if (!m || !["owner", "admin"].includes(m.role)) return;
-    const r = await syncUpcoming(tenantDb(businessId), current, businessId);
-    const msg = r.errors.length ? `sync_error:${r.errors[0]}` : `synced:${r.bookings}`;
-    redirect(`${base}/settings/integrations?google=${encodeURIComponent(msg)}#calendar`);
-  }
-
-  async function disconnectGoogle(personId: string | null) {
-    "use server";
-    const { supabase: db } = await getBusinessContext(businessId);
-    const { data: claims } = await getClaims();
-    const { data: m } = await db.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
-    if (!m || !["owner", "admin"].includes(m.role)) return;
-    await removeConnection(tenantDb(businessId), businessId, personId);
-    revalidatePath(`${base}/settings/integrations`);
-  }
-
-  async function reset(personId: string | null) {
-    "use server";
-    const { supabase: db } = await getBusinessContext(businessId);
-    const { data: claims } = await getClaims();
-    const { data: m } = await db.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
-    if (!m || !["owner", "admin"].includes(m.role)) return;
-    await resetFeed(tenantDb(businessId), businessId, personId);
-    revalidatePath(`${base}/settings/integrations`);
-  }
-
-  async function requestIntegration(id: string) {
-    "use server";
-    if (!/^[a-z0-9_]{2,40}$/.test(id)) return;
-    const { supabase: db, userId } = await getBusinessContext(businessId);
-    await db.from("integration_requests").upsert({ business_id: businessId, integration: id, requested_by: userId ?? null }, { onConflict: "business_id,integration", ignoreDuplicates: true });
-  }
-  const { data: asked } = await supabase.from("integration_requests").select("integration").eq("business_id", businessId);
-  const wanted = new Set((asked ?? []).map((r) => r.integration as string));
-  const catalog: CatalogItem[] = [
-    { id: "stripe", name: "Stripe", category: "Payments", text: "Card payments for invoices, deposits and payment links.", href: `${base}/settings/payments` },
-    { id: "square", name: "Square", category: "Payments", text: "Take payments and bring in your Square bookings and clients." },
-    { id: "google_calendar", name: "Google Calendar", category: "Calendar", text: "Two-way: bookings in your calendar, your own events block booking times.", ...(google ? { href: "#calendar" } : {}) },
-    { id: "outlook_calendar", name: "Outlook Calendar", category: "Calendar", text: "Two-way sync with Outlook and Microsoft 365." },
-    { id: "calendar_feed", name: "Apple / any calendar", category: "Calendar", text: "Subscribe to your bookings from any calendar app.", href: "#calendar" },
-    { id: "whatsapp", name: "WhatsApp", category: "Messages", text: "Reminders, confirmations and replies on your business number.", href: `${base}/settings/whatsapp` },
-    { id: "sms", name: "Text messages (SMS)", category: "Messages", text: "Texts from your business number.", href: `${base}/settings/whatsapp` },
-    { id: "email", name: "Email", category: "Messages", text: "Confirmations and reminders by email; replies come to you.", href: `${base}/settings/email` },
-    { id: "email_domain", name: "Your own email domain", category: "Messages", text: "Send as bookings@yourbusiness.com.", href: `${base}/settings/email` },
-    { id: "quickbooks", name: "QuickBooks", category: "Accounting", text: "Invoices, payments and clients sent to QuickBooks Online." },
-    { id: "xero", name: "Xero", category: "Accounting", text: "Invoices, payments and clients sent to Xero." },
-    { id: "accounting_csv", name: "Spreadsheet export", category: "Accounting", text: "Sent invoices as a spreadsheet for your accountant.", ...(invoices ? { href: "#accounting" } : {}) },
-    { id: "google_business", name: "Google Business Profile", category: "Marketing", text: "A Book button on Google Maps and Search, and review requests.", href: "#google-business", action: "Set up" },
-    { id: "instagram", name: "Instagram & Facebook", category: "Marketing", text: "Book from your profile and page. Messages in your inbox are coming.", href: "#instagram", action: "Set up" },
-    { id: "youtube", name: "YouTube", category: "Marketing", text: "Post videos, answer comments and see your channel’s stats.", ...(youtube ? { href: "#youtube" } : {}) },
-    { id: "mailchimp", name: "Mailchimp", category: "Marketing", text: "Keep your mailing list in step with your clients.", ...(mailchimp ? { href: "#mailchimp" } : {}) },
-    { id: "zapier", name: "Zapier / Make", category: "Automation", text: "Connect thousands of other apps with no code." },
-    { id: "webhooks", name: "API & webhooks", category: "Automation", text: "Your own code and services, with API keys.", href: `${base}/settings/code` },
-    { id: "ai_apps", name: "ChatGPT, Claude, Muse…", category: "Automation", text: "Run your business from your AI app, on your computer or phone.", href: `${base}/settings/connections` },
-    { id: "google_drive", name: "Google Drive / Dropbox", category: "Files", text: "Save documents and photos to your own drive." },
-  ].map((c) => ({ ...c, requested: wanted.has(c.id) }));
+  const listed = [listings.google.bookingLink, listings.social.instagram, listings.social.facebook].filter(Boolean).length;
+  const aiApps = (tokens.count ?? 0) + clients.length;
+  const googleOk = googleConns.filter((c) => c.ok);
+  const googleBroken = googleConns.find((c) => !c.ok);
 
   const now = new Date();
   const first = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const last = new Date(now.getFullYear(), now.getMonth(), 0);
   const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-  const cards: { icon: typeof Plug; title: string; health: Health; text: string; uses?: string[]; href?: string; action?: string }[] = [
+  const rows: Row[] = [
     {
       icon: CreditCard,
-      title: "Stripe — get paid online",
+      title: "Payments (Stripe)",
       health: !stripeConfigured() ? "soon" : account?.chargesEnabled ? "on" : account ? "attention" : "off",
-      text: account?.chargesEnabled ? "Clients can pay invoices, deposits and payment links by card." : account ? "Finish setting up your Stripe account to take payments." : "Connect Stripe so clients can pay invoices and deposits by card.",
-      uses: [...(invoices ? ["Invoices (Pay button on the client’s link)"] : []), ...(deposits ? ["Booking deposits"] : []), "Payment links"],
+      text: account?.chargesEnabled ? "Clients can pay invoices, deposits and payment links by card." : account ? "Finish your Stripe account to take card payments." : "Take card payments for invoices and deposits.",
       href: `${base}/settings/payments`,
-      action: account?.chargesEnabled ? "Manage" : "Connect",
-    },
-    {
-      icon: Mail,
-      title: "Email",
-      health: resendClient() ? "on" : "attention",
-      text: resendClient() ? `Messages go out as “${bp.business.name}”; replies come to you.` : "Email sending isn’t set up on this server yet.",
-      uses: usedBy(bp, "email"),
-      href: `${base}/settings/email`,
-      action: "Settings",
-    },
-    {
-      icon: MessageCircle,
-      title: "WhatsApp",
-      health: !whatsappConfigured() ? "soon" : line?.status === "online" ? "on" : line?.lastError || line?.status === "offline" ? "attention" : "off",
-      text: line?.status === "online" ? `Your business number ${line.phone ?? ""} is live.` : "A WhatsApp number for your business: reminders, confirmations and replies.",
-      uses: usedBy(bp, "whatsapp"),
-      href: `${base}/settings/whatsapp`,
-      action: line?.status === "online" ? "Manage" : "Set up",
-    },
-    {
-      icon: MessageSquare,
-      title: "Text messages (SMS)",
-      health: whatsappConfigured() && line?.phone ? "on" : "soon",
-      text: whatsappConfigured() && line?.phone ? `Texts go out from ${line.phone}.` : "Texts from your business number come with your WhatsApp number.",
-      uses: usedBy(bp, "sms"),
-      href: `${base}/settings/whatsapp`,
     },
     {
       icon: Globe,
       title: "Website",
       health: bp.site?.enabled ? "on" : "off",
-      text: bp.site?.enabled ? "Your website is live, with booking and a contact form." : "A website made from your app, in one click.",
+      text: bp.site?.enabled ? "Live, with booking and a contact form." : bp.site ? "Built but not published yet." : "Made from your app in one click.",
       href: `${base}/website`,
-      action: bp.site ? "Manage" : "Make it",
+    },
+    ...(sc
+      ? [{
+          icon: CalendarDays,
+          title: "Calendar",
+          health: (googleBroken ? "attention" : googleOk.length ? "on" : "off") as Health,
+          text: googleBroken ? `Google Calendar${googleBroken.email ? ` (${googleBroken.email})` : ""} needs connecting again.` : googleOk.length ? "Bookings go to Google Calendar, and busy times block booking." : "See bookings in Google, Apple or Outlook.",
+          href: `${s}/calendar`,
+        }]
+      : []),
+    {
+      icon: Mail,
+      title: "Email",
+      health: resendClient() ? "on" : "attention",
+      text: resendClient() ? `Messages go out as “${bp.business.name}”; replies come to you.` : "Email sending isn’t set up on this server yet.",
+      href: `${base}/settings/email`,
     },
     {
-      icon: Bot,
-      title: "AI apps (ChatGPT, Claude, Muse…)",
-      health: (tokens.count ?? 0) > 0 ? "on" : "off",
-      text: (tokens.count ?? 0) > 0 ? `${tokens.count} app${tokens.count === 1 ? "" : "s"} can use your business.` : "Use your business from ChatGPT, Claude or Muse — on your phone too.",
-      href: `${base}/settings/connections`,
-      action: "Manage",
+      icon: MessageCircle,
+      title: "WhatsApp & texts",
+      health: !whatsappConfigured() ? "soon" : line?.status === "online" ? "on" : line?.lastError || line?.status === "offline" ? "attention" : "off",
+      text: line?.status === "online" ? `Your business number ${line.phone ?? ""} is live.` : line?.lastError || line?.status === "offline" ? "Your business number is offline." : "A business number for reminders, confirmations and replies.",
+      href: `${base}/settings/whatsapp`,
     },
+    {
+      icon: Megaphone,
+      title: "Marketing",
+      health: mcStatus && !mcStatus.ok ? "attention" : mcStatus?.ok || listed > 0 ? "on" : "off",
+      text: mcStatus && !mcStatus.ok ? "Mailchimp needs connecting again." : "Google Business Profile, Instagram, Facebook and Mailchimp.",
+      href: `${s}/marketing`,
+    },
+    ...(youtube
+      ? [{
+          icon: Video,
+          title: "YouTube",
+          health: (ytStatus && (!ytStatus.ok || ytStatus.syncError) ? "attention" : ytStatus ? "on" : "off") as Health,
+          text: ytStatus && !ytStatus.ok ? "Your channel needs connecting again." : ytStatus ? `${ytStatus.channel ?? "Your channel"}${ytStatus.newComments ? ` · ${ytStatus.newComments} new ${ytStatus.newComments === 1 ? "comment" : "comments"}` : ""}` : "Post videos, answer comments and see your stats.",
+          href: `${s}/youtube`,
+        }]
+      : []),
+    {
+      icon: Bot,
+      title: "AI apps",
+      health: aiApps > 0 ? "on" : "off",
+      text: aiApps > 0 ? `${aiApps} app${aiApps === 1 ? "" : "s"} can use your business.` : "Use your business from ChatGPT, Claude or Muse.",
+      href: `${base}/settings/connections`,
+    },
+    ...(invoices
+      ? [{
+          icon: FileSpreadsheet,
+          title: "Accounting",
+          health: "off" as Health,
+          text: "Last month’s sent invoices as a spreadsheet for QuickBooks, Xero or your accountant.",
+          href: `${s}/export?from=${iso(first)}&to=${iso(last)}`,
+          download: true,
+        }]
+      : []),
   ];
 
-  // Everything that's broken and needs the owner, at the top, so nobody has to scan the cards.
-  const attention = [
-    ...cards.filter((c) => c.health === "attention").map((c) => ({ name: c.title.split(" — ")[0], href: c.href ?? "#" })),
-    ...googleConns.filter((c) => !c.ok).map((c) => ({ name: `Google Calendar${c.email ? ` (${c.email})` : ""}`, href: "#calendar" })),
-    ...(mcStatus && !mcStatus.ok ? [{ name: "Mailchimp", href: "#mailchimp" }] : []),
-    ...(ytStatus && !ytStatus.ok ? [{ name: `YouTube${ytStatus.channel ? ` (${ytStatus.channel})` : ""}`, href: "#youtube" }] : []),
-  ];
+  const groups: { title: string; rows: Row[] }[] = [
+    { title: "Needs attention", rows: rows.filter((r) => r.health === "attention") },
+    { title: "Connected", rows: rows.filter((r) => r.health === "on") },
+    { title: "Set up when you’re ready", rows: rows.filter((r) => r.health === "off" || r.health === "soon") },
+  ].filter((g) => g.rows.length > 0);
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-2xl">
       <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Integrations</h1>
-      <p className="mb-5 mt-1 text-sm text-muted">Everything your business is connected to, whether it’s working, and what uses it — and everything you can connect.</p>
-      {attention.length > 0 && (
-        <div role="status" className="mb-5 rounded-lg border border-[color-mix(in_srgb,var(--warn)_35%,var(--line))] bg-[color-mix(in_srgb,var(--warn)_8%,var(--card))] px-4 py-3">
-          <p className="text-sm font-semibold">{attention.length === 1 ? "1 connection needs" : `${attention.length} connections need`} attention</p>
-          <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-            {attention.map((a) => (
-              <li key={a.name}><Link href={a.href} className="text-accent hover:underline">{a.name}</Link></li>
-            ))}
-          </ul>
-        </div>
-      )}
-      <h2 className="mb-3 text-[15px] font-semibold">Your connections</h2>
-
-      <div className="grid gap-3">
-        {cards.map((c) => (
-          <div key={c.title} className="card flex flex-wrap items-start gap-3 p-4">
-            <span className={ICON}><c.icon className="h-4 w-4" /></span>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-semibold">{c.title}</p>
-                <span className={`${BADGE} ${PILL[c.health][1]}`}>{DOT}{PILL[c.health][0]}</span>
-              </div>
-              <p className="mt-0.5 text-[13px] text-muted">{c.text}</p>
-              {c.uses && c.uses.length > 0 && <p className="mt-1 text-xs text-muted">Used by: {c.uses.join(" · ")}</p>}
-            </div>
-            {c.href && c.action && <Link href={c.href} className="btn-ghost px-3 py-1.5 text-sm">{c.action}</Link>}
-          </div>
-        ))}
-
-        <div id="calendar" className="card scroll-mt-24 p-4">
-          <div className="flex items-start gap-3">
-            <span className={ICON}><CalendarDays className="h-4 w-4" /></span>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-semibold">Your calendar (Google, Apple, Outlook)</p>
-                <span className={`${BADGE} ${PILL[sc ? "on" : "off"][1]}`}>{DOT}{sc ? "Ready" : "No bookings yet"}</span>
-              </div>
-              <p className="mt-0.5 text-[13px] text-muted">Subscribe once and bookings show up in your own calendar, kept up to date. Each person can have their own.</p>
-            </div>
-          </div>
-          {google && sc && (
-            <div className="mt-4 rounded-md border border-line-soft bg-ground p-4">
-              <p className="text-sm font-semibold">Google Calendar — two-way</p>
-              <p className="mb-3 text-xs text-muted">Bookings appear in Google Calendar, and anything already in someone’s calendar blocks those times on the booking page.</p>
-              {googleMsg === "connected" && <p className="mb-3 rounded-md bg-accent-tint px-3 py-2 text-[13px] text-accent">Connected. New and changed bookings will show up in Google Calendar within a few minutes.</p>}
-              {typeof googleMsg === "string" && googleMsg.startsWith("synced:") && <p className="mb-3 rounded-md bg-accent-tint px-3 py-2 text-[13px] text-accent">Done — {googleMsg.slice(7)} upcoming {googleMsg.slice(7) === "1" ? "booking is" : "bookings are"} in Google Calendar now.</p>}
-              {typeof googleMsg === "string" && googleMsg.startsWith("sync_error:") && <p className="mb-3 rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-800">Google said: {googleMsg.slice(11)}</p>}
-              {typeof googleMsg === "string" && googleMsg !== "connected" && !googleMsg.startsWith("synced:") && !googleMsg.startsWith("sync_error:") && <p className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-[13px] text-amber-900">{googleMsg === "cancelled" ? "Google wasn’t connected — you can try again any time." : googleMsg === "not_allowed" ? "Only owners and admins can connect calendars." : "Google couldn’t be connected. Try again, and make sure you tick the calendar boxes on Google’s screen."}</p>}
-              <ul className="divide-y divide-line-soft">
-                {[{ id: null as string | null, name: "Business calendar (every booking)" }, ...feeds.filter((f) => f.id).map((f) => ({ id: f.id, name: f.name }))].map((p) => {
-                  const c = googleFor(p.id);
-                  return (
-                    <li key={p.id ?? "biz"} className="flex flex-wrap items-center gap-2 py-2 text-sm">
-                      <span className="min-w-0 flex-1">
-                        <span className="font-medium">{p.name}</span>
-                        {c && <span className={`block text-xs ${c.ok && !c.syncError ? "text-muted" : "text-red-700"}`}>{!c.ok ? c.error ?? "Needs connecting again" : c.syncError ? `Last try failed: ${c.syncError}` : `Connected${c.email ? ` as ${c.email}` : ""}${c.syncedAt ? ` · last synced ${new Date(c.syncedAt).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short", timeZone: bp.business.timezone })}` : " · nothing synced yet"}`}</span>}
+      <p className="mb-5 mt-1 text-sm text-muted">What your business is connected to. Tap one to set it up or change it.</p>
+      <div className="space-y-6">
+        {groups.map((g) => (
+          <section key={g.title}>
+            <h2 className="mb-2 text-[13px] font-semibold text-muted">{g.title}</h2>
+            <ul className="card divide-y divide-line-soft">
+              {g.rows.map((r) => {
+                const inner = (
+                  <>
+                    <span className={ICON}><r.icon className="h-4 w-4" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold">{r.title}</span>
+                        {r.health !== "off" && <span className={`${BADGE} ${PILL[r.health][1]}`}>{DOT}{PILL[r.health][0]}</span>}
                       </span>
-                      {!c || !c.ok ? (
-                        <a className="btn-primary px-3 py-1.5 text-xs" href={connectHref(p.id)}>{c ? "Connect again" : "Connect Google"}</a>
-                      ) : (
-                        <form action={disconnectGoogle.bind(null, p.id)}><button className="btn-ghost px-3 py-1.5 text-xs">Disconnect</button></form>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-              {googleConns.some((c) => c.ok) && (
-                <form action={syncGoogleNow} className="mt-3">
-                  <button className="btn-ghost px-3 py-1.5 text-xs">Sync now</button>
-                  <span className="ml-2 text-xs text-muted">Puts every upcoming booking in Google right away. New changes go by themselves within minutes.</span>
-                </form>
-              )}
-            </div>
-          )}
-          {feeds.length > 0 && (
-            <>
-              <p className="mb-1 mt-4 text-[13px] font-semibold">Subscribe from any calendar — one-way, read only</p>
-              <ul className="divide-y divide-line-soft">
-                {feeds.map((f) => <CalendarFeedRow key={f.id ?? "all"} name={f.name} url={f.url} reset={reset.bind(null, f.id)} />)}
-              </ul>
-            </>
-          )}
-          <p className="mt-3 text-xs text-muted">Keep these links private — anyone with one can see those bookings. “New link” stops the old one.</p>
-        </div>
-
-        <MailchimpCard
-          configured={mailchimp}
-          canManage={canManage}
-          connectHref={`/api/integrations/mailchimp/start?business=${businessId}`}
-          status={mcStatus}
-          audiences={mcAudiences}
-          source={contacts ? { label: contacts.label, consentLabel } : null}
-          timezone={bp.business.timezone}
-          msg={mailchimpMsg}
-          chooseAudience={chooseMailchimpAudience.bind(null, businessId)}
-          setMode={setMailchimpMode.bind(null, businessId)}
-          syncNow={syncMailchimpNow.bind(null, businessId)}
-          disconnect={disconnectMailchimp.bind(null, businessId)}
-          addConsentField={addMarketingConsentField.bind(null, businessId)}
-        />
-
-        <YoutubeCard
-          configured={youtube}
-          canManage={canManage}
-          connectHref={`/api/integrations/youtube/start?business=${businessId}`}
-          inboxHref={`${base}/youtube`}
-          status={ytStatus}
-          timezone={bp.business.timezone}
-          msg={youtubeMsg}
-          syncNow={syncYoutube.bind(null, businessId)}
-          disconnect={disconnectYoutubeChannel.bind(null, businessId)}
-        />
-
-        <ListingGuides
-          bookingUrl={bookingPage ? bookingPageUrl(bookingPage.slug) : null}
-          bookingSettingsHref={`${base}/settings/booking`}
-          reviewUrl={bp.business.reviewUrl ?? null}
-          listings={{ google: listings.google.bookingLink, instagram: listings.social.instagram, facebook: listings.social.facebook }}
-          canManage={canManage}
-          setDone={setListingDone.bind(null, businessId)}
-          saveReview={saveReviewLink.bind(null, businessId)}
-        />
-
-        {invoices && (
-          <div id="accounting" className="card flex scroll-mt-24 flex-wrap items-start gap-3 p-4">
-            <span className={ICON}><FileSpreadsheet className="h-4 w-4" /></span>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-semibold">Accounting (QuickBooks, Xero, your accountant)</p>
-                <span className={`${BADGE} ${PILL.soon[1]}`}>{DOT}Direct sync coming</span>
-              </div>
-              <p className="mt-0.5 text-[13px] text-muted">Download last month’s sent invoices as a spreadsheet QuickBooks and Xero can import.</p>
-            </div>
-            <a className="btn-ghost px-3 py-1.5 text-sm" href={`${base}/settings/integrations/export?from=${iso(first)}&to=${iso(last)}`}>Download</a>
-          </div>
-        )}
+                      <span className="block text-[13px] text-muted">{r.text}</span>
+                    </span>
+                    {r.download ? <span className="text-sm font-medium text-accent">Download</span> : <ChevronRight className="h-4 w-4 shrink-0 text-muted" />}
+                  </>
+                );
+                const cls = "flex items-center gap-3 px-4 py-3 hover:bg-ground";
+                return (
+                  <li key={r.title} id={r.download ? "accounting" : undefined}>
+                    {r.download ? <a href={r.href} className={cls}>{inner}</a> : <Link href={r.href} className={cls}>{inner}</Link>}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
       </div>
-
-      <h2 className="mb-1 mt-8 text-[15px] font-semibold">All integrations</h2>
-      <p className="mb-4 text-sm text-muted">Connect what’s ready. For the rest, tap “I want this” — we build the most-asked first.</p>
-      <IntegrationCatalog items={catalog} request={requestIntegration} />
+      <Link href={`${s}/all`} className="mt-6 flex items-center justify-between rounded-lg border border-line px-4 py-3 text-sm hover:bg-ground">
+        <span><span className="font-semibold">All integrations</span><span className="block text-[13px] text-muted">QuickBooks, Square, Zapier and more. Ask for the ones you want.</span></span>
+        <ChevronRight className="h-4 w-4 text-muted" />
+      </Link>
     </div>
   );
 }

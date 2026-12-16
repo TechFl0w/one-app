@@ -9,6 +9,7 @@ export default async function SettingsLayout({ children, params }: { children: R
   const tabs = [
     { href: base, label: "General" },
     { href: `${base}/appearance`, label: "Appearance" },
+    { href: `${base}/documents`, label: "Documents" },
     { href: `${base}/integrations`, label: "Integrations" },
     { href: `${base}/billing`, label: "Billing" },
     { href: `${base}/payments`, label: "Payments" },

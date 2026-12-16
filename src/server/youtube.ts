@@ -116,8 +116,8 @@ async function withToken<T>(db: SupabaseClient, c: Conn, run: (token: string) =>
 
 async function connected(db: SupabaseClient, businessId: string): Promise<Conn> {
   const c = await connection(db, businessId);
-  if (!c) throw new Error("YouTube isn’t connected yet. Connect your channel in Settings › Integrations.");
-  if (c.status !== "ok") throw new Error("YouTube needs connecting again (access was removed). Do it in Settings › Integrations.");
+  if (!c) throw new Error("YouTube isn’t connected yet. Connect your channel in Settings › Integrations › YouTube.");
+  if (c.status !== "ok") throw new Error("YouTube needs connecting again (access was removed). Do it in Settings › Integrations › YouTube.");
   return c;
 }
 
@@ -457,7 +457,7 @@ export interface YoutubeStats {
 /** What's stored: the newest totals, the daily numbers for `days` days, and the newest videos. */
 export async function youtubeStats(db: SupabaseClient, businessId: string, days = 28): Promise<YoutubeStats> {
   const c = await connection(db, businessId);
-  if (!c) throw new Error("YouTube isn’t connected yet. Connect your channel in Settings › Integrations.");
+  if (!c) throw new Error("YouTube isn’t connected yet. Connect your channel in Settings › Integrations › YouTube.");
   const since = ymd(new Date(Date.now() - days * 86_400_000));
   const { data } = await db.from("social_stats").select("day, subject, title, views, watch_minutes, likes, comments, subscribers_gained, subscribers_lost, subscribers, total_views, total_likes, total_comments").eq("connection_id", c.id).gte("day", since).order("day", { ascending: false }).limit(2000);
   const rows = data ?? [];

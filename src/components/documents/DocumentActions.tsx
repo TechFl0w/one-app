@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Copy, ExternalLink, FileText, Send } from "lucide-react";
 import { useSandbox } from "@/components/sandbox/SandboxProvider";
 import { recordPath } from "@/engine/recordPage";
+import { EditRecordButton } from "@/components/blocks/RecordOpener";
 
 /**
  * Above a quote or invoice: send it to the customer (email + link), copy or open the customer's
@@ -47,6 +48,7 @@ export function DocumentActions({ table, recordId, kind, label, sent, canInvoice
       >
         <Send className="h-4 w-4" /> {sent ? `Send ${label.toLowerCase()} again` : `Send ${label.toLowerCase()}`}
       </button>
+      <EditRecordButton table={table} recordId={recordId} label={`Edit ${label.toLowerCase()}`} />
       <button
         type="button"
         className="btn-ghost"
@@ -68,13 +70,23 @@ export function DocumentActions({ table, recordId, kind, label, sent, canInvoice
           type="button"
           className="btn-ghost"
           disabled={pending}
-          onClick={() =>
+          onClick={() => {
+            // Open the tab during the click (browsers block a tab opened after waiting), then point it at the link.
+            const tab = window.open("", "_blank");
+            if (tab) tab.opener = null;
             run(async () => {
-              const r = await b.documentLink!(table, recordId);
-              if (!r.ok) return fail(r);
-              window.open(r.value, "_blank", "noopener");
-            })
-          }
+              const r = await b.documentLink!(table, recordId).catch((e: unknown) => {
+                tab?.close();
+                throw e;
+              });
+              if (!r.ok) {
+                tab?.close();
+                return fail(r);
+              }
+              if (tab) tab.location.href = r.value;
+              else window.location.href = r.value;
+            });
+          }}
         >
           <ExternalLink className="h-4 w-4" /> See it as the client does
         </button>

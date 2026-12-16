@@ -427,6 +427,11 @@ export const BusinessInfo = z.strictObject({
   /** Shown on the booking page and website: where to find the business and how to reach it. */
   address: z.string().max(300).optional(),
   phone: z.string().max(40).optional(),
+  /** How clients reach the business (on quotes and invoices). */
+  email: z.email().max(254).optional(),
+  website: z.string().max(200).optional(),
+  /** Sales-tax registration shown on invoices, e.g. "GST/HST 123456789 RT0001". */
+  taxNumber: z.string().max(60).optional(),
   /** Uploaded images (file paths in the business's storage) for the booking page and website. */
   logo: z.strictObject({ path: z.string().min(1).max(500), name: z.string().max(255) }).optional(),
   cover: z.strictObject({ path: z.string().min(1).max(500), name: z.string().max(255) }).optional(),
@@ -662,8 +667,15 @@ export const DocumentDef = z.strictObject({
   terms: FieldId.optional(),
   /** More of the record's fields shown on the document, under the dates (a timeline, a site). */
   show: z.array(FieldId).max(12).optional(),
-  /** Fixed small print when there's no terms field. */
+  /** Default small print (terms) when the record's own terms field is empty. */
   footer: z.string().max(2000).optional(),
+  /** A short note to the client on every one of these (a thank-you, what happens next). */
+  notes: z.string().max(1000).optional(),
+  /**
+   * Days a new quote stays valid / a new invoice has to be paid: fills the due date on create.
+   * Unset: 30 for quotes, 14 for invoices; 0: leave it empty.
+   */
+  dueDays: z.int().min(0).max(365).optional(),
   /** Dates: issued (defaults to the created date), due (invoices) / valid until (quotes). */
   issued: FieldId.optional(),
   due: FieldId.optional(),
@@ -731,6 +743,42 @@ export const DocumentDef = z.strictObject({
     .optional(),
 });
 export type DocumentDef = z.infer<typeof DocumentDef>;
+
+/** Quote and invoice layouts (docs/documents.md). */
+export const DOCUMENT_TEMPLATES = ["classic", "bold", "minimal"] as const;
+
+/**
+ * How the business's quotes and invoices look: one layout for all of them, its colour and font,
+ * what shows on the paper, and the shop-wide payment details and footer. Each value falls back
+ * to the business theme, then to the standard look.
+ */
+export const DocumentStyle = z.strictObject({
+  template: z.enum(DOCUMENT_TEMPLATES).optional(),
+  accent: Hex.optional(),
+  font: z.enum(THEME_FONTS).optional(),
+  /** The logo (when one is uploaded) or the business name in large type. */
+  logo: z.enum(["logo", "name", "both"]).optional(),
+  show: z
+    .strictObject({
+      address: z.boolean(),
+      phone: z.boolean(),
+      email: z.boolean(),
+      website: z.boolean(),
+      taxNumber: z.boolean(),
+      clientContact: z.boolean(),
+      /** Qty and unit price columns: when a line needs them, always, or never. */
+      columns: z.enum(["auto", "always", "never"]),
+    })
+    .partial()
+    .optional(),
+  /** How to pay other than the online link (e-transfer address, cheques payable to…), on invoices. */
+  payment: z.string().max(1000).optional(),
+  /** One line at the very bottom of every page. */
+  footer: z.string().max(300).optional(),
+  /** Paper size on screen and in print. Unset: Letter for US and Canadian dollars, A4 elsewhere. */
+  paper: z.enum(["letter", "a4"]).optional(),
+});
+export type DocumentStyle = z.infer<typeof DocumentStyle>;
 
 /**
  * Work or charges that repeat while a plan runs: rent every week, a membership every month, a
@@ -861,6 +909,9 @@ export const SiteStyle = z.strictObject({
 });
 export type SiteStyle = z.infer<typeof SiteStyle>;
 
+/** Website templates (see engine/siteTemplates): the layouts the built-in parts can take. */
+export const SITE_TEMPLATE_IDS = ["fresh", "studio", "classic", "editorial", "bold"] as const;
+
 /** The website without its draft: what visitors see (and what a draft holds). */
 export const SiteContent = z.strictObject({
   enabled: z.boolean(),
@@ -870,6 +921,8 @@ export const SiteContent = z.strictObject({
   sections: z.array(SiteSection).max(24),
   /** Tailor Waves' top bar and footer around the sections; "none" when a custom section brings its own. */
   chrome: z.enum(["standard", "none"]).optional(),
+  /** The website template: how the built-in parts are laid out (top bar, opening, lists, headings). Unset: "fresh". */
+  template: z.enum(SITE_TEMPLATE_IDS).optional(),
   /** The home page's link-preview picture. */
   image: SiteImage.optional(),
   /** The browser-tab icon (favicon) of the website, landing pages and booking page; else the logo, else a letter. */
@@ -930,6 +983,8 @@ const BlueprintShape = z.strictObject({
   functions: z.array(ServerFunction).max(100).optional(),
   theme: Theme.optional(),
   documents: z.array(DocumentDef).max(20).optional(),
+  /** The look of quotes and invoices (Settings › Documents). */
+  documentStyle: DocumentStyle.optional(),
   recurring: z.array(RecurringCharge).max(20).optional(),
   site: Site.optional(),
 });

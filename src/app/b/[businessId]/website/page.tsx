@@ -2,25 +2,27 @@ import { revalidatePath } from "next/cache";
 import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
 import { CopyButton } from "@/components/booking/ShareBookingLink";
-import { ExternalLink, Plus } from "lucide-react";
+import { ChevronDown, ExternalLink, Plus } from "lucide-react";
 import Link from "next/link";
 import { sectionCode, siteCode, siteCurrency, siteData, sitePhotoPaths } from "@/engine/site";
 import { libraryParts, partUsage, sitePlaces } from "@/engine/siteLibrary";
 import { sitePageList } from "@/engine/siteNames";
-import { availableParts, defaultParts, likelyKind, SITE_KINDS } from "@/engine/siteStart";
 import { SiteLibrary } from "@/components/site/SiteLibrary";
 import { SnapshotRefresher, type StaleSection } from "@/components/site/SnapshotRefresher";
-import { SiteStart } from "@/components/site/SiteStart";
+import { templateFor } from "@/engine/siteTemplates";
+import { redirect } from "next/navigation";
 import { catalog as loadCatalog } from "@/booking/service";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { forBrowser } from "@/server/clientBlueprint";
 import { SiteLiveEditor } from "@/components/site/SiteLiveEditor";
 import { SiteEditor } from "@/components/site/SiteEditor";
 import { signPhotos } from "@/server/site";
-import { saveSiteSnapshot, saveSiteStyle, saveTracking, siteImageTarget, startWebsite, savePageSearch } from "./actions";
-import { checkDraftPage, discardSiteDraft, publishSiteDraft, restoreSiteVersion, saveDraftStyle, saveSiteDraft, startSiteDraft } from "./actions";
+import { SearchPanel } from "./search/SearchPanel";
+import { saveSiteSnapshot, saveSiteStyle, saveTracking, siteImageTarget, savePageSearch } from "./actions";
+import { checkDraftPage, discardSiteDraft, publishPreviewedDraft, publishSiteDraft, restoreSiteVersion, saveDraftStyle, saveSiteDraft, startSiteDraft } from "./actions";
 import { draftBlueprint, draftOtherChanges, draftPages, liveSiteChanged, readyToPublish } from "@/engine/siteDraft";
 import { DraftAction, DraftEditProvider, PreviewToggle } from "@/components/site/SiteDraft";
+import { SitePreview } from "@/components/site/SitePreview";
 import { SiteView } from "@/components/site/SiteView";
 import { blueprintAt, siteVersions } from "@/server/blueprints";
 import { TrackingSettings } from "@/components/site/TrackingSettings";
@@ -29,7 +31,6 @@ import { oneAppUrls, siteDomainState, siteUrlsFor } from "@/server/siteDomain";
 import { SiteDomainSettings } from "@/components/site/SiteDomainSettings";
 import { connectDomain, disconnectDomain, saveSiteIcon, stopForwarding } from "./actions";
 import { SiteIconSettings } from "@/components/site/SiteIconSettings";
-import type { SiteKind, SitePart } from "@/engine/siteStart";
 
 /** Website settings, one card at a time (?sub=). Old links (?view=domain|tracking|details) land on the same card. */
 const SETTINGS = [
@@ -42,16 +43,16 @@ const SETTINGS = [
 type SettingsId = (typeof SETTINGS)[number]["id"];
 
 /**
- * The business's public website in three tabs: Pages (each page, edited on the page or by its
- * sections), Design (the site's style and the shared parts pages are built from) and Settings
- * (domain, icon, contact details, tracking). Before there's a website: the first step.
+ * The business's public website in tabs: Pages (each page, edited on the page or by its
+ * sections), Design (the site's style and the shared parts pages are built from), Check and publish
+ * (with a draft), Search (how well Google can find it) and Settings (domain, icon, contact details, tracking). Before there's a website: the first step.
  */
 export default async function WebsiteSettingsPage({ params, searchParams }: { params: Promise<{ businessId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { businessId } = await params;
   const sp = await searchParams;
   const v = typeof sp.view === "string" ? sp.view : "";
   // Pages: words edited on the page itself by default; "sections" adds, moves and removes parts, and changes photos.
-  const tab: "pages" | "design" | "check" | "settings" = v === "design" || v === "library" ? "design" : v === "check" ? "check" : v === "settings" || v === "domain" || v === "tracking" || v === "details" ? "settings" : "pages";
+  const tab: "pages" | "design" | "preview" | "check" | "search" | "settings" = v === "design" || v === "library" ? "design" : v === "preview" ? "preview" : v === "check" ? "check" : v === "search" ? "search" : v === "settings" || v === "domain" || v === "tracking" || v === "details" ? "settings" : "pages";
   const mode = v === "sections" ? "sections" : "page";
   const sub: SettingsId = SETTINGS.find((s) => s.id === sp.sub)?.id ?? (v === "tracking" ? "tracking" : v === "details" ? "contact" : "domain");
   const { supabase, blueprint } = await getBusinessContext(businessId);
@@ -62,12 +63,14 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const view = draftBlueprint(blueprint);
   const vsite = view.site;
   // Settings needs none of the page data, so it opens fast.
-  const needsPages = !!site && tab !== "settings";
+  const needsPages = !!site && tab !== "settings" && tab !== "search" && tab !== "preview";
   const cat = needsPages && blueprint.scheduling ? await loadCatalog(blueprint, supabaseOwnerBackend(supabase, businessId)).catch(() => null) : null;
   const photos = needsPages ? await signPhotos(businessId, [...sitePhotoPaths(view, cat), ...(draft ? sitePhotoPaths(blueprint, cat) : [])]) : {};
   // Custom sections whose static copy (for search engines) is missing or old: the preview saves a new one (live site only).
   const stale = page && site && !draft && tab === "pages" ? await staleSnapshots(supabase, businessId, blueprint) : {};
   const base = `/b/${businessId}/website`;
+  // No website yet: the guided setup (template, design, words) makes it.
+  if (page && !site) redirect(`${base}/setup`);
   // Live addresses: the owner's own domain once it works, else Tailor Waves'.
   const urls = page ? await siteUrlsFor(supabase, businessId) : null;
   const domain = page && tab === "settings" && sub === "domain" ? await siteDomainState(supabase, businessId).catch(() => null) : null;
@@ -203,7 +206,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const pageHref = (id: string, m = mode) => `${base}?${new URLSearchParams({ ...(m === "sections" ? { view: "sections" } : {}), ...(id ? { page: id } : {}) })}`.replace(/\?$/, "");
 
   return (
-    <div className="mx-auto max-w-[1400px]">
+    <div className={`mx-auto ${tab === "pages" || tab === "preview" ? "max-w-[1760px]" : "max-w-[1400px]"}`}>
       <div className="mb-5 flex flex-wrap items-start gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
@@ -239,36 +242,36 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
       {!page ? (
         <div className="max-w-2xl rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">Only owners and admins can change the website.</div>
       ) : !site ? (
-        <SiteStart
-          name={blueprint.business.name}
-          likely={likelyKind(blueprint)}
-          parts={availableParts(blueprint)}
-          defaults={Object.fromEntries(SITE_KINDS.map((k) => [k.id, defaultParts(blueprint, k.id)])) as Record<SiteKind, SitePart[]>}
-          own={blueprint.theme?.colors?.accent ? { accent: blueprint.theme.colors.accent, heading: blueprint.theme.headingFont, body: blueprint.theme.font, radius: blueprint.theme.radius } : null}
-          address={blueprint.business.address ?? ""}
-          phone={blueprint.business.phone ?? ""}
-          start={startWebsite.bind(null, businessId)}
-        />
+        <div className="max-w-2xl rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">
+          <Link href={`${base}/setup`} className="btn-primary">Make your website</Link>
+        </div>
       ) : (
         <section>
           <nav className="mb-5 flex gap-6 overflow-x-auto border-b border-line" aria-label="Website">
             <Link href={pageHref(editing?.id ?? "", "page")} className={tabClass(tab === "pages")} aria-current={tab === "pages" ? "page" : undefined}>Pages<span className="num ml-1.5 text-faint">{list.length}</span></Link>
             <Link href={`${base}?view=design`} className={tabClass(tab === "design")} aria-current={tab === "design" ? "page" : undefined}>Design</Link>
+            <Link href={`${base}?view=preview${editing ? `&page=${editing.id}` : ""}`} className={tabClass(tab === "preview")} aria-current={tab === "preview" ? "page" : undefined}>Preview</Link>
             {draft && (
               <Link href={`${base}?view=check`} className={tabClass(tab === "check")} aria-current={tab === "check" ? "page" : undefined}>
                 Check and publish{toLook > 0 && <span className="num ml-1.5 rounded-full bg-accent px-1.5 text-[11px] text-on-accent">{toLook}</span>}
               </Link>
             )}
+            <Link href={`${base}?view=search`} className={tabClass(tab === "search")} aria-current={tab === "search" ? "page" : undefined}>Search</Link>
             <Link href={`${base}?view=settings`} className={tabClass(tab === "settings")} aria-current={tab === "settings" ? "page" : undefined}>Settings</Link>
           </nav>
 
           {tab !== "settings" &&
+            tab !== "search" &&
+            tab !== "preview" &&
             (draft ? (
               <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-sand/40 px-4 py-3">
                 <p className="min-w-0 flex-1 text-[13px]">
                   <span className="font-medium text-ink">You’re working on a draft.</span>{" "}
                   <span className="text-muted">Visitors see the live site until you publish. Started {when.format(new Date(draft.started)).replace(/\.$/, "")}.</span>
                 </p>
+                <Link href={`${base}?view=preview${editing ? `&page=${editing.id}` : ""}`} className={`${tab === "check" ? "btn-primary" : "btn-ghost"} px-3 py-1.5 text-sm`}>
+                  Preview the website
+                </Link>
                 {tab !== "check" && (
                   <Link href={`${base}?view=check`} className="btn-primary px-3 py-1.5 text-sm">
                     Check and publish
@@ -288,7 +291,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
             ))}
 
           {tab === "pages" ? (
-            <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
+            <div className="grid gap-5 lg:grid-cols-[190px_minmax(0,1fr)]">
               {/* Every page by its short name; the full title is for search engines and link previews. */}
               <nav aria-label="Pages" className="lg:sticky lg:top-4 lg:self-start">
                 <ul className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:pb-0">
@@ -320,10 +323,15 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                   </div>
                 </div>
                 {/* What search engines and link previews show for this page. */}
-                <details className="mb-4 rounded-md border border-line bg-card">
-                  <summary className="cursor-pointer list-none px-3 py-2 text-[13px]">
-                    <span className="text-muted">In search and link previews: </span>
-                    <span className="text-ink">{current.title}</span>
+                {/* Keyed on the page: switching pages starts from that page's own title and description. */}
+                <details key={current.id || "home"} className="group mb-4 rounded-md border border-line bg-card">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md px-3 py-2 text-[13px] hover:bg-ink/[0.03] [&::-webkit-details-marker]:hidden">
+                    <span className="min-w-0 flex-1 truncate">
+                      <span className="text-muted">In search and link previews: </span>
+                      <span className="text-ink">{current.title}</span>
+                    </span>
+                    <span className="shrink-0 text-xs font-medium text-accent group-open:hidden">Edit</span>
+                    <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
                   </summary>
                   <form action={savePageSearch.bind(null, businessId, current.id)} className="grid gap-3 border-t border-line px-3 py-3">
                     <div>
@@ -361,6 +369,14 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
               </div>
             </div>
           ) : tab === "design" ? (
+            <>
+            <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line px-4 py-3">
+              <p className="min-w-0 flex-1 text-[13px]">
+                <span className="font-medium text-ink">Template: {templateFor(vsite?.template).label}.</span>{" "}
+                <span className="text-muted">Try another template and design. The result goes into a draft, so your live site stays as it is until you publish.</span>
+              </p>
+              <Link href={`${base}/setup`} className="btn-ghost px-3 py-1.5 text-sm">Start again from a template</Link>
+            </div>
             <SiteLibrary
               parts={parts.map((p) => ({
                 id: p.id,
@@ -377,6 +393,28 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
               pageCount={list.length}
               saveStyle={draft ? saveDraftStyle.bind(null, businessId) : saveSiteStyle.bind(null, businessId)}
             />
+            </>
+          ) : tab === "preview" ? (
+            <>
+              {!draft && (
+                <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line px-4 py-2.5">
+                  <p className="min-w-0 flex-1 text-[13px] text-muted">There are no unpublished changes. Start a draft to change the website privately, then preview it here and publish when you’re happy.</p>
+                  <DraftAction label="Start a draft" primary action={startSiteDraft.bind(null, businessId)} />
+                </div>
+              )}
+              <SitePreview
+                key={draft ? `d${draft.rev}` : "live"}
+                businessId={businessId}
+                pages={list.map((p) => ({ id: p.id, name: p.slug ? `${p.name} (/${p.slug})` : p.name }))}
+                initialPage={typeof sp.page === "string" ? sp.page : ""}
+                hasDraft={!!draft}
+                changed={!!draft && (checkPages.some((p) => p.status !== "same") || draftOtherChanges(blueprint).length > 0)}
+                publish={publishPreviewedDraft.bind(null, businessId)}
+                editBase={base}
+              />
+            </>
+          ) : tab === "search" ? (
+            <SearchPanel businessId={businessId} blueprint={blueprint} home={urls?.home} ownDomain={!!urls && urls.landing("x") !== oneAppUrls(page.slug).landing("x")} />
           ) : tab === "check" ? (
             !draft ? (
               <div className="max-w-2xl rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">There’s no draft open. Start one from Pages to change the website without visitors seeing it.</div>

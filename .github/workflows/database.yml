@@ -1,11 +1,11 @@
 name: Database migrations
-# Applies supabase/migrations to staging on every push to main, and to production when a release is
+# Applies supabase/migrations to staging on every push to main or staging, and to production when a release is
 # published (the "production" environment should require an approval in GitHub settings).
 # Migrations must work with the app version before them too (add first, remove later), because the
 # database moves before Vercel finishes deploying the new app. /api/health shows any gap.
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
     paths: [supabase/migrations/**]
   release:
     types: [published]

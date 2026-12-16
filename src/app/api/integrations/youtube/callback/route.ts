@@ -8,7 +8,7 @@ import { connectYoutube, youtubeRedirectUri } from "@/server/youtube";
 export async function GET(req: NextRequest) {
   const state = readState(req.nextUrl.searchParams.get("state") ?? "");
   if (!state || state.purpose !== "youtube") return new Response("This link has expired — connect again from Settings › Integrations.", { status: 400 });
-  const back = (msg: string) => NextResponse.redirect(`${state.origin}/b/${state.businessId}/settings/integrations?youtube=${encodeURIComponent(msg)}#youtube`);
+  const back = (msg: string) => NextResponse.redirect(`${state.origin}/b/${state.businessId}/settings/integrations/youtube?youtube=${encodeURIComponent(msg)}`);
   const code = req.nextUrl.searchParams.get("code");
   if (!code) return back("cancelled");
   try {

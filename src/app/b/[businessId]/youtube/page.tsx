@@ -25,7 +25,7 @@ export default async function YoutubePage({ params, searchParams }: PageProps<"/
     <div className="mb-5 flex items-center gap-2.5">
       <Video className="h-5 w-5 text-accent" />
       <h1 className="flex-1 text-[22px] font-semibold tracking-[-0.02em]">YouTube</h1>
-      <Link href={`${base}/settings/integrations#youtube`} className="btn-ghost px-3 py-1.5 text-sm">Settings</Link>
+      <Link href={`${base}/settings/integrations/youtube`} className="btn-ghost px-3 py-1.5 text-sm">Settings</Link>
     </div>
   );
   const empty = (text: string) => (
@@ -62,7 +62,7 @@ export default async function YoutubePage({ params, searchParams }: PageProps<"/
         {status.channel ?? "Your channel"}{status.handle ? ` (${status.handle})` : ""}
         {status.commentsSyncedAt ? ` · comments checked ${formatDateTime(status.commentsSyncedAt, ctx)}` : " · comments come in within a few minutes"}
       </p>
-      {!status.ok && <p role="alert" className="mb-4 rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-800">{status.error ?? "YouTube access was removed."} <Link href={`${base}/settings/integrations#youtube`} className="underline">Connect again</Link></p>}
+      {!status.ok && <p role="alert" className="mb-4 rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-800">{status.error ?? "YouTube access was removed."} <Link href={`${base}/settings/integrations/youtube`} className="underline">Connect again</Link></p>}
       {error && <p role="alert" className="mb-4 rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-800">{error}</p>}
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">

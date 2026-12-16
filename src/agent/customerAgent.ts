@@ -7,7 +7,8 @@ import { availableSlots, bookSlot, catalog, schedulingOf } from "@/booking/servi
 import { customerCanCancel, optionFor, stateOf } from "@/booking/lifecycle";
 import { hoursSummary } from "@/components/blocks/format";
 import { toE164 } from "@/whatsapp/core";
-import { anthropicModel, usageCost, type Message, type ModelCall, type TurnUsage } from "./ownerAgent";
+import { anthropicModel, type Message, type ModelCall } from "./ownerAgent";
+import { addRequest, type TurnUsage } from "./usage";
 import type { OwnerBackend } from "./types";
 
 /**
@@ -185,7 +186,7 @@ export async function runCustomerTurn(input: {
 
   for (let step = 0; step < MAX_STEPS; step++) {
     // Same rule as the owner agent: stop before the next call could pass the allowance.
-    if (input.spendLimitUsd !== undefined && usageCost(usage) + Math.max(lastStepCost, CUSTOMER_MIN_STEP_USD) > input.spendLimitUsd) {
+    if (input.spendLimitUsd !== undefined && usage.costUsd + Math.max(lastStepCost, CUSTOMER_MIN_STEP_USD) > input.spendLimitUsd) {
       allowanceUsed = true;
       fx.escalated ??= "The AI allowance is used up, so the assistant stopped answering";
       break;
@@ -200,16 +201,8 @@ export async function runCustomerTurn(input: {
       tools: customerToolDefinitions(),
       messages,
     });
-    const u = res.usage;
-    const before = usageCost(usage);
-    if (u) {
-      usage.requests++;
-      usage.inputTokens += u.input_tokens ?? 0;
-      usage.outputTokens += u.output_tokens ?? 0;
-      usage.cacheReadTokens += u.cache_read_input_tokens ?? 0;
-      usage.cacheWriteTokens += u.cache_creation_input_tokens ?? 0;
-    }
-    lastStepCost = usageCost(usage) - before;
+    // Priced per request: a fallback attempt bills at its own model's prices.
+    lastStepCost = addRequest(usage, res.usage);
     messages.push({ role: "assistant", content: res.content });
     if (res.stop_reason === "refusal") {
       reply = "Sorry, I can’t help with that here. Someone from the business will get back to you.";
@@ -244,6 +237,5 @@ export async function runCustomerTurn(input: {
   }
 
   if (!reply) reply = fx.escalated ? "Thanks — I’ve passed this to the team and someone will reply here soon." : "Sorry, could you say that another way?";
-  usage.costUsd = usageCost(usage);
   return { reply, history: pairToolCalls(messages), escalated: fx.escalated ?? null, changed: !!fx.booked, allowanceUsed, usage };
 }

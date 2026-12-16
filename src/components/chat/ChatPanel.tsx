@@ -703,7 +703,7 @@ function ChatBubble({ item: m, busy, onAction, settingsHref }: { item: ChatItem;
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
           <p className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold text-amber-900"><span aria-hidden className="h-1.5 w-1.5 rounded-[2px] bg-warn" />Needs your OK</p>
           <ul className="mb-3 list-disc space-y-0.5 pl-5 text-[13px]">
-            {r.confirm.items.map((i, k) => <li key={k}>{i}</li>)}
+            {r.confirm.items.map((i, k) => <li key={k} className="whitespace-pre-line">{i}</li>)}
           </ul>
           {m.resolved ? <Resolved value={m.resolved} /> : (
             <div className="flex gap-2">

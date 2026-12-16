@@ -12,7 +12,7 @@ import { billingEnabled, PLANS, TRIAL_DAYS, type PlanId } from "@/billing/plans"
  * not freeze a business that has paid.
  */
 
-const COLUMNS = "status, plan, trial_end, current_period_end, cancel_at_period_end";
+const COLUMNS = "status, plan, trial_end, current_period_end, cancel_at_period_end, addons";
 const TTL_MS = 15_000;
 const cache = new Map<string, { at: number; value: Entitlements }>();
 
@@ -67,6 +67,13 @@ export async function assertFeature(businessId: string, feature: "customDomain" 
   const what = feature === "customDomain" ? "Your own website domain" : "A WhatsApp line";
   throw new PlanLimitError(`${what} comes with the ${plan ? PLANS[plan].label : "next"} plan. Upgrade in Settings › Billing.`);
 }
+
+/** Whether AI apps (MCP) may connect: the plan includes it, or the Connect AI apps add-on is on. */
+export async function aiAppsAllowed(businessId: string): Promise<boolean> {
+  return (await getEntitlements(businessId)).aiApps;
+}
+
+export const AI_APPS_OFF = "Connecting AI apps is an add-on on this plan. The owner can turn it on in Tailor Waves under Settings › Billing.";
 
 /** Before adding someone to the business: `current` people already have access (or are invited). */
 export async function assertSeatFree(businessId: string, current: number): Promise<void> {

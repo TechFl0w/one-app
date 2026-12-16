@@ -6,6 +6,7 @@ import { tenantDb } from "@/lib/supabase/tenant";
 import { commitChangeSet, getCurrentBlueprint } from "@/server/blueprints";
 import { cancelSubscription, createCheckout, ensureAccount, onboardingSession, refreshAccount, refundPayment } from "@/server/payments";
 import { getClaims } from "@/lib/auth";
+import { stripeProfile } from "@/server/webPresence";
 
 /** Owners/admins only — checked as the user before the service role touches Stripe state. */
 async function requireManager(businessId: string) {
@@ -20,9 +21,11 @@ async function requireManager(businessId: string) {
 
 /** Client secret for Stripe's embedded onboarding (creates the connected account on first use). */
 export async function paymentsOnboardingSecret(businessId: string): Promise<string> {
-  const { email } = await requireManager(businessId);
+  const { supabase, email } = await requireManager(businessId);
   const admin = tenantDb(businessId);
-  const acct = await ensureAccount(admin, businessId, { email, country: process.env.STRIPE_DEFAULT_COUNTRY });
+  const bp = await getCurrentBlueprint(supabase, businessId);
+  const profile = await stripeProfile(supabase, bp, businessId).catch(() => undefined);
+  const acct = await ensureAccount(admin, businessId, { email, country: process.env.STRIPE_DEFAULT_COUNTRY, profile });
   return onboardingSession(acct.accountId);
 }
 
@@ -30,6 +33,7 @@ export async function refreshPaymentsStatus(businessId: string) {
   await requireManager(businessId);
   await refreshAccount(tenantDb(businessId), businessId);
   revalidatePath(`/b/${businessId}/settings/payments`);
+  revalidatePath(`/b/${businessId}/welcome`);
 }
 
 export async function saveDepositRule(businessId: string, _prev: { message?: string; ok?: boolean }, form: FormData): Promise<{ message?: string; ok?: boolean }> {

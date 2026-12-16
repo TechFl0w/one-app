@@ -123,6 +123,7 @@ import * as wa from "@/app/b/[businessId]/whatsapp-actions";
 import * as chat from "@/app/b/[businessId]/chat-actions";
 import * as sandbox from "@/app/b/[businessId]/sandbox-actions";
 import * as appearance from "@/app/b/[businessId]/appearance-actions";
+import * as documentActions from "@/app/b/[businessId]/document-actions";
 import * as importActions from "@/app/b/[businessId]/import-actions";
 import * as notification from "@/app/b/[businessId]/notification-actions";
 import * as billing from "@/app/b/[businessId]/billing-actions";
@@ -165,6 +166,7 @@ const GUARDED: Record<string, Guarded> = {
   // Money for Tailor Waves itself: the owner only.
   "billing.choosePlan": viaSpy(billingStripe.planCheckout, () => billing.choosePlan(BIZ, form({ plan: "pro" })), ["owner"]),
   "billing.openBillingPortal": viaSpy(billingStripe.portalSession, () => billing.openBillingPortal(BIZ), ["owner"]),
+  "billing.toggleAddon": viaSpy(billingStripe.setAddon, () => billing.toggleAddon(BIZ, form({ addon: "ai_apps", on: "1" })), ["owner"]),
   "settings.buyAiCredit": viaSpy(aiCredit.creditCheckout, () => settings.buyAiCredit(BIZ, form({ credit: "10" }))),
   "whatsapp.findNumbers": viaSpy(whatsapp.searchNumbers, () => wa.findNumbers(BIZ, "CA")),
   "whatsapp.buyNumberAction": viaSpy(whatsapp.buyNumber, () => wa.buyNumberAction(BIZ, "+16045551234")),
@@ -199,12 +201,13 @@ const USER_CLIENT_ONLY = new Set([
   "whatsapp.markConversationRead",
   "whatsapp.conversationMessages",
   "appearance.saveAppearance",
+  "documents.saveDocumentSettings",
   "import.importSpreadsheet",
   "notification.markNotificationsRead",
   ...Object.keys(sandbox).filter((k) => k !== "sandboxDocumentLink").map((k) => `sandbox.${k}`),
 ]);
 
-const MODULES = { billing, code, email: emailActions, marketing, mcp: mcpActions, payment, settings, whatsapp: wa, chat, sandbox, appearance, import: importActions, notification };
+const MODULES = { billing, code, email: emailActions, marketing, mcp: mcpActions, payment, settings, whatsapp: wa, chat, sandbox, appearance, documents: documentActions, import: importActions, notification };
 
 describe("owner server actions", () => {
   beforeEach(() => {

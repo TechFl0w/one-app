@@ -2,16 +2,18 @@
 
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
+import { calendarLinks } from "@/engine/calendarLinks";
 
-/** One person's private calendar link: subscribe in Google or Apple/Outlook, or copy it. */
+/** One person's private calendar link: subscribe in Google, Apple or Outlook, or copy it. */
 export function CalendarFeedRow({ name, url, reset }: { name: string; url: string; reset: () => Promise<void> }) {
   const [copied, setCopied] = useState(false);
-  const webcal = url.replace(/^https?:/, "webcal:");
+  const links = calendarLinks(url, name);
   return (
     <li className="flex flex-wrap items-center gap-2 py-2.5">
       <span className="min-w-0 flex-1 text-sm font-medium">{name}</span>
-      <a className="btn-ghost px-2.5 py-1 text-xs" href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`} target="_blank" rel="noopener noreferrer">Add to Google</a>
-      <a className="btn-ghost px-2.5 py-1 text-xs" href={webcal}>Apple / Outlook</a>
+      <a className="btn-ghost px-2.5 py-1 text-xs" href={links.google} target="_blank" rel="noopener noreferrer">Google</a>
+      <a className="btn-ghost px-2.5 py-1 text-xs" href={links.apple}>Apple</a>
+      <a className="btn-ghost px-2.5 py-1 text-xs" href={links.outlook} target="_blank" rel="noopener noreferrer">Outlook</a>
       <button
         type="button"
         className="btn-ghost px-2.5 py-1 text-xs"

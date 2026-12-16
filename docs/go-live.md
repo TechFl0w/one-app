@@ -34,7 +34,7 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 - [ ] Sign-in methods: Google, Apple, email code. Paths: sign-in `/login`, sign-up `/sign-up`.
       Production Google/Apple sign-in need **our own** OAuth credentials (Clerk shows the redirect URI).
 - [ ] Integrations → **Supabase**: activate (adds `role: authenticated`); copy the Clerk domain into Supabase (step 1).
-- [ ] Configure → OAuth applications → **dynamic client registration** on (Claude.ai / ChatGPT connect to the MCP server).
+- [ ] Configure → OAuth applications → **client ID metadata documents** on (Claude.ai / ChatGPT register themselves with the MCP server). Then run **Test the connection** on Connect AI apps.
 - [ ] Security: **bot protection** on sign-up; block disposable emails; require **two-step sign-in**
       at least for the platform admins (Clerk → Multi-factor).
 - [ ] Legal → **require express consent** to legal documents: Terms `https://app.tailorwaves.com/legal/terms`,
@@ -46,6 +46,8 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 ## 3. Vercel
 - [ ] Domains: `app.tailorwaves.com` (production). `tailorwaves.com` and `www.tailorwaves.com` on the same project
       with **no redirect**: the app shows the landing page there and sends every other path to `app.` (`src/engine/frontDoor.ts`).
+      The app itself moves `www.` to the bare domain (308) and serves `tailorwaves.com/robots.txt` and `/sitemap.xml`.
+      Search: see `docs/marketing-seo.md` (Search Console, optional `GOOGLE_SITE_VERIFICATION`).
 - [ ] Site domain (bought): add `tailorwaves.site` (no redirect — **not** the www redirect Vercel suggests) **and**
       `*.tailorwaves.site`; remove `www.tailorwaves.site`. The app sends the bare domain to the app itself.
       Moving from `sites.tailorwaves.com`: set `SITE_DOMAIN=tailorwaves.site` and `SITE_DOMAIN_PREVIOUS=sites.tailorwaves.com`

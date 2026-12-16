@@ -71,6 +71,8 @@ export interface OwnerTool<I = unknown> {
   run: (backend: OwnerBackend, input: I, effects: ToolEffects, opts: { confirmed: boolean }) => Promise<unknown>;
   /** For risky calls that mix safe and risky parts: run `now` right away, confirm only `later`. Null when it can't be split. */
   split?: (input: I, bp: Blueprint) => { now: I; later: I } | null;
+  /** For risky calls: checked before anything is sent to the owner, so a call that can't work is refused at once. */
+  precheck?: (input: I, bp: Blueprint, backend: OwnerBackend) => Promise<void>;
   /** After a confirmed run: a short message for the owner about the result (e.g. a test run's output). */
   report?: (result: unknown) => string | null;
 }
@@ -88,6 +90,17 @@ async function landingLinks(b: OwnerBackend, after: Blueprint, ops: Op[]): Promi
 }
 
 const tool = <I>(t: OwnerTool<I>) => t as unknown as OwnerTool<unknown>;
+
+/** A quote's or invoice's links, added to what the record tools return, so an AI app can hand them over. */
+async function docLinks(b: OwnerBackend, table: string, id: string): Promise<{ links?: Record<string, unknown> }> {
+  if (!b.documents) return {};
+  const bp = await b.blueprint();
+  if (!bp.documents?.some((d) => d.table === table)) return {};
+  const l = await b.documents.links(table, id).catch(() => null);
+  return l ? { links: { open_in_tailor_waves: l.in_app, customer_link: l.customer_link, note: "Give the owner these links. The customer link is private to this client; send_document emails it after the owner approves." } } : {};
+}
+
+const documentTable = (bp: Blueprint, table: string) => bp.documents?.find((d) => d.table === table);
 
 /** edit_component: exact find-and-replace edits on a component's source, in order; each `find` must match exactly once. */
 export function applySourceEdits(source: string, edits: { find: string; replace: string }[]): string {
@@ -150,7 +163,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const r = await b.getRecord(i.table, i.id);
       const bp = await b.blueprint();
       const data = i.reveal ? r.data : redact(r.data, sensitiveFields(bp, i.table));
-      return withLocalTimes(bp, i.table, { id: r.id, ...data, _created_at: r.createdAt, _updated_at: r.updatedAt });
+      return { ...withLocalTimes(bp, i.table, { id: r.id, ...data, _created_at: r.createdAt, _updated_at: r.updatedAt }), ...(await docLinks(b, i.table, r.id)) };
     },
   }),
 
@@ -162,7 +175,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
     run: async (b, i, fx) => {
       const r = await b.createRecord(i.table, i.values);
       fx.changed = true;
-      return { created: { id: r.id, ...r.data } };
+      return { created: { id: r.id, ...r.data }, ...(await docLinks(b, i.table, r.id)) };
     },
   }),
 
@@ -192,7 +205,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
     run: async (b, i, fx, { confirmed }) => {
       const r = await b.updateRecord(i.table, i.id, i.values, { confirmed });
       fx.changed = true;
-      return { updated: { id: r.id, ...r.data } };
+      return { updated: { id: r.id, ...r.data }, ...(await docLinks(b, i.table, r.id)) };
     },
   }),
 
@@ -518,14 +531,14 @@ export const OWNER_TOOLS: OwnerTool[] = [
       if (!quote) throw new Error("This business has no quotes set up.");
       const r = await makeInvoiceFromQuote(bp, b, quote.table, i.quote, { depositPercent: i.deposit_percent });
       fx.changed = true;
-      return { invoice: r };
+      return { invoice: r, ...(await docLinks(b, r.table, r.id)) };
     },
   }),
 
   tool({
     name: "invoice_work",
     description:
-      "Invoice a client's finished work for a period (\"invoice November for Hannah\"): every done visit or job in those dates that isn't on an invoice yet becomes a line, and is marked as invoiced. Needs an invoice with `bill` set up (documents). Returns the draft invoice; send it with the usual tools.",
+      "Invoice a client's finished work for a period (\"invoice November for Hannah\"): every done visit or job in those dates that isn't on an invoice yet becomes a line, and is marked as invoiced. Needs an invoice with `bill` set up (documents). Returns the draft invoice with its links; send it with send_document.",
     input: z.strictObject({ client: RecordId, from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
     risk: "safe",
     run: async (b, i, fx) => {
@@ -534,7 +547,53 @@ export const OWNER_TOOLS: OwnerTool[] = [
       if (!inv) throw new Error("Invoicing work isn’t set up: add bill to the invoice document (change_setup setDocument).");
       const r = await invoiceWork(bp, b, inv.table, i.client, { from: i.from, to: i.to });
       if (r.count) fx.changed = true;
-      return r.count ? { invoice: r } : { message: "Nothing to invoice: no finished, unbilled work for that client in those dates." };
+      return "id" in r && r.count ? { invoice: r, ...(await docLinks(b, r.table, r.id)) } : { message: "Nothing to invoice: no finished, unbilled work for that client in those dates." };
+    },
+  }),
+
+  tool({
+    name: "document_links",
+    description: "The links for a quote or invoice: where it opens in Tailor Waves, and the customer's private link (to read and accept a quote, or view and pay an invoice). Use when the owner asks for the link.",
+    input: z.strictObject({ table: TableId, id: RecordId }),
+    risk: "read",
+    run: async (b, i) => {
+      if (!b.documents) throw new Error("Links aren’t available here.");
+      const bp = await b.blueprint();
+      if (!documentTable(bp, i.table)) throw new Error(`${tableLabel(bp, i.table)} isn’t a quote or invoice table.`);
+      const l = await b.documents.links(i.table, i.id);
+      return { [l.label.toLowerCase()]: l.number ?? i.id, state: l.state, open_in_tailor_waves: l.in_app, customer_link: l.customer_link };
+    },
+  }),
+
+  tool({
+    name: "send_document",
+    description: "Email a quote or invoice to its client, with their private link to accept or pay, and mark it sent. Always needs the owner's approval: they see the email first. Check it has lines and the client has an email address.",
+    input: z.strictObject({ table: TableId, id: RecordId }),
+    risk: "risky",
+    precheck: async (i, bp, b) => {
+      if (!b.documents) throw new Error("Sending isn’t available here.");
+      if (!documentTable(bp, i.table)) throw new Error(`${tableLabel(bp, i.table)} isn’t a quote or invoice table.`);
+      await b.documents.emailPreview(i.table, i.id);
+    },
+    describe: (i, bp) => [`Email a ${singular(tableLabel(bp, i.table)).toLowerCase()} to its client`],
+    describeWith: async (i, _bp, b) => {
+      const p = await b.documents!.emailPreview(i.table, i.id);
+      const money = new Intl.NumberFormat("en-CA", { style: "currency", currency: p.currency }).format(p.total);
+      return [
+        `Email ${p.label.toLowerCase()} ${p.number ?? ""} (${money}) to ${p.name} at ${p.to}${p.already_sent ? `, sent before on ${p.already_sent}` : ""}`.replace(/\s+/g, " "),
+        `Subject: ${p.subject}`,
+        `Message: ${p.text}`,
+      ];
+    },
+    run: async (b, i, fx) => {
+      if (!b.documents) throw new Error("Sending isn’t available here.");
+      const r = await b.documents.send(i.table, i.id);
+      fx.changed = true;
+      return r;
+    },
+    report: (r) => {
+      const x = r as { link: string; emailed: boolean; reason?: string };
+      return x.emailed ? `Emailed. Customer link: ${x.link}` : `Not emailed: ${x.reason ?? "unknown reason"}. Customer link: ${x.link}`;
     },
   }),
 
@@ -668,7 +727,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
         findings: own.findings,
         ...(home && bp.site.enabled ? { live_home_page: await live(home) } : {}),
         google_business_profile: googleProfileGuide(bp, { website: home }),
-        note: "Search changes take Google days to weeks to pick up. The owner can also submit the sitemap (<website>/sitemap.xml) in Google Search Console.",
+        note: "Search changes take Google days to weeks to pick up. The owner sees this checkup under Website › Search, and can submit the sitemap (<website>/sitemap.xml) in Google Search Console.",
       };
     },
   }),
@@ -880,6 +939,7 @@ export async function executeOwnerTool(name: string, rawInput: unknown, backend:
         const after = await backend.blueprint();
         return { kind: "pending", applied, action: { id: newId(), tool: t.name, input: parts.later, items: t.describe?.(parts.later, after) ?? [name] } };
       }
+      if (t.precheck) await t.precheck(parsed.data, bp, backend);
       const items = t.describeWith ? await t.describeWith(parsed.data, bp, backend).catch(() => t.describe?.(parsed.data, bp) ?? [name]) : (t.describe?.(parsed.data, bp) ?? [name]);
       return { kind: "pending", action: { id: newId(), tool: t.name, input: parsed.data, items } };
     }

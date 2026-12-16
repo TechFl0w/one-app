@@ -81,6 +81,15 @@ describe("Stripe webhook", () => {
     expect(tables.stripe_events).toHaveLength(1);
   });
 
+  it("reads add-ons from the subscription's other lines, wherever the plan line sits", async () => {
+    const { admin, tables } = fakeAdmin();
+    const items = { data: [{ price: { lookup_key: "one_ai_apps_monthly" }, current_period_end: 1_802_000_000 }, { price: { lookup_key: "one_starter_monthly" }, current_period_end: 1_802_000_000 }] };
+    await handleStripeEvent(admin, ev("customer.subscription.updated", sub({ items })), false);
+    expect(tables.subscriptions[0]).toMatchObject({ plan: "starter", addons: ["ai_apps"] });
+    await handleStripeEvent(admin, ev("customer.subscription.updated", sub()), false);
+    expect(tables.subscriptions[0]).toMatchObject({ plan: "pro", addons: [] });
+  });
+
   it("refuses events from the other mode", async () => {
     const { admin, tables } = fakeAdmin();
     expect(await handleStripeEvent(admin, ev("customer.subscription.updated", sub(), { livemode: true }), false)).toEqual({ status: 400, result: "wrong mode" });

@@ -30,7 +30,7 @@ async function requireManager(supabase: SupabaseClient, businessId: string) {
  * With a service-role client (customer agent, MCP), every call is still scoped by businessId and
  * `verifiedManager` says the caller's owner/admin role was already checked.
  */
-export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: string, opts: { verifiedManager?: boolean } = {}): OwnerBackend {
+export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: string, opts: { verifiedManager?: boolean; origin?: string } = {}): OwnerBackend {
   const manager = () => (opts.verifiedManager ? Promise.resolve() : requireManager(supabase, businessId));
   return {
     blueprint: () => getCurrentBlueprint(supabase, businessId),
@@ -100,6 +100,15 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
           },
         }
       : undefined,
+    documents: {
+      // Imported here: documents.ts imports this file. `origin` keeps links on the address in use (staging, live).
+      links: async (t, id) => (await import("./documents")).documentLinks(supabase, businessId, t, id, opts.origin),
+      emailPreview: async (t, id) => (await import("./documents")).documentEmailPreview(supabase, businessId, t, id, opts.origin),
+      send: async (t, id) => {
+        await manager();
+        return (await import("./documents")).sendDocument(supabase, businessId, t, id, { base: opts.origin });
+      },
+    },
     functions: functionsAvailable()
       ? {
           async apiKeys() {

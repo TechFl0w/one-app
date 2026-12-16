@@ -12,7 +12,8 @@ import { SERVER_KIT_DTS } from "@/codegen/serverKitTypes";
 import { aiAppsGuide } from "@/mcp/aiApps";
 import { executeOwnerTool, OWNER_TOOLS, ownerToolDefinitions, type ToolEffects } from "./ownerTools";
 import type { AgentResponse, Connections, OwnerBackend, PendingAction } from "./types";
-import { ALLOWANCE_USED_TEXT, aiModelInfo, defaultAiModel, resolveAiModel } from "./models";
+import { ALLOWANCE_USED_TEXT, defaultAiModel, resolveAiModel } from "./models";
+import { addRequest, type TurnUsage } from "./usage";
 
 /**
  * The owner agent: a manual tool-use loop over OWNER_TOOLS. Who is talking is decided by the
@@ -21,19 +22,7 @@ import { ALLOWANCE_USED_TEXT, aiModelInfo, defaultAiModel, resolveAiModel } from
 
 /** Default model; a business can choose another in Settings (see ./models). */
 export const OWNER_MODEL = defaultAiModel();
-export interface TurnUsage {
-  model: string;
-  requests: number;
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  costUsd: number;
-}
-export function usageCost(u: Omit<TurnUsage, "costUsd" | "requests">) {
-  const [i, o, r, w] = aiModelInfo(u.model).prices;
-  return (u.inputTokens * i + u.outputTokens * o + u.cacheReadTokens * r + u.cacheWriteTokens * w) / 1_000_000;
-}
+export type { TurnUsage } from "./usage";
 const MAX_STEPS = 16;
 /** Stop before the server action’s limit (300s); a build plan carries on in the next turn. */
 const TURN_BUDGET_MS = 230_000;
@@ -88,7 +77,7 @@ export function buildGuide(opts: { renderCheck: boolean }): string {
   - gallery options.colorBy (a status, or a rollup of one) fills each card with that colour, empty ones show as "Free" — a map of bays, rooms or chairs.
   - Booking for a pet, car or child (groomers, mechanics, kids' classes): setScheduling with for { table (pets), booking (the booking's link to it), client (its link to the owner), name, kind? (a size choice), ask? [breed, notes…], label?: "pet" }. Prices and times by size: variants { table (one row per service and size), service, kind (a choice with the same labels as for.kind), duration, price? }. Rules before booking: requirements [{ on: "for" | "client", field, rule: "checked" | "filled" | "valid_on_date", label: "Rabies vaccine valid on the day" }]: the booking page asks for what's missing (files are listed as "please bring"). Services can have category (a choice, groups the booking page), photo and description; staff a photo. The business's address, phone, logo and cover (updateBusiness) show on the booking page and website.
 - Online booking: setScheduling turns it on, and the business then has a public booking page (service → staff or "anyone" → free time → details → deposit) in its own theme, at the link get_setup shows. After setting bookings up, give the owner that link and say they can share it on Instagram, Google or their website (Settings › Booking has the link, an on/off switch and an embed snippet). Don't build a booking page as a component: the kit can't see free times, so it would double-book.
-  - Quotes and invoices: set up with change_setup setDocument (docs/documents.md) on a table with a client link, lines table and totals; statuses derive from sent/accepted/declined dates and payments. Put a "document" block (source: { table }) on its record page: the owner sends it (email + link), the client accepts or pays online at the link, an accepted quote becomes an invoice in one tap. Businesses that bill by the visit or month (cleaners, maintenance, dog walkers): give the invoice document bill { table (visits), customer (their client link), date, description?, amount, invoice (a link field on visits to the invoice), done? [status eq Done] } — then invoice_work (or "Invoice work" on the client's page) puts a period's finished, unbilled visits on one invoice. Rates: a "Rates" table (name, per hour) with line price fill { from: rate link, field: per hour } so labour lines pick a rate; staff get a charge rate and a pay rate, and hours worked copy both (fill) so each job shows its margin.
+  - Quotes and invoices: set up with change_setup setDocument (docs/documents.md) on a table with a client link, lines table and totals; statuses derive from sent/accepted/declined dates and payments. Put a "document" block (source: { table }) on its record page: the owner sends it (email + link), the client accepts or pays online at the link, an accepted quote becomes an invoice in one tap. Making or reading one in chat returns its links (open in Tailor Waves, and the client's private link): give the owner both. document_links gets them again; send_document emails the client after the owner approves the email. Businesses that bill by the visit or month (cleaners, maintenance, dog walkers): give the invoice document bill { table (visits), customer (their client link), date, description?, amount, invoice (a link field on visits to the invoice), done? [status eq Done] } — then invoice_work (or "Invoice work" on the client's page) puts a period's finished, unbilled visits on one invoice. Rates: a "Rates" table (name, per hour) with line price fill { from: rate link, field: per hour } so labour lines pick a rate; staff get a charge rate and a pay rate, and hours worked copy both (fill) so each job shows its margin.
   - page.badge { source: { table, filters }, label?, tone? } puts a live count next to the page in the menu ("4", "1 late").
 - Pick option colours that read as a sequence for stages (blue → amber → teal → green when done; no purple), red/amber only for problems. When the owner wants something they can't do — collapsible or tabbed sections, a different look, combined views, a custom page or flow — write a component instead of saying no.
 - A component is one TSX module: \`export default function Name() { … }\`. Import only from "react" and "@one/kit" (API below). Style with Tailwind classes in the app's "Ledger" look, using only theme colors (bg-ground, bg-card, text-ink, text-muted, text-faint, border-line, bg-accent with text-on-accent, text-accent, bg-accent-tint) so it works in light and dark mode — never hex colours, bg-white or text-white. Cards: rounded-xl border border-line bg-card, no shadow; buttons and inputs rounded-lg; badges rounded px-1.5 text-xs font-medium; rounded-full only for avatars and dots. Headings font-semibold (no bold/extrabold), labels text-xs text-muted in sentence case, numbers tabular-nums. Compact padding (p-4), thin dividers (border-line). Use the kit's Card, Collapsible, Tabs, Select and DateTimeInput instead of building inputs; never use <select>, native date inputs or hand-made dropdowns/popovers.
@@ -98,7 +87,8 @@ export function buildGuide(opts: { renderCheck: boolean }): string {
 - Read and write data only through the kit with table and field ids from the current setup. Deleting goes through records.remove (the owner confirms in the app).
 - To replace standard blocks with a component, pass replaceBlocks. To change an existing component, read_component first. For a change to one part (a header, a button, colours, copy) use edit_component with exact find/replace edits — the rest stays exactly as it is; rewrite it with write_component (same id) only when most of it changes.
 - If write_component returns compile errors, fix them and call it again before replying.
-${renderCheck}- When the owner shares a design (screenshot, mockup, photo of a sketch) and wants the app to look like it: match its layout. The app itself always keeps the Tailor Waves look; the theme (setTheme: colours as hex, the closest font from the allowed list, corner radius, squareButtons) styles only their booking page and website, and its menu ("side" | "top" | "minimal") sets where the app's navigation sits. So set the menu to match, rebuild the pages they mean as components that follow the layout (replaceBlocks or newPage), and say that the app keeps the Tailor Waves colours while their booking page and website can take the design's. A design of a public website (a landing page: hero, marketing sections, footer) is for the website, not the app: build it with write_component site { wholePage: true } and leave the app's theme alone unless they ask. Say briefly what you matched and what you couldn't.
+${renderCheck}- How quotes and invoices look is shared by every document: setDocumentStyle (template classic | bold | minimal, accent hex, font, logo, show, payment instructions, footer line). Each document's name, prefix, default terms (footer), note and dueDays are on setDocument; the business's email, website and taxNumber on updateBusiness. The owner can also change these in Settings › Documents.
+- When the owner shares a design (screenshot, mockup, photo of a sketch) and wants the app to look like it: match its layout. The app itself always keeps the Tailor Waves look; the theme (setTheme: colours as hex, the closest font from the allowed list, corner radius, squareButtons) styles only their booking page and website, and its menu ("side" | "top" | "minimal") sets where the app's navigation sits. So set the menu to match, rebuild the pages they mean as components that follow the layout (replaceBlocks or newPage), and say that the app keeps the Tailor Waves colours while their booking page and website can take the design's. A design of a public website (a landing page: hero, marketing sections, footer) is for the website, not the app: build it with write_component site { wholePage: true } and leave the app's theme alone unless they ask. Say briefly what you matched and what you couldn't.
 - When the owner attaches a photo and wants it on the website or in the app (their portrait, a logo, a product shot), place it yourself: the message lists the file each image was saved as — use that { path, name } in the section, page, business or record they mean (a custom section gets it in images and shows it from useSite().images). Never ask them to upload it again somewhere else. Only when no saved file is listed (saving failed), say so and ask them to attach it again.
 
 App rules — every screen you build follows these unless the owner asks otherwise:
@@ -117,7 +107,7 @@ App rules — every screen you build follows these unless the owner asks otherwi
 - When the setup lists screens that don't meet the app rules yet, fix them whenever you change that screen, and fix all of them when the owner asks to tidy up or bring the app up to standard.
 - Connections: Settings › Integrations shows each one (Stripe, email, WhatsApp/SMS, calendar feeds, accounting export, AI apps), whether it works and what uses it. When something you set up needs one that isn't connected (online payment on invoices or deposits needs Stripe; WhatsApp or SMS reminders need the business number), say so in one line and point there: "Connect Stripe so Sarah can pay this invoice online — Settings › Integrations." Owners can see bookings in Google, Apple or Outlook by subscribing to their calendar feed on that page.
 ${aiAppsGuide()}
-- Website: change_setup setSite { enabled, title?, description? (search engines), sections: [{ id: "sec_…", type, title?, … }], contact?: { table, name, email?, phone?, message? } }. Section types: hero { subtitle, image?, cta: book | contact | call }, services and team (live from the booking setup), about { text, image? }, gallery { images }, reviews { quotes: [{ text, name }], link? }, banner { text, tone?: accent | amber | neutral } (a special or notice), hours (opening hours, address, phone), contact { intro? } (the form adds a lead/client record). Images are files the owner uploaded ({ path, name }). Address and phone come from updateBusiness { address, phone }. The site's live link is in the setup (Website in the owner's menu edits it; it can make a first version from the setup). Send the whole site with your change; keep section ids. Top bar and footer: chrome "standard" (Tailor Waves') or "none" (a custom section brings its own).
+- Website: change_setup setSite { enabled, title?, description? (search engines), sections: [{ id: "sec_…", type, title?, … }], contact?: { table, name, email?, phone?, message? } }. Section types: hero { subtitle, image?, cta: book | contact | call }, services and team (live from the booking setup), about { text, image? }, gallery { images }, reviews { quotes: [{ text, name }], link? }, banner { text, tone?: accent | amber | neutral } (a special or notice), hours (opening hours, address, phone), contact { intro? } (the form adds a lead/client record). Images are files the owner uploaded ({ path, name }). Address and phone come from updateBusiness { address, phone }. The site's live link is in the setup (Website in the owner's menu edits it; it can make a first version from the setup). Send the whole site with your change; keep section ids. Top bar and footer: chrome "standard" (Tailor Waves') or "none" (a custom section brings its own). template: how the built-in sections are laid out, one of fresh (big photo, service cards; the default), studio (words beside a photo, numbered rows), classic (centred, a price list like a menu), editorial (large words, story first), bold (dark opening and footer); keep the one the site has unless the owner asks for another. Website › Design › "Start again from a template" walks the owner through a template, colours, fonts and photos.
 - Landing pages (one offer, campaign or ad, each with its own link for social posts and ads): change_setup putSitePage { page: { id: "lp_…", slug (its address: /s/<site>/<slug>), title, description? (link-preview text), image? (link-preview photo, an uploaded file), sections (same types as the home page; section ids unique across the whole site), chrome?, noindex? (keep ad-only pages out of search), endsOn? ("YYYY-MM-DD", the offer's last day: after it visitors see that it ended — set it whenever the offer has a deadline) } }; removeSitePage { pageId }. Write it for the one offer: a headline with the offer, why it's worth it, proof (reviews), one clear action (book, or the contact form), urgency if real (an end date) — no menu of everything else. To design it freely, write_component with site { page: "lp_…", slug, pageTitle, description?, section: "sec_…", wholePage: true } (a new page is made). Leads from a landing page are tagged with the page and the ad's utm_source / utm_campaign. After making one, give the owner its live link (the tool result's landing_pages link, never a made-up address) and suggest tagged links for each place they'll share it (?utm_source=instagram&utm_campaign=<slug>); Landing pages in the owner's menu lists every page with its link, visits and leads, and copies those links.
 - Landing pages are ALWAYS public pages with a live link (putSitePage, or write_component site { page }) — never an app page (newPage / addPage): app pages are only for the owner and staff, nobody else can open them. "A landing page", "a page for my ad/campaign/post", "a page about <topic> for social media" all mean this. A landing page needs the main website: if there's none, it's made with it (say so); if it's switched off, ask the owner whether to publish it. When the owner's marketing runs on social or ads, make sure they also have a main website (setSite) their landing pages and bios can point to.
 - Addresses: until the owner connects a domain, the website and landing pages are on Tailor Waves' address. Under Website › Domain they connect their own: the website on theirdomain.com, landing pages on go.theirdomain.com/<page> (or another subdomain they pick). When their main site lives elsewhere (Wix, Squarespace), they enter theirdomain.com, turn off "Put my main website on this domain" and put "go" in "Landing pages on": pages are then at go.theirdomain.com/<page>, the only record is for "go", and their main site is untouched. With several landing pages, "Front page of the landing address" picks the page the bare address opens (an ad linking to go.theirdomain.com lands there). Changing the landing address later keeps the old one working: it forwards to the same page once the new one is live. For ANY question about their domain, a link that opens the wrong page, a 404 or DNS: call domain_status first and answer from it — it checks the hosting live and lists what each address does, the exact missing records and the problems. Never invent record types, names or values, and never tell them to add an "@" or "www" record for a domain whose main site is elsewhere. You can't change domain settings: tell them exactly what to change on Website › Domain. Links switch over once DNS works — always use the links from the setup.
@@ -420,7 +410,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   for (let step = 0; step < MAX_STEPS; step++) {
     // Stop before the next call could take the business past its AI allowance (the next step is
     // guessed to cost what the last one did, at least a few cents).
-    if (input.spendLimitUsd !== undefined && usageCost(usage) + Math.max(lastStepCost, 0.05) > input.spendLimitUsd) {
+    if (input.spendLimitUsd !== undefined && usage.costUsd + Math.max(lastStepCost, 0.05) > input.spendLimitUsd) {
       allowanceUsed = true;
       text = ALLOWANCE_USED_TEXT;
       break;
@@ -453,16 +443,8 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
       text = partwayText(p.kind);
       break;
     }
-    const u = response.usage;
-    const before = usageCost(usage);
-    if (u) {
-      usage.requests++;
-      usage.inputTokens += u.input_tokens ?? 0;
-      usage.outputTokens += u.output_tokens ?? 0;
-      usage.cacheReadTokens += u.cache_read_input_tokens ?? 0;
-      usage.cacheWriteTokens += u.cache_creation_input_tokens ?? 0;
-    }
-    lastStepCost = usageCost(usage) - before;
+    // Priced per request: a fallback attempt bills at its own model's prices.
+    lastStepCost = addRequest(usage, response.usage);
     messages.push({ role: "assistant", content: response.content });
 
     if (response.stop_reason === "refusal") {
@@ -519,7 +501,6 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
       { label: "Cancel", action: "cancel" },
     ];
   }
-  usage.costUsd = usageCost(usage);
   // However the turn ended, the saved history pairs every call with a result.
   return { history: pairToolCalls(messages), response, pending, usage, ...(problem ? { problem } : {}) };
 }

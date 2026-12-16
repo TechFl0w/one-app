@@ -16,7 +16,7 @@ async function requireManager(businessId: string) {
   if (!data || !["owner", "admin"].includes(data.role)) throw new Error("Only owners and admins can manage YouTube");
 }
 
-const settings = (businessId: string) => `/b/${businessId}/settings/integrations`;
+const settings = (businessId: string) => `/b/${businessId}/settings/integrations/youtube`;
 const inbox = (businessId: string) => `/b/${businessId}/youtube`;
 const fail = (e: unknown) => encodeURIComponent(e instanceof Error ? e.message.slice(0, 300) : "Something went wrong");
 
@@ -29,7 +29,7 @@ export async function syncYoutube(businessId: string) {
   } catch (e) {
     msg = `error:${e instanceof Error ? e.message.slice(0, 300) : "Couldn’t reach YouTube"}`;
   }
-  redirect(`${settings(businessId)}?youtube=${encodeURIComponent(msg)}#youtube`);
+  redirect(`${settings(businessId)}?youtube=${encodeURIComponent(msg)}`);
 }
 
 export async function disconnectYoutubeChannel(businessId: string) {
