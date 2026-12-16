@@ -141,9 +141,7 @@ export function SitePreview({ businessId, pages, initialPage, hasDraft, changed,
           ? changed
             ? "This is the website with your changes, as visitors will see it once you publish. Click around to look at every page."
             : "Your draft doesn’t change anything yet. Edit a page, then come back here to look it over."
-          : hasDraft
-            ? "This is what visitors see today."
-            : "This is what visitors see today. To try changes before anyone sees them, start a draft, make your changes, then look them over here and publish."}
+          : "This is what visitors see today."}
       </p>
       <div className={`overflow-hidden ${device === "phone" ? "mx-auto w-[390px] max-w-full rounded-[28px] border-[10px] border-ink/80 shadow-lg" : "rounded-lg border border-line"}`}>
         <iframe key={`${src}:${device}`} title="Website preview" src={src} className={`block w-full bg-card ${device === "phone" ? "h-[min(780px,calc(100dvh-15rem))]" : "h-[calc(100dvh-15rem)] min-h-[520px]"}`} />
