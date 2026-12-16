@@ -4,7 +4,7 @@ import { hasModelCredentials } from "@/agent/chatFlow";
 import { usageCost } from "@/agent/ownerAgent";
 import { isAiModel } from "@/agent/models";
 import { cleanPick, PICK_SCHEMA, pickPrompt } from "@/templates/aiPick";
-import { PICK_SCENARIOS, summarize, wizardAfterPick, type PickRun } from "@/templates/pickEval";
+import { HAIR_VARIANTS, PICK_SCENARIOS, summarize, wizardAfterPick, type PickRun } from "@/templates/pickEval";
 
 export const maxDuration = 300;
 export const dynamic = "force-dynamic";
@@ -31,9 +31,10 @@ export async function GET(req: Request) {
   const model = url.searchParams.get("model") ?? "claude-sonnet-5-5";
   if (!isAiModel(model)) return Response.json({ error: "unknown model" }, { status: 400 });
   const effort = (["low", "medium", "high"] as const).find((e) => e === url.searchParams.get("effort")) ?? "low";
+  const set = url.searchParams.get("set") === "hair" ? HAIR_VARIANTS : PICK_SCENARIOS;
   const runs = Math.min(5, Math.max(1, Number(url.searchParams.get("runs")) || 3));
   const from = Math.max(0, Number(url.searchParams.get("from")) || 0);
-  const to = Math.min(PICK_SCENARIOS.length, Number(url.searchParams.get("to")) || PICK_SCENARIOS.length);
+  const to = Math.min(set.length, Number(url.searchParams.get("to")) || set.length);
 
   const client = new Anthropic({ maxRetries: 1, timeout: 20_000 });
   const system = pickPrompt();
@@ -43,7 +44,7 @@ export async function GET(req: Request) {
   let spent = 0;
   const one = async ({ scenario, run }: { scenario: number; run: number }) => {
     if (spent > CAP_USD) return;
-    const text = PICK_SCENARIOS[scenario].text;
+    const text = set[scenario].text;
     const started = Date.now();
     const row: PickRun = { scenario, run, model, outcome: "error", picked: null, shown: "", asks: [], answered: [], inputTokens: 0, outputTokens: 0, costUsd: 0, ms: 0 };
     let pick = null;
@@ -84,5 +85,5 @@ export async function GET(req: Request) {
     for (let j = queue.shift(); j; j = queue.shift()) await one(j);
   }));
   out.sort((a, b) => a.scenario - b.scenario || a.run - b.run);
-  return Response.json({ model, effort, runsPerScenario: runs, stoppedAtCap: spent > CAP_USD, summary: summarize(out), runs: out }, { headers: { "cache-control": "no-store" } });
+  return Response.json({ model, effort, runsPerScenario: runs, stoppedAtCap: spent > CAP_USD, summary: summarize(out, set), runs: out }, { headers: { "cache-control": "no-store" } });
 }

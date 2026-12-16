@@ -73,7 +73,7 @@ export function wizardAfterPick(text: string, pick: Pick | null): { shown: strin
 }
 
 /** Per scenario: how often the most common app and question set came up, and what failed. */
-export function summarize(runs: PickRun[]) {
+export function summarize(runs: PickRun[], set: { text: string; expect: string[] }[] = PICK_SCENARIOS) {
   const by = new Map<number, PickRun[]>();
   for (const r of runs) by.set(r.scenario, [...(by.get(r.scenario) ?? []), r]);
   const top = (xs: string[]) => {
@@ -84,7 +84,7 @@ export function summarize(runs: PickRun[]) {
   const scenarios = [...by].map(([i, rs]) => {
     const [app, appN] = top(rs.map((r) => r.shown));
     const [flow, flowN] = top(rs.map((r) => `${r.shown}:${r.asks.join(",")}`));
-    const s = PICK_SCENARIOS[i];
+    const s = set[i];
     return {
       i,
       text: s?.text,
@@ -117,3 +117,17 @@ export function summarize(runs: PickRun[]) {
     perScenario: scenarios,
   };
 }
+
+/** Daan's hair studio sentence, reworded the ways an owner might type it on a second or third try. */
+export const HAIR_VARIANTS: { text: string; expect: string[] }[] = [
+  "I have a hair studio where I need help with bookings and renting out 3 chairs",
+  "I have a hair studio and need help with bookings and renting out 3 chairs",
+  "Hair studio. I need help with bookings and with renting out my 3 chairs",
+  "I own a hair studio, I do bookings and I rent out 3 chairs to other stylists",
+  "hair studio, bookings + renting 3 chairs",
+  "I run a hair studio. Help me with client bookings and the 3 chairs I rent out",
+  "I have a hair salon where I need help with bookings and renting out 3 chairs",
+  "I have a hair studio where I need help with appointments and renting out three chairs",
+  "My hair studio needs online booking, and I rent out 3 chairs to stylists",
+  "I have a hair studio, need bookings and chair rental for 3 chairs",
+].map((text) => ({ text, expect: ["appointments", "chair_rental"] }));
