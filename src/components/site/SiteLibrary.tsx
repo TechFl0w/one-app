@@ -38,7 +38,9 @@ const COLORS: { key: keyof NonNullable<SiteStyle["colors"]>; label: string; them
   { key: "text", label: "Text", theme: "ink" },
   { key: "highlight", label: "Highlight", theme: "accentHover" },
 ];
-/** A colour picker needs some starting value when neither the style nor the theme sets one. */
+/** The app's own light colours (globals.css), shown when neither the style nor the theme sets one. */
+const APP_COLORS: Partial<Record<ThemeColor, string>> = { ink: "#18191a", ground: "#fafaf8" };
+/** A colour picker needs some starting value when nothing else sets one. */
 const PICKER_START = "#808080";
 
 const pagesLabel = (n: number) => (n === 1 ? "1 page" : `${n} pages`);
@@ -248,7 +250,7 @@ function StyleCard({ style, theme, save }: { style?: SiteStyle; theme?: Theme; s
               const v = draft.colors?.[c.key];
               return (
                 <label key={c.key} className="flex items-center gap-2 rounded-md border border-line px-2 py-1.5 text-[13px]">
-                  <input type="color" aria-label={`${c.label} colour`} value={v ?? theme?.colors?.[c.theme] ?? PICKER_START} onChange={(e) => setColor(c.key, e.target.value)} className="h-6 w-6 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0" />
+                  <input type="color" aria-label={`${c.label} colour`} value={v ?? theme?.colors?.[c.theme] ?? APP_COLORS[c.theme] ?? PICKER_START} onChange={(e) => setColor(c.key, e.target.value)} className="h-6 w-6 shrink-0 cursor-pointer rounded border-0 bg-transparent p-0" />
                   <span className="min-w-0">
                     <span className="block truncate">{c.label}</span>
                     <span className="num block text-[11px] text-muted">{v ?? "Theme"}</span>
