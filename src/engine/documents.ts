@@ -38,15 +38,20 @@ export interface DocLook {
   show: Required<NonNullable<DocumentStyle["show"]>>;
   payment?: string;
   footer?: string;
+  paper: NonNullable<DocumentStyle["paper"]>;
 }
 
-export function documentLook(bp: Pick<Blueprint, "documentStyle" | "theme" | "site">): DocLook {
+/** Letter in the US and Canada, A4 everywhere else. */
+export const defaultPaper = (currency?: string): DocLook["paper"] => (!currency || ["USD", "CAD"].includes(currency.toUpperCase()) ? "letter" : "a4");
+
+export function documentLook(bp: Pick<Blueprint, "documentStyle" | "theme" | "site"> & { business?: { currency?: string } }): DocLook {
   const s = bp.documentStyle ?? {};
   return {
     template: s.template ?? "classic",
     accent: s.accent ?? bp.site?.style?.colors?.brand ?? bp.theme?.colors?.accent ?? DEFAULT_DOCUMENT_ACCENT,
     font: s.font ?? bp.theme?.font ?? DEFAULT_DOCUMENT_FONT,
     logo: s.logo ?? "both",
+    paper: s.paper ?? defaultPaper(bp.business?.currency),
     show: { address: true, phone: true, email: true, website: true, taxNumber: true, clientContact: true, columns: "auto", ...s.show },
     ...(s.payment?.trim() ? { payment: s.payment.trim() } : {}),
     ...(s.footer?.trim() ? { footer: s.footer.trim() } : {}),

@@ -15,10 +15,11 @@ import { singular } from "@/lib/words";
 import { clampMove, clampSize, layoutOps } from "@/engine/editing";
 import { PageIcon } from "@/components/shell/Icon";
 import { useEdit } from "@/components/edit/EditProvider";
-import { EditButton, EditChrome } from "@/components/edit/EditChrome";
+import { EditChrome } from "@/components/edit/EditChrome";
 import { AddBlockDialog } from "@/components/edit/AddDialogs";
 import { BlockSettings } from "@/components/edit/BlockSettings";
-import { CommentButton, PageComments } from "./PageComments";
+import { PageComments } from "./PageComments";
+import { PageMoreMenu } from "./PageMoreMenu";
 
 /** Height of one grid row in px; must match the gap below for drag math. */
 export const ROW_HEIGHT = 92;
@@ -168,7 +169,7 @@ export function EditablePage({
       {/* A page that is one full-screen component owns its design: no app title, just Edit. */}
       {/* A record page's title is the record itself (its details block): just Edit here. */}
       {!editing && (isFullPageComponent(blocks) || page.recordOf) ? (
-        <div className="mb-2 flex justify-end gap-2"><CommentButton on={commenting} onClick={() => setCommenting((x) => !x)} /><EditButton /></div>
+        <div className="mb-2 flex justify-end gap-2"><PageMoreMenu commenting={commenting} onComment={() => setCommenting((x) => !x)} /></div>
       ) : (
       <div className="mb-5 flex items-center gap-2.5">
         <PageIcon name={page.icon} className="h-5 w-5 shrink-0 text-accent" />
@@ -190,8 +191,7 @@ export function EditablePage({
           <h1 className="min-w-0 flex-1 truncate text-[22px] font-semibold tracking-[-0.02em]">{page.label}</h1>
         )}
         {addTable && !commenting && <AddRecordButton big table={addTable.id} label={singular(addTable.label).toLowerCase()} />}
-        {!editing && <CommentButton on={commenting} onClick={() => setCommenting((x) => !x)} />}
-        <EditButton />
+        <PageMoreMenu commenting={commenting} onComment={() => setCommenting((x) => !x)} />
       </div>
       )}
       {editing && (

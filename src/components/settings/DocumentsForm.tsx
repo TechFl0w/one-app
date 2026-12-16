@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 import { Select } from "@/components/ui/Select";
 import { DocumentView, documentFontHref } from "@/components/documents/DocumentView";
 import { THEME_FONTS, type DocumentStyle } from "@/schema/blueprint";
-import { DEFAULT_DOCUMENT_ACCENT, DEFAULT_DOCUMENT_FONT, defaultDueDays, formatNumber, type DocLook, type DocView } from "@/engine/documents";
+import { DEFAULT_DOCUMENT_ACCENT, DEFAULT_DOCUMENT_FONT, defaultDueDays, defaultPaper, formatNumber, type DocLook, type DocView } from "@/engine/documents";
 import { ACCENT_PRESETS } from "@/theme/theme";
 import type { FormResult } from "@/app/b/[businessId]/settings-actions";
 import type { DocumentSettingsInput } from "@/app/b/[businessId]/document-actions";
@@ -87,9 +87,12 @@ export function DocumentsForm({ style, inherited, business, documents, save, upl
   const [logoMode, setLogoMode] = useState<LogoMode>(style?.logo ?? "both");
   const [show, setShow] = useState<Record<ShowKey, boolean>>({ address: true, phone: true, email: true, website: true, taxNumber: true, clientContact: true, ...Object.fromEntries(Object.entries(style?.show ?? {}).filter(([k]) => k !== "columns")) });
   const [columns, setColumns] = useState<Columns>(style?.show?.columns ?? "auto");
+  const standardPaper = defaultPaper(business.currency);
+  const [paper, setPaper] = useState<"letter" | "a4">(style?.paper ?? standardPaper);
   const [payment, setPayment] = useState(style?.payment ?? "");
   const [footer, setFooter] = useState(style?.footer ?? "");
   const [biz, setBiz] = useState({ address: business.address, phone: business.phone, email: business.email, website: business.website, taxNumber: business.taxNumber });
+  const [tax, setTax] = useState({ name: business.taxName ?? "", rate: business.taxRate !== undefined ? String(business.taxRate) : "" });
   const [logo, setLogo] = useState<Img | null>(business.logo);
   const [logoUrl, setLogoUrl] = useState<string | undefined>(business.logoUrl);
   const [docs, setDocs] = useState(documents.map((d) => ({ ...d, dueDays: defaultDueDays(d) })));
@@ -108,17 +111,20 @@ export function DocumentsForm({ style, inherited, business, documents, save, upl
     if (Object.keys(off).length || columns !== "auto") s.show = { ...off, ...(columns !== "auto" ? { columns } : {}) };
     if (payment.trim()) s.payment = payment.trim();
     if (footer.trim()) s.footer = footer.trim();
+    if (paper !== standardPaper) s.paper = paper;
     return Object.keys(s).length ? s : null;
   };
 
   const submit = () =>
     start(async () => {
-      setResult(await save({ style: build(), business: { ...biz, logo }, documents: docs.map(({ id, label, prefix, footer, notes, dueDays }) => ({ id, label, prefix, footer, notes, dueDays })) }));
+      const rate = tax.rate.trim() === "" ? null : Number(tax.rate.replace(",", ".").replace("%", ""));
+      if (rate !== null && (!Number.isFinite(rate) || rate < 0 || rate > 30)) { setResult({ ok: false, message: "Enter a sales tax rate between 0 and 30%, or leave it empty for none." }); return; }
+      setResult(await save({ style: build(), business: { ...biz, taxName: tax.name, taxRate: rate, logo }, documents: docs.map(({ id, label, prefix, footer, notes, dueDays }) => ({ id, label, prefix, footer, notes, dueDays })) }));
     });
 
   const reset = () => {
     setTemplate("classic"); setAccent(inherited.accent.toUpperCase()); setHexDraft(inherited.accent.toUpperCase()); setFont(inherited.font); setLogoMode("both");
-    setShow({ address: true, phone: true, email: true, website: true, taxNumber: true, clientContact: true }); setColumns("auto"); setPayment(""); setFooter("");
+    setShow({ address: true, phone: true, email: true, website: true, taxNumber: true, clientContact: true }); setColumns("auto"); setPayment(""); setFooter(""); setPaper(standardPaper);
   };
 
   const pickLogo = async (file: File) => {
@@ -144,11 +150,13 @@ export function DocumentsForm({ style, inherited, business, documents, save, upl
     font,
     logo: logoMode,
     show: { ...show, columns },
+    paper,
     ...(payment.trim() ? { payment: payment.trim() } : {}),
     ...(footer.trim() ? { footer: footer.trim() } : {}),
   };
   const previewDoc = docs.find((d) => d.id === previewId) ?? docs[0];
-  const sample = sampleDocument(previewDoc, business, biz, look, logo ? logoUrl : undefined);
+  const previewRate = Number(tax.rate.replace(",", ".").replace("%", ""));
+  const sample = sampleDocument(previewDoc, { ...business, taxName: tax.name.trim() || undefined, taxRate: tax.rate.trim() && Number.isFinite(previewRate) && previewRate > 0 && previewRate <= 30 ? previewRate : undefined }, biz, look, logo ? logoUrl : undefined);
   const fontHref = documentFontHref(font);
   const fontOptions = THEME_FONTS.map((f) => ({ value: f, label: f === DEFAULT_DOCUMENT_FONT ? `${f} (standard)` : f }));
   const setDoc = (id: string, patch: Partial<(typeof docs)[number]>) => setDocs((all) => all.map((d) => (d.id === id ? { ...d, ...patch } : d)));
@@ -227,6 +235,9 @@ export function DocumentsForm({ style, inherited, business, documents, save, upl
           <Row title="Quantity and rate" hint="Columns for each line. Automatic hides them when every line is just one of something.">
             <Segmented label="Quantity and rate columns" value={columns} onChange={setColumns} options={[{ value: "auto", label: "Automatic" }, { value: "always", label: "Always" }, { value: "never", label: "Never" }]} />
           </Row>
+          <Row title="Paper size" hint="How the page looks on screen and when you or your client print it.">
+            <Segmented label="Paper size" value={paper} onChange={setPaper} options={[{ value: "letter", label: "Letter (US, Canada)" }, { value: "a4", label: "A4" }]} />
+          </Row>
         </section>
 
         <section className="card divide-y divide-line-soft">
@@ -239,6 +250,15 @@ export function DocumentsForm({ style, inherited, business, documents, save, upl
             </div>
           </Row>
           <Row title="Website"><input className="input" value={biz.website} maxLength={200} onChange={(e) => setBiz({ ...biz, website: e.target.value })} placeholder="yourshop.com" /></Row>
+          <Row title="Sales tax" hint="New quotes and invoices start with this rate. You can still change it on each one. Leave the rate empty if you don’t charge tax.">
+            <div className="grid gap-2 @lg/form:grid-cols-[1fr_140px]">
+              <input className="input" value={tax.name} maxLength={20} onChange={(e) => setTax({ ...tax, name: e.target.value })} placeholder="GST, HST, VAT" aria-label="Tax name" />
+              <div className="relative">
+                <input className="input pr-8" inputMode="decimal" value={tax.rate} maxLength={6} onChange={(e) => setTax({ ...tax, rate: e.target.value })} placeholder="5" aria-label="Tax rate in percent" />
+                <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted">%</span>
+              </div>
+            </div>
+          </Row>
           <Row title="Tax number" hint="Your GST/HST, VAT or other sales-tax registration."><input className="input" value={biz.taxNumber} maxLength={60} onChange={(e) => setBiz({ ...biz, taxNumber: e.target.value })} placeholder="GST/HST 123456789 RT0001" /></Row>
         </section>
 

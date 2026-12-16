@@ -11,6 +11,7 @@ import { documentFor, invoiceWork } from "@/engine/documents";
 import { searchEverything } from "@/engine/search";
 import { supabaseStore } from "@/server/store";
 import { tenantDb } from "@/lib/supabase/tenant";
+import { requestOrigin } from "@/server/requestOrigin";
 import { availableSlots, bookSlot, type ExternalBusy } from "@/booking/service";
 import { localLabel } from "@/engine/dates";
 import type { Blueprint } from "@/schema/blueprint";
@@ -94,7 +95,7 @@ export async function sandboxFileUrl(businessId: string, path: string) {
 
 /** Quotes and invoices: send to the customer, get the customer link, invoice an accepted quote. */
 export async function sandboxSendDocument(businessId: string, table: string, id: string) {
-  return bridged(async () => sendDocument(await createClient(), businessId, table, id));
+  return bridged(async () => sendDocument(await createClient(), businessId, table, id, { base: await requestOrigin() }));
 }
 export async function sandboxDocumentLink(businessId: string, table: string, id: string) {
   return bridged(async () => {
@@ -103,7 +104,7 @@ export async function sandboxDocumentLink(businessId: string, table: string, id:
     const def = documentFor(bp, table);
     if (!def) throw new Error("This isn’t a quote or invoice.");
     await getRecord(supabase, businessId, table, id, bp); // the caller can see it
-    return documentUrl(await ensureDocumentLink(tenantDb(businessId), businessId, def.id, id));
+    return documentUrl(await ensureDocumentLink(tenantDb(businessId), businessId, def.id, id), await requestOrigin());
   });
 }
 export async function sandboxInvoiceFromQuote(businessId: string, table: string, id: string, depositPercent?: number) {

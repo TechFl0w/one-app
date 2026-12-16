@@ -157,7 +157,7 @@ export async function BlockView({ block, env, fullPage = false }: { block: Block
           )}
           {/* The paper on a desk: it keeps its own margins in any width, light or dark. */}
           <div className="doc-print-host min-h-0 flex-1 overflow-y-auto rounded-md bg-rail p-2 sm:p-4">
-            <DocumentView doc={view} className="mx-auto max-w-[880px] rounded-md shadow-[0_1px_3px_rgba(0,0,0,0.08),0_0_0_1px_rgba(0,0,0,0.04)]" />
+            <DocumentView doc={view} className="mx-auto rounded-md shadow-[0_1px_3px_rgba(0,0,0,0.08),0_0_0_1px_rgba(0,0,0,0.04)]" />
             {env.documentSettingsHref && (
               <p className="no-print mt-3 text-center text-xs text-muted">
                 Change the layout, colours and wording of your {view.label.toLowerCase()}s in{" "}

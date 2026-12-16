@@ -17,6 +17,9 @@ const Input = z.strictObject({
     email: z.union([z.literal(""), z.email().max(254)]),
     website: z.string().max(200),
     taxNumber: z.string().max(60),
+    /** Sales tax new quotes and invoices start with; null = none. */
+    taxName: z.string().max(20).optional(),
+    taxRate: z.number().min(0, "The tax rate can’t be below 0%.").max(30, "The tax rate can be 30% at most.").nullable().optional(),
     logo: z.strictObject({ path: z.string().min(1).max(500), name: z.string().max(255) }).nullable().optional(),
   }),
   documents: z
@@ -54,6 +57,17 @@ export async function saveDocumentSettings(businessId: string, input: DocumentSe
       if (v === old) continue;
       if (v) set[key] = v;
       else clear.push(key);
+    }
+    if (business.taxName !== undefined) {
+      const v = business.taxName.trim();
+      if (v !== (bp.business.taxName ?? "")) {
+        if (v) set.taxName = v;
+        else clear.push("taxName");
+      }
+    }
+    if (business.taxRate !== undefined && (business.taxRate ?? undefined) !== bp.business.taxRate) {
+      if (business.taxRate !== null) set.taxRate = Math.round(business.taxRate * 1000) / 1000;
+      else clear.push("taxRate");
     }
     if (business.logo !== undefined && business.logo?.path !== bp.business.logo?.path) {
       if (business.logo) set.logo = business.logo;

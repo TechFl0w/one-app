@@ -775,6 +775,8 @@ export const DocumentStyle = z.strictObject({
   payment: z.string().max(1000).optional(),
   /** One line at the very bottom of every page. */
   footer: z.string().max(300).optional(),
+  /** Paper size on screen and in print. Unset: Letter for US and Canadian dollars, A4 elsewhere. */
+  paper: z.enum(["letter", "a4"]).optional(),
 });
 export type DocumentStyle = z.infer<typeof DocumentStyle>;
 

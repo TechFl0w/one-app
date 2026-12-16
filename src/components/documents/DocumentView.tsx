@@ -67,8 +67,15 @@ const LABEL = "text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#8A
  * the dates, the scope of work, lines (grouped when they have groups), totals, how to pay, notes and
  * the small print. `audience: "client"` leaves out the owner's own markers (Draft, Sent).
  */
+/** Page sizes: width on screen at 96 dpi, height as a share of the width, and the print size. */
+const PAPER = {
+  letter: { width: 816, ratio: `${(11 / 8.5) * 100}%`, css: "letter" },
+  a4: { width: 794, ratio: `${(297 / 210) * 100}%`, css: "A4" },
+} as const;
+
 export function DocumentView({ doc, className = "", audience = "owner" }: { doc: DocView; className?: string; audience?: "owner" | "client" }) {
   const look = doc.look;
+  const paper = look.paper;
   const b = doc.business;
   const money = moneyIn(b.currency);
   const s = STATE[doc.state];
@@ -91,7 +98,11 @@ export function DocumentView({ doc, className = "", audience = "owner" }: { doc:
   const pad = minimal ? "" : "px-3";
 
   return (
-    <article className={`doc-paper @container overflow-hidden bg-white text-[#18191A] ${className}`} style={{ fontFamily: font } as CSSProperties}>
+    <article className={`doc-paper @container grid overflow-hidden bg-white text-[#18191A] ${className}`} style={{ fontFamily: font, maxWidth: PAPER[paper].width } as CSSProperties}>
+      {/* Print on the real page size; on screen the sheet keeps the page's shape (longer when the content is). */}
+      <style>{`@page { size: ${PAPER[paper].css}; margin: 12mm; }`}</style>
+      <div aria-hidden className="doc-sheet [grid-area:1/1]" style={{ paddingTop: PAPER[paper].ratio }} />
+      <div className="flex min-w-0 flex-col [grid-area:1/1]">
       {look.template === "classic" && <div aria-hidden className="doc-ink h-1.5" style={{ background: accent }} />}
 
       <header
@@ -129,7 +140,7 @@ export function DocumentView({ doc, className = "", audience = "owner" }: { doc:
         </div>
       </header>
 
-      <div className="px-6 pb-8 @xl:px-10 @xl:pb-10">
+      <div className="flex flex-1 flex-col px-6 pb-8 @xl:px-10 @xl:pb-10">
         <section className="grid gap-6 py-6 @lg:grid-cols-2 @3xl:grid-cols-[1.3fr_1fr_1fr]">
           <div className="min-w-0">
             <p className={LABEL}>{quote ? "Prepared for" : "Bill to"}</p>
@@ -277,7 +288,8 @@ export function DocumentView({ doc, className = "", audience = "owner" }: { doc:
           </section>
         )}
 
-        {look.footer && <p className="mt-10 text-center text-[11.5px] text-[#8A877F]">{look.footer}</p>}
+        {look.footer && <p className="mt-auto pt-10 text-center text-[11.5px] text-[#8A877F]">{look.footer}</p>}
+      </div>
       </div>
     </article>
   );
