@@ -124,7 +124,9 @@ export function pageFingerprint(bp: Blueprint, key: PageKey): number {
   const site = bp.site;
   const place = site ? placeOf(site, key) : null;
   if (!site || !place) return 0;
-  const text = stable([place, componentsOn(bp, place.sections).map((c) => [c.id, c.source, c.library ?? null]), site.style ?? null, bp.theme ?? null]);
+  const look = [place, componentsOn(bp, place.sections).map((c) => [c.id, c.source, c.library ?? null]), site.style ?? null, bp.theme ?? null];
+  // The template changes how every page looks (left out when unset, so older fingerprints still match).
+  const text = stable(site.template ? [...look, site.template] : look);
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
@@ -166,6 +168,7 @@ export function draftOtherChanges(bp: Blueprint): string[] {
   const out: string[] = [];
   if (!same(d.site.style, bp.site.style)) out.push("The site’s style (colours, fonts, corners)");
   if (d.theme && !same(d.theme, bp.theme)) out.push("The booking page and website look");
+  if ((d.site.template ?? "fresh") !== (bp.site.template ?? "fresh")) out.push("The website template (how every page is laid out)");
   if (!same(d.site.contact, bp.site.contact)) out.push("Where the contact form’s messages go");
   return out;
 }

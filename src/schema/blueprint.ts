@@ -861,6 +861,9 @@ export const SiteStyle = z.strictObject({
 });
 export type SiteStyle = z.infer<typeof SiteStyle>;
 
+/** Website templates (see engine/siteTemplates): the layouts the built-in parts can take. */
+export const SITE_TEMPLATE_IDS = ["fresh", "studio", "classic", "editorial", "bold"] as const;
+
 /** The website without its draft: what visitors see (and what a draft holds). */
 export const SiteContent = z.strictObject({
   enabled: z.boolean(),
@@ -870,6 +873,8 @@ export const SiteContent = z.strictObject({
   sections: z.array(SiteSection).max(24),
   /** Tailor Waves' top bar and footer around the sections; "none" when a custom section brings its own. */
   chrome: z.enum(["standard", "none"]).optional(),
+  /** The website template: how the built-in parts are laid out (top bar, opening, lists, headings). Unset: "fresh". */
+  template: z.enum(SITE_TEMPLATE_IDS).optional(),
   /** The home page's link-preview picture. */
   image: SiteImage.optional(),
   /** The browser-tab icon (favicon) of the website, landing pages and booking page; else the logo, else a letter. */
