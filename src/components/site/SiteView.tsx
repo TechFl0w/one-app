@@ -9,6 +9,7 @@ import { SiteFrame } from "./SiteFrame";
 import { photoAlt } from "@/engine/seo";
 import type { PickedElement } from "@/sandbox/protocol";
 import { marketingConsentField } from "@/integrations/consent";
+import { themeFontsHref, themeVars } from "@/theme/theme";
 
 const DAYS: [keyof WeeklyHours, string][] = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
 const hm = (s: string) => {
@@ -275,8 +276,14 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
     }
   };
 
+  // The site wears its own theme wherever it shows, the app's editor included (the app itself keeps
+  // Tailor Waves' look, so the theme can't come from the page around it).
+  const vars: Record<string, string> = themeVars(bp.theme);
+  if (vars["--font-body"] && !vars["--font-heading"]) vars["--font-heading"] = vars["--font-body"];
+  const fonts = themeFontsHref(bp.theme);
   return (
-    <div className="min-h-screen bg-ground text-ink">
+    <div className="min-h-screen bg-ground text-ink" style={{ ...vars, ...(vars["--font-body"] ? { fontFamily: "var(--font-body)" } : {}) } as React.CSSProperties}>
+      {fonts && <link rel="stylesheet" href={fonts} />}
       {!bare && (
       <nav data-site-section="nav" className="sticky top-0 z-30 border-b border-line bg-ground/90 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-2.5 px-4 sm:px-6">
