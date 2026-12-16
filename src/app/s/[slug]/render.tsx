@@ -12,11 +12,13 @@ import { demoBlueprint, demoRecords } from "@/demo/salon";
 import { memoryBackend } from "@/agent/memoryBackend";
 import { stockPhotoUrls } from "@/engine/siteStock";
 import { defaultSite, newLandingPage, offerState, siteCode, siteCurrency, sitePhotoPaths, tagline } from "@/engine/site";
-import { countVisit, submitContact } from "./actions";
+import { countVisit, previewContact, submitContact } from "./actions";
 import { siteSnapshots } from "@/server/siteSnapshots";
 import { tenantDb } from "@/lib/supabase/tenant";
 import type { Blueprint, SiteSection } from "@/schema/blueprint";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { SITE_PREVIEW_COOKIE } from "@/server/sitePreview";
+import { SitePreviewBar } from "@/components/site/SitePreviewBar";
 import { siteUrls } from "@/engine/siteAddress";
 import { siteJsonLd } from "@/engine/seo";
 
@@ -30,9 +32,11 @@ export async function loadSite(slug: string) {
     // …and one whose offer is over, to show what visitors see after the end date.
     const ended = { ...newLandingPage({ ...base, site: { ...site, pages: [offer] } }, { title: "Summer pedicure special", offer: "Pedicures $35 all August.", slug: "summer-special" }), endsOn: "2026-08-31" };
     const bp: Blueprint = { ...base, site: { ...site, pages: [offer, ended] } };
-    return { blueprint: bp, businessId: "", slug, bookingOn: true, urls: siteUrls(slug, { appUrl: appUrl() }), backend: memoryBackend({ blueprint: bp, records: demoRecords() }).backend, demo: true };
+    return { blueprint: bp, businessId: "", slug, preview: false, bookingOn: true, urls: siteUrls(slug, { appUrl: appUrl() }), backend: memoryBackend({ blueprint: bp, records: demoRecords() }).backend, demo: true };
   }
-  const s = await publicSite(slug);
+  // A hidden website's private preview link leaves its key in a cookie for this site's pages (proxy.ts).
+  const previewKey = (await cookies()).get(SITE_PREVIEW_COOKIE)?.value;
+  const s = await publicSite(slug, { previewKey });
   return s ? { ...s, demo: false } : null;
 }
 
@@ -72,7 +76,7 @@ export async function siteMetadata(slug: string, pageSlug?: string): Promise<Met
     icons: { icon: appUrl() ? siteIconUrl(appUrl(), slug, bp.version) : `/s/${slug}/icon` },
     title: page ? `${ended ? "Offer ended" : page.title} · ${b.name}` : title,
     description,
-    ...(page?.noindex || ended ? { robots: { index: false, follow: false } } : {}),
+    ...(page?.noindex || ended || s.preview ? { robots: { index: false, follow: false } } : {}),
     ...(/^https?:/.test(url) ? { alternates: { canonical: url } } : {}),
     openGraph: { title, description, siteName: b.name, type: "website", ...(/^https?:/.test(url) ? { url } : {}), ...(image ? { images: [{ url: image, width: 1200, height: 630 }] } : {}) },
     twitter: { card: image ? "summary_large_image" : "summary", title, description, ...(image ? { images: [image] } : {}) },
@@ -121,21 +125,23 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
       {sectionFonts.map((f) => <link key={f} rel="stylesheet" href={`https://fonts.googleapis.com/css2?family=${f.replace(/ /g, "+")}:wght@400;500;600;700&display=swap`} />)}
       {Object.keys(vars).length > 0 && <style>{`:root{${cssDeclarations(vars)}}`}</style>}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
+      {s.preview && <SitePreviewBar />}
       <SiteView
         bp={bp}
         sections={sections}
         catalog={cat}
         photos={photos}
         bookHref={s.bookingOn ? `/book/${slug}` : null}
-        contact={site.contact ? submitContact.bind(null, slug) : null}
+        contact={site.contact ? (s.preview ? previewContact : submitContact.bind(null, slug)) : null}
         currency={currency}
         code={siteCode(bp, sections)}
         snapshots={snapshots}
         {...(page ? { chrome: ended ? "standard" : (page.chrome ?? "standard"), pageId: page.id, homeHref: (await onSiteHost()) ? s.urls.home : `/s/${slug}` } : {})}
       />
-      {!s.demo && <SiteTracking tracking={site.tracking} />}
-      <VisitCounter pageId={page?.id ?? "home"} count={countVisit.bind(null, slug)} />
-      <ClickTracker slug={slug} pageId={page?.id ?? "home"} />
+      {/* A preview isn't a visit: no ad pixels, visit counts or click counts. */}
+      {!s.demo && !s.preview && <SiteTracking tracking={site.tracking} />}
+      {!s.preview && <VisitCounter pageId={page?.id ?? "home"} count={countVisit.bind(null, slug)} />}
+      {!s.preview && <ClickTracker slug={slug} pageId={page?.id ?? "home"} />}
     </>
   );
 }

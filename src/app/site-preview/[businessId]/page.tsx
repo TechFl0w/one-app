@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import Link from "next/link";
+import { revalidatePath } from "next/cache";
 import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
 import { catalog as loadCatalog } from "@/booking/service";
@@ -10,6 +12,9 @@ import { siteCode, siteCurrency, sitePhotoPaths } from "@/engine/site";
 import { draftBlueprint } from "@/engine/siteDraft";
 import { SiteView } from "@/components/site/SiteView";
 import { PreviewLinks } from "@/components/site/SitePreview";
+import { SitePreviewBar } from "@/components/site/SitePreviewBar";
+import { CopyButton } from "@/components/booking/ShareBookingLink";
+import { sitePreviewUrl } from "@/server/sitePreview";
 
 export const metadata: Metadata = { title: "Website preview", robots: { index: false, follow: false } };
 
@@ -17,6 +22,8 @@ export const metadata: Metadata = { title: "Website preview", robots: { index: f
  * Website › Preview, inside its frame: one page of the website as visitors will see it, from the
  * draft (?v=draft, the default) or as it is live (?v=live). A whole page of its own, so phone
  * width shows the phone layout. Only people who can open the business see it; nothing on it is saved.
+ * With ?full=1 it is the owner's full-page preview in a tab of its own (Website › Preview for a
+ * hidden site): a strip on top says it isn't published, with the share link and Publish.
  */
 export default async function SitePreviewPage({ params, searchParams }: { params: Promise<{ businessId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { businessId } = await params;
@@ -30,16 +37,50 @@ export default async function SitePreviewPage({ params, searchParams }: { params
   const lp = pageId ? site.pages?.find((p) => p.id === pageId) : undefined;
   const booking = await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null);
   const pages = (site.pages ?? []).map((p) => ({ id: p.id, slug: p.slug }));
+  const full = sp.full === "1";
+  // Only owners and admins have a booking page here, so only they get the share link and Publish.
+  const shareUrl = booking ? sitePreviewUrl(booking.slug, businessId) : null;
+  async function publish() {
+    "use server";
+    const { createClient } = await import("@/lib/supabase/server");
+    const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
+    const db = await createClient();
+    const bp = await getCurrentBlueprint(db, businessId);
+    if (bp.site && !bp.site.enabled)
+      await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: "Publish the website", ops: [{ op: "setSite", site: { ...bp.site, enabled: true } }] });
+    revalidatePath(`/b/${businessId}`, "layout");
+    redirect(`/b/${businessId}/website`);
+  }
+  const bar = !full ? null : which === "draft" ? (
+    <SitePreviewBar note="These are your draft changes. Visitors don’t see them until you publish the draft.">
+      <Link href={`/b/${businessId}/website`} className="btn-ghost px-3 py-1.5">Back to editing</Link>
+    </SitePreviewBar>
+  ) : !blueprint.site?.enabled ? (
+    <SitePreviewBar note="Only you can see it here. Send the preview link to show someone before you publish.">
+      <Link href={`/b/${businessId}/website`} className="btn-ghost px-3 py-1.5">Back to editing</Link>
+      {shareUrl && <CopyButton text={shareUrl} label="Copy preview link" />}
+      {booking && (
+        <form action={publish}>
+          <button className="btn-primary px-3 py-1.5">Publish</button>
+        </form>
+      )}
+    </SitePreviewBar>
+  ) : null;
   if (pageId && !lp)
     return (
-      <PreviewLinks which={which} slug={booking?.slug ?? ""} pages={pages}>
-        <p className="p-10 text-center text-sm text-muted">{which === "live" ? "This page isn’t on the live site yet. It goes live when you publish." : "This page isn’t in this version of the website."}</p>
-      </PreviewLinks>
+      <>
+        {bar}
+        <PreviewLinks which={which} slug={booking?.slug ?? ""} pages={pages}>
+          <p className="p-10 text-center text-sm text-muted">{which === "live" ? "This page isn’t on the live site yet. It goes live when you publish." : "This page isn’t in this version of the website."}</p>
+        </PreviewLinks>
+      </>
     );
   const cat = bp.scheduling ? await loadCatalog(bp, supabaseOwnerBackend(supabase, businessId)).catch(() => null) : null;
   const photos = await signPhotos(businessId, sitePhotoPaths(bp, cat));
   const sections = lp ? lp.sections : site.sections;
   return (
+    <>
+    {bar}
     <PreviewLinks which={which} slug={booking?.slug ?? ""} pages={pages}>
       <SiteView
         bp={forBrowser(bp)}
@@ -53,5 +94,6 @@ export default async function SitePreviewPage({ params, searchParams }: { params
         {...(lp ? { chrome: lp.chrome ?? "standard", pageId: lp.id, homeHref: "#preview-home" } : {})}
       />
     </PreviewLinks>
+    </>
   );
 }

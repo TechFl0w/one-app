@@ -26,7 +26,11 @@ export function PreviewLinks({ which, slug, pages, children }: { which: "draft" 
     window.parent?.postMessage({ type: MSG, page: current }, window.location.origin);
   }, [current]);
   const open = (id: string) => {
-    const q = new URLSearchParams({ v: which, ...(id ? { page: id } : {}) });
+    // Keep the rest of the address (full=1 for the full-page preview) as pages change.
+    const q = new URLSearchParams(sp.toString());
+    q.set("v", which);
+    if (id) q.set("page", id);
+    else q.delete("page");
     router.push(`${path}?${q}`);
     window.scrollTo(0, 0);
   };
@@ -113,7 +117,7 @@ export function SitePreview({ businessId, pages, initialPage, hasDraft, changed,
     setSrc(frameSrc(businessId, w, id));
   };
   // The page showing (a link inside the frame may have opened another), for the new tab.
-  const href = frameSrc(businessId, which, page);
+  const href = `${frameSrc(businessId, which, page)}&full=1`;
   const seg = (on: boolean) => `inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 ${on ? "bg-card text-ink shadow-[0_0_0_1px_var(--line)]" : "text-muted hover:text-ink"}`;
   return (
     <div className="space-y-3">

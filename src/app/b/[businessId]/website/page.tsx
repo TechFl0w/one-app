@@ -31,6 +31,7 @@ import { oneAppUrls, siteDomainState, siteUrlsFor } from "@/server/siteDomain";
 import { SiteDomainSettings } from "@/components/site/SiteDomainSettings";
 import { connectDomain, disconnectDomain, saveSiteIcon, stopForwarding } from "./actions";
 import { SiteIconSettings } from "@/components/site/SiteIconSettings";
+import { sitePreviewUrl } from "@/server/sitePreview";
 
 /** Website settings, one card at a time (?sub=). Old links (?view=domain|tracking|details) land on the same card. */
 const SETTINGS = [
@@ -202,6 +203,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   }
 
   // The page being looked at: its own address in the header.
+  const previewUrl = page && site && !site.enabled ? sitePreviewUrl(page.slug, businessId) : null;
   const liveUrl = urls ? (editing && site?.pages?.some((p) => p.id === editing.id) ? urls.landing(editing.slug) : urls.home) : null;
   const pageHref = (id: string, m = mode) => `${base}?${new URLSearchParams({ ...(m === "sections" ? { view: "sections" } : {}), ...(id ? { page: id } : {}) })}`.replace(/\?$/, "");
 
@@ -236,12 +238,17 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
         </div>
         {page && site && liveUrl && (
           <form action={save} className="flex flex-wrap items-center gap-2">
-            <CopyButton key={liveUrl} text={liveUrl} label="Copy link" />
+            {site.enabled ? (
+              <CopyButton key={liveUrl} text={liveUrl} label="Copy link" />
+            ) : (
+              // Hidden: the public address shows nothing yet, so the link to share is the private preview link.
+              previewUrl && <CopyButton key={previewUrl} text={previewUrl} label="Copy preview link" />
+            )}
             {site.enabled ? (
               <a className="btn-ghost px-3 py-2" href={liveUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" /> Open</a>
             ) : (
-              // A hidden site isn't public yet: show the owner the preview instead of a page visitors can't see.
-              <Link className="btn-ghost px-3 py-2" href={`${base}?view=preview${editing ? `&page=${editing.id}` : ""}`} title="Your website is hidden. Publish it to open it at its public address."><Eye className="h-4 w-4" /> Preview</Link>
+              // A hidden site isn't public yet: open the whole site full-page as a preview instead.
+              <a className="btn-ghost px-3 py-2" href={`/site-preview/${businessId}?v=live&full=1${editing && site.pages?.some((p) => p.id === editing.id) ? `&page=${editing.id}` : ""}`} target="_blank" rel="noopener noreferrer" title="Your website isn’t published yet. This opens a preview only you can see."><Eye className="h-4 w-4" /> Preview</a>
             )}
             {site.enabled ? (
               <button className="btn-ghost px-3 py-2" name="intent" value="unpublish" title="Hides the whole website, landing pages too, until you publish it again">Hide</button>

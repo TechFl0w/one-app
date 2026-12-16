@@ -9,6 +9,11 @@ import { countSiteEvent } from "@/server/siteStats";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { LIMITS, publicAllowed } from "@/server/rateLimit";
 
+/** In a hidden website's preview the form shows but sends nothing: the site isn't open to visitors yet. */
+export async function previewContact(): Promise<{ ok?: boolean; message?: string }> {
+  return { ok: true, message: "This is a preview, so nothing was sent. The form works once the website is published." };
+}
+
 /** The website's contact form: adds the person to the business (a lead or client record). */
 export async function submitContact(slug: string, _prev: { ok?: boolean; message?: string }, form: FormData): Promise<{ ok?: boolean; message?: string }> {
   if (String(form.get("website") ?? "")) return { ok: true, message: "Thanks — we’ll be in touch." }; // honeypot
