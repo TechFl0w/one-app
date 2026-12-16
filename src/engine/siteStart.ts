@@ -1,5 +1,5 @@
 import { contactTarget, tagline } from "@/engine/site";
-import { ctaSection, pointsSection, stockGallery, stockImage, stockSetFor, stepsSection } from "@/engine/siteStock";
+import { areaSection, ctaSection, faqSection, offerSection, pointsSection, reasonsSection, stockGallery, stockImage, stockSetFor, stepsSection } from "@/engine/siteStock";
 import type { Blueprint, Site, SiteSection, Theme } from "@/schema/blueprint";
 import { accentSet } from "@/theme/theme";
 
@@ -14,12 +14,15 @@ export type SiteKind = (typeof SITE_KINDS)[number]["id"];
 /** The parts a new website can start with, in the order they sit on the page. */
 export const SITE_PARTS = [
   { id: "about", label: "About", hint: "Your story, in your words" },
-  { id: "services", label: "Services and prices", hint: "Read from the app, always up to date" },
-  { id: "highlights", label: "What to expect", hint: "Three short points about your work" },
+  { id: "services", label: "Services", hint: "What you do, ready to change on the page" },
+  { id: "reasons", label: "Common reasons people visit", hint: "What people come to you for" },
+  { id: "highlights", label: "Why choose us", hint: "Three short points about your work" },
   { id: "team", label: "Team", hint: "Read from the app" },
   { id: "photos", label: "Photos", hint: "Yours, or stock photos until you add them" },
   { id: "steps", label: "How it works", hint: "Three simple steps to get started" },
+  { id: "area", label: "Where we work", hint: "The area you cover, from your address" },
   { id: "hours", label: "Hours and directions", hint: "Opening hours and a map link" },
+  { id: "faq", label: "Questions and answers", hint: "Common questions, answered in general words" },
   { id: "cta", label: "Closing button", hint: "A last nudge to book or get in touch" },
   { id: "contact", label: "Contact form", hint: "Messages come into the app" },
 ] as const;
@@ -50,17 +53,36 @@ export function styleTheme(id: SiteStyleId, current: Theme | undefined): Theme {
 export function availableParts(bp: Blueprint): Record<SitePart, boolean> {
   const sc = !!bp.scheduling;
   const contact = !!contactTarget(bp);
-  return { about: true, services: sc, highlights: true, team: sc, photos: true, steps: true, hours: sc || !!bp.business.address, cta: sc || contact || !!bp.business.phone, contact };
+  const set = stockSetFor(bp);
+  return {
+    about: true,
+    services: sc || !!set.services?.length,
+    reasons: !!reasonsSection(set, bp),
+    highlights: true,
+    team: sc,
+    photos: true,
+    steps: true,
+    area: !!set.area,
+    hours: sc || !!bp.business.address,
+    faq: !!set.faq?.length,
+    cta: sc || contact || !!bp.business.phone,
+    contact,
+  };
 }
 
-/** Where the parts sit under a template's order: points and photos after About, steps before hours, the closing button above the form. */
+/**
+ * Where the parts sit under a template's order: reasons after services, points and photos after
+ * About, steps and the area before hours, questions and the closing button above the form.
+ */
 export function pageOrder(order: readonly SitePart[]): SitePart[] {
   const out: SitePart[] = [];
+  const add = (...xs: SitePart[]) => out.push(...xs.filter((x) => !out.includes(x)));
   for (const p of order) {
-    if ((p === "hours" || p === "contact") && !out.includes("steps")) out.push("steps");
-    if (p === "contact" && !out.includes("cta")) out.push("cta");
-    if (!out.includes(p)) out.push(p);
-    if (p === "about") out.push(...(["highlights", "photos"] as const).filter((x) => !out.includes(x)));
+    if (p === "hours" || p === "contact") add("steps", "area");
+    if (p === "contact") add("faq", "cta");
+    add(p);
+    if (p === "services") add("reasons");
+    if (p === "about") add("highlights", "photos");
   }
   for (const p of SITE_PARTS) if (!out.includes(p.id)) out.push(p.id);
   return out;
@@ -73,9 +95,9 @@ export function siteCta(bp: Blueprint, kind: SiteKind, hasContact: boolean): "bo
 
 /** The parts ticked to start with for a kind of website (only ones that can work). */
 export const DEFAULT_PARTS: Record<SiteKind, SitePart[]> = {
-  bookings: ["about", "services", "highlights", "team", "photos", "steps", "hours", "cta", "contact"],
-  creator: ["about", "highlights", "photos", "steps", "cta", "contact"],
-  shop: ["about", "services", "highlights", "photos", "steps", "hours", "cta", "contact"],
+  bookings: ["about", "services", "reasons", "highlights", "team", "photos", "steps", "area", "hours", "faq", "cta", "contact"],
+  creator: ["about", "highlights", "photos", "steps", "faq", "cta", "contact"],
+  shop: ["about", "services", "reasons", "highlights", "photos", "steps", "area", "hours", "faq", "cta", "contact"],
 };
 export function defaultParts(bp: Blueprint, kind: SiteKind): SitePart[] {
   const ok = availableParts(bp);
@@ -101,6 +123,15 @@ export const PART_TITLES: Record<LivePart, (kind: SiteKind, bp: Pick<Blueprint, 
 export function partSection(bp: Blueprint, kind: SiteKind, part: SitePart, o: { about: string; cta: "book" | "contact" | "call" | undefined; photos?: { path: string; name: string }[] }): SiteSection | null {
   const set = stockSetFor(bp);
   switch (part) {
+    case "services":
+      // Booked services come live from the app; otherwise what the business does, as cards.
+      return bp.scheduling ? { id: "sec_services", type: "services", title: PART_TITLES.services(kind, bp) } : offerSection(set);
+    case "reasons":
+      return reasonsSection(set, bp);
+    case "area":
+      return areaSection(set, bp);
+    case "faq":
+      return faqSection(set);
     case "about":
       return { id: "sec_about", type: "about", title: PART_TITLES.about(kind, bp), text: o.about, image: stockImage(set.about) };
     case "highlights":

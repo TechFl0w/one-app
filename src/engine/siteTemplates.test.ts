@@ -62,11 +62,12 @@ describe("building the website", () => {
     expect(about && "text" in about && about.text).toContain("cut, colour and blow-dry, and more");
     expect(site.contact).toBeDefined();
   });
-  it("leaves out parts with nothing behind them, and puts photos after the About text", () => {
+  it("leaves out parts with nothing behind them, lists a trade's services without bookings, and puts photos after the About text", () => {
     const bp = contractor();
     const photo = (n: number) => ({ path: `${"b".repeat(8)}/site/${n}/p.jpg`, name: "p.jpg" });
     const site = buildSite(bp, choice(bp, { kind: "shop", parts: ["about", "services", "team", "contact"], gallery: [photo(1), photo(2)], cover: photo(3), words: startWords(bp, "shop") }));
-    expect(site.sections.map((s) => s.type)).toEqual(["hero", "about", "gallery", "contact"]);
+    expect(site.sections.map((s) => s.type)).toEqual(["hero", "features", "about", "gallery", "contact"]);
+    expect(site.sections[1]).toMatchObject({ id: "sec_offer", title: "Our services" });
     expect(site.sections[0]).toMatchObject({ image: photo(3), cta: "contact" });
     expect(site.image).toEqual(photo(3));
   });

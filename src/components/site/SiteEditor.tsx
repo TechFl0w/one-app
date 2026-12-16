@@ -13,6 +13,7 @@ const ADD: { type: string; label: string; make: (id: string) => SiteSection }[] 
   { type: "about", label: "About us", make: (id) => ({ id, type: "about", title: "About us", text: "" }) },
   { type: "points", label: "Points side by side (what to expect)", make: (id) => ({ id, type: "features", title: "What to expect", items: [blank(), blank(), blank()] }) },
   { type: "steps", label: "Steps (how it works)", make: (id) => ({ id, type: "features", title: "How it works", numbered: true, items: [blank(), blank(), blank()] }) },
+  { type: "faq", label: "Questions and answers", make: (id) => ({ id, type: "features", title: "Questions people ask", questions: true, items: [blank(), blank(), blank()] }) },
   { type: "cta", label: "Closing button (book or get in touch)", make: (id) => ({ id, type: "cta", title: "Ready when you are", cta: "contact" }) },
   { type: "banner", label: "Banner (a special or notice)", make: (id) => ({ id, type: "banner", text: "" }) },
   { type: "gallery", label: "Photo gallery", make: (id) => ({ id, type: "gallery", title: "Our work", images: [] }) },
@@ -68,7 +69,7 @@ export function SiteEditor({ site, upload, photos, page, inDraft }: { /** A land
       {sections.map((s, i) => (
         <div key={s.id} className="card space-y-3 p-4">
           <div className="flex items-center gap-2">
-            <p className="text-sm font-semibold">{s.type === "features" && s.numbered ? "Steps" : NAMES[s.type]}</p>
+            <p className="text-sm font-semibold">{s.type === "features" && s.numbered ? "Steps" : s.type === "features" && s.questions ? "Questions" : NAMES[s.type]}</p>
             <span className="ml-auto flex gap-1">
               <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="rounded-md p-1.5 text-muted hover:bg-ink/[0.04] hover:text-ink disabled:opacity-30" aria-label="Move up"><ArrowUp className="h-4 w-4" /></button>
               <button type="button" disabled={i === sections.length - 1} onClick={() => move(i, 1)} className="rounded-md p-1.5 text-muted hover:bg-ink/[0.04] hover:text-ink disabled:opacity-30" aria-label="Move down"><ArrowDown className="h-4 w-4" /></button>
@@ -85,13 +86,13 @@ export function SiteEditor({ site, upload, photos, page, inDraft }: { /** A land
             <div className="space-y-2">
               {s.items.map((x, k) => (
                 <div key={k} className="grid gap-2 sm:grid-cols-[12rem_1fr_auto]">
-                  <input className={field} value={x.title} onChange={(e) => set(i, { items: s.items.map((y, n) => (n === k ? { ...y, title: e.target.value } : y)) })} placeholder={s.numbered ? `Step ${k + 1}` : "A short point"} aria-label="Point title" />
-                  <input className={field} value={x.text} onChange={(e) => set(i, { items: s.items.map((y, n) => (n === k ? { ...y, text: e.target.value } : y)) })} placeholder="One sentence about it" aria-label="Point text" />
+                  <input className={field} value={x.title} onChange={(e) => set(i, { items: s.items.map((y, n) => (n === k ? { ...y, title: e.target.value } : y)) })} placeholder={s.numbered ? `Step ${k + 1}` : s.questions ? "A question" : "A short point"} aria-label="Point title" />
+                  <input className={field} value={x.text} onChange={(e) => set(i, { items: s.items.map((y, n) => (n === k ? { ...y, text: e.target.value } : y)) })} placeholder={s.questions ? "The answer" : "One sentence about it"} aria-label="Point text" />
                   <button type="button" onClick={() => set(i, { items: s.items.filter((_, n) => n !== k) })} className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label="Remove point"><Scissors className="h-4 w-4" /></button>
                 </div>
               ))}
               <div className="flex flex-wrap items-center gap-4">
-                {s.items.length < 6 && <button type="button" className="text-sm font-medium text-accent hover:underline" onClick={() => set(i, { items: [...s.items, blank()] })}>+ Add {s.numbered ? "a step" : "a point"}</button>}
+                {s.items.length < 6 && <button type="button" className="text-sm font-medium text-accent hover:underline" onClick={() => set(i, { items: [...s.items, blank()] })}>+ Add {s.numbered ? "a step" : s.questions ? "a question" : "a point"}</button>}
                 <label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" checked={!!s.numbered} onChange={(e) => set(i, { numbered: e.target.checked || undefined })} /> Number them as steps</label>
               </div>
             </div>

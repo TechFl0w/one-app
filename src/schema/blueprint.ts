@@ -834,6 +834,8 @@ export const SiteSection = z.discriminatedUnion("type", [
     intro: z.string().max(500).optional(),
     items: z.array(z.strictObject({ title: z.string().max(80), text: z.string().max(300) })).max(6),
     numbered: z.boolean().optional(),
+    /** Questions and answers (title is the question, text the answer). */
+    questions: z.boolean().optional(),
   }),
   /** A closing band with one big button: book, get in touch or call. */
   z.strictObject({ ...sectionBase, type: z.literal("cta"), text: z.string().max(300).optional(), cta: z.enum(["book", "contact", "call"]).optional(), image: SiteImage.optional() }),

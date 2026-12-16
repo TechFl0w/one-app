@@ -7,6 +7,7 @@ import { EditableText } from "./EditableText";
 import { siteData, type SiteCode, type SiteTextKey } from "@/engine/site";
 import { siteLayout } from "@/engine/siteTemplates";
 import { photoAlt } from "@/engine/seo";
+import { stockSetFor } from "@/engine/siteStock";
 import { SiteFrame } from "./SiteFrame";
 import type { PickedElement } from "@/sandbox/protocol";
 import { marketingConsentField } from "@/integrations/consent";
@@ -57,11 +58,13 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
     edit ? <EditableText value={value ?? ""} placeholder={placeholder} multiline={multiline} onSave={(v) => edit(id, key, v)} /> : value;
   const b = bp.business;
   const phoneHref = b.phone ? `tel:${b.phone.replace(/[^+\d]/g, "")}` : null;
+  // Trades and other quote-first work: the contact buttons ask for a quote.
+  const quote = !!stockSetFor(bp).quote;
   const cta = (kind: "book" | "contact" | "call" | undefined, light = false) => {
     const cls = light ? "btn bg-card px-5 py-2.5 text-[15px] text-ink hover:bg-ground" : "btn-primary px-5 py-2.5 text-[15px]";
     if (kind === "book" && bookHref) return <a href={bookHref} className={cls}><CalendarCheck className="h-4 w-4" /> Book online</a>;
     if (kind === "call" && phoneHref) return <a href={phoneHref} className={cls}><Phone className="h-4 w-4" /> Call us</a>;
-    if (kind === "contact" && contact) return <a href="#contact" className={cls}>Get in touch</a>;
+    if (kind === "contact" && contact) return <a href="#contact" className={cls}>{quote ? "Get a quote" : "Get in touch"}</a>;
     return null;
   };
   const img = (p?: { path: string }) => (p ? photos[p.path] : undefined);
@@ -346,11 +349,21 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
       }
       case "features": {
         const items = s.items.filter((x) => edit || x.title.trim() || x.text.trim());
-        if (!items.length) return null;
-        const fallback = s.numbered ? "How it works" : "What to expect";
+        // A section with words but no points (where the business works) shows just its title and line.
+        if (!items.length && !s.intro?.trim()) return null;
+        const fallback = s.questions ? "Questions people ask" : s.numbered ? "How it works" : "What to expect";
         return (
           <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} title={edit ? words(s.id, "title", s.title ?? fallback, "Title") : (s.title ?? fallback)} intro={edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro}>
-            {s.numbered ? (
+            {!items.length ? null : s.questions ? (
+              <dl className="max-w-3xl divide-y divide-line border-y border-line">
+                {items.map((x, i) => (
+                  <div key={i} className="py-5">
+                    <dt className="text-[17px] font-semibold tracking-[-0.01em]">{words(s.id, `item.${i}.title`, x.title, "A question")}</dt>
+                    <dd className="mt-1.5 text-[15px] leading-relaxed text-muted">{words(s.id, `item.${i}.text`, x.text, "The answer", true)}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : s.numbered ? (
               <ol className={`grid gap-8 ${items.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
                 {items.map((x, i) => (
                   <li key={i} className="border-t-2 border-accent pt-5">
@@ -495,7 +508,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
         const dark = L.nav === "dark";
         const name = homeHref ? <a href={homeHref} className="truncate text-[15px] font-semibold tracking-[-0.01em]">{b.name}</a> : <span className="truncate text-[15px] font-semibold tracking-[-0.01em]">{b.name}</span>;
         const phone = phoneHref && <a href={phoneHref} className={`num hidden rounded-md px-2.5 py-1.5 text-[13px] sm:inline-flex ${dark ? "opacity-70 hover:opacity-100" : "text-muted hover:bg-ink/[0.04] hover:text-ink"}`}>{b.phone}</a>;
-        const main = bookHref ? <a href={bookHref} className="btn-primary py-1.5">Book</a> : contact ? <a href="#contact" className="btn-primary py-1.5">Contact</a> : null;
+        const main = bookHref ? <a href={bookHref} className="btn-primary py-1.5">Book</a> : contact ? <a href="#contact" className="btn-primary py-1.5">{quote ? "Get a quote" : "Contact"}</a> : null;
         if (L.nav === "center")
           return (
             <nav data-site-section="nav" className="sticky top-0 z-30 border-b border-line bg-ground/90 backdrop-blur">

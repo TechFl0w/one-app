@@ -109,7 +109,7 @@ export function setSectionText(sections: SiteSection[], id: string, key: SiteTex
 export function publishableSections(sections: SiteSection[]): SiteSection[] {
   return sections
     .map((s) => (s.type === "reviews" ? { ...s, quotes: s.quotes.filter((q) => q.text.trim()) } : s.type === "features" ? { ...s, items: s.items.filter((x) => x.title.trim() || x.text.trim()) } : s))
-    .filter((s) => !(s.type === "banner" && !s.text.trim()) && !(s.type === "about" && !s.text.trim()) && !(s.type === "features" && !s.items.length));
+    .filter((s) => !(s.type === "banner" && !s.text.trim()) && !(s.type === "about" && !s.text.trim()) && !(s.type === "features" && !s.items.length && !s.intro?.trim()));
 }
 
 /** The currency prices show in: the services' money field, else the business's, else CAD. */

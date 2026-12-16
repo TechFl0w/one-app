@@ -39,12 +39,22 @@ export interface StockSet {
   ctaTitle: string;
   /** The contact form's heading, when the business isn't one person's. */
   contactTitle?: string;
+  /** What the business does, as cards, when the app has no bookable services to list. */
+  services?: Point[];
+  /** Why people come (a clinic's common reasons for a visit), for businesses whose words match `only`. */
+  reasons?: { title: string; items: Point[]; only?: RegExp };
+  /** Common questions with short, general answers the owner can change. */
+  faq?: Point[];
+  /** Works at the customer's place: the page says where it works. */
+  area?: boolean;
+  /** Quotes before work: the contact buttons read "Get a quote". */
+  quote?: boolean;
 }
 
 const p = (src: string, alt: string, by: string): StockPhoto => ({ src: `photo-${src}`, alt, by });
 
-/** In order: the first whose pattern matches the business's type and name is used. */
-export const STOCK_SETS: readonly StockSet[] = [
+/** The photos and words for each field (EXTRAS adds services, questions and where it works). */
+const BASE_SETS: readonly StockSet[] = [
   {
     id: "clinic",
     match: /\b(chiro\w*|physio\w*|massage|rmt|clinic|therap\w*|health|wellness|osteo\w*|acupunct\w*|rehab\w*|dental|dentist\w*|medical|naturopath\w*|spine|spinal|kinesio\w*)\b/,
@@ -198,6 +208,32 @@ export const STOCK_SETS: readonly StockSet[] = [
     contactTitle: "Ask for a quote",
   },
   {
+    id: "electric",
+    match: /\b(electric\w*|electrician\w*|wiring|sparky)\b/,
+    line: "Safe, reliable electrical work, with clear quotes.",
+    hero: p("1621905251189-08b45d6a269e", "An electrician in a hard hat installing wiring", "Emmanuel Ikwuegbu"),
+    about: p("1758101755915-462eddc23f57", "An electrician testing a panel with a multimeter", "Toolmash Expo"),
+    gallery: [
+      p("1660330589693-99889d60181e", "Working on an electrical panel with a screwdriver", "Raze Solar"),
+      p("1544724569-5f546fd6f2b5", "Circuit breakers and neat wiring in a panel", "Markus Spiske"),
+      p("1682345262055-8f95f3c513ea", "Hands holding electrical wires", "Jimmy Nilsson Masth"),
+      p("1635335874521-7987db781153", "Wires connected in a switch box", "mostafa mahmoudi"),
+    ],
+    galleryTitle: "Recent work",
+    pointsTitle: "Why choose us",
+    points: [
+      { title: "Clear quotes", text: "Know the scope and the price before any work begins." },
+      { title: "Safe, tidy work", text: "Done properly and to code, with the site left clean." },
+      { title: "On time, and in touch", text: "We show up when we say and keep you posted along the way." },
+    ],
+    steps: [
+      { title: "A visit and a quote", text: "We take a look, answer your questions and send a clear quote." },
+      { title: "The work, done safely", text: "Scheduled at a time that suits you, then checked and tidied up." },
+    ],
+    ctaTitle: "Have an electrical job in mind?",
+    contactTitle: "Ask for a quote",
+  },
+  {
     id: "trades",
     match: /\b(electric\w*|plumb\w*|contract\w*|build\w*|reno\w*|construct\w*|handy\w*|carpent\w*|roof\w*|paint\w*|hvac|heating|drywall|floor\w*|cabinet\w*|deck\w*|fenc\w*|concrete|masonry|tradesm[ae]n|trades|install\w*|repairs?)\b/,
     line: "Quality work, clear quotes.",
@@ -210,7 +246,7 @@ export const STOCK_SETS: readonly StockSet[] = [
       p("1762146828422-50a8bd416d3c", "Plans spread out on a table", "Marina Zvada"),
     ],
     galleryTitle: "Recent projects",
-    pointsTitle: "What to expect",
+    pointsTitle: "Why choose us",
     points: [
       { title: "Clear quotes", text: "Know the scope and the price before any work begins." },
       { title: "Careful work", text: "Done properly and safely, the first time." },
@@ -350,11 +386,140 @@ export const STOCK_SETS: readonly StockSet[] = [
   },
 ];
 
+const AREA_FAQ: Point = { title: "What areas do you cover?", text: "Send us your address and we’ll let you know. If we can’t help, we’ll say so." };
+const QUOTE_FAQ: Point = { title: "How do I get a quote?", text: "Send a message with what you need and a few photos if you have them. Some jobs need a quick visit before we can give a price." };
+
+/** What each field adds beyond photos and words: its services, questions and where it works. */
+const EXTRAS: Record<string, Partial<StockSet>> = {
+  electric: {
+    area: true,
+    quote: true,
+    services: [
+      { title: "Home wiring", text: "New circuits, outlets and switches, and rewiring older homes." },
+      { title: "Panel upgrades", text: "A bigger or newer panel to handle what your home needs today." },
+      { title: "EV chargers", text: "Home charging stations, installed and wired safely." },
+      { title: "Lighting", text: "Indoor, outdoor and pot lights, installed or upgraded." },
+      { title: "Repairs", text: "Tripping breakers, flickering lights and outlets that stopped working." },
+      { title: "Commercial work", text: "Electrical work for shops, offices and other businesses." },
+    ],
+    faq: [
+      QUOTE_FAQ,
+      { title: "Do I need a permit?", text: "Many electrical jobs do. We’ll tell you what yours needs and how it gets done." },
+      AREA_FAQ,
+    ],
+  },
+  trades: {
+    area: true,
+    quote: true,
+    services: [
+      { title: "Repairs", text: "Fixing what’s broken, properly, so it lasts." },
+      { title: "Installations", text: "New fixtures and equipment, installed and checked." },
+      { title: "Renovations", text: "Bigger projects, planned with you from start to finish." },
+      { title: "Maintenance", text: "Regular checks and upkeep that save bigger repairs later." },
+    ],
+    faq: [QUOTE_FAQ, { title: "How soon can you start?", text: "It depends on the job and the time of year. Ask, and we’ll give you a realistic date." }, AREA_FAQ],
+  },
+  garden: {
+    area: true,
+    quote: true,
+    services: [
+      { title: "Lawn care", text: "Mowing, edging and feeding to keep your lawn healthy." },
+      { title: "Garden upkeep", text: "Weeding, pruning and tidy beds through the seasons." },
+      { title: "Planting", text: "New beds, shrubs and trees, chosen for your space." },
+      { title: "Hedges and trimming", text: "Neat hedges and shrubs, shaped and cleared away." },
+      { title: "Yard clean-ups", text: "Spring and fall clean-ups, leaves and green waste included." },
+      { title: "Landscape projects", text: "Patios, paths and new layouts, planned with you." },
+    ],
+    faq: [QUOTE_FAQ, { title: "How soon can you start?", text: "It depends on the season and the job. Ask, and we’ll give you a realistic date." }, AREA_FAQ],
+  },
+  cleaning: {
+    area: true,
+    quote: true,
+    services: [
+      { title: "Regular cleaning", text: "Weekly or every two weeks, so your home stays fresh." },
+      { title: "Deep cleaning", text: "A top-to-bottom clean for the spots that get missed." },
+      { title: "Move-in and move-out", text: "An empty home cleaned and ready for what’s next." },
+      { title: "Office cleaning", text: "A clean, tidy workplace for your team and visitors." },
+    ],
+    faq: [QUOTE_FAQ, { title: "Do I need to be home?", text: "Not always. We’ll agree on how we get in before the first visit." }, AREA_FAQ],
+  },
+  auto: {
+    quote: true,
+    services: [
+      { title: "Maintenance", text: "Oil changes, fluids and regular servicing." },
+      { title: "Brakes", text: "Inspections, pads and rotors, and brake repairs." },
+      { title: "Diagnostics", text: "Warning lights and strange noises, tracked down." },
+      { title: "Tires", text: "Seasonal changes, repairs and new tires." },
+    ],
+    faq: [QUOTE_FAQ, { title: "Can I wait while you work?", text: "For quick jobs, often yes. Ask when you get in touch and we’ll let you know." }],
+  },
+  clinic: {
+    services: [
+      { title: "Assessment", text: "A full look at your history, posture and movement before any treatment." },
+      { title: "Treatment", text: "Hands-on care to ease pain and help you move better." },
+      { title: "Exercise and rehab", text: "Simple exercises to keep your progress going at home." },
+      { title: "Posture and desk advice", text: "Practical changes for long days at a desk or behind the wheel." },
+    ],
+    reasons: {
+      title: "Common reasons people visit",
+      only: /\b(chiro\w*|spine|spinal|physio\w*|massage|rmt|osteo\w*|rehab\w*|kinesio\w*)\b/,
+      items: [
+        { title: "Back pain", text: "From lifting, sitting all day or everyday strain." },
+        { title: "Neck and shoulder pain", text: "Stiffness, tension and pain that limits how you move." },
+        { title: "Headaches", text: "Tension headaches linked to the neck and posture." },
+        { title: "Sports and activity injuries", text: "Getting back to what you love, safely." },
+        { title: "Posture and desk strain", text: "Aches from long hours at a desk or on your phone." },
+        { title: "Hip and knee pain", text: "Pain that gets in the way of walking, running or sleep." },
+      ],
+    },
+    faq: [
+      { title: "What happens on my first visit?", text: "We talk about your health and goals, then do an assessment. If treatment is right for you, we explain the plan before we start." },
+      { title: "Do I need a doctor’s referral?", text: "Usually not. Some insurance plans need one to pay you back, so check your coverage." },
+      { title: "Is it covered by insurance?", text: "Many extended health plans include it. Check your plan, and ask us how billing works here." },
+    ],
+  },
+  beauty: {
+    services: [
+      { title: "Manicures", text: "Shaped, cared-for nails, finished in the colour you love." },
+      { title: "Pedicures", text: "A relaxing treatment for tired feet." },
+      { title: "Gel and extensions", text: "Long-lasting colour and length that suits you." },
+      { title: "Nail art", text: "Designs from simple details to something bold." },
+    ],
+    faq: [
+      { title: "Can I bring a photo of a design?", text: "Yes. Bring it along and we’ll talk through what works for your nails." },
+      { title: "How long does gel last?", text: "Usually two to three weeks, depending on your nails and routine." },
+    ],
+  },
+  hair: {
+    services: [
+      { title: "Cuts and styling", text: "Cuts for every length, finished the way you like." },
+      { title: "Colour", text: "From a gloss to a full change, planned with you." },
+      { title: "Blow-dries", text: "A fresh finish for a day out or an event." },
+      { title: "Treatments", text: "Care that brings back shine and strength." },
+    ],
+    faq: [
+      { title: "Do I need a consultation for colour?", text: "For a big change, a short chat first helps us plan the time and the result." },
+      { title: "What should I bring?", text: "A photo of the look you want helps. Come with your hair as you usually wear it." },
+    ],
+  },
+  eyewear: {
+    services: [
+      { title: "Frames and lenses", text: "Help finding frames that suit your face and your prescription." },
+      { title: "Sunglasses", text: "Everyday and prescription sunglasses." },
+      { title: "Fittings and repairs", text: "Adjustments, new screws and quick fixes." },
+    ],
+    faq: [{ title: "Can you fill my prescription?", text: "Bring your prescription and we’ll help you choose frames and lenses." }],
+  },
+};
+
+/** In order: the first whose pattern matches the business's type and name is used. */
+export const STOCK_SETS: readonly StockSet[] = BASE_SETS.map((s) => ({ ...s, ...EXTRAS[s.id] }));
+
 /** Beauty words that don't say nails or hair ("Glow Beauty Bar"): the beauty set, after hair. */
 const BEAUTY_WORDS = /\b(beauty|esthetic\w*|aesthetic\w*|skin\s?care|skin|facials?|wax\w*|makeup)\b/;
 
 /** A business's template says what it does when its name doesn't. */
-const BY_TYPE: Record<string, string> = { contractor: "trades", mechanic: "auto", glasses_shop: "eyewear", maker_shop: "creative", tailor: "creative", chair_rental: "hair" };
+const BY_TYPE: Record<string, string> = { electrician: "electric", contractor: "trades", mechanic: "auto", glasses_shop: "eyewear", maker_shop: "creative", tailor: "creative", chair_rental: "hair" };
 
 /** Any other business: a friendly storefront and people talking. */
 export const GENERAL_SET: StockSet = {
@@ -458,4 +623,44 @@ export function stockGallery(set: StockSet, kind: Kind, own?: { path: string; na
 export function ctaSection(set: StockSet, kind: Kind, cta: Cta): SiteSection | null {
   if (!cta) return null;
   return { id: "sec_cta", type: "cta", title: set.ctaTitle, text: ctaLine(cta, kind), cta };
+}
+
+/** The town in an address ("4521 Fraser St, Vancouver BC V5V 4G8" → "Vancouver"), when it can tell. */
+export function cityOf(address: string | undefined): string | undefined {
+  if (!address) return undefined;
+  const parts = address.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+  const town = (x: string | undefined) => (x && !/\d/.test(x) && x.length <= 40 ? x : undefined);
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const m = parts[i].match(/^(.+?)\s+[A-Z]{2}(\s+[A-Z0-9][A-Z0-9 -]{2,8})?$/);
+    if (m && town(m[1])) return m[1];
+    if (/^[A-Z]{2}(\s+[A-Z0-9][A-Z0-9 -]{2,8})?$/.test(parts[i]) && i > 0 && town(parts[i - 1])) return parts[i - 1];
+  }
+  return undefined;
+}
+
+/** What the business does, as cards (when the app has no bookable services to list). */
+export function offerSection(set: StockSet): SiteSection | null {
+  if (!set.services?.length) return null;
+  return { id: "sec_offer", type: "features", title: "Our services", items: set.services.map((x) => ({ ...x })) };
+}
+
+/** Why people come, for a field that has them (a clinic's common reasons for a visit). */
+export function reasonsSection(set: StockSet, bp: Pick<Blueprint, "business">): SiteSection | null {
+  const r = set.reasons;
+  if (!r || (r.only && !r.only.test(words(bp)))) return null;
+  return { id: "sec_reasons", type: "features", title: r.title, items: r.items.map((x) => ({ ...x })) };
+}
+
+/** Where the business works, from the town in its address (the owner can name their towns). */
+export function areaSection(set: StockSet, bp: Pick<Blueprint, "business">): SiteSection | null {
+  if (!set.area) return null;
+  const city = cityOf(bp.business.address);
+  const intro = city ? `Based in ${city} and working across the area around it. Not sure we cover you? Just ask.` : "We work across the local area. Not sure we cover you? Just ask.";
+  return { id: "sec_area", type: "features", title: "Where we work", intro, items: [] };
+}
+
+/** Common questions with short, general answers. */
+export function faqSection(set: StockSet): SiteSection | null {
+  if (!set.faq?.length) return null;
+  return { id: "sec_faq", type: "features", title: "Questions people ask", questions: true, items: set.faq.map((x) => ({ ...x })) };
 }
