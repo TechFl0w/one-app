@@ -7,17 +7,17 @@ import Link from "next/link";
 import { sectionCode, siteCode, siteCurrency, siteData, sitePhotoPaths } from "@/engine/site";
 import { libraryParts, partUsage, sitePlaces } from "@/engine/siteLibrary";
 import { sitePageList } from "@/engine/siteNames";
-import { availableParts, defaultParts, likelyKind, SITE_KINDS } from "@/engine/siteStart";
 import { SiteLibrary } from "@/components/site/SiteLibrary";
 import { SnapshotRefresher, type StaleSection } from "@/components/site/SnapshotRefresher";
-import { SiteStart } from "@/components/site/SiteStart";
+import { templateFor } from "@/engine/siteTemplates";
+import { redirect } from "next/navigation";
 import { catalog as loadCatalog } from "@/booking/service";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { forBrowser } from "@/server/clientBlueprint";
 import { SiteLiveEditor } from "@/components/site/SiteLiveEditor";
 import { SiteEditor } from "@/components/site/SiteEditor";
 import { signPhotos } from "@/server/site";
-import { saveSiteSnapshot, saveSiteStyle, saveTracking, siteImageTarget, startWebsite, savePageSearch } from "./actions";
+import { saveSiteSnapshot, saveSiteStyle, saveTracking, siteImageTarget, savePageSearch } from "./actions";
 import { checkDraftPage, discardSiteDraft, publishSiteDraft, restoreSiteVersion, saveDraftStyle, saveSiteDraft, startSiteDraft } from "./actions";
 import { draftBlueprint, draftOtherChanges, draftPages, liveSiteChanged, readyToPublish } from "@/engine/siteDraft";
 import { DraftAction, DraftEditProvider, PreviewToggle } from "@/components/site/SiteDraft";
@@ -29,7 +29,6 @@ import { oneAppUrls, siteDomainState, siteUrlsFor } from "@/server/siteDomain";
 import { SiteDomainSettings } from "@/components/site/SiteDomainSettings";
 import { connectDomain, disconnectDomain, saveSiteIcon, stopForwarding } from "./actions";
 import { SiteIconSettings } from "@/components/site/SiteIconSettings";
-import type { SiteKind, SitePart } from "@/engine/siteStart";
 
 /** Website settings, one card at a time (?sub=). Old links (?view=domain|tracking|details) land on the same card. */
 const SETTINGS = [
@@ -68,6 +67,8 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   // Custom sections whose static copy (for search engines) is missing or old: the preview saves a new one (live site only).
   const stale = page && site && !draft && tab === "pages" ? await staleSnapshots(supabase, businessId, blueprint) : {};
   const base = `/b/${businessId}/website`;
+  // No website yet: the guided setup (template, design, words) makes it.
+  if (page && !site) redirect(`${base}/setup`);
   // Live addresses: the owner's own domain once it works, else Tailor Waves'.
   const urls = page ? await siteUrlsFor(supabase, businessId) : null;
   const domain = page && tab === "settings" && sub === "domain" ? await siteDomainState(supabase, businessId).catch(() => null) : null;
@@ -239,16 +240,9 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
       {!page ? (
         <div className="max-w-2xl rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">Only owners and admins can change the website.</div>
       ) : !site ? (
-        <SiteStart
-          name={blueprint.business.name}
-          likely={likelyKind(blueprint)}
-          parts={availableParts(blueprint)}
-          defaults={Object.fromEntries(SITE_KINDS.map((k) => [k.id, defaultParts(blueprint, k.id)])) as Record<SiteKind, SitePart[]>}
-          own={blueprint.theme?.colors?.accent ? { accent: blueprint.theme.colors.accent, heading: blueprint.theme.headingFont, body: blueprint.theme.font, radius: blueprint.theme.radius } : null}
-          address={blueprint.business.address ?? ""}
-          phone={blueprint.business.phone ?? ""}
-          start={startWebsite.bind(null, businessId)}
-        />
+        <div className="max-w-2xl rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">
+          <Link href={`${base}/setup`} className="btn-primary">Make your website</Link>
+        </div>
       ) : (
         <section>
           <nav className="mb-5 flex gap-6 overflow-x-auto border-b border-line" aria-label="Website">
@@ -361,6 +355,14 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
               </div>
             </div>
           ) : tab === "design" ? (
+            <>
+            <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line px-4 py-3">
+              <p className="min-w-0 flex-1 text-[13px]">
+                <span className="font-medium text-ink">Template: {templateFor(vsite?.template).label}.</span>{" "}
+                <span className="text-muted">Try another template and design. The result goes into a draft, so your live site stays as it is until you publish.</span>
+              </p>
+              <Link href={`${base}/setup`} className="btn-ghost px-3 py-1.5 text-sm">Start again from a template</Link>
+            </div>
             <SiteLibrary
               parts={parts.map((p) => ({
                 id: p.id,
@@ -377,6 +379,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
               pageCount={list.length}
               saveStyle={draft ? saveDraftStyle.bind(null, businessId) : saveSiteStyle.bind(null, businessId)}
             />
+            </>
           ) : tab === "check" ? (
             !draft ? (
               <div className="max-w-2xl rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">There’s no draft open. Start one from Pages to change the website without visitors seeing it.</div>

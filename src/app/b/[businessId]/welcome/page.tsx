@@ -1,12 +1,10 @@
 import Link from "next/link";
-import { revalidatePath } from "next/cache";
 import { ArrowRight, CalendarDays, Check, CreditCard, Globe, PartyPopper } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { getAccount, stripeConfigured } from "@/server/payments";
 import { bookingPageUrl, ensureBookingPage } from "@/server/bookingPage";
 import { PaymentsSettings } from "@/components/payments/PaymentsSettings";
 import { ShareBookingLink } from "@/components/booking/ShareBookingLink";
-import { defaultSite } from "@/engine/site";
 import { paymentsOnboardingSecret, refreshPaymentsStatus, saveDepositRule } from "../payment-actions";
 
 /**
@@ -23,16 +21,6 @@ export default async function WelcomePage({ params }: { params: Promise<{ busine
   const invoices = bp.documents?.some((d) => d.kind === "invoice");
   const paid = !!acct?.chargesEnabled;
   const why = sc && invoices ? "Clients pay deposits when they book and pay invoices from the link you send." : sc ? "Clients pay a deposit when they book online, so fewer no-shows." : invoices ? "Clients pay your invoices by card from the link you send — no more chasing." : "Send payment links and take card payments.";
-
-  async function makeSite() {
-    "use server";
-    const { createClient } = await import("@/lib/supabase/server");
-    const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
-    const db = await createClient();
-    const cur = await getCurrentBlueprint(db, businessId);
-    if (!cur.site) await commitChangeSet(db, businessId, { baseVersion: cur.version, source: "ui", summary: "Make the website", ops: [{ op: "setSite", site: defaultSite(cur) }] });
-    revalidatePath(`${base}/welcome`);
-  }
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
@@ -67,16 +55,20 @@ export default async function WelcomePage({ params }: { params: Promise<{ busine
         <Step n={2} done={!!page.enabled} icon={Globe} title="Share your booking page">
           <p className="mb-3 text-sm text-muted">Put it in your Instagram bio, Google profile and WhatsApp. Clients pick a service, a time, and they’re booked.</p>
           <ShareBookingLink url={bookingPageUrl(page.slug)} />
+          {!bp.site && <p className="mt-3 text-sm text-muted">Want a website too? <Link className="font-medium text-accent hover:underline" href={`${base}/website/setup`}>Pick a template and design it</Link>. Your services, prices and team fill it in for you.</p>}
         </Step>
       ) : (
-        <Step n={2} done={!!bp.site} icon={Globe} title="Get a website">
+        <Step n={2} done={!!bp.site?.enabled} icon={Globe} title="Get a website">
           {bp.site && page ? (
-            <p className="text-sm text-muted">Your website is ready. <Link className="font-medium text-accent hover:underline" href={`${base}/website`}>Edit it or share the link</Link>.</p>
+            <p className="text-sm text-muted">
+              {bp.site.enabled ? "Your website is live. " : "Your website is built and hidden until you publish it. "}
+              <Link className="font-medium text-accent hover:underline" href={`${base}/website`}>{bp.site.enabled ? "Edit it or share the link" : "Look it over and publish it"}</Link>.
+            </p>
           ) : (
-            <form action={makeSite}>
-              <p className="mb-3 text-sm text-muted">A one-page website made from your app — what you do, your prices, and a form that sends enquiries straight here.</p>
-              <button className="btn-primary">Make my website</button>
-            </form>
+            <>
+              <p className="mb-3 text-sm text-muted">Pick a template, choose your colours, fonts and photos, and see it come together with your real details before it’s built. Messages from its contact form come straight here.</p>
+              <Link className="btn-primary" href={`${base}/website/setup`}>Make my website</Link>
+            </>
           )}
         </Step>
       )}
