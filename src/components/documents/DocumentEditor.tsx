@@ -347,7 +347,13 @@ function Editor({ request, blueprint: bp, schema, bridge, onDone }: { request: D
         </p>
       )}
       <div className="sticky -bottom-4 -mx-5 -mb-4 flex items-center justify-end gap-2 border-t border-line bg-card px-5 py-3">
-        <p className="mr-auto text-xs text-muted">{recordId ? "" : `Saved as a draft. You send it from the ${def.label.toLowerCase()}’s page.`}</p>
+        {/* The total stays in view while the lines scroll. */}
+        <div className="mr-auto min-w-0">
+          <p className="text-sm">
+            Total <span className="font-mono font-semibold">{money(totals.total)}</span>
+          </p>
+          {!request.recordId && <p className="text-xs text-muted">Saved as a draft. You send it from the {def.label.toLowerCase()}’s page.</p>}
+        </div>
         <button type="button" className="btn-ghost" onClick={() => onDone(null)}>Cancel</button>
         <button className="btn-primary" disabled={busy}>{busy ? "Saving…" : recordId && request.recordId ? "Save" : `Save ${def.label.toLowerCase()}`}</button>
       </div>
