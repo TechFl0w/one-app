@@ -1212,11 +1212,12 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
               </div>
             </div>
           );
+        // Equal side columns that can shrink, so the links never run under the centred logo (the editor shows the page narrower than the window).
         if (nav === "center")
           return (
             <nav data-site-section="nav" className="sticky top-0 z-40 border-b border-line bg-ground/85 backdrop-blur-xl">
-              <div className={`${wrap} grid h-[72px] grid-cols-[1fr_auto_1fr] items-center gap-3`}>
-                <span className="flex min-w-0 items-center">{navItems.length > 1 || menu.length ? <>{navLinks("-ml-3.5")}<span className="lg:hidden">{phone(false)}</span></> : phone(false)}</span>
+              <div className={`${wrap} grid h-[72px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3`}>
+                <span className="flex min-w-0 items-center overflow-hidden">{navItems.length > 1 || menu.length ? <>{navLinks("-ml-3.5")}<span className="lg:hidden">{phone(false)}</span></> : phone(false)}</span>
                 {brand(false, "justify-center")}
                 <span className="flex items-center justify-end gap-1.5">{(navItems.length > 1 || menu.length > 0) && <span className="hidden lg:inline">{phone(false)}</span>}{phoneMenu(false)}{main}</span>
               </div>
