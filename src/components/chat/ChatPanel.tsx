@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toWebImage } from "@/lib/heic";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, ArrowUp, Check, History, ImagePlus, Scissors, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, Check, History, ImagePlus, Mic, Scissors, Square, X } from "lucide-react";
 import { BrandMark, StitchLoader } from "@/components/brand/Brand";
 import { Needle, StitchedTick } from "@/components/brand/SewingIcons";
 import type { ChatImage } from "@/agent/ownerAgent";
@@ -21,6 +21,7 @@ import { chatTitle } from "@/agent/transcript";
 import { imageTiles } from "@/lib/imageTiles";
 import { confirmDemoActions, sendDemoMessage } from "@/app/demo/chat-actions";
 import { ASK_ASSISTANT, type AskAssistant } from "./askAssistant";
+import { useDictation } from "./dictation";
 
 const SUGGESTIONS = ["What’s booked today?", "Add an “Allergies” field to Clients", "Make the calendar on this page bigger"];
 
@@ -55,6 +56,8 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   const [chats, setChats] = useState<ChatSummary[] | null>(null);
   const [showList, setShowList] = useState(false);
   const [draft, setDraft] = useState("");
+  // Talking instead of typing: the words fill the message box as they are said.
+  const voice = useDictation(setDraft);
   const [images, setImages] = useState<(ChatImage & { url: string })[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -522,10 +525,17 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
           ))}
         </ul>
       )}
+      {(voice.listening || voice.problem) && (
+        <p className={`flex items-center gap-2 border-t border-line px-3 pt-2.5 text-[13px] ${voice.problem ? "text-red-700" : "text-muted"}`} role="status">
+          {voice.listening && <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-red-600" />}
+          {voice.problem ?? "Listening… Tap the square to stop, or send when you’re done."}
+        </p>
+      )}
       <form
         className="flex items-end gap-2 border-t border-line p-3"
         onSubmit={(e) => {
           e.preventDefault();
+          voice.stop();
           send(draft);
         }}
       >
@@ -542,12 +552,24 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
+              voice.stop();
               send(draft);
             }
           }}
           aria-label="Message"
           maxLength={4000}
         />
+        <button
+          type="button"
+          className={`h-[38px] w-[38px] shrink-0 rounded-md p-0 disabled:opacity-40 ${voice.listening ? "bg-red-50 text-red-700 hover:bg-red-100" : "text-muted hover:bg-ink/[0.05] hover:text-ink"}`}
+          onClick={() => (voice.listening ? voice.stop() : voice.start(draft))}
+          disabled={busy && !voice.listening}
+          aria-label={voice.listening ? "Stop listening" : "Talk instead of typing"}
+          aria-pressed={voice.listening}
+          title={voice.listening ? "Stop listening" : "Talk instead of typing"}
+        >
+          {voice.listening ? <Square className="mx-auto h-3.5 w-3.5" fill="currentColor" /> : <Mic className="mx-auto h-4 w-4" />}
+        </button>
         <button className="btn-primary h-[38px] w-[38px] shrink-0 p-0" disabled={busy || (!draft.trim() && !images.length)} aria-label="Send">
           <ArrowUp className="h-4 w-4" />
         </button>
