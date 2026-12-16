@@ -37,6 +37,12 @@ describe("documents", () => {
     expect(out).toMatchObject({ fld_q_number: "Q-0003" });
   });
 
+  it("refuses a typed number another quote already has", async () => {
+    const used = new Set(["Q-0001"]);
+    await expect(assignNumber(bp, "tbl_quotes", { fld_q_number: "Q-0001" }, async () => 9, undefined, async (_f, v) => used.has(v))).rejects.toThrow(/already used/);
+    expect(await assignNumber(bp, "tbl_quotes", { fld_q_number: "Q-0005" }, async () => 9, undefined, async (_f, v) => used.has(v))).toMatchObject({ fld_q_number: "Q-0005" });
+  });
+
   it("dates new quotes and invoices: valid 30 days / due in 14 unless the owner chose otherwise", async () => {
     const now = new Date("2026-12-16T20:00:00Z"); // Dec 16 in Vancouver
     expect(await assignNumber(bp, "tbl_quotes", { fld_q_title: "x" }, async () => 1, now)).toMatchObject({ fld_q_valid: "2027-01-15" });
