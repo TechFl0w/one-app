@@ -15,8 +15,8 @@ const Item = z.strictObject({ title: z.string().max(200), text: z.string().max(6
 const Work = z.strictObject({ title: z.string().max(200), text: z.string().max(4000), image: Img.optional() });
 
 export const SiteSetupState = z.strictObject({
-  /** Which step is open: 1 Template, 2 Design, 3 Words and parts. */
-  step: z.int().min(1).max(3),
+  /** Which step is open: 1 Template, 2 Design. */
+  step: z.int().min(1).max(2),
   words: z.strictObject({ headline: z.string().max(200), line: z.string().max(400), about: z.string().max(4000) }),
   /** The parts ticked to go on the page. */
   parts: z.array(Part).max(SITE_PARTS.length),
@@ -78,12 +78,12 @@ export function applySiteSetupEdit(state: SiteSetupState, edit: SiteSetupEdit): 
 
 /** What the assistant is told about the setup the owner has open. */
 export function siteSetupNote(state: SiteSetupState): string {
-  const steps = ["Template", "Design", "Words and parts"];
+  const steps = ["Template", "Design"];
   const label = (p: SitePart) => SITE_PARTS.find((x) => x.id === p)?.label ?? p;
   const lists: SiteLists = { faq: state.lists.faq, ...(state.liveServices ? {} : { services: state.lists.services }), work: state.lists.work };
   return [
-    `[The owner is in Website › Make your website, step ${state.step} of 3 (${steps[state.step - 1]}). This website is being set up right now and isn't built or saved yet, so it isn't in the setup below: never say there's no website, and don't offer to make one.`,
-    "Questions about its words, parts, questions and answers, service cards or recent work are about THIS setup: change it with edit_site_setup (the owner sees it in the preview at once, and it's saved when they press Build). Don't use change_setup setSite while the setup is open.",
+    `[The owner is in Website › Make your website, step ${state.step} of 2 (${steps[state.step - 1] ?? steps[1]}). This website is being set up right now and isn't built or saved yet, so it isn't in the setup below: never say there's no website, and don't offer to make one.`,
+    "Questions about its words, parts, questions and answers, service cards or recent work are about THIS setup: change it with edit_site_setup (the owner sees it in the preview at once, and it's saved when they press Build). Parts that aren't ticked are still built, hidden from visitors, so the owner can show them on the page after. After Build the owner edits everything on the page itself. Don't use change_setup setSite while the setup is open.",
     `Ticked parts: ${state.parts.map(label).join(", ") || "none"}. Parts that can also go on: ${state.available.filter((p) => !state.parts.includes(p)).map(label).join(", ") || "none"}.`,
     state.liveServices ? "Services come live from the booking setup (no cards to edit here)." : "",
     `Words and lists now (JSON): ${JSON.stringify({ words: state.words, ...lists })}]`,

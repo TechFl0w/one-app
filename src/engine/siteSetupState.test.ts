@@ -18,7 +18,7 @@ const choice = (bp: Blueprint, over: Partial<SiteSetupChoice> = {}): SiteSetupCh
 });
 const photo = { path: "biz/site/1/kitchen.jpg", name: "kitchen.jpg" };
 const state = (over: Partial<SiteSetupState> = {}): SiteSetupState => ({
-  step: 3,
+  step: 2,
   words: { headline: "Spark Electrics", line: "Wiring done right.", about: "" },
   parts: ["about", "faq"],
   available: ["about", "services", "faq", "work", "contact"],
@@ -87,7 +87,7 @@ describe("the assistant and the open website setup", () => {
 
   it("tells the assistant the setup is open, not missing, and ignores a malformed one", () => {
     const note = siteSetupNote(state());
-    expect(note).toContain("step 3 of 3 (Words and parts)");
+    expect(note).toContain("step 2 of 2 (Design)");
     expect(note).toContain("never say there's no website");
     expect(note).toContain("Do you give quotes?");
     expect(readSiteSetup(state())).toEqual(state());

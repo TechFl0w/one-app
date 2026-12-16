@@ -289,6 +289,8 @@ export interface SiteSetupChoice {
   design: SiteDesign;
   kind: SiteKind;
   parts: SitePart[];
+  /** Parts that fit the business but weren't picked: built anyway and hidden from visitors, so the owner can show them on the page with one click. */
+  hidden?: SitePart[];
   words: SiteWords;
   /** Questions, service cards and recent work as the owner edited them (stock ones when left out). */
   lists?: SiteLists;
@@ -318,8 +320,10 @@ export function partsWith(bp: Blueprint, extra: SiteExtra | undefined): Record<S
 export function buildSite(bp: Blueprint, c: SiteSetupChoice): Site {
   const t = templateFor(c.template);
   const ok = partsWith(bp, c.extra);
-  const parts = pageOrder(t.order).filter((p) => c.parts.includes(p) && ok[p] && SITE_PARTS.some((x) => x.id === p));
-  const contact = parts.includes("contact") ? contactTarget(bp) : undefined;
+  const off = new Set((c.hidden ?? []).filter((p) => !c.parts.includes(p)));
+  const all = pageOrder(t.order).filter((p) => (c.parts.includes(p) || off.has(p)) && ok[p] && SITE_PARTS.some((x) => x.id === p));
+  const parts = all.filter((p) => !off.has(p));
+  const contact = all.includes("contact") ? contactTarget(bp) : undefined;
   const cta = siteCta(bp, c.kind, !!contact);
   const headline = clip(c.words.headline, 120) || bp.business.name;
   const line = clip(c.words.line, 300);
@@ -328,9 +332,9 @@ export function buildSite(bp: Blueprint, c: SiteSetupChoice): Site {
   // Where there's no photo of their own yet (the business's main photo shows otherwise), a stock photo from their field fills the spot.
   const cover = c.cover ?? (bp.business.cover ? undefined : stockImage(stockSetFor(bp).hero));
   const sections: SiteSection[] = [{ id: "sec_hero", type: "hero", title: headline, ...(line ? { subtitle: line } : {}), ...(cover ? { image: cover } : {}), ...(cta ? { cta } : {}) }];
-  for (const p of parts) {
+  for (const p of all) {
     const s = partSection(bp, c.kind, p, { about, cta, photos: gallery, extra: c.extra, lists: c.lists });
-    if (s) sections.push(s);
+    if (s) sections.push(off.has(p) ? { ...s, hidden: true } : s);
   }
   // The people their current website named, when the app has no team of its own to show.
   const people = c.extra?.team?.length && !bp.scheduling ? c.extra.team.slice(0, 6) : null;
