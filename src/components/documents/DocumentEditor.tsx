@@ -139,7 +139,7 @@ function Editor({ request, blueprint: bp, schema, bridge, onDone }: { request: D
     const next: Record<string, unknown> = { [fid]: v || null };
     // Choosing a job or site fills in its client when none is chosen yet.
     const parent = parentFieldOf(schema.tables, to);
-    if (fid !== def.customer && parent?.to === customerTo && !values?.[def.customer]) {
+    if (parent && fid !== def.customer && parent.to === customerTo && !values?.[def.customer]) {
       const p = impliedParent((links[to] ?? []).find((r) => r.id === v), parent.id);
       if (p) next[def.customer] = p;
     }
