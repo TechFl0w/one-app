@@ -11,8 +11,12 @@ import { googleConfigured, GoogleError } from "./googleCalendar";
 /** youtube.force-ssl covers uploads, comments (read, reply, hide) and channel data. */
 export const YOUTUBE_SCOPES = ["openid", "email", "https://www.googleapis.com/auth/youtube.force-ssl", "https://www.googleapis.com/auth/yt-analytics.readonly"];
 
-/** Same Google Cloud client as the calendar; YouTube Data API and YouTube Analytics API switched on there. */
-export const youtubeConfigured = () => googleConfigured() && process.env.YOUTUBE_ENABLED !== "false";
+/**
+ * Same Google Cloud client as the calendar, but off until YOUTUBE_ENABLED=true is set for that environment:
+ * the client alone doesn't show that the YouTube APIs, this environment's redirect URI and the scopes are set
+ * up in Google Cloud, and without them Connect ends on Google's error page.
+ */
+export const youtubeConfigured = () => googleConfigured() && process.env.YOUTUBE_ENABLED === "true";
 
 const API = "https://www.googleapis.com/youtube/v3";
 const UPLOAD = "https://www.googleapis.com/upload/youtube/v3/videos";

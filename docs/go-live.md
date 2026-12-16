@@ -124,6 +124,7 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 - [ ] YouTube (same Google project): enable YouTube Data API v3 and YouTube Analytics API, add redirect URI
       `https://app.tailorwaves.com/api/integrations/youtube/callback`, add the YouTube scopes to the consent
       screen and include them in the verification. Request more quota before launch (10,000 units/day shared).
+      Then set `YOUTUBE_ENABLED=true` in Vercel Production; YouTube stays hidden from shops until it is set.
 - [ ] Mailchimp: register an app, redirect URI `https://app.tailorwaves.com/api/integrations/mailchimp/callback`
       → `MAILCHIMP_CLIENT_ID`, `MAILCHIMP_CLIENT_SECRET`.
 
