@@ -11,7 +11,8 @@ import { createOAuthClientAction, createTokenAction, removeOAuthClientAction, re
 export default async function ConnectionsPage({ params, searchParams }: PageProps<"/b/[businessId]/settings/connections">) {
   const { businessId } = await params;
   const sp = await searchParams;
-  const app = sp.app;
+  // After a check with sign-in details, open the Muse tab again (its details list shows the check cleaned up).
+  const app = sp.app ?? (sp.mode === "details" ? "muse" : undefined);
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const result: CheckResult = { check: one("check"), mode: one("mode"), signin: one("signin"), tools: one("tools"), same: one("same"), step: one("step"), why: one("why") };
   const { supabase } = await getBusinessContext(businessId);
