@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, CalendarCheck, Clock, FileText, Link2, Mail, MapPin, Menu, Phone, Plus, Quote } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CalendarCheck, Clock, FileText, Link2, Mail, MapPin, Menu, Phone, Plus, Quote, X } from "lucide-react";
 import { socialName } from "@/engine/siteImport";
 import type { Blueprint, SiteSection, WeeklyHours } from "@/schema/blueprint";
 import type { Catalog } from "@/booking/service";
@@ -11,6 +11,7 @@ import { menuPages, type PageLinkRef } from "@/engine/sitePages";
 import { siteLayout, type SiteLayout } from "@/engine/siteTemplates";
 import { photoAlt } from "@/engine/seo";
 import { cityOf, stockSetFor } from "@/engine/siteStock";
+import { siteFacts, siteHours, type SiteFact, type SiteFactId } from "@/engine/siteFacts";
 import { SiteFrame } from "./SiteFrame";
 import { siteIcon } from "./siteIcons";
 import type { PickedElement } from "@/sandbox/protocol";
@@ -115,15 +116,8 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
   // ---- Facts the owner has given (never invented): town, open days, booking, phone.
   const city = cityOf(b.address);
   // Opening hours: what their old website listed (on the hours section) when set, else the booking hours.
-  const hoursSec = sections.find((x) => x.type === "hours");
-  const hours = (hoursSec?.type === "hours" ? hoursSec.opening : undefined) ?? bp.scheduling?.hours;
+  const hours = siteHours(bp, sections);
   const dayText = (d: keyof WeeklyHours) => (hours?.[d]?.length ? hours[d]!.map(([a, z]) => `${hm(a)}–${hm(z)}`).join(", ") : null);
-  const open = DAYS.map(([d], i) => (dayText(d) ? i : -1)).filter((i) => i >= 0);
-  const openDays =
-    !open.length ? null
-    : open.length === 7 ? "7 days a week"
-    : open[open.length - 1] - open[0] === open.length - 1 ? (open.length === 1 ? DAYS[open[0]][1] : `${short(DAYS[open[0]][0])}–${short(DAYS[open[open.length - 1]][0])}`)
-    : `${open.length} days a week`;
   // Days with the same hours side by side, for the footer ("Mon–Fri 9 a.m.–5 p.m.").
   const hourLines: string[] = [];
   for (let i = 0; i < DAYS.length; ) {
@@ -133,13 +127,16 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
     if (t) hourLines.push(`${short(DAYS[i][0])}${j > i ? `–${short(DAYS[j][0])}` : ""}  ${t}`);
     i = j + 1;
   }
-  type Fact = { Icon: typeof MapPin; label: string; value: string; href?: string };
-  const facts = [
-    city ? { Icon: MapPin, label: "Based in", value: city, href: mapsHref ?? undefined } : null,
-    openDays ? { Icon: Clock, label: "Open", value: openDays } : null,
-    bookHref ? { Icon: CalendarCheck, label: "Booking", value: "Online, any time", href: bookHref } : quote && contact ? { Icon: FileText, label: "Quotes", value: "Ask online", href: "#contact" } : null,
-    phoneHref && b.phone ? { Icon: Phone, label: "Call", value: b.phone, href: phoneHref } : null,
-  ].filter((x): x is Fact => !!x);
+  type Fact = SiteFact & { Icon: typeof MapPin; href?: string };
+  const heroId = sections.find((x) => x.type === "hero")?.id;
+  const factInfo = siteFacts(bp, sections, { booking: !!bookHref, contact: !!contact });
+  const FACT_LOOK: Record<SiteFactId, { Icon: typeof MapPin; href?: string }> = {
+    place: { Icon: MapPin, href: mapsHref ?? undefined },
+    open: { Icon: Clock },
+    book: bookHref ? { Icon: CalendarCheck, href: bookHref } : { Icon: FileText, href: "#contact" },
+    call: { Icon: Phone, href: phoneHref ?? undefined },
+  };
+  const facts: Fact[] = factInfo.shown.map((f) => ({ ...f, ...FACT_LOOK[f.id] }));
 
   // ---- Links in the top bar: the sections a visitor jumps to, each anchor given once.
   const hasCatalog = !!catalog?.services?.length && sections.some((s) => s.type === "services");
@@ -241,41 +238,79 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
   const titleOf = (s: SiteSection & { title?: string }, fallback: string) => (edit ? words(s.id, "title", s.title ?? fallback, "Title") : (s.title ?? fallback));
   const introOf = (s: SiteSection & { intro?: string }) => (edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro);
 
-  /** The facts under the opening, in the template's own style. */
+  /** The facts under the opening, in the template's own style, as many columns as there are facts. */
   const factsView = (style: SiteLayout["facts"]) => {
-    if (!facts.length) return null;
-    const item = (f: Fact, inner: React.ReactNode, cls: string) =>
-      f.href ? <a key={f.label} href={f.href} className={`${cls} transition-opacity hover:opacity-80`} {...(f.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{inner}</a> : <div key={f.label} className={cls}>{inner}</div>;
+    const editing = !!edit && !!heroId;
+    if (!facts.length && !(editing && factInfo.gaps.length)) return null;
+    const n = facts.length;
+    const item = (f: Fact, inner: React.ReactNode, cls: string) => {
+      // While editing, a fact is plain (no link to follow) and has a button that takes it off.
+      if (editing)
+        return (
+          <div key={f.id} className={`group/fact relative ${cls}`}>
+            {inner}
+            <button type="button" data-comment-ui onClick={() => edit!(heroId!, `fact.${f.id}`, "hide")} aria-label={`Take ${f.label} off the website`} title="Take this off the website" className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-[#141414]/75 text-white opacity-70 transition-opacity hover:opacity-100 group-hover/fact:opacity-100">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        );
+      return f.href ? <a key={f.id} href={f.href} className={`${cls} transition-opacity hover:opacity-80`} {...(f.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{inner}</a> : <div key={f.id} className={cls}>{inner}</div>;
+    };
     const label = (f: Fact, cls: string) => <span className={`block text-[12px] font-semibold uppercase tracking-[0.14em] ${cls}`}>{f.label}</span>;
-    const value = (f: Fact) => <span className={`mt-1 block text-[16px] font-semibold ${f.label === "Call" ? "num" : ""}`}>{f.value}</span>;
+    const value = (f: Fact) => <span className={`mt-1 block text-[16px] font-semibold ${f.id === "call" ? "num" : ""}`}>{f.value}</span>;
+    /** Editing: the facts that don't show, to put back (hidden) or to fill in (missing). */
+    const gaps = (onDark: boolean) =>
+      editing && factInfo.gaps.length ? (
+        <div data-comment-ui className={`flex flex-wrap items-center gap-2 py-3 text-[13px] ${onDark ? "text-white/75" : "text-muted"}`}>
+          {factInfo.gaps.map((g) =>
+            g.why === "hidden" ? (
+              <button key={g.id} type="button" onClick={() => edit!(heroId!, `fact.${g.id}`, "show")} className={`inline-flex items-center gap-1 rounded-full border border-dashed px-3 py-1.5 font-medium ${onDark ? "border-white/40 hover:bg-white/10" : "border-line bg-card hover:border-ink/40"}`}>
+                <Plus className="h-3.5 w-3.5" /> Show {g.label.toLowerCase()}
+              </button>
+            ) : (
+              <span key={g.id} className={`rounded-full border border-dashed px-3 py-1.5 ${onDark ? "border-white/25" : "border-line"}`}>{g.label}: add {g.fill}</span>
+            ),
+          )}
+        </div>
+      ) : null;
     if (style === "card")
       return (
-        <div className={`${wrap} relative z-10 -mt-14 sm:-mt-16`}>
-          <div className={`grid gap-px overflow-hidden rounded-card bg-line shadow-[0_24px_60px_-24px_rgb(0_0_0/0.3)] ring-1 ring-ink/[0.06] ${facts.length >= 4 ? "grid-cols-2 lg:grid-cols-4" : facts.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
-            {facts.map((f) => item(f, <span className="flex items-center gap-4">{tile(f.Icon)}<span className="min-w-0">{label(f, "text-muted")}{value(f)}</span></span>, "bg-card px-5 py-5 sm:px-7 sm:py-6"))}
-          </div>
+        <div className={`${wrap} relative z-10 ${n ? "-mt-14 sm:-mt-16" : "pt-4"}`}>
+          {n > 0 && (
+            <div className={`grid gap-px overflow-hidden rounded-card bg-line shadow-[0_24px_60px_-24px_rgb(0_0_0/0.3)] ring-1 ring-ink/[0.06] ${n >= 4 ? "grid-cols-2 lg:grid-cols-4" : n === 3 ? "sm:grid-cols-3" : n === 2 ? "sm:max-w-[760px] sm:grid-cols-2" : "sm:max-w-[420px]"}`}>
+              {facts.map((f) => item(f, <span className="flex items-center gap-4">{tile(f.Icon)}<span className="min-w-0">{label(f, "text-muted")}{value(f)}</span></span>, "bg-card px-5 py-5 sm:px-7 sm:py-6"))}
+            </div>
+          )}
+          {gaps(false)}
         </div>
       );
     if (style === "strip")
       return (
         <div className="border-b border-line bg-accent-tint/70">
           <div className={`${wrap} flex flex-wrap items-center justify-center gap-x-10 gap-y-3 py-5`}>
-            {facts.map((f) => item(f, <span className="flex items-center gap-2.5 text-[15px]"><f.Icon className="h-[18px] w-[18px] text-accent" strokeWidth={1.75} /><span className="text-muted">{f.label}</span><span className={`font-semibold ${f.label === "Call" ? "num" : ""}`}>{f.value}</span></span>, ""))}
+            {facts.map((f) => item(f, <span className={`flex items-center gap-2.5 text-[15px] ${editing ? "pr-9" : ""}`}><f.Icon className="h-[18px] w-[18px] text-accent" strokeWidth={1.75} /><span className="text-muted">{f.label}</span><span className={`font-semibold ${f.id === "call" ? "num" : ""}`}>{f.value}</span></span>, ""))}
           </div>
+          {editing && <div className={`${wrap} flex justify-center`}>{gaps(false)}</div>}
         </div>
       );
     if (style === "band")
       return (
         <div className="relative border-t border-white/10">
-          <div className={`${wrap} grid grid-cols-2 lg:grid-cols-4`}>
-            {facts.map((f, i) => item(f, <>{label(f, "text-white/50")}{value(f)}</>, `py-6 ${i % 2 ? "pl-6" : ""} ${i ? "lg:border-l lg:border-white/10 lg:pl-8" : ""}`))}
+          <div className={`${wrap} grid ${n >= 4 ? "grid-cols-2 lg:grid-cols-4" : n === 3 ? "grid-cols-2 lg:grid-cols-3" : n === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
+            {facts.map((f, i) => item(f, <>{label(f, "text-white/50")}{value(f)}</>, `py-6 ${n > 1 && i % 2 ? "pl-6" : ""} ${i ? "lg:border-l lg:border-white/10 lg:pl-8" : ""}`))}
           </div>
+          {editing && <div className={wrap}>{gaps(true)}</div>}
         </div>
       );
     // line
     return (
-      <div className={`grid border-y border-line ${facts.length >= 4 ? "grid-cols-2 md:grid-cols-4" : facts.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
-        {facts.map((f, i) => item(f, <>{label(f, "text-muted")}{value(f)}</>, `py-5 pr-4 ${i ? "md:border-l md:border-line md:pl-6" : ""}`))}
+      <div>
+        {n > 0 && (
+          <div className={`grid border-y border-line ${n >= 4 ? "grid-cols-2 md:grid-cols-4" : n === 3 ? "grid-cols-3" : n === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
+            {facts.map((f, i) => item(f, <>{label(f, "text-muted")}{value(f)}</>, `py-5 pr-4 ${i ? "md:border-l md:border-line md:pl-6" : ""}`))}
+          </div>
+        )}
+        {gaps(false)}
       </div>
     );
   };

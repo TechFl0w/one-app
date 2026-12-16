@@ -1,4 +1,5 @@
 import { isoDate, localToday } from "@/engine/dates";
+import { SITE_FACT_IDS, type SiteFactId } from "./siteFacts";
 import { RESERVED_PAGE_SLUGS, type Blueprint, type Component, type Site, type SitePage, type SiteSection } from "@/schema/blueprint";
 import { partsFor } from "@/engine/siteLibrary";
 import { stockSetFor } from "@/engine/siteStock";
@@ -54,7 +55,7 @@ export function defaultSite(bp: Blueprint): Site {
 // ---------- editing words in place ----------
 
 /** Which words of a section can be typed over on the page: "title", "subtitle", "quote.2.name"… */
-export type SiteTextKey = "title" | "subtitle" | "intro" | "text" | `quote.${number}.text` | `quote.${number}.name` | `item.${number}.title` | `item.${number}.text`;
+export type SiteTextKey = "title" | "subtitle" | "intro" | "text" | `quote.${number}.text` | `quote.${number}.name` | `item.${number}.title` | `item.${number}.text` | `fact.${SiteFactId}`;
 
 const LIMITS: Record<string, number> = { title: 120, subtitle: 300, intro: 500, text: 3000, banner: 300, quoteText: 600, quoteName: 80, itemTitle: 80, itemText: 300, workText: 2000 };
 
@@ -66,6 +67,17 @@ const LIMITS: Record<string, number> = { title: 120, subtitle: 300, intro: 500, 
 export function setSectionText(sections: SiteSection[], id: string, key: SiteTextKey, raw: string): SiteSection[] {
   return sections.map((s) => {
     if (s.id !== id) return s;
+    // A fact under the opening: "hide" takes it off, anything else puts it back.
+    const fact = /^fact\.(place|open|book|call)$/.exec(key);
+    if (fact) {
+      if (s.type !== "hero") return s;
+      const id = fact[1] as SiteFactId;
+      const rest = (s.hideFacts ?? []).filter((x) => x !== id);
+      const hideFacts = raw === "hide" ? SITE_FACT_IDS.filter((x) => x === id || rest.includes(x)) : rest;
+      const { hideFacts: _old, ...base } = s;
+      void _old;
+      return hideFacts.length ? { ...base, hideFacts } : base;
+    }
     const quote = /^quote\.(\d+)\.(text|name)$/.exec(key);
     if (quote) {
       if (s.type !== "reviews") return s;

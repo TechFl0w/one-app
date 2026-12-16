@@ -822,7 +822,15 @@ const sectionBase = { id: z.string().regex(/^sec_[a-z0-9_]{1,40}$/), title: z.st
  * site; the rest is the owner's words and photos.
  */
 export const SiteSection = z.discriminatedUnion("type", [
-  z.strictObject({ ...sectionBase, type: z.literal("hero"), subtitle: z.string().max(300).optional(), image: SiteImage.optional(), cta: z.enum(["book", "contact", "call"]).optional() }),
+  z.strictObject({
+    ...sectionBase,
+    type: z.literal("hero"),
+    subtitle: z.string().max(300).optional(),
+    image: SiteImage.optional(),
+    cta: z.enum(["book", "contact", "call"]).optional(),
+    /** Facts under the opening the owner took off (town, open days, booking or quotes, phone). */
+    hideFacts: z.array(z.enum(["place", "open", "book", "call"])).max(4).optional(),
+  }),
   z.strictObject({
     ...sectionBase,
     type: z.literal("services"),
