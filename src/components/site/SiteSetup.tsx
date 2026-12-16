@@ -190,6 +190,8 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
     }));
     if (kept.address) setAddress(kept.address);
     if (kept.phone) setPhone(kept.phone);
+    // Their online booking found on the current site (Jane App…): the Book buttons open it, unless one's typed already.
+    if (kept.booking) setBookingUrl((b) => b || kept.booking!);
     setPicked((p) => [...new Set<SitePart>([...p, ...(kept.services?.length ? (["services"] as SitePart[]) : []), ...(kept.faq?.length ? (["faq"] as SitePart[]) : []), ...(kept.hours ? (["hours"] as SitePart[]) : [])])]);
     const urls = [...(kept.logo ? [kept.logo] : []), ...(kept.photos ?? [])];
     if (!urls.length || !copyPhotos) return;
@@ -446,7 +448,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
                     </div>
                   </div>
                 </details>
-                <details className="rounded-md border border-line px-3 py-2.5" open={!!bp.business.bookingUrl}>
+                <details className="rounded-md border border-line px-3 py-2.5" open={!!bp.business.bookingUrl || !!imported?.booking}>
                   <summary className="cursor-pointer text-sm font-medium">Use another booking site <span className="font-normal text-muted">(like Jane App)</span></summary>
                   <p className="mt-1 text-xs text-muted">If clients already book with you somewhere else, paste that link. Every Book button on your website opens it in a new tab.</p>
                   <div className="mt-3">
