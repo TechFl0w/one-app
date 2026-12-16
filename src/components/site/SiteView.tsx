@@ -1010,7 +1010,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           (navItems.length > 1 || menu.length > 0) && (
             <span className={`hidden items-center gap-1 lg:flex ${cls}`}>
               {navItems.map((x) => (
-                <a key={x.key} href={x.href} className="rounded-full px-3.5 py-2 text-[14px] font-medium opacity-75 transition hover:bg-current/[0.06] hover:opacity-100">{x.label}</a>
+                <a key={x.key} href={x.href} className="whitespace-nowrap rounded-full px-3.5 py-2 text-[14px] font-medium opacity-75 transition hover:bg-current/[0.06] hover:opacity-100">{x.label}</a>
               ))}
             </span>
           );
@@ -1034,7 +1034,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
               <Phone className="h-4 w-4" /><span className="num hidden xl:inline">{b.phone}</span>
             </a>
           );
-        const main = mainHref && mainHref !== phoneHref ? <a href={mainHref} className="btn-primary sv-btn h-10 px-5 text-[14px] font-semibold">{mainLabel}</a> : null;
+        const main = mainHref && mainHref !== phoneHref ? <a href={mainHref} className="btn-primary sv-btn h-10 whitespace-nowrap px-5 text-[14px] font-semibold">{mainLabel}</a> : null;
         if (nav === "float")
           return (
             <div data-site-section="nav" className="sticky top-0 z-40 h-0">
