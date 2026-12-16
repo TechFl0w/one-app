@@ -29,7 +29,7 @@ const noContact = async () => ({ message: "This is a preview — the form works 
  * (also inside custom sections) to pin a comment on it; the comments go to the assistant together. Links and the contact form don't
  * go anywhere here; Save publishes the words through the same change set as the section editor.
  */
-export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, code, capture, page, draft }: { /** A landing page instead of the home page. */ page?: SitePage; /** Edits go into a draft, not the live site. */ draft?: boolean; bp: Blueprint; site: Site; catalog: Catalog | null; photos: Record<string, string>; bookHref: string | null; currency: string; code?: SiteCode; capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> } }) {
+export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, code, capture, page, inDraft }: { /** A landing page instead of the home page. */ page?: SitePage; /** Edits go into a draft, not the live site. */ inDraft?: boolean; bp: Blueprint; site: Site; catalog: Catalog | null; photos: Record<string, string>; bookHref: string | null; currency: string; code?: SiteCode; capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> } }) {
   const edit = useEditOptional();
   const original = page?.sections ?? site.sections;
   const [sections, setSections] = useState(original);
@@ -94,7 +94,7 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
     setBusy(false);
     if (err) return setMsg({ text: err, bad: true });
     setDirty(false);
-    setMsg({ text: draft ? "Saved in your draft. Visitors see it once you publish." : "Saved — your website is updated." });
+    setMsg({ text: inDraft ? "Saved in your draft. Visitors see it once you publish." : "Saved — your website is updated." });
   };
 
   return (

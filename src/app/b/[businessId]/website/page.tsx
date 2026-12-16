@@ -342,10 +342,10 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                   // Keyed on the setup version and page: after a save elsewhere, the editor starts from what's saved.
                   const editors =
                     mode === "page" ? (
-                      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} draft={!!draft} page={editing} bp={forBrowser(view)} site={vsite!} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} />
+                      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} bp={forBrowser(view)} site={vsite!} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} />
                     ) : (
                       <div className="max-w-2xl">
-                        <SiteEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} draft={!!draft} page={editing} site={vsite!} upload={siteImageTarget.bind(null, businessId)} photos={photos} />
+                        <SiteEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} site={vsite!} upload={siteImageTarget.bind(null, businessId)} photos={photos} />
                       </div>
                     );
                   // While drafting, saving goes into the draft.
