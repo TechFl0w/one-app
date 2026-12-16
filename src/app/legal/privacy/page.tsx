@@ -43,6 +43,28 @@ export default function PrivacyPage() {
         read them back, until you delete them or the business. We don’t use your data to train AI models, and the assistant never sees data from other businesses.
       </P>
 
+      <H2>Connected social accounts (Instagram, Facebook, TikTok, YouTube)</H2>
+      <P>
+        A business can connect its own Instagram professional account, Facebook Page, TikTok account or YouTube channel, so it can post, answer comments and see its stats from Tailor Waves. Only
+        someone who manages that account can connect it, by signing in at the platform and choosing what to allow. You can disconnect at any time.
+      </P>
+      <List
+        items={[
+          "What we receive: the account’s name, username, ID and profile picture; the posts and videos on it and their captions; comments on those posts, with the commenter’s username and what they wrote; and statistics such as views, reach, likes, followers and watch time. We also keep the access key the platform gives us.",
+          "What we do with it: publish the posts and videos you ask us to, at the time you choose; show you comments and send the replies you write or approve; hide or delete comments when you ask; and show your statistics and use them, with the AI assistant, to help you plan content. We only act on an account when you or your team ask, or when you’ve scheduled it.",
+          "What we never do: sell it, use it for advertising, share it with other businesses, or use it to train AI models. We don’t read your private messages, and we don’t post anything you didn’t ask for.",
+          "How it’s kept: access keys are encrypted in our database’s vault and only our servers can use them. Comments and statistics are kept with your business’s data so you can search and compare them.",
+          "How long: until you disconnect the account, delete the business or delete your account. Disconnecting deletes the access key and everything we copied from that account at once; backups clear within 35 days.",
+        ]}
+      />
+      <P>
+        To remove this data, see <Link className="underline" href="/legal/data-deletion">how to delete your data</Link>. YouTube connections use the YouTube API Services: by connecting a channel you also agree
+        to the <a className="underline" href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>, and Google’s handling is covered by the{" "}
+        <a className="underline" href="https://policies.google.com/privacy">Google Privacy Policy</a>. You can also remove Tailor Waves’ access from your Google account at{" "}
+        <a className="underline" href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. Our use of information received from Google APIs follows the Google API Services
+        User Data Policy, including its Limited Use requirements.
+      </P>
+
       <H2>Cookies</H2>
       <P>
         Tailor Waves itself uses only the cookies it needs to work: keeping you signed in and remembering settings like dark mode. We don’t use advertising cookies. A business’s own website on Tailor Waves
@@ -68,6 +90,7 @@ export default function PrivacyPage() {
         items={[
           "Your business’s data: for as long as the business exists in Tailor Waves. When you delete it, it’s removed at once from the live system and disappears from our backups within 35 days.",
           "Your account: until you delete it (Settings › Your account › Delete my account).",
+          "Connected social accounts: until you disconnect them (see above).",
           "Request logs and error reports: about 30 days.",
           "Billing records: as long as tax law requires (usually 6–7 years).",
         ]}
@@ -82,7 +105,7 @@ export default function PrivacyPage() {
       <H2>Your rights</H2>
       <P>
         Depending on where you live (for example under PIPEDA and British Columbia’s PIPA in Canada, US state privacy laws, or the GDPR in the EU and UK), you can ask to see, correct, export or delete your personal data, object to some uses, or
-        withdraw consent. Most of this you can do yourself in Tailor Waves. Otherwise email {c.privacyEmail}; we’ll answer within 30 days. You can also complain to a privacy regulator, such as the Office of the Information and Privacy Commissioner for British Columbia.
+        withdraw consent. Most of this you can do yourself in Tailor Waves (see <Link className="underline" href="/legal/data-deletion">how to delete your data</Link>). Otherwise email {c.privacyEmail}; we’ll answer within 30 days. You can also complain to a privacy regulator, such as the Office of the Information and Privacy Commissioner for British Columbia.
       </P>
 
       <H2>If you’re a customer of a business</H2>

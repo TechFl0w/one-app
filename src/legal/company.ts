@@ -48,7 +48,7 @@ export function company(env: Env = process.env) {
 }
 
 /** Bump when a text changes in substance; shown on the pages and stored with consent. */
-export const LEGAL_VERSION = "2026-12-10";
+export const LEGAL_VERSION = "2026-12-12";
 
 /** Services that process business data for us. Shown on /legal/subprocessors and referenced by the DPA. */
 export const SUBPROCESSORS: { name: string; purpose: string; data: string; location: string; when?: string }[] = [
@@ -59,8 +59,9 @@ export const SUBPROCESSORS: { name: string; purpose: string; data: string; locat
   { name: "Stripe, Inc. / Stripe Payments Europe Ltd.", purpose: "Payments and Tailor Waves billing", data: "Payment details, amounts, customer names and emails", location: "United States, Ireland" },
   { name: "Resend Inc.", purpose: "Sending and receiving email", data: "Email addresses and message contents", location: "United States" },
   { name: "Twilio Inc.", purpose: "WhatsApp and text messages", data: "Phone numbers and message contents", location: "United States", when: "When a business turns on WhatsApp & texts" },
-  { name: "Meta Platforms, Inc.", purpose: "WhatsApp Business", data: "Phone numbers and message contents", location: "United States, Ireland", when: "When a business turns on WhatsApp" },
-  { name: "Google LLC", purpose: "Calendar sync", data: "Booking times and titles", location: "United States", when: "When a business connects Google Calendar" },
+  { name: "Meta Platforms, Inc.", purpose: "WhatsApp Business; Instagram and Facebook Page posting, comments and stats", data: "Phone numbers and message contents; posts, comments and account statistics", location: "United States, Ireland", when: "When a business turns on WhatsApp or connects Instagram or a Facebook Page" },
+  { name: "Google LLC", purpose: "Calendar sync; YouTube posting, comments and stats", data: "Booking times and titles; videos, comments and channel statistics", location: "United States", when: "When a business connects Google Calendar or a YouTube channel" },
+  { name: "TikTok Pte. Ltd. and its affiliates", purpose: "TikTok posting, comments and stats", data: "Videos, comments and account statistics", location: "Singapore, United States and other regions", when: "When a business connects TikTok" },
   { name: "Intuit Mailchimp", purpose: "Marketing lists", data: "Names and email addresses of customers who agreed to marketing", location: "United States", when: "When a business connects Mailchimp" },
   { name: "Functional Software, Inc. (Sentry)", purpose: "Error reports", data: "Technical error details (no record contents)", location: "United States" },
 ];
