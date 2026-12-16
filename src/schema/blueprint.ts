@@ -562,6 +562,18 @@ export const ComponentId = z.string().regex(/^cmp_[a-z0-9_]{1,60}$/);
 export const MAX_COMPONENT_SOURCE = 60_000;
 export const MAX_COMPONENT_COMPILED = 120_000;
 
+/** What a website library part is, for the Library tab's groups and the assistant's choice. */
+export const LIBRARY_KINDS = ["header", "footer", "button", "card", "section", "other"] as const;
+/** A library part's import name: one word in PascalCase, like BookButton. */
+export const LibraryPartName = z.string().regex(/^[A-Z][A-Za-z0-9]{1,40}$/, "one word in PascalCase, like BookButton");
+export const LibraryPart = z.strictObject({
+  kind: z.enum(LIBRARY_KINDS),
+  name: LibraryPartName,
+  /** What it's for and its props, in one or two lines (the assistant reads this before using it). */
+  description: z.string().max(300).optional(),
+});
+export type LibraryPart = z.infer<typeof LibraryPart>;
+
 /**
  * A component the AI wrote for this business (docs/generated-code.md). `source` is the TSX the AI
  * wrote; `compiled` is what our server produced from it (never supplied by the AI).
@@ -573,6 +585,14 @@ export const Component = z.strictObject({
   compiled: z.string().min(1).max(MAX_COMPONENT_COMPILED),
   /** Tailwind CSS for the classes it uses, built at save; without it the frame compiles in the browser. */
   css: z.string().max(200_000).optional(),
+  /**
+   * Website only: this component is a part in the site's library (a header, a button, a section…).
+   * Other website components use it with import { <name> } from "@site/library", so changing it
+   * changes every page that shows it.
+   */
+  library: LibraryPart.optional(),
+  /** The library parts its source imports, by name (set by our server when it's compiled, never by the AI). */
+  uses: z.array(LibraryPartName).max(40).optional(),
 });
 export type Component = z.infer<typeof Component>;
 
@@ -821,6 +841,26 @@ export const SiteTracking = z.strictObject({
 });
 export type SiteTracking = z.infer<typeof SiteTracking>;
 
+/**
+ * The website's own look, shared by every page and library part: colours by role, fonts, corners and
+ * button shape. Website components use them as Tailwind classes (bg-site-brand, font-site-heading,
+ * rounded-site-button), so a change here restyles the whole site without touching any code. Each
+ * value falls back to the business theme.
+ */
+export const SiteStyle = z.strictObject({
+  colors: z
+    .strictObject({ brand: Hex, dark: Hex, background: Hex, soft: Hex, text: Hex, highlight: Hex })
+    .partial()
+    .optional(),
+  /** Google Fonts families. */
+  headingFont: z.string().regex(/^[A-Za-z0-9 ]{2,40}$/).optional(),
+  bodyFont: z.string().regex(/^[A-Za-z0-9 ]{2,40}$/).optional(),
+  /** Corner radius of cards and pictures, in px. */
+  radius: z.int().min(0).max(32).optional(),
+  buttons: z.enum(["square", "rounded", "pill"]).optional(),
+});
+export type SiteStyle = z.infer<typeof SiteStyle>;
+
 export const Site = z.strictObject({
   enabled: z.boolean(),
   /** For search engines and link previews. */
@@ -835,6 +875,8 @@ export const Site = z.strictObject({
   favicon: SiteImage.optional(),
   /** Landing pages for offers, campaigns and ads. */
   pages: z.array(SitePage).max(50).optional(),
+  /** Shared colours, fonts and shapes for custom sections and library parts. */
+  style: SiteStyle.optional(),
   /** Ad pixels and analytics (Meta, Google, TikTok): page views, leads and bookings. */
   tracking: SiteTracking.optional(),
   /** Where the contact form's messages go: a record in this table (a lead or client). */
@@ -867,6 +909,23 @@ const BlueprintShape = z.strictObject({
 export const UNIQUE_TYPES = new Set(["text", "email", "phone", "number"]);
 
 /** Full blueprint with referential-integrity checks. */
+/** Loops among library parts that use each other (each loop once, by part name). */
+function libraryLoops(parts: Map<string, Component>): string[][] {
+  const loops: string[][] = [];
+  const done = new Set<string>();
+  const visit = (name: string, path: string[]) => {
+    if (path.includes(name)) {
+      loops.push([...path.slice(path.indexOf(name)), name]);
+      return;
+    }
+    if (done.has(name)) return;
+    for (const next of parts.get(name)?.uses ?? []) if (parts.has(next) && next !== name) visit(next, [...path, name]);
+    done.add(name);
+  };
+  for (const name of parts.keys()) visit(name, []);
+  return loops;
+}
+
 const CheckedBlueprint = BlueprintShape.superRefine((bp, ctx) => {
   const issue = (path: (string | number)[], message: string) =>
     ctx.addIssue({ code: "custom", path, message });
@@ -1030,6 +1089,27 @@ const CheckedBlueprint = BlueprintShape.superRefine((bp, ctx) => {
       if (RESERVED_PAGE_SLUGS.includes(pg.slug)) issue(["site", "pages", pi, "slug"], `/${pg.slug} is reserved`);
       slugs.add(pg.slug);
       checkSections(pg.sections, ["site", "pages", pi, "sections"]);
+    });
+  }
+
+  // Website library: one part per name, and every import points at a part that's there (no loops).
+  const parts = new Map<string, Component>();
+  (bp.components ?? []).forEach((c, ci) => {
+    if (!c.library) return;
+    if (parts.has(c.library.name)) issue(["components", ci, "library", "name"], `another library part is already called ${c.library.name}`);
+    else parts.set(c.library.name, c);
+  });
+  (bp.components ?? []).forEach((c, ci) => {
+    for (const name of c.uses ?? []) {
+      if (!parts.has(name)) issue(["components", ci, "uses"], `the “${c.label}” component uses the library part ${name}, which isn't in the library`);
+      else if (name === c.library?.name) issue(["components", ci, "uses"], `the library part ${name} can't use itself`);
+    }
+  });
+  for (const loop of libraryLoops(parts)) issue(["components"], `library parts can't use each other in a loop (${loop.join(" → ")})`);
+  if ((bp.components ?? []).some((c) => c.uses?.length || c.library)) {
+    const appScreens = new Set(bp.pages.flatMap((p) => [p.layout.blocks, ...Object.values(p.layoutOverrides ?? {}).map((o) => o?.blocks ?? [])].flatMap((bs) => bs.flatMap((b) => (b.type === "custom" && typeof b.options?.component === "string" ? [b.options.component] : [])))));
+    (bp.components ?? []).forEach((c, ci) => {
+      if (appScreens.has(c.id) && (c.uses?.length || c.library)) issue(["components", ci, "uses"], `the “${c.label}” screen is in the app, and only website components can use the website library`);
     });
   }
 

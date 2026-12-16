@@ -127,3 +127,28 @@ export async function saveSiteIcon(businessId: string, icon: { path: string; nam
   revalidatePath(`/b/${businessId}`, "layout");
   return { ok: true, message: icon ? "Saved. Browsers may show the old icon for a little while." : "Removed." };
 }
+
+/** Website › Library: the shared colours, fonts, corners and button shape (null goes back to the business theme). */
+export async function saveSiteStyle(businessId: string, style: unknown): Promise<{ ok?: boolean; message?: string }> {
+  const { SiteStyle } = await import("@/schema/blueprint");
+  const parsed = style === null ? null : SiteStyle.safeParse(style);
+  if (parsed && !parsed.success) return { message: "Check the colours: each is a colour like #2F6FD6." };
+  const supabase = await ownerDb(businessId);
+  if (!supabase) return { message: "Only owners and admins can change the website." };
+  const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
+  const bp = await getCurrentBlueprint(supabase, businessId);
+  if (!bp.site) return { message: "Make the website first." };
+  const { style: _old, ...rest } = bp.site;
+  void _old;
+  const clean = parsed?.data && Object.keys(parsed.data).length ? parsed.data : undefined;
+  const site = clean ? { ...rest, style: clean } : rest;
+  if (JSON.stringify(site) === JSON.stringify(bp.site)) return { ok: true, message: "Saved." };
+  try {
+    await commitChangeSet(supabase, businessId, { baseVersion: bp.version, source: "ui", summary: clean ? "Website style" : "Website style back to the app's theme", ops: [{ op: "setSite", site }] });
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t save." };
+  }
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+  return { ok: true, message: "Saved. Every page that uses the style shows it now." };
+}
