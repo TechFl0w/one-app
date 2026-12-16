@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, CalendarCheck, Clock, FileText, Link2, Mail, MapPin, Menu, Phone, Plus, Quote } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CalendarCheck, Clock, FileText, Link2, Mail, MapPin, Menu, Phone, Plus, Quote, X } from "lucide-react";
 import { socialName } from "@/engine/siteImport";
 import type { Blueprint, SiteSection, WeeklyHours } from "@/schema/blueprint";
 import type { Catalog } from "@/booking/service";
@@ -11,8 +11,13 @@ import { menuPages, type PageLinkRef } from "@/engine/sitePages";
 import { siteLayout, type SiteLayout } from "@/engine/siteTemplates";
 import { photoAlt } from "@/engine/seo";
 import { cityOf, stockSetFor } from "@/engine/siteStock";
+import { openDaysText, siteFacts, siteHours, type SiteFact, type SiteFactId } from "@/engine/siteFacts";
 import { SiteFrame } from "./SiteFrame";
+import { Fragment } from "react";
 import { siteIcon } from "./siteIcons";
+import { sectionLabel } from "@/engine/siteEdit";
+import { SiteIcon } from "./SiteIcon";
+import { AddGap, AddItem, EditItem, EditSection, HiddenStrip, type SiteEditor } from "./SiteEditChrome";
 import type { PickedElement } from "@/sandbox/protocol";
 import { marketingConsentField } from "@/integrations/consent";
 import { siteThemeVars, themeFontsHref } from "@/theme/theme";
@@ -44,7 +49,7 @@ const EYEBROW: Record<string, string> = { sec_offer: "Services", sec_reasons: "H
  * form adds a lead. Phones first. The facts near the top (town, open days, booking, phone) come
  * only from what the owner has entered: nothing is made up.
  */
-export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, contact, currency, edit, code, snapshots, capture, chrome, pageId, homeHref, pick, pageLinks, linking }: {
+export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBooking, contact, currency, edit, code, snapshots, capture, chrome, pageId, homeHref, pick, pageLinks, linking, editor }: {
   bp: Blueprint;
   sections: SiteSection[];
   catalog: Catalog | null;
@@ -73,7 +78,11 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
   pageLinks?: Record<string, string>;
   /** Editor: each card, piece of work and service gets a picker for the page it links to (or "new": make one from it). */
   linking?: { pages: { id: string; name: string }[]; set: (ref: PageLinkRef, to: string | null) => void };
+  /** Editor (click to edit): sections, cards and photos get their own bars to move, add, hide and change them. */
+  editor?: SiteEditor;
 }) {
+  // Hidden sections aren't on the page for visitors (the editor shows each as a thin strip).
+  const sections = all.filter((s) => !s.hidden);
   const bare = (chrome ?? bp.site?.chrome) === "none";
   // One custom section without Tailor Waves' bar and footer is the whole website: it scrolls itself.
   const fullPage = bare && sections.length === 1 && sections[0].type === "custom";
@@ -98,6 +107,8 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
   /** Editor only: which page this card, piece of work or service opens, with "Make a page for this". */
   const linkPick = (ref: PageLinkRef, current: string | undefined, label = "Page") => {
     if (!edit || !linking) return null;
+    // Click to edit: a card's or a piece of work's link is on its own bar.
+    if (editor && ref.item !== undefined) return null;
     const known = !!current && linking.pages.some((p) => p.id === current);
     return (
       <label data-comment-ui className="mt-3 flex items-center gap-2 rounded-md border border-dashed border-line bg-card/80 px-2.5 py-1.5 text-[13px] text-muted" onClick={(e) => e.stopPropagation()}>
@@ -121,15 +132,9 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
   // ---- Facts the owner has given (never invented): town, open days, booking, phone.
   const city = cityOf(b.address);
   // Opening hours: what their old website listed (on the hours section) when set, else the booking hours.
-  const hoursSec = sections.find((x) => x.type === "hours");
-  const hours = (hoursSec?.type === "hours" ? hoursSec.opening : undefined) ?? bp.scheduling?.hours;
+  const hours = siteHours(bp, sections);
+  const openDays = openDaysText(hours);
   const dayText = (d: keyof WeeklyHours) => (hours?.[d]?.length ? hours[d]!.map(([a, z]) => `${hm(a)}–${hm(z)}`).join(", ") : null);
-  const open = DAYS.map(([d], i) => (dayText(d) ? i : -1)).filter((i) => i >= 0);
-  const openDays =
-    !open.length ? null
-    : open.length === 7 ? "7 days a week"
-    : open[open.length - 1] - open[0] === open.length - 1 ? (open.length === 1 ? DAYS[open[0]][1] : `${short(DAYS[open[0]][0])}–${short(DAYS[open[open.length - 1]][0])}`)
-    : `${open.length} days a week`;
   // Days with the same hours side by side, for the footer ("Mon–Fri 9 a.m.–5 p.m.").
   const hourLines: string[] = [];
   for (let i = 0; i < DAYS.length; ) {
@@ -139,13 +144,16 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
     if (t) hourLines.push(`${short(DAYS[i][0])}${j > i ? `–${short(DAYS[j][0])}` : ""}  ${t}`);
     i = j + 1;
   }
-  type Fact = { Icon: typeof MapPin; label: string; value: string; href?: string };
-  const facts = [
-    city ? { Icon: MapPin, label: "Based in", value: city, href: mapsHref ?? undefined } : null,
-    openDays ? { Icon: Clock, label: "Open", value: openDays } : null,
-    bookHref ? { Icon: CalendarCheck, label: "Booking", value: "Online, any time", href: bookHref } : quote && contact ? { Icon: FileText, label: "Quotes", value: "Ask online", href: "#contact" } : null,
-    phoneHref && b.phone ? { Icon: Phone, label: "Call", value: b.phone, href: phoneHref } : null,
-  ].filter((x): x is Fact => !!x);
+  type Fact = SiteFact & { Icon: typeof MapPin; href?: string };
+  const heroId = sections.find((x) => x.type === "hero")?.id;
+  const factInfo = siteFacts(bp, sections, { booking: !!bookHref, contact: !!contact });
+  const FACT_LOOK: Record<SiteFactId, { Icon: typeof MapPin; href?: string }> = {
+    place: { Icon: MapPin, href: mapsHref ?? undefined },
+    open: { Icon: Clock },
+    book: bookHref ? { Icon: CalendarCheck, href: bookHref } : { Icon: FileText, href: "#contact" },
+    call: { Icon: Phone, href: phoneHref ?? undefined },
+  };
+  const facts: Fact[] = factInfo.shown.map((f) => ({ ...f, ...FACT_LOOK[f.id] }));
 
   // ---- Links in the top bar: the sections a visitor jumps to, each anchor given once.
   const hasCatalog = !!catalog?.services?.length && sections.some((s) => s.type === "services");
@@ -184,12 +192,14 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
   const mainLabel = bookHref ? "Book online" : quote ? "Get a quote" : "Get in touch";
   const BTN = "sv-btn group h-12 px-6 text-[15px] font-semibold";
   /** tone: solid (the accent), light (white, on a coloured ground), glass (on a photo or dark ground). */
-  const cta = (kind: "book" | "contact" | "call" | undefined, tone: "solid" | "light" | "glass" = "solid") => {
+  const cta = (kind: "book" | "contact" | "call" | undefined, tone: "solid" | "light" | "glass" = "solid", own?: { id: string; label?: string }) => {
     const cls = tone === "solid" ? `btn-primary ${BTN}` : tone === "light" ? `btn ${BTN} bg-white text-[#141414] hover:bg-white/90` : `btn ${BTN} border border-white/30 bg-white/10 text-white backdrop-blur-md hover:bg-white/20`;
     const arrow = <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />;
-    if (kind === "book" && bookHref) return <a href={bookHref} {...newTab(bookHref)} className={cls}>Book online {arrow}</a>;
-    if (kind === "call" && phoneHref) return <a href={phoneHref} className={cls}><Phone className="h-4 w-4" /> Call us</a>;
-    if (kind === "contact" && contact) return <a href="#contact" className={cls}>{quote ? "Get a quote" : "Get in touch"} {arrow}</a>;
+    // The button's own words (opening and closing band), typed over on the page while editing.
+    const label = (fallback: string) => (own && edit ? words(own.id, "button", own.label?.trim() || fallback, fallback) : own?.label?.trim() || fallback);
+    if (kind === "book" && bookHref) return <a href={bookHref} {...newTab(bookHref)} className={cls}>{label("Book online")} {arrow}</a>;
+    if (kind === "call" && phoneHref) return <a href={phoneHref} className={cls}><Phone className="h-4 w-4" /> {label("Call us")}</a>;
+    if (kind === "contact" && contact) return <a href="#contact" className={cls}>{label(quote ? "Get a quote" : "Get in touch")} {arrow}</a>;
     return null;
   };
   /** The second button beside the main one: directions, or a call. */
@@ -230,6 +240,35 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
     </span>
   );
   const tintCls = L.hero === "centered" ? "bg-card" : dark ? "bg-[color-mix(in_srgb,var(--ink)_4%,var(--ground))]" : "bg-[color-mix(in_srgb,var(--accent)_6%,var(--ground))]";
+  /** A section on its own ground (white, a soft tint, or the brand colour with the words turned to match). */
+  const grounded = (s: SiteSection, el: React.ReactNode) => {
+    const g = s.type === "hero" || s.type === "banner" || s.type === "cta" || s.type === "custom" ? undefined : s.ground;
+    if (!g) return el;
+    if (g === "white") return <div style={{ background: "#fff", "--card": "#fff" } as React.CSSProperties}>{el}</div>;
+    if (g === "soft") return <div style={{ background: "color-mix(in srgb, var(--accent) 8%, var(--ground))" }}>{el}</div>;
+    // The brand colour: the colours swap, so cards, buttons and words stay readable on it.
+    return (
+      <div style={{ "--sv-a": "var(--accent)", "--sv-oa": "var(--on-accent)" } as React.CSSProperties}>
+        <div
+          style={{
+            "--accent": "var(--sv-oa)",
+            "--accent-hover": "color-mix(in srgb, var(--sv-oa) 88%, var(--sv-a))",
+            "--on-accent": "var(--sv-a)",
+            "--ink": "var(--sv-oa)",
+            "--muted": "color-mix(in srgb, var(--sv-oa) 78%, var(--sv-a))",
+            "--line": "color-mix(in srgb, var(--sv-oa) 26%, var(--sv-a))",
+            "--card": "color-mix(in srgb, var(--sv-oa) 9%, var(--sv-a))",
+            "--accent-tint": "color-mix(in srgb, var(--sv-oa) 16%, var(--sv-a))",
+            "--ground": "var(--sv-a)",
+            background: "var(--sv-a)",
+            color: "var(--sv-oa)",
+          } as React.CSSProperties}
+        >
+          {el}
+        </div>
+      </div>
+    );
+  };
   let shown = 0;
   /** A section's frame: its ground, title and spacing (numbered in the minimal template). */
   const frame = (s: SiteSection, p: { title: React.ReactNode; intro?: React.ReactNode; eyebrow: string; id?: string; children: React.ReactNode; head?: "top" | "none"; wide?: boolean }) => {
@@ -237,7 +276,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
     const tint = L.alternate && shown % 2 === 0;
     const eyebrow = L.cards === "outline" ? `${String(shown).padStart(2, "0")} — ${p.eyebrow}` : p.eyebrow;
     return (
-      <Block key={s.id} id={p.id ?? anchorOf.get(s.id)} heading={L.heading} cls={tint ? tintCls : ""} divided={!L.alternate && L.heading === "rule" && shown > 1} eyebrow={eyebrow} title={p.title} intro={p.intro} head={p.head ?? "top"}>
+      <Block key={s.id} id={p.id ?? anchorOf.get(s.id)} heading={L.heading} cls={tint && !s.ground ? tintCls : ""} divided={!L.alternate && L.heading === "rule" && shown > 1} eyebrow={eyebrow} title={p.title} intro={p.intro} head={p.head ?? "top"}>
         {p.children}
       </Block>
     );
@@ -247,42 +286,105 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
   const titleOf = (s: SiteSection & { title?: string }, fallback: string) => (edit ? words(s.id, "title", s.title ?? fallback, "Title") : (s.title ?? fallback));
   const introOf = (s: SiteSection & { intro?: string }) => (edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro);
 
-  /** The facts under the opening, in the template's own style. */
+  /** The facts under the opening, in the template's own style, as many columns as there are facts. */
   const factsView = (style: SiteLayout["facts"]) => {
-    if (!facts.length) return null;
-    const item = (f: Fact, inner: React.ReactNode, cls: string) =>
-      f.href ? <a key={f.label} href={f.href} className={`${cls} transition-opacity hover:opacity-80`} {...(f.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{inner}</a> : <div key={f.label} className={cls}>{inner}</div>;
+    const editing = !!edit && !!heroId;
+    if (!facts.length && !(editing && factInfo.gaps.length)) return null;
+    const n = facts.length;
+    const item = (f: Fact, inner: React.ReactNode, cls: string) => {
+      // While editing, a fact is plain (no link to follow) and has a button that takes it off.
+      if (editing)
+        return (
+          <div key={f.id} className={`group/fact relative ${cls}`}>
+            {inner}
+            <button type="button" data-comment-ui onClick={() => edit!(heroId!, `fact.${f.id}`, "hide")} aria-label={`Take ${f.label} off the website`} title="Take this off the website" className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-[#141414]/80 text-white opacity-0 shadow-sm transition-opacity hover:opacity-100 focus-visible:opacity-100 group-hover/fact:opacity-100 [@media(hover:none)]:opacity-100">
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        );
+      return f.href ? <a key={f.id} href={f.href} className={`${cls} transition-opacity hover:opacity-80`} {...(f.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{inner}</a> : <div key={f.id} className={cls}>{inner}</div>;
+    };
     const label = (f: Fact, cls: string) => <span className={`block text-[12px] font-semibold uppercase tracking-[0.14em] ${cls}`}>{f.label}</span>;
-    const value = (f: Fact) => <span className={`mt-1 block text-[16px] font-semibold ${f.label === "Call" ? "num" : ""}`}>{f.value}</span>;
+    const value = (f: Fact) => <span className={`mt-1 block text-[16px] font-semibold ${f.id === "call" ? "num" : ""}`}>{f.value}</span>;
+    /** Editing: the facts that don't show, to put back (hidden) or to fill in (missing). */
+    const gaps = (onDark: boolean) =>
+      editing && factInfo.gaps.length ? (
+        <div data-comment-ui className={`flex flex-wrap items-center gap-2 py-3 text-[13px] ${onDark ? "text-white/75" : "text-muted"}`}>
+          {factInfo.gaps.map((g) =>
+            g.why === "hidden" ? (
+              <button key={g.id} type="button" onClick={() => edit!(heroId!, `fact.${g.id}`, "show")} className={`inline-flex items-center gap-1 rounded-full border border-dashed px-3 py-1.5 font-medium ${onDark ? "border-white/40 hover:bg-white/10" : "border-line bg-card hover:border-ink/40"}`}>
+                <Plus className="h-3.5 w-3.5" /> Show {g.label.toLowerCase()}
+              </button>
+            ) : (
+              <span key={g.id} className={`rounded-full border border-dashed px-3 py-1.5 ${onDark ? "border-white/25" : "border-line"}`}>{g.label}: add {g.fill}</span>
+            ),
+          )}
+        </div>
+      ) : null;
     if (style === "card")
       return (
-        <div className={`${wrap} relative z-10 -mt-14 sm:-mt-16`}>
-          <div className={`grid gap-px overflow-hidden rounded-card bg-line shadow-[0_24px_60px_-24px_rgb(0_0_0/0.3)] ring-1 ring-ink/[0.06] ${facts.length >= 4 ? "grid-cols-2 lg:grid-cols-4" : facts.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
-            {facts.map((f) => item(f, <span className="flex items-center gap-4">{tile(f.Icon)}<span className="min-w-0">{label(f, "text-muted")}{value(f)}</span></span>, "bg-card px-5 py-5 sm:px-7 sm:py-6"))}
-          </div>
+        <div className={`${wrap} relative z-10 ${n ? "-mt-14 sm:-mt-16" : "pt-4"}`}>
+          {n > 0 && (
+            <div className={`grid gap-px overflow-hidden rounded-card bg-line shadow-[0_24px_60px_-24px_rgb(0_0_0/0.3)] ring-1 ring-ink/[0.06] ${n >= 4 ? "grid-cols-2 lg:grid-cols-4" : n === 3 ? "sm:grid-cols-3" : n === 2 ? "sm:max-w-[760px] sm:grid-cols-2" : "sm:max-w-[420px]"}`}>
+              {facts.map((f) => item(f, <span className="flex items-center gap-4">{tile(f.Icon)}<span className="min-w-0">{label(f, "text-muted")}{value(f)}</span></span>, "bg-card px-5 py-5 sm:px-7 sm:py-6"))}
+            </div>
+          )}
+          {gaps(false)}
         </div>
       );
     if (style === "strip")
       return (
         <div className="border-b border-line bg-accent-tint/70">
           <div className={`${wrap} flex flex-wrap items-center justify-center gap-x-10 gap-y-3 py-5`}>
-            {facts.map((f) => item(f, <span className="flex items-center gap-2.5 text-[15px]"><f.Icon className="h-[18px] w-[18px] text-accent" strokeWidth={1.75} /><span className="text-muted">{f.label}</span><span className={`font-semibold ${f.label === "Call" ? "num" : ""}`}>{f.value}</span></span>, ""))}
+            {facts.map((f) => item(f, <span className={`flex items-center gap-2.5 text-[15px] ${editing ? "pr-9" : ""}`}><f.Icon className="h-[18px] w-[18px] text-accent" strokeWidth={1.75} /><span className="text-muted">{f.label}</span><span className={`font-semibold ${f.id === "call" ? "num" : ""}`}>{f.value}</span></span>, ""))}
           </div>
+          {editing && <div className={`${wrap} flex justify-center`}>{gaps(false)}</div>}
         </div>
       );
     if (style === "band")
       return (
         <div className="relative border-t border-white/10">
-          <div className={`${wrap} grid grid-cols-2 lg:grid-cols-4`}>
-            {facts.map((f, i) => item(f, <>{label(f, "text-white/50")}{value(f)}</>, `py-6 ${i % 2 ? "pl-6" : ""} ${i ? "lg:border-l lg:border-white/10 lg:pl-8" : ""}`))}
+          <div className={`${wrap} grid ${n >= 4 ? "grid-cols-2 lg:grid-cols-4" : n === 3 ? "grid-cols-2 lg:grid-cols-3" : n === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
+            {facts.map((f, i) => item(f, <>{label(f, "text-white/50")}{value(f)}</>, `py-6 ${n > 1 && i % 2 ? "pl-6" : ""} ${i ? "lg:border-l lg:border-white/10 lg:pl-8" : ""}`))}
           </div>
+          {editing && <div className={wrap}>{gaps(true)}</div>}
         </div>
       );
     // line
     return (
-      <div className={`grid border-y border-line ${facts.length >= 4 ? "grid-cols-2 md:grid-cols-4" : facts.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
-        {facts.map((f, i) => item(f, <>{label(f, "text-muted")}{value(f)}</>, `py-5 pr-4 ${i ? "md:border-l md:border-line md:pl-6" : ""}`))}
+      <div>
+        {n > 0 && (
+          <div className={`grid border-y border-line ${n >= 4 ? "grid-cols-2 md:grid-cols-4" : n === 3 ? "grid-cols-3" : n === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
+            {facts.map((f, i) => item(f, <>{label(f, "text-muted")}{value(f)}</>, `py-5 pr-4 ${i ? "md:border-l md:border-line md:pl-6" : ""}`))}
+          </div>
+        )}
+        {gaps(false)}
       </div>
+    );
+  };
+
+  /** Editor: a card, question, step, piece of work or review gets its own bar (move, copy, link, image, delete). */
+  const itemBox = (s: SiteSection, i: number, count: number, noun: string, node: React.ReactElement, o: { media?: boolean; link?: PageLinkRef & { current?: string }; className?: string } = {}) =>
+    editor ? (
+      <EditItem key={i} ed={editor} section={s.id} index={i} count={count} noun={noun} media={o.media} link={o.link && { ref: { section: o.link.section, item: o.link.item }, current: o.link.current }} className={o.className}>
+        {node}
+      </EditItem>
+    ) : (
+      node
+    );
+  const addItem = (s: SiteSection, count: number, label: string, cls = "") => (editor ? <AddItem ed={editor} section={s.id} count={count} label={label} className={cls} /> : null);
+  /** A card's picture: its own photo, an icon the owner picked, or one chosen from its words. */
+  const cardMedia = (x: { title: string; text: string; icon?: string; image?: { path: string; name: string } }, kind: "tile" | "bare") => {
+    const url = img(x.image);
+    if (url && kind === "tile")
+      // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+      return <img src={url} alt={photoAlt(x.image?.name, x.title)} className={`aspect-[16/10] w-full rounded-[calc(var(--card-radius)*0.7)] object-cover`} />;
+    if (kind === "bare") return x.icon ? <SiteIcon name={x.icon} className="mt-0.5 h-6 w-6 shrink-0 text-accent" /> : (() => { const Icon = siteIcon(x.title, x.text); return <Icon aria-hidden className="mt-0.5 h-6 w-6 shrink-0 text-accent" strokeWidth={1.75} />; })();
+    if (!x.icon) return tile(siteIcon(x.title, x.text));
+    return (
+      <span aria-hidden className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-[calc(var(--card-radius)*0.7)] ${dark ? "bg-accent text-on-accent" : "bg-accent-tint text-accent"}`}>
+        <SiteIcon name={x.icon} className="h-[22px] w-[22px]" />
+      </span>
     );
   };
 
@@ -312,7 +414,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
                   {city && <p className="mb-6 text-[13px] font-semibold uppercase tracking-[0.2em] text-muted">{city}</p>}
                   <h1 className="sv-h text-[44px] leading-[0.98] sm:text-[64px] lg:text-[78px]">{title}</h1>
                   {sub && <p className="mt-6 max-w-lg text-lg leading-relaxed text-muted sm:text-xl">{sub}</p>}
-                  <div className="mt-9 flex flex-wrap gap-3">{cta(main)}{second(false, main)}</div>
+                  <div className="mt-9 flex flex-wrap gap-3">{cta(main, "solid", { id: s.id, label: s.button })}{second(false, main)}</div>
                   <div className="mt-12">{factsView("line")}</div>
                 </div>
                 <div className="sv-rise-2 relative">
@@ -350,7 +452,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
                   )}
                   <h1 className="sv-h mt-6 text-[44px] leading-[1.04] sm:text-[64px] lg:text-[76px]">{title}</h1>
                   {sub && <p className={`mt-6 max-w-xl text-lg leading-relaxed sm:text-xl ${pic ? "text-white/85" : "text-muted"}`}>{sub}</p>}
-                  <div className="mt-10 flex flex-wrap justify-center gap-3">{cta(main)}{second(!!pic, main)}</div>
+                  <div className="mt-10 flex flex-wrap justify-center gap-3">{cta(main, "solid", { id: s.id, label: s.button })}{second(!!pic, main)}</div>
                 </div>
               </header>
               {factsView("strip")}
@@ -365,7 +467,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
                 <h1 className="sv-h mt-7 max-w-[16ch] text-[48px] leading-[0.98] sm:text-[80px] lg:text-[100px]">{title}</h1>
                 <div className="mt-10 grid items-end gap-8 md:grid-cols-[minmax(0,1fr)_auto]">
                   {sub ? <p className="max-w-xl text-lg leading-relaxed text-muted sm:text-xl">{sub}</p> : <span />}
-                  <div className="flex flex-wrap gap-3">{cta(main)}{second(false, main)}</div>
+                  <div className="flex flex-wrap gap-3">{cta(main, "solid", { id: s.id, label: s.button })}{second(false, main)}</div>
                 </div>
               </div>
               {pic && <div className="sv-rise-2 mt-14 overflow-hidden rounded-card">{photo("aspect-[4/3] w-full object-cover sm:aspect-[21/9]")}</div>}
@@ -383,7 +485,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
                 <div>{chip(true)}</div>
                 <h1 className="sv-h mt-7 max-w-[14ch] text-[46px] leading-[0.98] sm:text-[68px] lg:text-[84px]">{title}</h1>
                 {sub && <p className="mt-6 max-w-lg text-lg leading-relaxed text-white/70 sm:text-xl">{sub}</p>}
-                <div className="mt-10 flex flex-wrap gap-3">{cta(main)}{second(true, main)}</div>
+                <div className="mt-10 flex flex-wrap gap-3">{cta(main, "solid", { id: s.id, label: s.button })}{second(true, main)}</div>
               </div>
               {factsView("band")}
             </header>
@@ -400,7 +502,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
                 <div>{chip(true)}</div>
                 <h1 className="sv-h mt-6 max-w-[15ch] text-[44px] leading-[1.02] sm:text-[64px] lg:text-[76px]">{title}</h1>
                 {sub && <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/80 sm:text-xl">{sub}</p>}
-                <div className="mt-10 flex flex-wrap gap-3">{cta(main)}{second(true, main)}</div>
+                <div className="mt-10 flex flex-wrap gap-3">{cta(main, "solid", { id: s.id, label: s.button })}{second(true, main)}</div>
               </div>
             </header>
             {factsView("card")}
@@ -628,6 +730,30 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
       }
       case "gallery": {
         const pics = s.images.map((im, i) => ({ url: img(im), alt: photoAlt(im.name, `${s.title ?? "Our work"} at ${b.name}, photo ${i + 1}`) })).filter((x): x is { url: string; alt: string } => !!x.url);
+        if (editor)
+          // Click to edit: every photo with a button to take it off, and a tile to add more.
+          return frame(s, {
+            eyebrow: "Gallery",
+            title: titleOf(s, "Our work"),
+            children: (
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+                {s.images.map((im, i) => (
+                  <div key={`${im.path}:${i}`} className="group/pic relative aspect-[4/5] overflow-hidden rounded-card bg-accent-tint">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL or a local preview */}
+                    {img(im) ? <img src={img(im)} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center p-3 text-center text-[13px] text-muted">{im.name}</span>}
+                    <button type="button" data-comment-ui onClick={(e) => { e.stopPropagation(); editor.op(s.id, { op: "removePhoto", index: i }); }} aria-label={`Take photo ${i + 1} off`} className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#1d2427]/85 text-white opacity-0 shadow transition-opacity group-hover/pic:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+                {s.images.length < 24 && (
+                  <button type="button" data-comment-ui onClick={(e) => { e.stopPropagation(); editor.media({ section: s.id, kind: "gallery" }); }} className="flex aspect-[4/5] flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-ink/20 text-[15px] font-semibold text-muted transition-colors hover:border-[#0f6f7c] hover:text-[#0f6f7c]">
+                    <Plus className="h-5 w-5" /> Add photos
+                  </button>
+                )}
+              </div>
+            ),
+          });
         if (!pics.length) return null;
         const shot = (p: { url: string; alt: string }, i: number, cls: string) => (
           <div key={i} className={`group overflow-hidden rounded-card ${cls}`}>
@@ -657,7 +783,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
         // Kept with their place in the list, so an item's link and words stay with it.
         const items = s.items.map((x, n) => ({ ...x, n })).filter((x) => edit || x.title.trim() || x.text.trim());
         // A section with words but no points (where the business works) shows just its title and line.
-        if (!items.length && !s.intro?.trim()) return null;
+        if (!items.length && !s.intro?.trim() && !editor) return null;
         const fallback = s.questions ? "Questions people ask" : s.numbered ? "How it works" : "What to expect";
         const eyebrow = EYEBROW[s.id] ?? (s.questions ? "FAQ" : s.numbered ? "The process" : "Why us");
         const t = (_i: number, x: { title: string; n: number }, ph: string) => words(s.id, `item.${x.n}.title`, x.title, ph);
@@ -667,7 +793,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
           const href = pageHref(x.page);
           return href ? <a href={href} className={`group/more ${cls} inline-flex items-center gap-1 text-[14px] font-semibold text-accent`} aria-label={`Read more about ${x.title}`}>Read more <ArrowRight className="h-4 w-4 transition-transform group-hover/more:translate-x-0.5" /></a> : null;
         };
-        if (!items.length)
+        if (!items.length && !editor)
           return frame(s, {
             eyebrow,
             title: titleOf(s, fallback),
@@ -701,10 +827,12 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
                 <div className="border-t border-ink/15">
                   {items.map((x, i) =>
                     edit ? (
-                      <div key={i} className="border-b border-ink/15 py-6">
-                        <p className="text-[18px] font-semibold">{t(i, x, "A question")}</p>
-                        <div className="mt-2 text-[16px] leading-relaxed text-muted">{d(i, x, "The answer")}</div>
-                      </div>
+                      itemBox(s, x.n, items.length, "question", (
+                        <div key={i} className="border-b border-ink/15 py-6">
+                          <p className="text-[18px] font-semibold">{t(i, x, "A question")}</p>
+                          <div className="mt-2 text-[16px] leading-relaxed text-muted">{d(i, x, "The answer")}</div>
+                        </div>
+                      ))
                     ) : (
                       <details key={i} className="group border-b border-ink/15" {...(i === 0 ? { open: true } : {})}>
                         <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-6 text-[18px] font-semibold tracking-[-0.01em] [&::-webkit-details-marker]:hidden">
@@ -715,6 +843,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
                       </details>
                     ),
                   )}
+                  {addItem(s, s.items.length, "Add a question", "mt-5 w-full")}
                 </div>
               </div>
             ),
@@ -726,7 +855,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
             intro: introOf(s),
             children: (
               <ol className={`grid gap-10 ${items.length >= 4 ? "sm:grid-cols-2 lg:grid-cols-4" : items.length === 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
-                {items.map((x, i) => (
+                {items.map((x, i) => itemBox(s, x.n, items.length, "step", (
                   <li key={i} className="relative">
                     <div className="flex items-center gap-4">
                       <span className={`sv-h flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-[22px] ${dark ? "bg-accent text-on-accent" : "bg-accent-tint text-accent"}`}>{i + 1}</span>
@@ -735,7 +864,8 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
                     <p className="mt-6 text-[20px] font-semibold tracking-[-0.015em]">{t(i, x, "A step")}</p>
                     <div className="mt-2 text-[16px] leading-relaxed text-muted">{d(i, x, "What happens")}</div>
                   </li>
-                ))}
+                )))}
+                {addItem(s, s.items.length, "Add a step")}
               </ol>
             ),
           });
@@ -748,10 +878,15 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
           children: many ? (
             <div className="grid gap-x-10 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
               {items.map((x, i) => {
-                const Icon = siteIcon(x.title, x.text);
-                return (
+                const url = img(x.image);
+                return itemBox(s, x.n, items.length, "card", (
                   <div key={i} className="flex gap-4 border-t border-ink/10 py-6">
-                    <Icon aria-hidden className="mt-0.5 h-6 w-6 shrink-0 text-accent" strokeWidth={1.75} />
+                    {url ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+                      <img src={url} alt={photoAlt(x.image?.name, x.title)} className="mt-1 h-14 w-14 shrink-0 rounded-[calc(var(--card-radius)*0.6)] object-cover" />
+                    ) : (
+                      cardMedia(x, "bare")
+                    )}
                     <div className="min-w-0">
                       <p className="text-[17px] font-semibold tracking-[-0.01em]">{t(i, x, "A point")}</p>
                       <div className="mt-1.5 text-[15px] leading-relaxed text-muted">{d(i, x, "A sentence about it")}</div>
@@ -759,20 +894,22 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
                       {linkPick({ section: s.id, item: x.n }, x.page)}
                     </div>
                   </div>
-                );
+                ), { media: true, link: { section: s.id, item: x.n, current: x.page } });
               })}
+              {addItem(s, s.items.length, "Add a card", "mt-4")}
             </div>
           ) : (
             <div className={`grid gap-5 ${items.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2"} ${items.length === 4 ? "lg:grid-cols-4" : ""}`}>
-              {items.map((x, i) => (
-                <div key={i} className={`${card} ${pad} flex flex-col`}>
-                  {tile(siteIcon(x.title, x.text))}
+              {items.map((x, i) => itemBox(s, x.n, items.length, "card", (
+                <div key={i} className={`${card} ${pad} flex h-full flex-col`}>
+                  {cardMedia(x, "tile")}
                   <p className="mt-6 text-[19px] font-semibold tracking-[-0.015em]">{t(i, x, "A point")}</p>
                   <div className="mt-2 text-[15px] leading-relaxed text-muted">{d(i, x, "A sentence about it")}</div>
                   {more(x, "mt-auto pt-4")}
                   {linkPick({ section: s.id, item: x.n }, x.page)}
                 </div>
-              ))}
+              ), { media: true, link: { section: s.id, item: x.n, current: x.page } }))}
+              {addItem(s, s.items.length, "Add a card")}
             </div>
           ),
         });
@@ -783,7 +920,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
         const cardCls = `${card} !translate-y-0 group flex flex-col overflow-hidden ${L.cards === "open" ? "!border-t-0" : ""}`;
         if (edit) {
           // Editing in place: every card shows its whole story, click-to-type.
-          if (!s.items.length) return null;
+          if (!s.items.length && !editor) return null;
           return frame(s, {
             eyebrow: "Recent work",
             title: titleOf(s, fallback),
@@ -793,8 +930,8 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
               <div className={`grid gap-5 ${cols(s.items.length)}`}>
                 {s.items.map((x, i) => {
                   const url = img(x.image);
-                  return (
-                    <div key={i} className={cardCls}>
+                  return itemBox(s, i, s.items.length, "piece of work", (
+                    <div key={i} className={`${cardCls} h-full`}>
                       {url ? (
                         // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
                         <img src={url} alt="" className={`aspect-[4/3] w-full object-cover ${L.cards === "open" ? "rounded-card" : ""}`} />
@@ -807,8 +944,9 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
                         {linkPick({ section: s.id, item: i }, x.page, "Own page")}
                       </div>
                     </div>
-                  );
+                  ), { media: true, link: { section: s.id, item: i, current: x.page } });
                 })}
+                {addItem(s, s.items.length, "Add a piece of work", "min-h-[200px]")}
               </div>
               {linkPick({ section: s.id }, s.page, "Page with all the work")}
               </>
@@ -842,7 +980,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
         const inset = L.cards === "raised";
         // On a photo or a dark ground the main button keeps the accent; on the accent it turns white.
         const onAccent = !pic && inset;
-        const button = cta(s.cta, onAccent ? "light" : "solid");
+        const button = cta(s.cta, onAccent ? "light" : "solid", { id: s.id, label: s.button });
         if (!button && !edit) return null;
         const title = edit ? words(s.id, "title", s.title ?? "Ready when you are", "Title") : (s.title ?? "Ready when you are");
         const text = s.text || edit ? words(s.id, "text", s.text, "A line under the title (optional)") : null;
@@ -877,8 +1015,8 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
           children: (
             <>
               <div className={one ? "mx-auto max-w-3xl" : `grid gap-5 ${quotes.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
-                {quotes.map((q, i) => (
-                  <figure key={i} className={`flex flex-col ${one ? "items-center text-center" : `${card} !translate-y-0 ${pad}`}`}>
+                {quotes.map((q, i) => itemBox(s, i, quotes.length, "review", (
+                  <figure key={i} className={`flex h-full flex-col ${one ? "items-center text-center" : `${card} !translate-y-0 ${pad}`}`}>
                     <Quote aria-hidden className={`${one ? "h-10 w-10" : "h-8 w-8"} rotate-180 fill-accent/15 text-accent`} strokeWidth={1.5} />
                     <blockquote className={`sv-hf mt-5 leading-relaxed ${one ? "text-[24px] sm:text-[30px]" : "text-[17px]"}`}>{words(s.id, `quote.${i}.text`, q.text, "What they said", true)}</blockquote>
                     <figcaption className={`mt-auto flex items-center gap-3 pt-7 text-[15px] font-semibold ${one ? "justify-center" : ""}`}>
@@ -886,8 +1024,9 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
                       {words(s.id, `quote.${i}.name`, q.name, "Their name")}
                     </figcaption>
                   </figure>
-                ))}
+                )))}
               </div>
+              {addItem(s, quotes.length, "Add a review", "mt-5 w-full")}
               {s.link && b.reviewUrl && (
                 <a href={b.reviewUrl} target="_blank" rel="noopener noreferrer" className={`group mt-10 inline-flex items-center gap-1.5 text-[15px] font-semibold text-accent ${one ? "w-full justify-center" : ""}`}>
                   Read more reviews <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
@@ -1095,10 +1234,30 @@ export function SiteView({ bp, sections, catalog, photos, bookHref: ownBooking, 
         );
       })()}
 
-      {sections.map((s) => {
-        const el = section(s);
+      {all.map((s, i) => {
         // Marked so the editor's comment mode knows which section a click was in.
-        return el && <div key={s.id} data-site-section={s.id} data-site-section-type={s.type} className={s.type === "hero" || s.type === "custom" || s.type === "banner" ? "" : "sv-reveal"} {...(s.type === "custom" ? { "data-site-component": s.component } : {})}>{el}</div>;
+        const mark = { "data-site-section": s.id, "data-site-section-type": s.type, ...(s.type === "custom" ? { "data-site-component": s.component } : {}) };
+        if (!editor) {
+          const el = s.hidden ? null : section(s);
+          return el && <div key={s.id} {...mark} className={s.type === "hero" || s.type === "custom" || s.type === "banner" ? "" : "sv-reveal"}>{grounded(s, el)}</div>;
+        }
+        const gap = <AddGap ed={editor} afterId={s.id} />;
+        if (s.hidden) return <Fragment key={s.id}><HiddenStrip ed={editor} s={s} />{gap}</Fragment>;
+        // A section with nothing to show yet (no services, no photos) stays visible to the owner.
+        const el = section(s) ?? (
+          <div className={`${wrap} py-10`}>
+            <div className="rounded-card border-2 border-dashed border-ink/15 px-6 py-8 text-center text-[15px] text-muted">
+              <span className="font-semibold text-ink">{s.title || sectionLabel(s)}</span>: nothing for visitors to see here yet, so it stays off your website.
+              {s.type === "services" ? " Add services in your booking setup." : s.type === "team" ? " Add people to your staff list." : s.type === "contact" ? " Turn on the contact form in Settings." : ""}
+            </div>
+          </div>
+        );
+        return (
+          <Fragment key={s.id}>
+            <EditSection ed={editor} s={s} first={i === 0 || all[i - 1].type === "hero"} last={i === all.length - 1} {...mark}>{grounded(s, el)}</EditSection>
+            {gap}
+          </Fragment>
+        );
       })}
 
       {!bare && (

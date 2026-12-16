@@ -15,7 +15,6 @@ import { catalog as loadCatalog } from "@/booking/service";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { forBrowser } from "@/server/clientBlueprint";
 import { SiteLiveEditor } from "@/components/site/SiteLiveEditor";
-import { SiteEditor } from "@/components/site/SiteEditor";
 import { signPhotos } from "@/server/site";
 import { SearchPanel } from "./search/SearchPanel";
 import { saveSiteSnapshot, saveSiteStyle, saveTracking, siteImageTarget, savePageSearch } from "./actions";
@@ -53,9 +52,8 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const { businessId } = await params;
   const sp = await searchParams;
   const v = typeof sp.view === "string" ? sp.view : "";
-  // Pages: words edited on the page itself by default; "sections" adds, moves and removes parts, and changes photos.
+  // Pages: edited on the page itself (click words, cards and sections; + adds; photos and icons from a picker).
   const tab: "pages" | "design" | "preview" | "check" | "search" | "settings" = v === "design" || v === "library" ? "design" : v === "preview" ? "preview" : v === "check" ? "check" : v === "search" ? "search" : v === "settings" || v === "domain" || v === "tracking" || v === "details" ? "settings" : "pages";
-  const mode = v === "sections" ? "sections" : "page";
   const sub: SettingsId = SETTINGS.find((s) => s.id === sp.sub)?.id ?? (v === "tracking" ? "tracking" : v === "details" ? "contact" : "domain");
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const page = await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null);
@@ -90,7 +88,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const when = new Intl.DateTimeFormat("en-CA", { dateStyle: "medium", timeStyle: "short", timeZone: blueprint.business.timezone || "UTC" });
   // Search copies left old by a change elsewhere (a library part, the style, another page): brought
   // up to date in the background while Website is open. The live editor does its own page.
-  const editorSections = new Set(tab === "pages" && mode === "page" ? (editing?.sections ?? site?.sections ?? []).map((s) => s.id) : []);
+  const editorSections = new Set(tab === "pages" ? (editing?.sections ?? site?.sections ?? []).map((s) => s.id) : []);
   const refresh: StaleSection[] = [];
   if (site && page) {
     const components = new Map((blueprint.components ?? []).map((c) => [c.id, c]));
@@ -206,7 +204,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   // The page being looked at: its own address in the header.
   const previewUrl = page && site && !site.enabled ? sitePreviewUrl(page.slug, businessId) : null;
   const liveUrl = urls ? (editing && site?.pages?.some((p) => p.id === editing.id) ? urls.landing(editing.slug) : urls.home) : null;
-  const pageHref = (id: string, m = mode) => `${base}?${new URLSearchParams({ ...(m === "sections" ? { view: "sections" } : {}), ...(id ? { page: id } : {}) })}`.replace(/\?$/, "");
+  const pageHref = (id: string) => `${base}?${new URLSearchParams(id ? { page: id } : {})}`.replace(/\?$/, "");
 
   return (
     <div className={`mx-auto ${tab === "pages" || tab === "preview" ? "max-w-[1760px]" : "max-w-[1400px]"}`}>
@@ -268,7 +266,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
       ) : (
         <section>
           <nav className="mb-5 flex gap-6 overflow-x-auto border-b border-line" aria-label="Website">
-            <Link href={pageHref(editing?.id ?? "", "page")} className={tabClass(tab === "pages")} aria-current={tab === "pages" ? "page" : undefined}>Pages<span className="num ml-1.5 text-faint">{list.length}</span></Link>
+            <Link href={pageHref(editing?.id ?? "")} className={tabClass(tab === "pages")} aria-current={tab === "pages" ? "page" : undefined}>Pages<span className="num ml-1.5 text-faint">{list.length}</span></Link>
             <Link href={`${base}?view=design`} className={tabClass(tab === "design")} aria-current={tab === "design" ? "page" : undefined}>Design</Link>
             <Link href={`${base}?view=preview${editing ? `&page=${editing.id}` : ""}`} className={tabClass(tab === "preview")} aria-current={tab === "preview" ? "page" : undefined}>Preview</Link>
             {draft && (
@@ -338,10 +336,6 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
               <div className="min-w-0">
                 <div className="mb-3 flex flex-wrap items-center gap-3">
                   <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold">{current.name}</h2>
-                  <div role="tablist" aria-label="How to edit" className="inline-flex gap-0.5 rounded-md border border-line bg-rail p-0.5 text-xs font-medium">
-                    <Link role="tab" aria-selected={mode === "page"} href={pageHref(current.id, "page")} className={`rounded-[4px] px-2.5 py-1 ${mode === "page" ? "bg-card text-ink shadow-[0_0_0_1px_var(--line)]" : "text-muted hover:text-ink"}`}>On the page</Link>
-                    <Link role="tab" aria-selected={mode === "sections"} href={pageHref(current.id, "sections")} className={`rounded-[4px] px-2.5 py-1 ${mode === "sections" ? "bg-card text-ink shadow-[0_0_0_1px_var(--line)]" : "text-muted hover:text-ink"}`}>Sections</Link>
-                  </div>
                 </div>
                 {/* What search engines and link previews show for this page. */}
                 {/* Keyed on the page: switching pages starts from that page's own title and description. */}
@@ -369,14 +363,9 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                 </details>
                 {(() => {
                   // Keyed on the setup version and page: after a save elsewhere, the editor starts from what's saved.
-                  const editors =
-                    mode === "page" ? (
-                      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} bp={forBrowser(view)} site={vsite!} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} />
-                    ) : (
-                      <div className="max-w-2xl">
-                        <SiteEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} site={vsite!} upload={siteImageTarget.bind(null, businessId)} photos={photos} />
-                      </div>
-                    );
+                  const editors = (
+                    <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} bp={forBrowser(view)} site={vsite!} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} upload={siteImageTarget.bind(null, businessId)} />
+                  );
                   const all = (
                     <>
                       {editing && <SitePageMenu key={`menu:${blueprint.version}:${editing.id}`} site={vsite!} page={editing} />}

@@ -3,6 +3,7 @@ import type { Blueprint, Site, SiteSection } from "@/schema/blueprint";
 import type { Operation } from "@/schema/changeSet";
 import { applyChangeSet } from "./changeSet";
 import { DRAFT_OPS, draftBlueprint, draftFromVirtual, liveContent } from "./siteDraft";
+import { siteOutline } from "./siteOutline";
 
 /**
  * The assistant's way to change the lists on a built website: questions and answers, the cards
@@ -134,10 +135,13 @@ export function opsIntoDraft(bp: Blueprint, ops: Operation[]): Operation[] | nul
 /** The whole website as the assistant should edit it: the draft when one is open, else the live site. */
 export function siteForAssistant(bp: Blueprint) {
   if (!bp.site) return { website: "none yet" };
-  const site = liveContent(draftBlueprint(bp).site as Site);
+  const full = draftBlueprint(bp).site as Site;
+  const site = liveContent(full);
   return {
     in_draft: !!bp.site.draft,
     published: !!bp.site.enabled,
+    // What a visitor sees, top to bottom, with the empty or half-empty parts, to match the owner's own words to.
+    page_outline: siteOutline(bp, full.sections, full.template, { booking: !!bp.scheduling, contact: !!full.contact }),
     site,
     how_to_change:
       "Lists (questions, cards, recent work): edit_site_list, which keeps the other items. Anything else: change_setup setSite with this WHOLE site, every section and its words kept, changing only what the owner asked." +

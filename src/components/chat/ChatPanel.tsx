@@ -315,9 +315,10 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   // Another screen hands over a message (the website editor's comments): send it, or queue it in the box while busy.
   const onAsk = useEffectEvent((e: Event) => {
     const ask = (e as CustomEvent<AskAssistant>).detail;
-    if (!ask?.message) return;
+    if (!ask) return;
     e.preventDefault();
     setOpen(true);
+    if (!ask.message) return; // only asked to open (the full-screen website editor covers the button)
     if (busy || ask.draft) return setDraft(ask.message);
     round.current = 0;
     deliver(ask.message, [], ask.shown ?? ask.message);

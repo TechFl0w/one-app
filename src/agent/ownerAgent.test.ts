@@ -61,7 +61,7 @@ describe("owner agent", () => {
   it("works on the website setup the owner has open: sees it and adds a question to it", async () => {
     const { backend } = setup();
     const open = {
-      step: 3,
+      step: 2,
       words: { headline: "Spark Electrics", line: "Wiring done right.", about: "" },
       parts: ["about", "faq", "contact"] as ("about" | "faq" | "contact")[],
       available: ["about", "faq", "work", "contact"] as ("about" | "faq" | "work" | "contact")[],
@@ -72,7 +72,7 @@ describe("owner agent", () => {
     const { model, requests } = scripted(call("edit_site_setup", { faq }), say("Added it to your questions."));
     const r = await runOwnerTurn({ backend, history: [], message: "add a question: where do you work?", siteSetup: open, model });
     const first = JSON.stringify(requests[0].messages[0].content);
-    expect(first).toContain("Website › Make your website, step 3 of 3");
+    expect(first).toContain("Website › Make your website, step 2 of 2");
     expect(first).toContain("never say there's no website");
     expect(first).toContain("Do you give quotes?");
     expect(lastToolResult(requests[1]).isError).toBe(false);
