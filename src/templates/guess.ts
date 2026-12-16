@@ -8,7 +8,7 @@ import type { Answers } from "./types";
 const RULES: { template: string; when: RegExp; unless?: RegExp; answers?: Answers }[] = [
   // Renting chairs out is the whole business only when there's no booking of their own clients.
   { template: "chair_rental", when: /\b(rent(ing)? (out )?((my|our|\d+|two|three|four|five|six) )?(chairs?|booths?|stations?)|chair rental|booth rent)/i, unless: /\b(bookings?|appointments?|book online|clients book)\b/i },
-  { template: "mechanic", when: /\b(mechanic|garage|auto ?(repair|shop)|car repair|repair cars|fix cars|cars|body ?shop|workshop|tyres?|tires?|brakes?|oil change|vehicles?)\b/i },
+  { template: "mechanic", when: /\b(mechanic|garage|auto ?(repair|shop)|car repair|repair cars|fix cars|cars|body ?shop|workshop|tyres?|tires?|brakes?|oil change|vehicles?|bikes?|bicycles?|e-?bikes?|scooters?|motorcycles?|repair shop|(drop|drops|dropped) (off|them off))\b/i },
   { template: "contractor", when: /\b(landscap\w*|garden(ing|er)?|lawn)\b/i, answers: { trade: "landscaping" } },
   { template: "contractor", when: /\b(electric\w*|wiring|panel upgrade)\b/i, answers: { trade: "electrical" } },
   { template: "contractor", when: /\b(plumb\w*|heating|hvac|boiler)\b/i, answers: { trade: "plumbing" } },
