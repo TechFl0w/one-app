@@ -130,8 +130,8 @@ describe("a fuller website from a template", () => {
     expect(cityOf(undefined)).toBeUndefined();
   });
   it("puts points and photos after About, steps before hours, the button above the form", () => {
-    expect(pageOrder(["services", "team", "about", "hours", "contact"])).toEqual(["services", "reasons", "team", "about", "highlights", "photos", "steps", "area", "hours", "faq", "cta", "contact"]);
-    expect(pageOrder(["about", "services", "team", "contact", "hours"])).toEqual(["about", "highlights", "photos", "services", "reasons", "team", "steps", "area", "faq", "cta", "contact", "hours"]);
+    expect(pageOrder(["services", "team", "about", "hours", "contact"])).toEqual(["services", "reasons", "team", "about", "highlights", "photos", "work", "steps", "area", "hours", "faq", "cta", "contact"]);
+    expect(pageOrder(["about", "services", "team", "contact", "hours"])).toEqual(["about", "highlights", "photos", "work", "services", "reasons", "team", "steps", "area", "faq", "cta", "contact", "hours"]);
   });
 });
 

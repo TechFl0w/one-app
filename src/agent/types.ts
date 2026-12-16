@@ -127,6 +127,8 @@ export interface AgentResponse {
   verify?: { componentId: string; pageId?: string; site?: boolean; sitePage?: string }[];
   /** A multi-step build (e.g. recreating an app from screenshots); the chat continues it automatically. */
   plan?: BuildPlan;
+  /** The website setup as the assistant changed it (the browser shows it in the open setup). */
+  siteSetup?: import("@/engine/siteSetupState").SiteSetupState;
   /** The business ran out of AI allowance: nothing continues by itself. */
   allowanceUsed?: boolean;
   /** Where the allowance stands, when it ran out (shown with the message). */

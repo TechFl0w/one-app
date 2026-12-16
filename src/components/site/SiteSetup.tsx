@@ -1,13 +1,16 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, ImagePlus, Loader2, MessageSquareText, Monitor, Smartphone, X } from "lucide-react";
 import type { Catalog } from "@/booking/service";
 import type { Blueprint } from "@/schema/blueprint";
 import { askAssistant } from "@/components/chat/askAssistant";
-import { DEFAULT_PARTS, SITE_PARTS, type SiteExtra, type SiteKind, type SitePart } from "@/engine/siteStart";
+import { DEFAULT_PARTS, SITE_PARTS, startLists, type SiteExtra, type SiteKind, type SiteLists, type SitePart } from "@/engine/siteStart";
 import { importDetails, importSections, type SiteImport } from "@/engine/siteImport";
+import type { SiteSetupState } from "@/engine/siteSetupState";
+import { onSetupEditedByAssistant, registerSiteSetup } from "@/components/chat/siteSetupBridge";
+import { MAX_ITEMS, TextItems, WorkItems } from "./SectionItems";
 import { allStockPhotoUrls, stockSetFor, stockUrl } from "@/engine/siteStock";
 import { toWebImage } from "@/lib/heic";
 import {
@@ -84,6 +87,9 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const stockPhotos = useMemo(() => allStockPhotoUrls(), []);
   const [picked, setPicked] = useState<SitePart[]>(startParts(likely));
   const [words, setWords] = useState<SiteWords>(startWords(bp, likely, services));
+  // The questions, service cards and recent work, as the owner edits them here.
+  const [lists, setLists] = useState<Required<SiteLists>>(() => startLists(bp));
+  const liveServices = !!bp.scheduling;
   const [address, setAddress] = useState(bp.business.address ?? "");
   const [phone, setPhone] = useState(bp.business.phone ?? "");
   const [logo, setLogo] = useState<Img | null>(null);
@@ -95,7 +101,25 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, run] = useTransition();
 
-  const choice: SiteSetupChoice = { template, design, kind, parts: picked, words, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra ? { extra } : {}) };
+  // Service cards are only the owner's own when the services aren't live from bookings.
+  const choice: SiteSetupChoice = { template, design, kind, parts: picked, words, lists: liveServices ? { faq: lists.faq, work: lists.work } : lists, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra ? { extra } : {}) };
+  // The assistant sees this setup while it's open, and can change it (it shows here at once).
+  const latest = useRef<SiteSetupState | null>(null);
+  useEffect(() => {
+    latest.current = { step: step + 1, words, parts: picked, available: SITE_PARTS.map((p) => p.id).filter((p) => parts[p]), lists, liveServices };
+  });
+  useEffect(() => registerSiteSetup(() => latest.current!), []);
+  useEffect(
+    () =>
+      onSetupEditedByAssistant((s) => {
+        setWords(s.words);
+        setPicked(s.parts);
+        setLists(s.lists);
+        // The owner sees the change in the step that has the words and parts.
+        setStep(2);
+      }),
+    [],
+  );
   /** The business as the website will show it, with what was typed, uploaded or kept here. */
   const found = imported ? importDetails(imported) : null;
   const business = {
@@ -121,7 +145,12 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
     setTemplate(id);
     setDesign(designOf(id));
   };
-  const toggle = (p: SitePart) => setPicked((x) => (x.includes(p) ? x.filter((y) => y !== p) : [...x, p]));
+  const toggle = (p: SitePart) => {
+    setPicked((x) => (x.includes(p) ? x.filter((y) => y !== p) : [...x, p]));
+    // Ticking Recent work opens a first piece to fill in.
+    if (p === "work" && !picked.includes("work") && !lists.work.length) setLists((l) => ({ ...l, work: [{ title: "", text: "" }] }));
+  };
+  const list = <K extends keyof SiteLists>(k: K, items: Required<SiteLists>[K]) => setLists((l) => ({ ...l, [k]: items.slice(0, MAX_ITEMS) }) as Required<SiteLists>);
   const word = (k: keyof SiteWords, v: string) => {
     setWords((w) => ({ ...w, [k]: v }));
   };
@@ -152,6 +181,13 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
     setMsg(null);
     setImported(kept);
     setWords((w) => ({ headline: kept.name || w.headline, line: kept.tagline || w.line, about: kept.about || w.about }));
+    // Their questions and service cards become the lists they edit here.
+    const sec = importSections(kept);
+    setLists((l) => ({
+      ...l,
+      ...(sec.faq?.length ? { faq: sec.faq.slice(0, MAX_ITEMS).map((i) => ({ title: i.title, text: i.text })) } : {}),
+      ...(sec.services?.length && !liveServices ? { services: sec.services.slice(0, MAX_ITEMS).map((i) => ({ title: i.title, text: i.text })) } : {}),
+    }));
     if (kept.address) setAddress(kept.address);
     if (kept.phone) setPhone(kept.phone);
     setPicked((p) => [...new Set<SitePart>([...p, ...(kept.services?.length ? (["services"] as SitePart[]) : []), ...(kept.faq?.length ? (["faq"] as SitePart[]) : []), ...(kept.hours ? (["hours"] as SitePart[]) : [])])]);
@@ -409,6 +445,21 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
                     ))}
                   </div>
                 </Field>
+                {picked.includes("services") && !liveServices && (
+                  <Field label="Services" hint="The cards under Our services. Add, change or remove them.">
+                    <TextItems kind="services" items={lists.services} onChange={(x) => list("services", x)} />
+                  </Field>
+                )}
+                {picked.includes("work") && (
+                  <Field label="Recent work" hint="Each piece shows as a photo card. Visitors click it to read the whole story.">
+                    <WorkItems items={lists.work} previews={allPhotos} photo={(f) => put(f, "work")} onChange={(x) => list("work", x)} />
+                  </Field>
+                )}
+                {picked.includes("faq") && (
+                  <Field label="Questions and answers" hint="Started from common questions for your kind of business. Change them to your own.">
+                    <TextItems kind="faq" items={lists.faq} onChange={(x) => list("faq", x)} />
+                  </Field>
+                )}
                 <details className="rounded-md border border-line px-3 py-2.5">
                   <summary className="cursor-pointer text-sm font-medium">Address and phone <span className="font-normal text-muted">(optional)</span></summary>
                   <p className="mt-1 text-xs text-muted">Only if people visit or call you. They show with directions and a tap-to-call button.</p>

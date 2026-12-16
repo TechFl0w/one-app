@@ -20,6 +20,7 @@ import type { ChatSummary } from "@/server/ownerChat";
 import { chatTitle } from "@/agent/transcript";
 import { imageTiles } from "@/lib/imageTiles";
 import { confirmDemoActions, sendDemoMessage } from "@/app/demo/chat-actions";
+import { openSiteSetup, setupEditedByAssistant } from "./siteSetupBridge";
 import { ASK_ASSISTANT, type AskAssistant } from "./askAssistant";
 import { useDictation } from "./dictation";
 
@@ -138,10 +139,14 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     };
     runTurn(async () => {
       if (mode.kind === "server") {
-        const r = await sendOwnerMessage(mode.businessId, chatRef.current, pageId, message, attached, shown);
+        // The website setup the owner has open (not saved yet), so the assistant can work on it.
+        const setup = openSiteSetup();
+        const r = await sendOwnerMessage(mode.businessId, chatRef.current, pageId, message, attached, shown, setup);
         if (!r.ok) return failed(r);
         setChatId(r.chatId);
         setTranscript(r.transcript);
+        const edited = r.transcript.at(-1)?.response?.siteSetup;
+        if (setup && edited) setupEditedByAssistant(edited);
         if (r.changed) router.refresh();
         return;
       }
