@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { Theme } from "@/schema/blueprint";
 import { themeFontsHref, themeVars } from "@/theme/theme";
 
+const noop = () => () => {};
 const EMPTY = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body></body></html>";
 
 /**
@@ -19,8 +20,7 @@ export function SitePreviewFrame({ theme, width, height, label, children, classN
   const [body, setBody] = useState<HTMLElement | null>(null);
   const [scale, setScale] = useState(1);
   // Drawn after the page loads, so the frame's load is never missed.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useSyncExternalStore(noop, () => true, () => false);
 
   // Fit the frame to the space it has.
   useEffect(() => {
