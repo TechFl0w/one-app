@@ -26,6 +26,8 @@ export interface RecordFormRequest {
   submitLabel?: string;
   /** Prefilled values for a new record (e.g. the client you're looking at). */
   defaults?: Record<string, unknown>;
+  /** A quote or invoice: open the editor with its lines (not the plain field form). */
+  document?: boolean;
 }
 
 const SKIP = new Set(["rollup", "formula"]);

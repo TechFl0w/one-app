@@ -86,7 +86,8 @@ export function DocumentView({ doc, className = "", audience = "owner" }: { doc:
   const onAccent = inkOn(accent);
   const tint = `color-mix(in srgb, ${accent} 8%, white)`;
   const showState = audience === "owner" || !["draft", "sent"].includes(doc.state);
-  const groups = [...new Set(doc.lines.map((l) => l.group ?? ""))];
+  // Lines without a group go last, under "Other", so they don't read as part of the group above.
+  const groups = [...new Set(doc.lines.map((l) => l.group ?? ""))].sort((a, b) => Number(!a) - Number(!b));
   const columns = look.show.columns === "always" || (look.show.columns === "auto" && doc.lines.some((l) => (l.qty !== undefined && l.qty !== 1) || !!unitOf(l)));
   const contact = [look.show.phone && b.phone, look.show.email && b.email, look.show.website && b.website].filter((x): x is string => !!x);
   const showLogo = !!b.logo && look.logo !== "name";
@@ -204,10 +205,10 @@ export function DocumentView({ doc, className = "", audience = "owner" }: { doc:
             </thead>
             {groups.map((g) => (
               <tbody key={g}>
-                {g && groups.length > 1 && (
+                {groups.length > 1 && (
                   <tr>
                     <td colSpan={columns ? 4 : 2} className={`pb-1 pt-4 text-[11px] font-semibold uppercase tracking-[0.08em] ${pad}`} style={minimal ? undefined : { color: accent }}>
-                      {g}
+                      {g || "Other"}
                     </td>
                   </tr>
                 )}

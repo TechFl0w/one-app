@@ -48,7 +48,7 @@ export function DocumentActions({ table, recordId, kind, label, sent, canInvoice
       >
         <Send className="h-4 w-4" /> {sent ? `Send ${label.toLowerCase()} again` : `Send ${label.toLowerCase()}`}
       </button>
-      <EditRecordButton table={table} recordId={recordId} label={`Edit ${label.toLowerCase()}`} />
+      <EditRecordButton table={table} recordId={recordId} label={`Edit ${label.toLowerCase()}`} document />
       <button
         type="button"
         className="btn-ghost"
