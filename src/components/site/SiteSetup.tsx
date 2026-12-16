@@ -228,7 +228,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
               return (
                 <button key={t.id} type="button" role="radio" aria-checked={on} onClick={() => pickTemplate(t.id)} className={`group overflow-hidden rounded-lg border bg-card text-left transition-colors ${on ? "border-accent ring-2 ring-accent" : "border-line hover:border-accent"}`}>
                   <div className="pointer-events-none border-b border-line" aria-hidden>
-                    <SitePreviewFrame theme={designTheme(d, bp.theme)} width={1280} height={960} label={`${t.label} template`}>{view({ ...choice, template: t.id, design: d })}</SitePreviewFrame>
+                    <SitePreviewFrame still theme={designTheme(d, bp.theme)} width={1280} height={960} label={`${t.label} template`}>{view({ ...choice, template: t.id, design: d })}</SitePreviewFrame>
                   </div>
                   <div className="flex items-start gap-3 p-3.5">
                     <div className="min-w-0 flex-1">

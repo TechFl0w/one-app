@@ -70,6 +70,14 @@ describe("building the website", () => {
     expect(site.sections[0]).toMatchObject({ image: photo(3), cta: "contact" });
     expect(site.image).toEqual(photo(3));
   });
+  it("starts with a line that fits the kind of site when the business type gives none", () => {
+    const bp = { ...demoBlueprint, business: { ...demoBlueprint.business, type: "appointments", name: "QA Glow" } };
+    expect(startWords(bp, "bookings").line).toBe("Book your next visit online in a minute.");
+    expect(startWords(bp, "shop").line).toBe("Come by, call, or send us a question.");
+    const salon = { ...bp, business: { ...bp.business, name: "Glow Hair" } };
+    expect(startWords(salon, "bookings").line).toMatch(/book in a minute/);
+  });
+
   it("tidies the words and falls back to the business name for an empty headline", () => {
     const site = buildSite(demoBlueprint, choice(demoBlueprint, { words: { headline: "   ", line: "  Fresh   cuts \n daily ", about: "Line one\n\n\n\nLine two" } }));
     expect(site.sections[0]).toMatchObject({ title: demoBlueprint.business.name, subtitle: "Fresh cuts daily" });

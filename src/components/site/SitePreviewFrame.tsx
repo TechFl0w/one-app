@@ -14,7 +14,7 @@ const EMPTY = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body><
  * view lays out like a phone. Links and forms don't go anywhere. The frame is `width` wide and
  * scaled down to fit the space it's given.
  */
-export function SitePreviewFrame({ theme, width, height, label, children, className = "" }: { theme: Theme | undefined; width: number; height: number; label: string; children: React.ReactNode; className?: string }) {
+export function SitePreviewFrame({ theme, width, height, label, children, className = "", still = false }: { theme: Theme | undefined; width: number; height: number; label: string; children: React.ReactNode; className?: string; /** A thumbnail: no scrolling inside it. */ still?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [body, setBody] = useState<HTMLElement | null>(null);
@@ -41,6 +41,7 @@ export function SitePreviewFrame({ theme, width, height, label, children, classN
     for (const n of document.head.querySelectorAll('link[rel="stylesheet"], style')) doc.head.appendChild(n.cloneNode(true));
     doc.documentElement.className = document.documentElement.className.replace(/\bdark\b/g, "").trim();
     doc.documentElement.style.colorScheme = "light";
+    if (still) doc.documentElement.style.overflow = "hidden";
     doc.body.className = document.body.className;
     doc.addEventListener("click", (e) => {
       if ((e.target as Element | null)?.closest?.("a, button[type=submit]")) e.preventDefault();

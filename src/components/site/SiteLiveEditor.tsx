@@ -9,6 +9,7 @@ import type { Catalog } from "@/booking/service";
 import type { Blueprint, Site, SitePage } from "@/schema/blueprint";
 import { publishableSections, setSectionText, type SiteCode } from "@/engine/site";
 import { SiteView } from "./SiteView";
+import { siteScopeStyle, themeFontsHref } from "@/theme/theme";
 import { CommentBox } from "@/components/edit/CommentBox";
 
 /** A comment pinned where the owner clicked (x, y within the page preview). */
@@ -31,6 +32,9 @@ const noContact = async () => ({ message: "This is a preview — the form works 
  */
 export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, code, capture, page }: { /** A landing page instead of the home page. */ page?: SitePage; bp: Blueprint; site: Site; catalog: Catalog | null; photos: Record<string, string>; bookHref: string | null; currency: string; code?: SiteCode; capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> } }) {
   const edit = useEditOptional();
+  // The business's own look on the page, not the app's.
+  const look = siteScopeStyle(bp.theme) as React.CSSProperties;
+  const fonts = themeFontsHref(bp.theme);
   const original = page?.sections ?? site.sections;
   const [sections, setSections] = useState(original);
   const [dirty, setDirty] = useState(false);
@@ -170,7 +174,8 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
         }}
         onMouseLeave={() => setHover(null)}
       >
-        <div ref={page$} className={`relative ${commenting ? "cursor-crosshair [&_*]:cursor-crosshair" : ""}`}>
+        {fonts && <link rel="stylesheet" href={fonts} />}
+        <div ref={page$} className={`relative ${commenting ? "cursor-crosshair [&_*]:cursor-crosshair" : ""}`} style={look}>
         <SiteView
           bp={bp}
           sections={sections}

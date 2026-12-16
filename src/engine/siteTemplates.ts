@@ -236,8 +236,17 @@ export interface SiteWords {
 }
 
 /** The words a new website starts with. */
+/** A first line when the business's type doesn't suggest one (most types are template ids). */
+const KIND_LINES: Record<SiteKind, string> = {
+  bookings: "Book your next visit online in a minute.",
+  shop: "Come by, call, or send us a question.",
+  creator: "Say hello. I’d love to hear from you.",
+};
+
 export function startWords(bp: Blueprint, kind: SiteKind, services: string[] = []): SiteWords {
-  return { headline: bp.business.name, line: tagline(bp), about: aboutText(bp, kind, services) };
+  const fitted = tagline(bp);
+  const line = fitted === tagline({ ...bp, business: { ...bp.business, type: "", name: "" } }) ? KIND_LINES[kind] : fitted;
+  return { headline: bp.business.name, line, about: aboutText(bp, kind, services) };
 }
 
 const TITLES: Record<SitePart, (kind: SiteKind) => string> = {
