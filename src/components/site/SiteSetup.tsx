@@ -119,7 +119,11 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   // Service cards are only the owner's own when the services aren't live from bookings.
   // Everything else that fits is built too, hidden from visitors: the owner shows it on the page with one click.
   const offParts = SITE_PARTS.map((p) => p.id).filter((p) => parts[p] && !picked.includes(p));
-  const choice: SiteSetupChoice = { template, design, kind, parts: picked, ...(offParts.length ? { hidden: offParts } : {}), words, lists: liveServices ? { faq: lists.faq, work: lists.work } : lists, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra ? { extra } : {}) };
+  // Pages of their current website made again as pages of their own (all of them unless the owner unticks some).
+  const [ownPages, setOwnPages] = useState<string[] | null>(null);
+  const oldPages = imported?.pages ?? [];
+  const keptPages = oldPages.filter((p) => !ownPages || ownPages.includes(p.kind));
+  const choice: SiteSetupChoice = { template, design, kind, parts: picked, ...(offParts.length ? { hidden: offParts } : {}), words, lists: liveServices ? { faq: lists.faq, work: lists.work } : lists, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra ? { extra } : {}), ...(keptPages.length ? { pages: keptPages } : {}) };
   // The assistant sees this setup while it's open, and can change it (it shows here at once).
   const latest = useRef<SiteSetupState | null>(null);
   useEffect(() => {
@@ -153,11 +157,11 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const preview = (c: SiteSetupChoice) => {
     const base = { ...bp, business };
     const site = { ...buildSite(base, c), enabled: true };
-    return { bp: { ...base, site, theme: designTheme(c.design, bp.theme) } as Blueprint, sections: site.sections };
+    return { bp: { ...base, site, theme: designTheme(c.design, bp.theme) } as Blueprint, sections: site.sections, links: Object.fromEntries((site.pages ?? []).map((pg) => [pg.id, "#"])) };
   };
   const view = (c: SiteSetupChoice) => {
     const p = preview(c);
-    return <SiteView bp={p.bp} sections={p.sections} catalog={catalog} photos={allPhotos} bookHref={bookHref} contact={noContact} currency={currency} />;
+    return <SiteView bp={p.bp} sections={p.sections} catalog={catalog} photos={allPhotos} bookHref={bookHref} contact={noContact} currency={currency} pageLinks={p.links} />;
   };
 
   const pickTemplate = (id: SiteTemplateId) => {
@@ -219,7 +223,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
       setLocal((m) => ({ ...m, ...Object.fromEntries([logoCopy, ...pics].filter((x): x is { path: string; name: string; url: string } => !!x?.url).map((x) => [x.path, x.url])) }));
       if (logoCopy) takeLogo({ path: logoCopy.path, name: logoCopy.name }, logoCopy.url);
       if (pics[0]) setCover({ path: pics[0].path, name: pics[0].name });
-      if (pics.length > 1) setGallery(pics.slice(1, 7).map((x) => ({ path: x.path, name: x.name })));
+      if (pics.length > 1) setGallery(pics.slice(1, 25).map((x) => ({ path: x.path, name: x.name })));
       if (got.some((g) => !g)) setMsg("Some photos couldn’t be copied from your website. You can add them yourself in the next step.");
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Couldn’t copy the photos.");
@@ -237,7 +241,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
     takeImport(saved.imported);
     if (saved.logo) takeLogo(saved.logo, photos[saved.logo.path]);
     if (saved.photos[0]) setCover(saved.photos[0]);
-    if (saved.photos.length > 1) setGallery(saved.photos.slice(1, 7));
+    if (saved.photos.length > 1) setGallery(saved.photos.slice(1, 25));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -245,7 +249,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const make = () =>
     run(async () => {
       setMsg(null);
-      const r = await build({ ...choice, ...(logo ? { logo } : {}), ...(logoShape ? { logoShape } : {}), address, phone, bookingUrl, ...(imported ? { imported } : {}) });
+      const r = await build({ ...choice, pages: keptPages.map((p) => p.kind), ...(logo ? { logo } : {}), ...(logoShape ? { logoShape } : {}), address, phone, bookingUrl, ...(imported ? { imported } : {}) });
       if (!r.ok) {
         setMsg(r.message ?? "Couldn’t make the website.");
         return;
@@ -348,6 +352,23 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
             </div>
           )}
           <WebsiteImport businessId={businessId} used={imported} onUse={(k) => void applyImport(k)} />
+          {oldPages.length > 0 && (
+            <div className="rounded-lg border border-line bg-card px-4 py-3">
+              <p className="text-sm font-medium">Pages from {hostOf(imported!.url)}</p>
+              <p className="mt-0.5 text-[13px] text-muted">Ticked: a page of its own in the menu, with a few shown on the home page and a “See all” link. Unticked: it all stays on the home page.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {oldPages.map((p) => {
+                  const on = keptPages.includes(p);
+                  return (
+                    <label key={p.kind} className={`flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm ${on ? "border-accent bg-accent-tint" : "border-line text-muted hover:border-accent"}`}>
+                      <input type="checkbox" className="accent-[var(--accent)]" checked={on} onChange={() => setOwnPages((cur) => { const now = cur ?? oldPages.map((x) => x.kind); return on ? now.filter((k) => k !== p.kind) : [...now, p.kind]; })} />
+                      {p.label} <span className="num text-xs text-faint">/{p.slug}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {busy === "import" && <p className="flex items-center gap-2 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> Copying your photos…</p>}
           <div>
             <h2 className="text-[17px] font-semibold">Pick a template</h2>
@@ -458,7 +479,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
                 <Field label="Main photo" hint={cover || bp.business.cover ? "The big picture at the top. A photo of your place, your work or you." : "The big picture at the top. Until you add your own, a stock photo shows."}>
                   <PhotoPick busy={busy === "cover"} src={cover ? allPhotos[cover.path] : bp.business.cover ? photos[bp.business.cover.path] : stockUrl(`stock:${stock.hero.src}`, 400)} label={cover || bp.business.cover ? "Change the photo" : "Add your own photo"} onPick={async (f) => { const r = await put(f, "cover"); if (r) setCover(r); }} onClear={cover ? () => setCover(null) : undefined} />
                 </Field>
-                <Field label="Photos of your work" hint="Up to 6, shown together on the page. Until you add some, stock photos show.">
+                <Field label="Photos of your work" hint="Up to 24, shown together on the page. Until you add some, stock photos show.">
                   <div className="grid grid-cols-3 gap-2">
                     {gallery.map((g) => (
                       <div key={g.path} className="relative">
@@ -467,12 +488,12 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
                         <button type="button" aria-label="Remove this photo" onClick={() => setGallery((x) => x.filter((y) => y.path !== g.path))} className="absolute right-1 top-1 rounded-full bg-black/60 p-0.5 text-white"><X className="h-3.5 w-3.5" /></button>
                       </div>
                     ))}
-                    {gallery.length < 6 && (
+                    {gallery.length < 24 && (
                       <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line text-xs text-muted hover:border-accent">
                         {busy === "gallery" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
                         Add
                         <input type="file" accept="image/*,.heic,.heif" multiple className="sr-only" disabled={busy === "gallery"} onChange={async (e) => {
-                          const files = [...(e.target.files ?? [])].slice(0, 6 - gallery.length);
+                          const files = [...(e.target.files ?? [])].slice(0, 24 - gallery.length);
                           e.target.value = "";
                           for (const f of files) {
                             const r = await put(f, "gallery");

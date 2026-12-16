@@ -196,7 +196,7 @@ export async function startWebsite(businessId: string, choice: { kind: string; p
 export async function copyImportedPhotos(businessId: string, urls: unknown): Promise<({ path: string; name: string; url: string } | null)[] | { error: string }> {
   const db = await ownerDb(businessId);
   if (!db) return { error: "Only owners and admins can change the website." };
-  const list = (Array.isArray(urls) ? urls : []).slice(0, 12).map((u) => (typeof u === "string" && /^https?:\/\//i.test(u) ? u.slice(0, 1000) : ""));
+  const list = (Array.isArray(urls) ? urls : []).slice(0, 25).map((u) => (typeof u === "string" && /^https?:\/\//i.test(u) ? u.slice(0, 1000) : ""));
   const { copySitePhotos } = await import("@/server/siteImport");
   const valid = list.filter(Boolean);
   const got = await copySitePhotos(db, businessId, valid);
@@ -246,7 +246,7 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   const cover = photo(c.cover) ?? undefined;
   const logo = photo(c.logo);
   const logoShape = (["square", "round", "wide"] as const).find((x) => x === c.logoShape);
-  const gallery = (Array.isArray(c.gallery) ? c.gallery : []).slice(0, 12).map(photo).filter((x): x is { path: string; name: string } => !!x);
+  const gallery = (Array.isArray(c.gallery) ? c.gallery : []).slice(0, 24).map(photo).filter((x): x is { path: string; name: string } => !!x);
   // Questions, service cards and recent work as the owner edited them.
   // A work photo may also be one the owner sent the assistant in the chat.
   const workPhoto = (v: unknown) => {
@@ -268,6 +268,9 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   const { cleanImport, importDetails, importSections } = await import("@/engine/siteImport");
   const imported = c.imported ? cleanImport(c.imported) : null;
   const extra = imported ? { ...importSections(imported), ...(imported.hours ? { hours: imported.hours } : {}) } : undefined;
+  // Pages of their current site to make again (only ones that site has): all of them unless the owner chose.
+  const wanted = Array.isArray(c.pages) ? new Set(c.pages.filter((x): x is string => typeof x === "string")) : null;
+  const oldPages = (imported?.pages ?? []).filter((p) => !wanted || wanted.has(p.kind));
   if (imported && !c.words) {
     const { startWords } = await import("@/engine/siteTemplates");
     const fresh = startWords(bp, kind);
@@ -290,7 +293,7 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
     ...(found?.socials?.length && !bp.business.socials?.length ? { socials: found.socials } : {}),
   };
   const business = { ...bp.business, ...details };
-  const choice = { template, kind, parts, ...(hidden.length ? { hidden } : {}), words, design: { accent, background, fonts, corners, ...(textColour ? { text: textColour } : {}), ...(buttons ? { buttons } : {}) }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}), ...(lists ? { lists } : {}) };
+  const choice = { template, kind, parts, ...(hidden.length ? { hidden } : {}), words, design: { accent, background, fonts, corners, ...(textColour ? { text: textColour } : {}), ...(buttons ? { buttons } : {}) }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}), ...(lists ? { lists } : {}), ...(oldPages.length ? { pages: oldPages } : {}) };
   const built = buildSite({ ...bp, business }, choice);
   const theme = designTheme(choice.design, bp.theme);
   const ops = [

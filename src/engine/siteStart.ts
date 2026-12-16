@@ -188,7 +188,7 @@ export function startLists(bp: Blueprint): Required<SiteLists> {
  * `lists` the questions, service cards and recent work the owner wrote (stock ones when not given).
  */
 /** Cards and hours from the owner's current website, used in place of the starter ones. */
-export type SiteExtra = { services?: { title: string; text: string }[]; team?: { title: string; text: string }[]; faq?: { title: string; text: string }[]; hours?: WeeklyHours };
+export type SiteExtra = { services?: { title: string; text: string }[]; team?: { title: string; text: string }[]; faq?: { title: string; text: string }[]; reviews?: { text: string; name: string }[]; hours?: WeeklyHours };
 
 export function partSection(bp: Blueprint, kind: SiteKind, part: SitePart, o: { about: string; cta: "book" | "contact" | "call" | undefined; photos?: { path: string; name: string }[]; extra?: SiteExtra; lists?: SiteLists }): SiteSection | null {
   const set = stockSetFor(bp);
@@ -198,7 +198,7 @@ export function partSection(bp: Blueprint, kind: SiteKind, part: SitePart, o: { 
       // Booked services come live from the app; otherwise what the business does, as cards:
       // the owner's own list, else the cards their current site listed, else starter ones.
       if (bp.scheduling) return { id: "sec_services", type: "services", title: PART_TITLES.services(kind, bp) };
-      if (!o.lists?.services) return x?.services?.length ? { id: "sec_offer", type: "features", title: "Our services", items: x.services.slice(0, 6).map((i) => ({ ...i })) } : offerSection(set);
+      if (!o.lists?.services) return x?.services?.length ? { id: "sec_offer", type: "features", title: "Our services", items: x.services.slice(0, 12).map((i) => ({ ...i })) } : offerSection(set);
       const items = cleanList(o.lists.services);
       return items.length ? { id: "sec_offer", type: "features", title: "Our services", items } : null;
     }
@@ -225,7 +225,7 @@ export function partSection(bp: Blueprint, kind: SiteKind, part: SitePart, o: { 
     case "steps":
       return stepsSection(set, kind, o.cta);
     case "photos":
-      return stockGallery(set, kind, o.photos?.length ? o.photos.slice(0, 12) : undefined);
+      return stockGallery(set, kind, o.photos?.length ? o.photos.slice(0, 24) : undefined);
     case "cta":
       return ctaSection(set, kind, o.cta);
     default:

@@ -46,7 +46,7 @@ export async function loadImport(db: SupabaseClient, businessId: string): Promis
     return {
       imported,
       ...(logo ? { logo } : {}),
-      photos: (Array.isArray(raw.photos) ? raw.photos : []).slice(0, 12).map(img).filter((x): x is Img => !!x),
+      photos: (Array.isArray(raw.photos) ? raw.photos : []).slice(0, 24).map(img).filter((x): x is Img => !!x),
       ...(raw.website === "made" || raw.website === "failed" ? { website: raw.website } : {}),
       ...(typeof raw.problem === "string" ? { problem: raw.problem.slice(0, 300) } : {}),
       at: typeof raw.at === "string" ? raw.at : "",
@@ -104,7 +104,7 @@ export async function startFromWebsite(db: SupabaseClient, businessId: string, i
   // 4. The first website, from all of it.
   let r: { ok?: boolean; message?: string };
   try {
-    r = await makeWebsite({ imported, ...(logo ? { logo } : {}), ...(photos[0] ? { cover: photos[0] } : {}), ...(photos.length > 1 ? { gallery: photos.slice(1, 7) } : {}) });
+    r = await makeWebsite({ imported, ...(logo ? { logo } : {}), ...(photos[0] ? { cover: photos[0] } : {}), ...(photos.length > 1 ? { gallery: photos.slice(1, 25) } : {}) });
   } catch (e) {
     r = { message: e instanceof Error ? e.message : "Couldn’t make the website." };
   }

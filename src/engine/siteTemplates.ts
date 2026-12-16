@@ -3,6 +3,8 @@ import { availableParts, pageOrder, partSection, siteCta, SITE_PARTS, type SiteE
 import { stockImage, stockSetFor } from "@/engine/siteStock";
 import { SITE_TEMPLATE_IDS, type Blueprint, type Site, type SiteContent, type SiteDraft, type SiteSection, type Theme } from "@/schema/blueprint";
 import { liveContent } from "@/engine/siteDraft";
+import { withOldPages } from "@/engine/siteOldPages";
+import type { OldPage } from "@/engine/siteImport";
 import { accentSet, mixHex, readableOn } from "@/theme/theme";
 
 export type SiteTemplateId = (typeof SITE_TEMPLATE_IDS)[number];
@@ -248,7 +250,10 @@ export function replaceHome(live: SiteContent, built: Site): SiteContent {
   const { chrome: _chrome, style: _style, ...rest } = live;
   void _chrome;
   void _style;
-  return { ...rest, sections: built.sections, template: built.template, title: built.title, description: built.description, ...(built.image ? { image: built.image } : {}), ...(built.contact ? { contact: built.contact } : {}), ...(built.style ? { style: built.style } : {}) };
+  // Pages made from their old site replace the ones an earlier setup made at the same address (same id).
+  const made = built.pages ?? [];
+  const pages = [...(rest.pages ?? []).map((p) => made.find((m) => m.id === p.id) ?? p), ...made.filter((m) => !(rest.pages ?? []).some((p) => p.id === m.id))];
+  return { ...rest, ...(pages.length ? { pages } : {}), sections: built.sections, template: built.template, title: built.title, description: built.description, ...(built.image ? { image: built.image } : {}), ...(built.contact ? { contact: built.contact } : {}), ...(built.style ? { style: built.style } : {}) };
 }
 
 /** The words the owner checks in the third step: the opening and the About text. */
@@ -297,8 +302,10 @@ export interface SiteSetupChoice {
   /** Photos uploaded during setup (already in the business's folder). */
   cover?: { path: string; name: string };
   gallery?: { path: string; name: string }[];
-  /** What their current website listed: services, people, questions and opening hours. */
+  /** What their current website listed: services, people, questions, reviews and opening hours. */
   extra?: SiteExtra;
+  /** Pages of their current website to make again as pages of their own (the home page shows a few of each and links there). */
+  pages?: OldPage[];
 }
 
 /** The parts a website can have, counting what the owner's current website adds (its own services, questions or hours). */
@@ -328,7 +335,7 @@ export function buildSite(bp: Blueprint, c: SiteSetupChoice): Site {
   const headline = clip(c.words.headline, 120) || bp.business.name;
   const line = clip(c.words.line, 300);
   const about = clip(c.words.about, 3000, true);
-  const gallery = (c.gallery ?? []).slice(0, 12);
+  const gallery = (c.gallery ?? []).slice(0, 24);
   // Where there's no photo of their own yet (the business's main photo shows otherwise), a stock photo from their field fills the spot.
   const cover = c.cover ?? (bp.business.cover ? undefined : stockImage(stockSetFor(bp).hero));
   const sections: SiteSection[] = [{ id: "sec_hero", type: "hero", title: headline, ...(line ? { subtitle: line } : {}), ...(cover ? { image: cover } : {}), ...(cta ? { cta } : {}) }];
@@ -343,13 +350,19 @@ export function buildSite(bp: Blueprint, c: SiteSetupChoice): Site {
     const team: SiteSection = { id: "sec_people", type: "features", title: c.kind === "creator" ? "Who I work with" : "Meet the team", items: people.map((x) => ({ ...x })) };
     sections.splice(at >= 0 ? at + 1 : Math.min(2, sections.length), 0, team);
   }
+  // What clients said on their current website, before the closing button.
+  if (c.extra?.reviews?.length) {
+    const at = sections.findIndex((s) => s.type === "cta" || s.type === "contact");
+    const reviews: SiteSection = { id: "sec_reviews", type: "reviews", title: "What clients say", quotes: c.extra.reviews.slice(0, 12).map((q) => ({ ...q })) };
+    sections.splice(at >= 0 ? at : sections.length, 0, reviews);
+  }
   // Photos they uploaded always show, even with the Photos part unticked.
   if (gallery.length && !parts.includes("photos")) {
     const at = sections.findIndex((s) => s.type === "about");
     const own: SiteSection = { id: "sec_gallery", type: "gallery", title: c.kind === "creator" ? "My work" : "Our work", images: gallery };
     sections.splice(at >= 0 ? at + 1 : Math.min(2, sections.length), 0, own);
   }
-  return {
+  return withOldPages(bp, {
     enabled: false,
     template: t.id,
     title: clip(bp.business.name, 80),
@@ -358,7 +371,7 @@ export function buildSite(bp: Blueprint, c: SiteSetupChoice): Site {
     ...(c.cover ? { image: c.cover } : {}),
     ...(contact ? { contact } : {}),
     ...(c.design.buttons ? { style: { buttons: c.design.buttons } } : {}),
-  };
+  }, c.pages ?? []);
 }
 
 /**

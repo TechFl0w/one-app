@@ -93,7 +93,14 @@ export function withPageLink(sections: SiteSection[], ref: PageLinkRef, pageId: 
 
 /** Takes a page's links out of these sections (when the page is deleted). */
 export function withoutLinksTo(sections: SiteSection[], pageId: string): SiteSection[] {
-  return sections.map((s): SiteSection => {
+  return sections.map((s0): SiteSection => {
+    // The "See all" link of a section that has a page with all of it.
+    let s = s0;
+    if ((s.type === "services" || s.type === "features" || s.type === "gallery" || s.type === "reviews" || s.type === "about") && s.page === pageId) {
+      const { page: _p, ...rest } = s;
+      void _p;
+      s = rest as SiteSection;
+    }
     if (s.type === "services" && s.pages && Object.values(s.pages).includes(pageId)) {
       const pages = Object.fromEntries(Object.entries(s.pages).filter(([, v]) => v !== pageId));
       const { pages: _old, ...rest } = s;

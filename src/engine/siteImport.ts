@@ -37,9 +37,26 @@ export interface SiteImport {
   /** Image addresses on the owner's site (copied into the business's folder only once kept). */
   logo?: string;
   photos?: string[];
+  /** What clients said, as the site quotes them (its testimonials). */
+  reviews?: { text: string; name: string }[];
+  /** The pages in the site's own menu, in its order: each becomes a page of the new website (the owner can fold one into the home page). */
+  pages?: OldPage[];
 }
 
-export const IMPORT_LIMITS = { services: 12, team: 8, faq: 6, photos: 8, socials: 6 } as const;
+/** The kinds of page a small business's site has, that the new website can make too. */
+export const OLD_PAGE_KINDS = ["services", "work", "reviews", "about", "team", "faq", "contact"] as const;
+export type OldPageKind = (typeof OLD_PAGE_KINDS)[number];
+/** One page of their current site: what it's for, its name in their menu, its address and search words. */
+export interface OldPage {
+  kind: OldPageKind;
+  label: string;
+  /** Its address on their site ("services", "our-work"): the new page keeps it where it can. */
+  slug: string;
+  title?: string;
+  description?: string;
+}
+
+export const IMPORT_LIMITS = { services: 12, team: 8, faq: 6, photos: 24, socials: 6, reviews: 8, pages: 8 } as const;
 
 // ---------- addresses ----------
 
@@ -82,6 +99,8 @@ export interface PageRead {
   text: string;
   /** Links to other pages on the same site. */
   links: string[];
+  /** The site's own menu (links in its <nav> or <header>), in order, with their words. */
+  nav?: { href: string; label: string }[];
   images: { src: string; alt: string }[];
   /** Icons and og:image, as logo candidates. */
   icons: string[];
@@ -244,6 +263,24 @@ export function readPage(html: string, pageUrl: string): PageRead {
     else if (sameSite(new URL(abs), here)) links.add(abs.split("?")[0]);
   }
 
+  // The menu: links inside <nav> (else <header>), in order, with their words.
+  const nav: { href: string; label: string }[] = [];
+  const navHtml = [...html.matchAll(/<nav\b[\s\S]*?<\/nav>/gi)].map((m) => m[0]).join("\n") || (html.match(/<header\b[\s\S]*?<\/header>/i)?.[0] ?? "");
+  for (const m of navHtml.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const abs = absolute(attr(`<a ${m[1]}>`, "href"), base);
+    const label = decodeEntities(m[2].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+    if (!abs || !label || label.length > 40) continue;
+    let u: URL;
+    try {
+      u = new URL(abs);
+    } catch {
+      continue;
+    }
+    if (!sameSite(u, here)) continue;
+    const href = `${u.origin}${u.pathname}`;
+    if (!nav.some((x) => x.href === href)) nav.push({ href, label });
+  }
+
   const images: { src: string; alt: string }[] = [];
   const seen = new Set<string>();
   const addImage = (src: string | null, alt: string) => {
@@ -290,6 +327,7 @@ export function readPage(html: string, pageUrl: string): PageRead {
     siteName: meta("og:site_name"),
     text: pageText(html),
     links: [...links],
+    ...(nav.length ? { nav: nav.slice(0, 30) } : {}),
     images: images.slice(0, 60),
     icons,
     ...(og ? { ogImage: og } : {}),
@@ -303,7 +341,7 @@ export function readPage(html: string, pageUrl: string): PageRead {
 
 // ---------- which other pages to read ----------
 
-const GOOD_PAGE = /(about|our-?story|who-we-are|services?|what-we-do|treatments?|therap|pricing|prices|rates|fees?|menu|team|staff|people|practitioners|doctors?|providers?|meet|contact|location|visit|hours|faq|questions|book|appointment|electrical|residential|commercial|repairs?|installation|landscap|lawn|garden|maintenance|chiropract|acupunct|massage|naturopath|physio|orthotic|new-patient)/i;
+const GOOD_PAGE = /(gallery|portfolio|projects?|our-?work|testimonials?|reviews?|about|our-?story|who-we-are|services?|what-we-do|treatments?|therap|pricing|prices|rates|fees?|menu|team|staff|people|practitioners|doctors?|providers?|meet|contact|location|visit|hours|faq|questions|book|appointment|electrical|residential|commercial|repairs?|installation|landscap|lawn|garden|maintenance|chiropract|acupunct|massage|naturopath|physio|orthotic|new-patient)/i;
 const BAD_PAGE = /(blog|news|post|article|tag|category|author|cart|checkout|account|login|signin|sign-in|register|privacy|terms|cookie|policy|legal|sitemap|feed|wp-json|wp-admin|\/page\/\d|careers|jobs|search)/i;
 
 /** Up to `max` other pages worth reading (about, services, team, contact…), most useful first. */
@@ -328,6 +366,58 @@ export function pickSubpages(links: string[], home: string, max = 5): string[] {
     if (!scored.has(key) || scored.get(key)! < score) scored.set(key, score);
   }
   return [...scored].filter(([, s]) => s > 0).sort((a, b) => b[1] - a[1]).slice(0, max).map(([u]) => u);
+}
+
+// ---------- the pages of their site ----------
+
+const PAGE_KIND: [OldPageKind, RegExp][] = [
+  ["reviews", /testimonial|reviews?\b|what.?(our )?clients?.?say|kind.?words/i],
+  ["work", /gallery|portfolio|projects?|our.?work|recent.?work|photos/i],
+  ["faq", /\bfaqs?\b|questions/i],
+  ["team", /\bteam\b|staff|our.?people|meet.?(the|us)|practitioners|providers/i],
+  ["services", /services?|what.?we.?do|pricing|prices|rates|treatments?|offerings/i],
+  ["about", /about|our.?story|who.?we.?are/i],
+  ["contact", /contact|get.?in.?touch|location|find.?us|visit.?us|free.?quote|get.?a.?quote/i],
+];
+/** What a page of their site is for, from its address and its name in the menu (null: something else). */
+export function pageKind(path: string, label: string): OldPageKind | null {
+  for (const [k, re] of PAGE_KIND) if (re.test(label)) return k;
+  for (const [k, re] of PAGE_KIND) if (re.test(path)) return k;
+  return null;
+}
+
+/**
+ * The pages in their site's menu that the new website can make too, in the menu's order: one of
+ * each kind, named as their menu names it, with its address and search words (from the page when
+ * it was read). Without a menu, the pages that were read.
+ */
+export function oldSitePages(home: PageRead, read: PageRead[]): OldPage[] {
+  const h = new URL(home.url);
+  const homePath = h.pathname.replace(/\/+$/, "");
+  const byPath = new Map(read.map((p) => [new URL(p.url).pathname.replace(/\/+$/, ""), p]));
+  const items = home.nav?.length ? home.nav : read.filter((p) => p.url !== home.url).map((p) => ({ href: p.url, label: (p.title.split(/\s[|–—-]\s/)[0] ?? "").trim() }));
+  const out: OldPage[] = [];
+  for (const it of items) {
+    let u: URL;
+    try {
+      u = new URL(it.href);
+    } catch {
+      continue;
+    }
+    const path = u.pathname.replace(/\/+$/, "");
+    if (!path || path === homePath || BAD_PAGE.test(path) || path.split("/").filter(Boolean).length > 2) continue;
+    const kind = pageKind(path, it.label);
+    if (!kind || out.some((x) => x.kind === kind)) continue;
+    const slug = path.split("/").filter(Boolean).pop()!.toLowerCase().replace(/\.(html?|php|aspx?)$/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
+    if (!slug) continue;
+    const label = it.label.replace(/\s+/g, " ").trim().slice(0, 30) || slug.replace(/-/g, " ");
+    const page = byPath.get(path);
+    const title = page?.title.replace(/\s+/g, " ").trim().slice(0, 80);
+    const description = page?.description.replace(/\s+/g, " ").trim().slice(0, 200);
+    out.push({ kind, label, slug, ...(title ? { title } : {}), ...(description ? { description } : {}) });
+    if (out.length >= IMPORT_LIMITS.pages) break;
+  }
+  return out;
 }
 
 // ---------- structured data (schema.org) ----------
@@ -445,6 +535,7 @@ export interface ModelReading {
   services: { name: string; description: string; price: string | null }[];
   team: { name: string; role: string }[];
   faq: { question: string; answer: string }[];
+  reviews?: { text: string; name: string }[];
   logo: number | null;
   photos: number[];
 }
@@ -452,7 +543,7 @@ export interface ModelReading {
 export const READING_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["name", "tagline", "about", "industry", "phone", "email", "address", "hours", "services", "team", "faq", "logo", "photos"],
+  required: ["name", "tagline", "about", "industry", "phone", "email", "address", "hours", "services", "team", "faq", "reviews", "logo", "photos"],
   properties: {
     name: { type: ["string", "null"], description: "The business's name as the site writes it." },
     tagline: { type: ["string", "null"], description: "Its own one-line slogan or opening line, copied from the site (max ~15 words), else null." },
@@ -481,8 +572,13 @@ export const READING_SCHEMA = {
       description: "Questions and answers the site itself lists.",
       items: { type: "object", additionalProperties: false, required: ["question", "answer"], properties: { question: { type: "string" }, answer: { type: "string" } } },
     },
+    reviews: {
+      type: "array",
+      description: "What clients say about the business (testimonials, reviews) as the site quotes them: the words copied exactly (trim to the first 2-3 sentences when long) and the person's name as given (\"\" when none). Empty if none.",
+      items: { type: "object", additionalProperties: false, required: ["text", "name"], properties: { text: { type: "string" }, name: { type: "string" } } },
+    },
     logo: { type: ["integer", "null"], description: "Number of the picture that is the business's logo, or null." },
-    photos: { type: "array", description: "Numbers of up to 8 pictures that show the business, its work, place or people (not logos, icons, stock badges or partner logos), best first.", items: { type: "integer" } },
+    photos: { type: "array", description: "Numbers of up to 24 pictures that show the business, its work, place or people (not logos, icons, stock badges or partner logos), best first.", items: { type: "integer" } },
   },
 } as const;
 
@@ -511,7 +607,7 @@ export interface Gathered {
 }
 
 /** The pictures worth offering (de-duplicated across pages, the home page's first), numbered. */
-export function candidateImages(pages: PageRead[], max = 40): { src: string; alt: string }[] {
+export function candidateImages(pages: PageRead[], max = 60): { src: string; alt: string }[] {
   const out: { src: string; alt: string }[] = [];
   const seen = new Set<string>();
   const key = (s: string) => s.split("?")[0].replace(/-\d+x\d+(?=\.\w+$)/, "");
@@ -605,6 +701,16 @@ export function cleanReading(g: Gathered, raw: Partial<ModelReading> | null): Si
     .slice(0, IMPORT_LIMITS.faq);
   if (faq.length) out.faq = faq;
 
+  // What clients said: only words that are on the pages (the first sentence at least).
+  const reviews = (Array.isArray(r.reviews) ? r.reviews : [])
+    .map((x) => ({ text: clipText(x?.text, 600), name: clip(x?.name, 80) }))
+    .filter((x) => x.text && onPage(x.text.split(/(?<=[.!?])\s/)[0].slice(0, 120)))
+    .slice(0, IMPORT_LIMITS.reviews);
+  if (reviews.length) out.reviews = reviews;
+
+  const pages = home ? oldSitePages(home, g.pages) : [];
+  if (pages.length) out.pages = pages;
+
   // Pictures by number, so only addresses that are really on the pages come back.
   const at = (i: unknown) => (typeof i === "number" && Number.isInteger(i) && i >= 0 && i < g.images.length ? g.images[i].src : undefined);
   const logo = at(r.logo) ?? ld.logo ?? g.images.find((im) => /logo/i.test(im.src) || /logo/i.test(im.alt))?.src;
@@ -667,6 +773,8 @@ export function importRows(imp: SiteImport): ImportRow[] {
   imp.services?.forEach((s, i) => rows.push({ key: `services.${i}`, label: "Service", value: s.price ? `${s.name} (${s.price})` : s.name }));
   imp.team?.forEach((t, i) => rows.push({ key: `team.${i}`, label: "Team", value: t.role ? `${t.name}, ${t.role}` : t.name }));
   imp.faq?.forEach((f, i) => rows.push({ key: `faq.${i}`, label: "Question", value: f.question }));
+  imp.reviews?.forEach((x, i) => rows.push({ key: `reviews.${i}`, label: "Review", value: `${x.text.slice(0, 90)}${x.text.length > 90 ? "…" : ""}${x.name ? ` (${x.name})` : ""}` }));
+  imp.pages?.forEach((x, i) => rows.push({ key: `pages.${i}`, label: "Page", value: `${x.label} (/${x.slug})` }));
   imp.socials?.forEach((s, i) => rows.push({ key: `socials.${i}`, label: socialName(s) ?? "Link", value: s.replace(/^https:\/\/(www\.)?/, "") }));
   if (imp.logo) rows.push({ key: "logo", label: "Logo", value: "Logo", image: imp.logo });
   imp.photos?.forEach((p, i) => rows.push({ key: `photos.${i}`, label: "Photo", value: `Photo ${i + 1}`, image: p }));
@@ -680,7 +788,7 @@ export function keptImport(imp: SiteImport, off: Iterable<string>): SiteImport {
   for (const k of ["name", "tagline", "about", "industry", "phone", "email", "address", "hours", "booking", "logo"] as const) {
     if (imp[k] !== undefined && !drop.has(k)) (out as unknown as Record<string, unknown>)[k] = imp[k];
   }
-  const list = <K extends "services" | "team" | "faq" | "socials" | "photos">(k: K) => {
+  const list = <K extends "services" | "team" | "faq" | "socials" | "photos" | "reviews" | "pages">(k: K) => {
     const kept = (imp[k] as unknown[] | undefined)?.filter((_, i) => !drop.has(`${k}.${i}`));
     if (kept?.length) (out as unknown as Record<string, unknown>)[k] = kept;
   };
@@ -689,6 +797,8 @@ export function keptImport(imp: SiteImport, off: Iterable<string>): SiteImport {
   list("faq");
   list("socials");
   list("photos");
+  list("reviews");
+  list("pages");
   return out;
 }
 
@@ -743,6 +853,22 @@ export function cleanImport(v: unknown): SiteImport | null {
   if (logo) out.logo = logo;
   const photos = arr("photos").map(web).filter(Boolean).slice(0, IMPORT_LIMITS.photos);
   if (photos.length) out.photos = photos;
+  const reviews = arr("reviews").slice(0, IMPORT_LIMITS.reviews).map((x) => ({ text: clipText((x as Record<string, unknown>)?.text, 600), name: clip((x as Record<string, unknown>)?.name, 80) })).filter((x) => x.text);
+  if (reviews.length) out.reviews = reviews;
+  const kinds = new Set<string>();
+  const pages = arr("pages")
+    .map((x) => {
+      const r = (x ?? {}) as Record<string, unknown>;
+      const kind = OLD_PAGE_KINDS.find((k) => k === r.kind);
+      const slug = clip(r.slug, 50).toLowerCase();
+      const label = clip(r.label, 30);
+      const title = clip(r.title, 80);
+      const description = clip(r.description, 200);
+      return kind && /^[a-z0-9][a-z0-9-]{0,49}$/.test(slug) && label ? { kind, label, slug, ...(title ? { title } : {}), ...(description ? { description } : {}) } : null;
+    })
+    .filter((x): x is OldPage => !!x && !kinds.has(x.kind) && !!kinds.add(x.kind))
+    .slice(0, IMPORT_LIMITS.pages);
+  if (pages.length) out.pages = pages;
   return out;
 }
 
@@ -764,11 +890,12 @@ export function importDescription(imp: SiteImport, max = 600): string {
 }
 
 /** Cards for the website from what was kept (six at most per section, as the page shows). */
-export function importSections(imp: SiteImport): { services?: { title: string; text: string }[]; team?: { title: string; text: string }[]; faq?: { title: string; text: string }[] } {
-  const services = imp.services?.slice(0, 6).map((s) => ({ title: s.name, text: [s.text, s.price ? `From ${s.price.replace(/^from\s+/i, "")}` : ""].filter(Boolean).join(" ").slice(0, 300) }));
+export function importSections(imp: SiteImport): { services?: { title: string; text: string }[]; team?: { title: string; text: string }[]; faq?: { title: string; text: string }[]; reviews?: { text: string; name: string }[] } {
+  const services = imp.services?.slice(0, 12).map((s) => ({ title: s.name, text: [s.text, s.price ? `From ${s.price.replace(/^from\s+/i, "")}` : ""].filter(Boolean).join(" ").slice(0, 300) }));
   const team = imp.team?.slice(0, 6).map((t) => ({ title: t.name, text: t.role }));
   const faq = imp.faq?.slice(0, 6).map((f) => ({ title: f.question, text: f.answer }));
-  return { ...(services?.length ? { services } : {}), ...(team?.length ? { team } : {}), ...(faq?.length ? { faq } : {}) };
+  const reviews = imp.reviews?.slice(0, 12).map((r) => ({ text: r.text.slice(0, 600), name: r.name.slice(0, 80) }));
+  return { ...(services?.length ? { services } : {}), ...(team?.length ? { team } : {}), ...(faq?.length ? { faq } : {}), ...(reviews?.length ? { reviews } : {}) };
 }
 
 /** The shop's details from what was kept (only what was found; nothing is cleared). */

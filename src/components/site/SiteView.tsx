@@ -275,13 +275,27 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
   };
   let shown = 0;
   /** A section's frame: its ground, title and spacing (numbered in the minimal template). */
+  /** On a page other than the one with all of it, a section shows a few and links there ("See all"). */
+  const previewOf = (s: SiteSection) => {
+    const page = "page" in s ? (s.page as string | undefined) : undefined;
+    return !!page && page !== pageId && !!pageHref(page);
+  };
   const frame = (s: SiteSection, p: { title: React.ReactNode; intro?: React.ReactNode; eyebrow: string; id?: string; children: React.ReactNode; head?: "top" | "none"; wide?: boolean }) => {
     shown++;
+    // A section with a page of all of it shows a few here and links there (recent work draws its own).
+    const all = s.type !== "work" && "page" in s && previewOf(s) ? pageHref(s.page) : undefined;
+    const allLabel =
+      s.type === "gallery" ? "See all photos" : s.type === "reviews" ? "Read all reviews" : s.type === "about" ? "Read more about us" : s.type === "services" || s.id === "sec_offer" ? "See all services" : s.type === "features" && s.questions ? "See all questions" : "See more";
     const tint = L.alternate && shown % 2 === 0;
     const eyebrow = L.cards === "outline" ? `${String(shown).padStart(2, "0")} — ${p.eyebrow}` : p.eyebrow;
     return (
       <Block key={s.id} id={p.id ?? anchorOf.get(s.id)} heading={L.heading} cls={tint && !s.ground ? tintCls : ""} divided={!L.alternate && L.heading === "rule" && shown > 1} eyebrow={eyebrow} title={p.title} intro={p.intro} head={p.head ?? "top"}>
         {p.children}
+        {all && (
+          <div className="mt-10">
+            <a href={all} className={`group btn ${BTN} border border-line bg-card text-ink hover:border-ink/40`}>{allLabel} <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" /></a>
+          </div>
+        )}
       </Block>
     );
   };
@@ -520,7 +534,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
           </div>
         );
       case "services": {
-        const list = catalog?.services ?? [];
+        const list = (catalog?.services ?? []).slice(0, previewOf(s) ? 6 : undefined);
         if (!list.length) return null;
         const groups = [...new Set(list.map((x) => x.category ?? ""))];
         const inGroup = (g: string) => list.filter((x) => (x.category ?? "") === g);
@@ -710,7 +724,9 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
       }
       case "about": {
         const pic = img(s.image);
-        const text = <p className="whitespace-pre-line text-[17px] leading-[1.75] text-ink/75 sm:text-[19px]">{words(s.id, "text", s.text, "Tell people about your business", true)}</p>;
+        // With a page of its own, the first paragraph here (the whole story there).
+        const story = previewOf(s) && !edit ? (s.text.split(/\n\s*\n/)[0] ?? s.text) : s.text;
+        const text = <p className="whitespace-pre-line text-[17px] leading-[1.75] text-ink/75 sm:text-[19px]">{words(s.id, "text", story, "Tell people about your business", true)}</p>;
         if (!pic) return frame(s, { eyebrow: "About", title: titleOf(s, "About us"), children: <div className="max-w-3xl">{text}</div> });
         return frame(s, {
           eyebrow: "About",
@@ -733,7 +749,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
         });
       }
       case "gallery": {
-        const pics = s.images.map((im, i) => ({ url: img(im), alt: photoAlt(im.name, `${s.title ?? "Our work"} at ${b.name}, photo ${i + 1}`) })).filter((x): x is { url: string; alt: string } => !!x.url);
+        const pics = s.images.slice(0, previewOf(s) ? 7 : undefined).map((im, i) => ({ url: img(im), alt: photoAlt(im.name, `${s.title ?? "Our work"} at ${b.name}, photo ${i + 1}`) })).filter((x): x is { url: string; alt: string } => !!x.url);
         if (editor)
           // Click to edit: every photo with a button to take it off, and a tile to add more.
           return frame(s, {
@@ -785,7 +801,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
       }
       case "features": {
         // Kept with their place in the list, so an item's link and words stay with it.
-        const items = s.items.map((x, n) => ({ ...x, n })).filter((x) => edit || x.title.trim() || x.text.trim());
+        const items = s.items.map((x, n) => ({ ...x, n })).filter((x) => edit || x.title.trim() || x.text.trim()).slice(0, previewOf(s) ? 3 : undefined);
         // A section with words but no points (where the business works) shows just its title and line.
         if (!items.length && !s.intro?.trim() && !editor) return null;
         const fallback = s.questions ? "Questions people ask" : s.numbered ? "How it works" : "What to expect";
@@ -959,6 +975,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
         }
         const items = s.items
           .filter((x) => x.title.trim() || x.text.trim() || img(x.image))
+          .slice(0, previewOf(s) ? 3 : undefined)
           .map((x, i) => ({ title: x.title, text: x.text, url: img(x.image), alt: photoAlt(x.image?.name, `${x.title || fallback} by ${b.name}, photo ${i + 1}`), ...(pageHref(x.page) ? { href: pageHref(x.page) } : {}) }));
         if (!items.length) return null;
         // On the page with all the work, its own "See all" link isn't needed.
@@ -1010,7 +1027,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
         return <section key={s.id} className={inset ? `${wrap} py-12 sm:py-16` : ""}>{inner}</section>;
       }
       case "reviews": {
-        const quotes = s.quotes;
+        const quotes = s.quotes.slice(0, previewOf(s) ? 3 : undefined);
         const one = quotes.length === 1;
         return frame(s, {
           id: anchorOf.get(s.id),

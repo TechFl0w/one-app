@@ -239,25 +239,36 @@ async function fetchImage(src: string) {
 }
 
 export async function copySitePhotos(db: SupabaseClient, businessId: string, urls: string[]): Promise<({ path: string; name: string } | null)[]> {
-  return Promise.all(
-    urls.slice(0, 12).map(async (src, i) => {
-      try {
-        const r = await fetchImage(src);
-        const type = (r.type ?? "").split(";")[0].trim().toLowerCase();
-        const ext = IMAGE_TYPES[type];
-        if (r.status !== 200 || r.cut || !ext || r.bytes.length < 500) return null;
-        const base = safeFileName(decodeURIComponent(new URL(r.finalUrl).pathname.split("/").pop() ?? "").replace(/\.[a-z0-9]+$/i, "")) || `photo-${i + 1}`;
-        const name = `${base.slice(0, 80)}.${ext}`;
-        const path = filePathFor(businessId, "site", name);
-        const { error } = await db.storage.from(FILES_BUCKET).upload(path, r.bytes, { contentType: type });
-        if (error) {
-          console.error("site photo copy:", error.message);
-          return null;
-        }
-        return { path, name };
-      } catch {
+  // A few at a time: small sites' hosts turn away a burst of 25 at once.
+  const list = urls.slice(0, 25);
+  const out: ({ path: string; name: string } | null)[] = new Array(list.length).fill(null);
+  let next = 0;
+  const one = async (src: string, i: number): Promise<{ path: string; name: string } | null> => {
+    try {
+      const r = await fetchImage(src);
+      const type = (r.type ?? "").split(";")[0].trim().toLowerCase();
+      const ext = IMAGE_TYPES[type];
+      if (r.status !== 200 || r.cut || !ext || r.bytes.length < 500) return null;
+      const base = safeFileName(decodeURIComponent(new URL(r.finalUrl).pathname.split("/").pop() ?? "").replace(/\.[a-z0-9]+$/i, "")) || `photo-${i + 1}`;
+      const name = `${base.slice(0, 80)}.${ext}`;
+      const path = filePathFor(businessId, "site", name);
+      const { error } = await db.storage.from(FILES_BUCKET).upload(path, r.bytes, { contentType: type });
+      if (error) {
+        console.error("site photo copy:", error.message);
         return null;
+      }
+      return { path, name };
+    } catch {
+      return null;
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(6, list.length) }, async () => {
+      while (next < list.length) {
+        const k = next++;
+        out[k] = await one(list[k], k);
       }
     }),
   );
+  return out;
 }

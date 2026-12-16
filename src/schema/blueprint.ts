@@ -866,11 +866,14 @@ export const SiteSection = z.discriminatedUnion("type", [
     intro: z.string().max(500).optional(),
     /** A page with more about a service, by the service's id: its card links there. */
     pages: z.record(z.string().max(80), SitePageId).optional(),
+    /** A page with all of it: on other pages the section shows a few and links there ("See all"). */
+    page: SitePageId.optional(),
   }),
   z.strictObject({ ...sectionBase, type: z.literal("team"), intro: z.string().max(500).optional() }),
-  z.strictObject({ ...sectionBase, type: z.literal("about"), text: z.string().max(3000), image: SiteImage.optional() }),
-  z.strictObject({ ...sectionBase, type: z.literal("gallery"), images: z.array(SiteImage).max(24) }),
-  z.strictObject({ ...sectionBase, type: z.literal("reviews"), quotes: z.array(z.strictObject({ text: z.string().max(600), name: z.string().max(80) })).max(12), link: z.boolean().optional() }),
+  /** `page`: a page with the whole story; elsewhere the section shows its first paragraph and links there. */
+  z.strictObject({ ...sectionBase, type: z.literal("about"), text: z.string().max(3000), image: SiteImage.optional(), page: SitePageId.optional() }),
+  z.strictObject({ ...sectionBase, type: z.literal("gallery"), images: z.array(SiteImage).max(24), page: SitePageId.optional() }),
+  z.strictObject({ ...sectionBase, type: z.literal("reviews"), quotes: z.array(z.strictObject({ text: z.string().max(600), name: z.string().max(80) })).max(12), link: z.boolean().optional(), page: SitePageId.optional() }),
   z.strictObject({ ...sectionBase, type: z.literal("banner"), text: z.string().max(300), tone: z.enum(["accent", "amber", "neutral"]).optional() }),
   /** Opening hours and how to find the business: `opening` (from their old website) when set, else the booking hours. */
   z.strictObject({ ...sectionBase, type: z.literal("hours"), opening: WeeklyHours.optional() }),
@@ -897,6 +900,8 @@ export const SiteSection = z.discriminatedUnion("type", [
     numbered: z.boolean().optional(),
     /** Questions and answers (title is the question, text the answer). */
     questions: z.boolean().optional(),
+    /** A page with all of it: on other pages the section shows a few and links there ("See all"). */
+    page: SitePageId.optional(),
   }),
   /**
    * Recent work: cards with a photo, a title and a short write-up. Visitors click a card to read
