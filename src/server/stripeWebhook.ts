@@ -94,6 +94,7 @@ export async function syncSubscription(admin: SupabaseClient, u: Extract<Billing
       business_id: businessId,
       status: u.status,
       plan: u.plan,
+      addons: u.addons,
       ...(u.trialEnd ? { trial_end: u.trialEnd } : {}),
       current_period_end: u.periodEnd,
       cancel_at_period_end: u.cancelAtPeriodEnd,

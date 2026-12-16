@@ -10,6 +10,7 @@ import { loadPending, resolvePending } from "@/server/ownerChat";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { runConfirmedAction } from "@/agent/ownerAgent";
 import { getClaims } from "@/lib/auth";
+import { AI_APPS_OFF, aiAppsAllowed } from "@/server/billing";
 
 async function requireManager(businessId: string) {
   const supabase = await createClient();
@@ -23,6 +24,7 @@ async function requireManager(businessId: string) {
 export async function createTokenAction(businessId: string, name: string): Promise<{ token?: string; message?: string }> {
   try {
     const { uid } = await requireManager(businessId);
+    if (!(await aiAppsAllowed(businessId))) return { message: AI_APPS_OFF };
     if (!name.trim()) return { message: "Give it a name, like “Claude on my laptop”." };
     const token = await createToken(tenantDb(businessId), businessId, uid, name.trim());
     revalidatePath(`/b/${businessId}/settings/connections`);
@@ -42,6 +44,7 @@ export async function revokeTokenAction(businessId: string, id: string) {
 export async function createOAuthClientAction(businessId: string, label: string, callbackUrl: string): Promise<{ clientId?: string; clientSecret?: string; message?: string }> {
   try {
     await requireManager(businessId);
+    if (!(await aiAppsAllowed(businessId))) return { message: AI_APPS_OFF };
     const url = cleanCallbackUrl(callbackUrl);
     if (!url) return { message: "Paste the app’s callback address — it starts with https://." };
     if (!label.trim()) return { message: "Give it a name, like “Muse”." };

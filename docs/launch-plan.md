@@ -151,6 +151,12 @@ Connect already lets businesses take payments; what's missing is our own billing
   notifies the owner of failed payments, and turns payments off on `account.application.deauthorized`.
 - 32: the plan's monthly AI amount, then bought credit (`src/billing/allowance.ts`).
 - 33: Stripe Tax on our subscriptions with `ONE_STRIPE_TAX=on`.
+- Add-ons: extra lines on the same subscription (one card, one invoice), priced in Stripe by lookup key like
+  the plans. **Connect AI apps** (`one_ai_apps_monthly`) turns on the MCP server for a plan that doesn't
+  include it (Starter); Pro and the trial include it. Without it the MCP endpoint answers 403 and new
+  tokens can't be made. Owners pick it at Checkout or add/remove it in Settings › Billing (prorated).
+- `scripts/stripe-catalog.mjs` creates the products and monthly prices with their lookup keys (test mode by
+  default; refuses a live key without `--live`).
 - **Decisions needed:** plan names, prices, limits (people, AI per month, which features), trial length,
   `PLATFORM_FEE_PERCENT`. **Not built yet:** seat limits apply once team invites exist (`assertSeatFree` is
   ready); one trial per owner (today each new business gets its own trial).
