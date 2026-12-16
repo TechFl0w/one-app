@@ -252,9 +252,11 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
               title={c.label}
               compiled={c.compiled}
               css={c.css}
+              library={c.library}
               props={s.props ?? {}}
               site={siteData(bp, catalog, photos, { booking: !!bookHref, contact: !!contact, currency, images: s.images })}
               theme={bp.theme}
+              style={bp.site?.style}
               fonts={s.fonts}
               bookHref={bookHref}
               contact={contact}

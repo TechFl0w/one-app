@@ -16,7 +16,8 @@ export interface SandboxRecord {
 
 export type HostToFrame =
   /** `site`: a public website section (useSite(), links and #anchors work; no records). */
-  | { type: "init"; compiled: string; props: Record<string, unknown>; schema: SandboxSchema; autoHeight: boolean; site?: SiteData; fullPage?: boolean }
+  /** `library`: website library parts the component imports from "@site/library", compiled, by name. */
+  | { type: "init"; compiled: string; props: Record<string, unknown>; schema: SandboxSchema; autoHeight: boolean; site?: SiteData; fullPage?: boolean; library?: Record<string, string> }
   | { type: "result"; id: number; ok: true; value: unknown }
   | { type: "result"; id: number; ok: false; error: string }
   /** Asks the frame for a picture of what it shows (the assistant's self-check). */

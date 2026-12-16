@@ -2,6 +2,7 @@ import "server-only";
 import { assertWritable } from "./billing";
 import { componentsOn, restorePageOps, touchesPage } from "@/engine/pageHistory";
 import { checkReferences } from "@/codegen/references";
+import { restoreSiteOps, touchesSite } from "@/engine/siteDraft";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Blueprint, emptyBlueprint } from "@/schema/blueprint";
 import { BLUEPRINT_FORMAT, formatOf } from "@/schema/blueprintFormat";
@@ -223,6 +224,47 @@ export async function restorePage(supabase: SupabaseClient, businessId: string, 
   const label = old.pages.find((p) => p.id === pageId)?.label ?? "page";
   const when = new Date(data.created_at as string).toISOString().slice(0, 16).replace("T", " ");
   return commitChangeSet(supabase, businessId, { baseVersion: current.version, source: "ui", summary: `Restore “${label}” to the version of ${when}`, ops });
+}
+
+/** The setup as it was at `version`, or null when that version isn't kept. */
+export async function blueprintAt(supabase: SupabaseClient, businessId: string, version: number): Promise<Blueprint | null> {
+  const { data } = await supabase.from("blueprints").select("json").eq("business_id", businessId).eq("version", version).maybeSingle();
+  const parsed = data ? Blueprint.safeParse(data.json) : null;
+  return parsed?.success ? parsed.data : null;
+}
+
+/** Saved changes that changed the live website, newest first (for Website › Versions). */
+export async function siteVersions(supabase: SupabaseClient, businessId: string) {
+  const { data, error } = await supabase
+    .from("blueprint_history")
+    .select("id, from_version, to_version, source, summary, change_set, created_at")
+    .eq("business_id", businessId)
+    .order("to_version", { ascending: false })
+    .limit(300);
+  if (error) throw new Error(`Could not load history: ${error.message}`);
+  return (data ?? [])
+    .filter((h) => touchesSite(((h.change_set as { ops?: unknown[] })?.ops ?? []) as unknown[]))
+    .slice(0, 30)
+    .map((h) => ({ id: h.id as string, version: h.to_version as number, before: h.from_version as number, source: h.source as string, summary: h.summary as string, at: h.created_at as string }));
+}
+
+/** Puts the live website back the way it was in `version` (as a new, undoable change; a draft being worked on stays). */
+export async function restoreSite(supabase: SupabaseClient, businessId: string, version: number) {
+  const current = await getCurrentBlueprint(supabase, businessId);
+  const { data, error } = await supabase.from("blueprints").select("json, created_at").eq("business_id", businessId).eq("version", version).maybeSingle();
+  if (error) throw new Error(`Could not load that version: ${error.message}`);
+  if (!data) throw new ChangeSetError("not_found", "That version is no longer available");
+  const old = Blueprint.parse(data.json);
+  if (!old.site) throw new ChangeSetError("invalid", "The website didn't exist then");
+  const ops = restoreSiteOps(current, old);
+  if (!ops.length) return null;
+  for (const op of ops) {
+    if (op.op !== "putComponent") continue;
+    const missing = checkReferences(op.component.source, current);
+    if (missing.length) throw new ChangeSetError("invalid", `That version of “${op.component.label}” uses things that have been removed since, so it can't come back as it was.`);
+  }
+  const when = new Date(data.created_at as string).toISOString().slice(0, 16).replace("T", " ");
+  return commitChangeSet(supabase, businessId, { baseVersion: current.version, source: "ui", summary: `Restore the website to the version of ${when}`, ops });
 }
 
 /**

@@ -15,7 +15,7 @@ export async function saveAppearance(businessId: string, theme: Theme | null): P
     await commitChangeSet(supabase, businessId, {
       baseVersion: bp.version,
       source: "ui",
-      summary: parsed ? "Change the app's look" : "Reset the app's look",
+      summary: parsed ? "Change the booking page and website look" : "Reset the booking page and website look",
       ops: [{ op: "setTheme", theme: parsed }],
     });
     revalidatePath(`/b/${businessId}`, "layout");

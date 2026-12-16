@@ -4,8 +4,9 @@
  * /sandbox/ files, connect-src 'none'. Images only from our origin, data/blob URLs and the
  * platforms' own thumbnail hosts (MEDIA_IMAGE_HOSTS); websites may show any https photo.
  */
-import type { Theme } from "@/schema/blueprint";
+import type { SiteStyle, Theme } from "@/schema/blueprint";
 import { BUILT_IN_FONT, darkThemeVars, themeFontsHref } from "@/theme/theme";
+import { siteStyleFonts, siteStyleVars } from "@/engine/siteLibrary";
 
 const LIGHT = { ground: "#fafaf8", card: "#ffffff", line: "#e7e5df", ink: "#18191a", muted: "#6a6862", faint: "#9b9890", accent: "#0e4f63", accentHover: "#0a3d4d", accentTint: "#e3eff2", onAccent: "#ffffff" };
 const DARK = { ground: "#111312", card: "#171a18", line: "#282c29", ink: "#e9eae6", muted: "#9a9e98", faint: "#6d716b", accent: "#5bb8cc", accentHover: "#7cc8d8", accentTint: "#12323c", onAccent: "#07161b" };
@@ -26,7 +27,8 @@ const V = process.env.NEXT_PUBLIC_SANDBOX_VERSION ?? "dev";
 
 /** `css`: the screen's precompiled styles; without it the frame compiles Tailwind in the browser (older screens). */
 /** `site`: a public website section — it may show photos from https addresses and load its own Google Fonts. */
-export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string, dark = false, site?: { fonts?: string[] }): string {
+/** `site.style`: the website's shared colours, fonts and shapes (--site-* variables). */
+export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string, dark = false, site?: { fonts?: string[]; style?: SiteStyle }): string {
   const fonts = themeFontsHref({ font: theme?.font, headingFont: theme?.headingFont }) ?? "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap";
   const csp = [
     "default-src 'none'",
@@ -56,17 +58,17 @@ export function sandboxSrcdoc(appOrigin: string, theme?: Theme, css?: string, da
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="${fonts}">
-${(site?.fonts ?? []).filter((f) => /^[A-Za-z0-9 ]{2,40}$/.test(f)).map((f) => `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${f.replace(/ /g, "+")}:wght@400;500;600;700&display=swap">`).join("\n")}
+${[...new Set([...siteStyleFonts(site?.style), ...(site?.fonts ?? [])])].filter((f) => /^[A-Za-z0-9 ]{2,40}$/.test(f)).map((f) => `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=${f.replace(/ /g, "+")}:wght@400;500;600;700&display=swap">`).join("\n")}
 ${css === undefined ? legacyStyles : `<link rel="stylesheet" href="${appOrigin}/sandbox/kit.css?v=${V}">\n<style>${css}</style>`}
 <style>
-${baseCss(theme, dark, ":root", "html, body")}
+${baseCss(theme, dark, ":root", "html, body", site?.style)}
 html { color-scheme: ${dark ? "dark" : "light"}; }
 </style>
 </head><body><div id="root"></div><script src="${appOrigin}/sandbox/runtime.js?v=${V}"></script></body></html>`;
 }
 
 /** The frame's tokens and base text styles, for its document (:root) or a shadow root (:host). */
-function baseCss(theme: Theme | undefined, dark: boolean, scope: string, body: string): string {
+function baseCss(theme: Theme | undefined, dark: boolean, scope: string, body: string, style?: SiteStyle): string {
   // Dark mode keeps the dark palette and only carries the business's accent over (lifted to read on dark).
   const d = dark ? darkThemeVars(theme) : {};
   const base = dark ? DARK : LIGHT;
@@ -79,7 +81,7 @@ function baseCss(theme: Theme | undefined, dark: boolean, scope: string, body: s
   --one-ground: ${c.ground}; --one-card: ${c.card}; --one-line: ${c.line}; --one-ink: ${c.ink}; --one-muted: ${c.muted}; --one-faint: ${base.faint};
   --one-accent: ${c.accent}; --one-accent-hover: ${c.accentHover}; --one-accent-tint: ${c.accentTint}; --one-on-accent: ${c.onAccent};
   --one-font: "${font}", ui-sans-serif, system-ui, sans-serif; --one-heading: "${heading}", ui-serif, Georgia, serif;
-  --card-radius: ${theme?.radius ?? 8}px; --button-radius: ${theme?.squareButtons ? Math.min(theme.radius ?? 6, 12) : 6}px;
+  --card-radius: ${theme?.radius ?? 8}px; --button-radius: ${theme?.squareButtons ? Math.min(theme.radius ?? 6, 12) : 6}px;${style ? `\n  ${siteStyleVars(style)}` : ""}
 }
 h1, h2, h3 { font-family: "${heading}", ui-sans-serif, system-ui, sans-serif; }
 ${body} { display: block; margin: 0; background: transparent; color: var(--one-ink); font-family: var(--one-font); -webkit-font-smoothing: antialiased; }`;
@@ -90,6 +92,6 @@ ${body} { display: block; margin: 0; background: transparent; color: var(--one-i
  * (styles can't leak either way) with the section's own CSS. `html` is already sanitized on the
  * server (sanitizeSnapshot). Search engines read it; visitors see it until the live section loads.
  */
-export function snapshotMarkup(html: string, theme: Theme | undefined, css: string | undefined): string {
-  return `<template shadowrootmode="open"><link rel="stylesheet" href="/sandbox/kit.css?v=${V}"><style>${(css ?? "").replace(/</g, "\\3c ")}</style><style>${baseCss(theme, false, ":host", ":host")}</style><div id="root">${html}</div></template>`;
+export function snapshotMarkup(html: string, theme: Theme | undefined, css: string | undefined, style?: SiteStyle): string {
+  return `<template shadowrootmode="open"><link rel="stylesheet" href="/sandbox/kit.css?v=${V}"><style>${(css ?? "").replace(/</g, "\\3c ")}</style><style>${baseCss(theme, false, ":host", ":host", style).replace(/</g, "\\3c ")}</style><div id="root">${html}</div></template>`;
 }
