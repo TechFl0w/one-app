@@ -339,23 +339,24 @@ function Editor({ request, blueprint: bp, schema, bridge, onDone }: { request: D
         </div>
       </section>
 
-      {error && <p className="rounded-md bg-bad/10 px-3 py-2 text-sm text-bad">{error}</p>}
-      {confirm && (
-        <p className="rounded-md bg-warn/10 px-3 py-2 text-sm text-ink">
-          This changes the amounts on this {def.label.toLowerCase()}. Save the new total of {money(totals.total)}?{" "}
-          <button type="submit" className="font-medium underline">Yes, save</button>
-        </p>
-      )}
-      <div className="sticky -bottom-4 -mx-5 -mb-4 flex items-center justify-end gap-2 border-t border-line bg-card px-5 py-3">
-        {/* The total stays in view while the lines scroll. */}
-        <div className="mr-auto min-w-0">
-          <p className="text-sm">
-            Total <span className="font-mono font-semibold">{money(totals.total)}</span>
+      {/* Total, questions and errors sit in the footer, so they're seen without scrolling. */}
+      <div className="sticky -bottom-4 -mx-5 -mb-4 border-t border-line bg-card px-5 py-3">
+        {error && <p className="mb-2 rounded-md bg-bad/10 px-3 py-2 text-sm text-bad">{error}</p>}
+        {confirm && !busy && (
+          <p className="mb-2 rounded-md bg-warn/10 px-3 py-2 text-sm text-ink">
+            This changes the amounts on this {def.label.toLowerCase()}. Save the new total of {money(totals.total)}?
           </p>
-          {!request.recordId && <p className="text-xs text-muted">Saved as a draft. You send it from the {def.label.toLowerCase()}’s page.</p>}
+        )}
+        <div className="flex items-center justify-end gap-2">
+          <div className="mr-auto min-w-0">
+            <p className="text-sm">
+              Total <span className="font-mono font-semibold">{money(totals.total)}</span>
+            </p>
+            {!request.recordId && <p className="text-xs text-muted">Saved as a draft. You send it from the {def.label.toLowerCase()}’s page.</p>}
+          </div>
+          <button type="button" className="btn-ghost" onClick={() => onDone(null)}>Cancel</button>
+          <button className="btn-primary" disabled={busy}>{busy ? "Saving…" : confirm ? "Yes, save" : recordId && request.recordId ? "Save" : `Save ${def.label.toLowerCase()}`}</button>
         </div>
-        <button type="button" className="btn-ghost" onClick={() => onDone(null)}>Cancel</button>
-        <button className="btn-primary" disabled={busy}>{busy ? "Saving…" : recordId && request.recordId ? "Save" : `Save ${def.label.toLowerCase()}`}</button>
       </div>
     </form>
   );
