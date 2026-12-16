@@ -270,7 +270,10 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   const extra = imported ? { ...importSections(imported), ...(imported.hours ? { hours: imported.hours } : {}) } : undefined;
   // Pages of their current site to make again (only ones that site has): all of them unless the owner chose.
   const wanted = Array.isArray(c.pages) ? new Set(c.pages.filter((x): x is string => typeof x === "string")) : null;
-  const oldPages = (imported?.pages ?? []).filter((p) => !wanted || wanted.has(p.kind));
+  // One page, or a full website: the old site's pages (as ticked), else a page for each main part.
+  const { plannedPages } = await import("@/engine/siteOldPages");
+  const kept = (imported?.pages ?? []).filter((p) => !wanted || wanted.has(p.kind));
+  const oldPages = c.layout === "one" ? [] : c.layout === "pages" && !imported?.pages?.length ? plannedPages("pages", []) : kept;
   if (imported && !c.words) {
     const { startWords } = await import("@/engine/siteTemplates");
     const fresh = startWords(bp, kind);
@@ -296,18 +299,22 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   const choice = { template, kind, parts, ...(hidden.length ? { hidden } : {}), words, design: { accent, background, fonts, corners, ...(textColour ? { text: textColour } : {}), ...(buttons ? { buttons } : {}) }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}), ...(lists ? { lists } : {}), ...(oldPages.length ? { pages: oldPages } : {}) };
   const built = buildSite({ ...bp, business }, choice);
   const theme = designTheme(choice.design, bp.theme);
+  // A published website keeps going while the new one waits in a draft; one nobody sees yet (made at
+  // sign-up, not published) is simply made again, the owner's own extra pages kept.
+  const live = !!bp.site?.enabled;
+  const again = bp.site && !live ? { ...setupDraft({ ...bp, business }, built, theme).site, enabled: false, ...(bp.site.tracking ? { tracking: bp.site.tracking } : {}), ...(bp.site.favicon ? { favicon: bp.site.favicon } : {}) } : null;
   const ops = [
     ...(Object.keys(details).length ? [{ op: "updateBusiness" as const, business: details }] : []),
-    ...(bp.site ? [{ op: "setSiteDraft" as const, draft: setupDraft({ ...bp, business }, built, theme) }] : [{ op: "setTheme" as const, theme }, { op: "setSite" as const, site: built }]),
+    ...(live ? [{ op: "setSiteDraft" as const, draft: setupDraft({ ...bp, business }, built, theme) }] : [{ op: "setTheme" as const, theme }, { op: "setSite" as const, site: again ?? built }]),
   ];
   try {
-    await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: bp.site ? "Website setup: a new design in a draft" : "Website setup: make the website", ops });
+    await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: live ? "Website setup: a new design in a draft" : bp.site ? "Website setup: make the website again" : "Website setup: make the website", ops });
   } catch (e) {
     return { message: e instanceof Error ? e.message : "Couldn’t make the website." };
   }
   const { revalidatePath } = await import("next/cache");
   revalidatePath(`/b/${businessId}`, "layout");
-  return { ok: true, draft: !!bp.site };
+  return { ok: true, draft: live };
 }
 
 /** One page's title and description for search engines and link previews (the home page: pageId ""). */

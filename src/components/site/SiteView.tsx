@@ -214,11 +214,12 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
   /** A wide (horizontal) logo has the name in it: shown whole, in place of the name. */
   const wide = !!logoSrc && b.logoShape === "wide";
   const corner = (b.logoShape ?? (L.team === "round" ? "round" : "square")) === "round" ? "rounded-full" : "rounded-[calc(var(--card-radius)*0.6)]";
+  // A logo is shown whole (never cut to fit the square), on a plain ground with a thin border.
   const logo = (cls: string) => (
-    <span className={`flex shrink-0 items-center justify-center overflow-hidden bg-accent font-semibold text-on-accent ${corner} ${cls}`}>
-      {b.logo && photos[b.logo.path] ? (
+    <span className={`flex shrink-0 items-center justify-center overflow-hidden font-semibold ${logoSrc ? "border border-line bg-card" : "bg-accent text-on-accent"} ${corner} ${cls}`}>
+      {logoSrc ? (
         // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-        <img src={photos[b.logo.path]} alt="" className="h-full w-full object-cover" />
+        <img src={logoSrc} alt="" className={`h-full w-full object-contain ${b.logoShape === "round" ? "p-[12%]" : ""}`} />
       ) : (
         initials(b.name)
       )}

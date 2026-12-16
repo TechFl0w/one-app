@@ -1,7 +1,7 @@
 import type { Blueprint, Site, SitePage, SiteSection } from "@/schema/blueprint";
 import type { OldPage, OldPageKind } from "@/engine/siteImport";
 import { allSiteSections, landingId, landingSlug } from "@/engine/site";
-import { pageFor } from "@/engine/sitePages";
+import { pageFor, withoutLinksTo } from "@/engine/sitePages";
 
 /**
  * The pages of the owner's current website, made again on the new one: Services, Our work,
@@ -101,3 +101,50 @@ export function withOldPages(bp: Blueprint, site: Site, pages: OldPage[]): Site 
   if (!made.length) return site;
   return { ...site, sections, pages: made };
 }
+
+/** How the website is laid out: everything on one page, or a home page with a page for each part. */
+export type SiteLayout = "one" | "pages";
+
+/** The pages of a full website when the owner's old site gave none to copy (only parts the home page has get one). */
+export const STANDARD_PAGES: OldPage[] = [
+  { kind: "services", label: "Services", slug: "services" },
+  { kind: "work", label: "Our work", slug: "our-work" },
+  { kind: "reviews", label: "Reviews", slug: "reviews" },
+  { kind: "about", label: "About", slug: "about" },
+  { kind: "faq", label: "Questions", slug: "questions" },
+  { kind: "contact", label: "Contact", slug: "contact" },
+];
+
+/** The pages a layout makes: none for one page; the old site's own (as the owner ticked them), else the standard ones. */
+export function plannedPages(layout: SiteLayout, old: OldPage[]): OldPage[] {
+  return layout === "one" ? [] : old.length ? old : STANDARD_PAGES;
+}
+
+/** A page made from a home page part (by the setup or a layout change), not one the owner made. */
+export const isPartPage = (p: SitePage) => p.sections.length > 0 && p.sections.every((s) => s.id.startsWith("sec_p_"));
+
+/** The website as one page: the pages made from its parts go, and the home page shows all of each part again. */
+export function asOnePage(site: Site): Site {
+  const gone = (site.pages ?? []).filter(isPartPage);
+  if (!gone.length) return site;
+  const sections = gone.reduce((acc, p) => withoutLinksTo(acc, p.id), site.sections);
+  const pages = (site.pages ?? []).filter((p) => !isPartPage(p)).map((p) => ({ ...p, sections: gone.reduce((acc, g) => withoutLinksTo(acc, g.id), p.sections) }));
+  const { pages: _old, ...rest } = site;
+  void _old;
+  return { ...rest, sections, ...(pages.length ? { pages } : {}) };
+}
+
+/** The website in the other layout: one page, or a full website with a page for each part (`old`: the old site's pages, if any). */
+export function withLayout(bp: Blueprint, site: Site, layout: SiteLayout, old: OldPage[] = []): Site {
+  const one = asOnePage(site);
+  if (layout === "one") return one;
+  const { draft: _d, ...plain } = one;
+  void _d;
+  const made = withOldPages({ ...bp, site: plain }, one, plannedPages("pages", old));
+  // Pages the owner made themselves stay, after the ones made here.
+  const own = (one.pages ?? []).filter((p) => !made.pages?.some((m) => m.id === p.id));
+  return { ...made, ...(made.pages?.length || own.length ? { pages: [...(made.pages ?? []), ...own] } : {}) };
+}
+
+/** Which layout a website has now. */
+export const layoutOf = (site: Pick<Site, "pages"> | undefined): SiteLayout => ((site?.pages ?? []).some(isPartPage) ? "pages" : "one");

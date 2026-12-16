@@ -98,11 +98,14 @@ export function siteCta(bp: Blueprint, kind: SiteKind, hasContact: boolean): "bo
   return (kind === "bookings" && bp.scheduling) || bp.business.bookingUrl ? "book" : hasContact ? "contact" : bp.business.phone ? "call" : undefined;
 }
 
-/** The parts ticked to start with for a kind of website (only ones that can work). */
+/**
+ * The parts ticked to start with for a kind of website (only ones that can work). "Where we work"
+ * isn't one: it has no cards of its own to start with, so it's there to tick, not on every site.
+ */
 export const DEFAULT_PARTS: Record<SiteKind, SitePart[]> = {
-  bookings: ["about", "services", "reasons", "highlights", "team", "photos", "steps", "area", "hours", "faq", "cta", "contact"],
+  bookings: ["about", "services", "reasons", "highlights", "team", "photos", "steps", "hours", "faq", "cta", "contact"],
   creator: ["about", "highlights", "photos", "steps", "faq", "cta", "contact"],
-  shop: ["about", "services", "reasons", "highlights", "photos", "steps", "area", "hours", "faq", "cta", "contact"],
+  shop: ["about", "services", "reasons", "highlights", "photos", "steps", "hours", "faq", "cta", "contact"],
 };
 export function defaultParts(bp: Blueprint, kind: SiteKind): SitePart[] {
   const ok = availableParts(bp);

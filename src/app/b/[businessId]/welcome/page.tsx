@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, CalendarDays, Check, CreditCard, Globe, PartyPopper } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Check, CreditCard, File, Files, Globe, LayoutTemplate, PartyPopper, PenLine } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { getAccount, stripeConfigured } from "@/server/payments";
 import { bookingPageUrl, ensureBookingPage } from "@/server/bookingPage";
@@ -11,7 +11,12 @@ import { tenantDb } from "@/lib/supabase/tenant";
 import { PaymentsSettings } from "@/components/payments/PaymentsSettings";
 import { CalendarSubscribe } from "@/components/setup/CalendarSubscribe";
 import { paymentsOnboardingSecret, refreshPaymentsStatus, saveDepositRule } from "../payment-actions";
-import { publishFromSetup } from "./actions";
+import { sitePreviewUrl } from "@/server/sitePreview";
+import { loadImport } from "@/server/websiteImport";
+import { draftBlueprint } from "@/engine/siteDraft";
+import { layoutOf } from "@/engine/siteOldPages";
+import { SitePreview } from "@/components/site/SitePreview";
+import { publishFromSetup, setWebsiteLayout } from "./actions";
 
 type StepId = "website" | "payments" | "calendar";
 
@@ -51,11 +56,18 @@ export default async function WelcomePage({ params, searchParams }: { params: Pr
   const href = (s: { id: StepId }) => `${base}/welcome?step=${s.id}`;
   const Icon = current.icon;
 
+  // The website step, before it's published: the website as it will go live, and where it came from.
+  const reviewing = current.id === "website" && !!bp.site && !bp.site.enabled && canManage;
+  const shown = reviewing ? draftBlueprint(bp).site : undefined;
+  const layout = layoutOf(shown);
+  const saved = reviewing ? await loadImport(supabase, businessId).catch(() => null) : null;
+  const fromSite = saved ? saved.imported.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") : null;
+
   // The calendar step's private link for every booking (owners and admins only: it shows client names).
   const feed = current.id === "calendar" && sc && canManage ? await ensureFeed(tenantDb(businessId), businessId, null).then(feedUrl).catch(() => null) : null;
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className={`mx-auto ${reviewing ? "max-w-6xl" : "max-w-2xl"}`}>
       <div className="mb-5">
         <p className="flex items-center gap-1.5 text-xs font-medium text-accent"><PartyPopper className="h-3.5 w-3.5" /> Your app is ready</p>
         <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.02em]">{steps.length === 3 ? "Three steps" : "Two steps"} and you’re open for business</h1>
@@ -96,16 +108,59 @@ export default async function WelcomePage({ params, searchParams }: { params: Pr
               </p>
               <p><Link className="font-medium text-accent hover:underline" href={`${base}/website`}>Edit your website</Link></p>
             </div>
+          ) : bp.site && !canManage ? (
+            <p className="text-sm text-muted">Your website is made and waiting to be published. The owner or an admin publishes it.</p>
           ) : bp.site ? (
-            <div className="space-y-4">
-              <p className="text-sm text-muted">Your website is built and hidden. Publish it so clients can find it. Stripe checks your website in the next step, so it needs to be live.</p>
-              <div className="flex flex-wrap items-center gap-2">
-                {canManage && (
-                  <form action={publishFromSetup.bind(null, businessId)}>
-                    <button className="btn-primary">Publish my website</button>
-                  </form>
-                )}
-                <Link className="btn-ghost" href={`${base}/website`}>Look it over first</Link>
+            <div className="space-y-5">
+              <p className="text-sm text-muted">
+                {fromSite ? <>We made your website from <span className="font-medium text-ink">{fromSite}</span>: your words, photos and pages. </> : "We made your website from your details. "}
+                Only you can see it until you publish it. Click around it below, choose one page or a full website, and try another template if you like.
+              </p>
+
+              <div>
+                <p className="mb-2 text-sm font-medium">Pages</p>
+                <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Pages">
+                  {([
+                    { id: "one", label: "One page", hint: "Everything on the home page, one part under the other.", icon: File },
+                    { id: "pages", label: "Full website", hint: "A home page with a few of each, and a page of its own for services, work, about and contact.", icon: Files },
+                  ] as const).map((l) => {
+                    const on = layout === l.id;
+                    return (
+                      <form key={l.id} action={setWebsiteLayout.bind(null, businessId, l.id)}>
+                        <button role="radio" aria-checked={on} disabled={on} className={`flex h-full w-full items-start gap-3 rounded-lg border bg-card p-3 text-left ${on ? "border-accent ring-2 ring-accent" : "border-line hover:border-accent"}`}>
+                          <l.icon className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-sm font-semibold">{l.label}</span>
+                            <span className="mt-0.5 block text-[13px] text-muted">{l.hint}</span>
+                          </span>
+                          <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${on ? "border-accent bg-accent text-on-accent" : "border-line"}`}>{on && <Check className="h-3 w-3" />}</span>
+                        </button>
+                      </form>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <SitePreview
+                key={`${layout}:${bp.version}`}
+                businessId={businessId}
+                pages={[{ id: "", name: "Home" }, ...(shown?.pages ?? []).map((p) => ({ id: p.id, name: `${p.menu || p.title} (/${p.slug})` }))]}
+                initialPage=""
+                hasDraft={false}
+                changed={false}
+                editBase={`${base}/website`}
+                hidden
+                shareUrl={page ? sitePreviewUrl(page.slug, businessId) : null}
+                start={bp.site.draft ? "draft" : "live"}
+              />
+
+              <div className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-4">
+                <form action={publishFromSetup.bind(null, businessId)}>
+                  <button className="btn-primary">Publish my website</button>
+                </form>
+                <Link className="btn-ghost" href={`${base}/website/setup?then=welcome`}><LayoutTemplate className="h-4 w-4" /> Try another template</Link>
+                <Link className="btn-ghost" href={`${base}/website`}><PenLine className="h-4 w-4" /> Change words and photos</Link>
+                <p className="w-full text-[13px] text-muted">Stripe checks your website in the next step, so publish it before you set up payments. You can keep changing it after.</p>
               </div>
             </div>
           ) : (

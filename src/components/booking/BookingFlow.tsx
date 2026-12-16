@@ -384,7 +384,7 @@ function ShopHeader({ shop, tz }: { shop: Shop; tz: string }) {
           <div className={`flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden border border-line bg-card text-2xl font-semibold tracking-[-0.02em] text-accent ring-4 ring-ground sm:h-24 sm:w-24 ${shop.logoShape === "round" ? "rounded-full" : "rounded-3xl"}`}>
             {shop.logo ? (
               // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-              <img src={shop.logo} alt="" className="h-full w-full object-cover" />
+              <img src={shop.logo} alt="" className="h-full w-full object-contain" />
             ) : (
               initials(shop.name)
             )}

@@ -10,15 +10,18 @@ import {
   READING_SCHEMA,
   candidateImages,
   cleanReading,
+  oldSitePages,
   pickSubpages,
   readPage,
   readingInput,
   siteUrl,
   type Gathered,
   type ModelReading,
+  type OldPage,
   type PageRead,
   type SiteImport,
 } from "@/engine/siteImport";
+import { imageSize, logoShapeFor } from "@/engine/imageSize";
 
 /**
  * Reads an owner's current website on the server: the home page and a few of its own pages
@@ -194,6 +197,24 @@ export async function readWebsite(input: string, budget: number): Promise<ReadRe
 }
 
 /**
+ * The pages in the site's own menu, read again without the model (a reading kept from before pages
+ * were read, or one whose menu didn't come through). Empty when the site can't be read now.
+ */
+export async function readSiteMenu(input: string): Promise<OldPage[]> {
+  const url = siteUrl(input);
+  if (!url) return [];
+  const until = Date.now() + 20_000;
+  for (const a of addressesToTry(url).slice(0, 2)) {
+    const r = await fetchPage(a, until);
+    if (!("page" in r)) continue;
+    const more = pickSubpages(r.page.links, r.finalUrl, MAX_SUBPAGES);
+    const subs = await Promise.all(more.map((u) => fetchPage(u, until)));
+    return oldSitePages(r.page, [r.page, ...subs.flatMap((g) => ("page" in g ? [g.page] : []))]);
+  }
+  return [];
+}
+
+/**
  * Words the owner pasted (their services, team, hours, about) when their site couldn't be read,
  * read the same way as a page of their site. `url`: the site they typed, kept as where it's from.
  */
@@ -238,12 +259,15 @@ async function fetchImage(src: string) {
   throw new SeoFetchError("NO_ANSWER", "NO_ANSWER");
 }
 
-export async function copySitePhotos(db: SupabaseClient, businessId: string, urls: string[]): Promise<({ path: string; name: string } | null)[]> {
+/** A copied picture: where it is now, and (when it could be read) whether it's wide, for a logo. */
+export type CopiedPhoto = { path: string; name: string; shape?: "wide" | "square" };
+
+export async function copySitePhotos(db: SupabaseClient, businessId: string, urls: string[]): Promise<(CopiedPhoto | null)[]> {
   // A few at a time: small sites' hosts turn away a burst of 25 at once.
   const list = urls.slice(0, 25);
-  const out: ({ path: string; name: string } | null)[] = new Array(list.length).fill(null);
+  const out: (CopiedPhoto | null)[] = new Array(list.length).fill(null);
   let next = 0;
-  const one = async (src: string, i: number): Promise<{ path: string; name: string } | null> => {
+  const one = async (src: string, i: number): Promise<CopiedPhoto | null> => {
     try {
       const r = await fetchImage(src);
       const type = (r.type ?? "").split(";")[0].trim().toLowerCase();
@@ -257,7 +281,8 @@ export async function copySitePhotos(db: SupabaseClient, businessId: string, url
         console.error("site photo copy:", error.message);
         return null;
       }
-      return { path, name };
+      const shape = logoShapeFor(imageSize(r.bytes));
+      return { path, name, ...(shape ? { shape } : {}) };
     } catch {
       return null;
     }

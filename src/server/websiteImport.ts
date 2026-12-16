@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { FILES_BUCKET, isBusinessFilePath } from "@/lib/files";
 import { cleanImport, importBusinessDetails, importedServiceRows, type SiteImport } from "@/engine/siteImport";
 import type { Blueprint } from "@/schema/blueprint";
+import type { CopiedPhoto } from "@/server/siteImport";
 
 /**
  * The owner's current website as read in onboarding, kept with the business so it isn't lost
@@ -62,24 +63,31 @@ export async function loadImport(db: SupabaseClient, businessId: string): Promis
  * (hidden until published). Each part stands on its own, so one that fails doesn't take the rest
  * with it; what went wrong is logged and kept for website setup to show.
  */
-export async function startFromWebsite(db: SupabaseClient, businessId: string, imported: SiteImport, makeWebsite: (input: Record<string, unknown>) => Promise<{ ok?: boolean; message?: string }>): Promise<void> {
-  const { copySitePhotos } = await import("@/server/siteImport");
+export async function startFromWebsite(db: SupabaseClient, businessId: string, read: SiteImport, makeWebsite: (input: Record<string, unknown>) => Promise<{ ok?: boolean; message?: string }>): Promise<void> {
+  const { copySitePhotos, readSiteMenu } = await import("@/server/siteImport");
   const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
   const fail = (what: string, e: unknown) => console.error(`start from website (${businessId}): ${what}:`, e instanceof Error ? e.message : e);
 
-  // 1. The pictures, into the business's own folder.
-  const urls = [...(imported.logo ? [imported.logo] : []), ...(imported.photos ?? [])];
-  const copied = urls.length ? await copySitePhotos(db, businessId, urls).catch((e) => (fail("copying photos", e), [] as (Img | null)[])) : [];
+  // 1. The pictures, into the business's own folder; and the site's menu, when the reading has none
+  // (one kept from before pages were read, or a menu that didn't come through).
+  const urls = [...(read.logo ? [read.logo] : []), ...(read.photos ?? [])];
+  const [copied, menu] = await Promise.all([
+    urls.length ? copySitePhotos(db, businessId, urls).catch((e) => (fail("copying photos", e), [] as (CopiedPhoto | null)[])) : [],
+    read.pages?.length ? [] : readSiteMenu(read.url).catch((e) => (fail("reading the menu", e), [])),
+  ]);
+  const imported: SiteImport = menu.length ? { ...read, pages: menu } : read;
   const rest = [...copied];
-  const logo = imported.logo ? rest.shift() ?? null : null;
-  const photos = rest.filter((x): x is Img => !!x);
+  const logoCopy = imported.logo ? rest.shift() ?? null : null;
+  const logo = logoCopy ? { path: logoCopy.path, name: logoCopy.name } : null;
+  const photos = rest.filter((x): x is CopiedPhoto => !!x).map((x) => ({ path: x.path, name: x.name }));
   const saved: SavedImport = { imported, ...(logo ? { logo } : {}), photos, at: new Date().toISOString() };
   await saveImport(db, businessId, saved).catch((e) => fail("keeping the reading", e));
 
   // 2. The shop's details and logo (nothing already filled in is replaced).
   try {
     const bp = await getCurrentBlueprint(db, businessId);
-    const details = { ...importBusinessDetails(bp.business, imported), ...(logo && !bp.business.logo ? { logo } : {}) };
+    // A wide logo (the name written out) is shown whole, in place of the name; a mark sits in a square.
+    const details = { ...importBusinessDetails(bp.business, imported), ...(logo && !bp.business.logo ? { logo, ...(logoCopy?.shape && !bp.business.logoShape ? { logoShape: logoCopy.shape } : {}) } : {}) };
     if (Object.keys(details).length) await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: "Details from your website", ops: [{ op: "updateBusiness", business: details }] });
   } catch (e) {
     fail("details", e);
@@ -104,7 +112,8 @@ export async function startFromWebsite(db: SupabaseClient, businessId: string, i
   // 4. The first website, from all of it.
   let r: { ok?: boolean; message?: string };
   try {
-    r = await makeWebsite({ imported, ...(logo ? { logo } : {}), ...(photos[0] ? { cover: photos[0] } : {}), ...(photos.length > 1 ? { gallery: photos.slice(1, 25) } : {}) });
+    // A full website, with a page for each part, as their current one has (they can change it to one page).
+    r = await makeWebsite({ imported, layout: "pages", ...(logo ? { logo, ...(logoCopy?.shape ? { logoShape: logoCopy.shape } : {}) } : {}), ...(photos[0] ? { cover: photos[0] } : {}), ...(photos.length > 1 ? { gallery: photos.slice(1, 25) } : {}) });
   } catch (e) {
     r = { message: e instanceof Error ? e.message : "Couldn’t make the website." };
   }

@@ -3,6 +3,7 @@ import { oldSitePages, pageKind, readPage, cleanImport } from "./siteImport";
 import { buildSite, replaceHome, recommendedTemplate, templateFor } from "./siteTemplates";
 import { DEFAULT_PARTS, likelyKind } from "./siteStart";
 import { applyChangeSet } from "./changeSet";
+import { STANDARD_PAGES, asOnePage, layoutOf, plannedPages, withLayout } from "./siteOldPages";
 import { templateById } from "@/templates";
 import type { Blueprint } from "@/schema/blueprint";
 
@@ -95,5 +96,32 @@ describe("buildSite with the old site's pages", () => {
     const one = buildSite(bp, { ...choice, pages: [] });
     expect(one.pages).toBeUndefined();
     expect(one.sections.every((s) => !("page" in s) || !s.page)).toBe(true);
+  });
+
+  it("switches between one page and a full website, keeping the owner's own pages", () => {
+    const own = { id: "lp_offer", slug: "spring-offer", title: "Spring offer", sections: [{ id: "sec_offer_hero", type: "hero", subtitle: "", cta: "contact" }] } as unknown as NonNullable<typeof site.pages>[number];
+    const full = { ...site, pages: [...(site.pages ?? []), own] };
+    expect(layoutOf(full)).toBe("pages");
+    const one = asOnePage(full);
+    expect(layoutOf(one)).toBe("one");
+    expect(one.pages?.map((p) => p.slug)).toEqual(["spring-offer"]);
+    expect(one.sections.every((s) => !("page" in s) || !s.page)).toBe(true);
+    const back = withLayout({ ...bp, site: one }, one, "pages");
+    expect(back.pages?.map((p) => p.slug)).toEqual(["services", "our-work", "reviews", "about", "questions", "contact", "spring-offer"].filter((x) => back.pages!.some((p) => p.slug === x)));
+    expect(back.pages?.at(-1)?.slug).toBe("spring-offer");
+    expect(back.pages!.length).toBeGreaterThan(3);
+    const ids = [...back.sections, ...(back.pages ?? []).flatMap((p) => p.sections)].map((s) => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(() => applyChangeSet(bp, { baseVersion: 1, source: "ui", summary: "x", ops: [{ op: "setSite", site: back }] })).not.toThrow();
+  });
+
+  it("plans the old site's pages, else the usual ones, and none for one page", () => {
+    expect(plannedPages("one", choice.pages)).toEqual([]);
+    expect(plannedPages("pages", choice.pages)).toBe(choice.pages);
+    expect(plannedPages("pages", [])).toBe(STANDARD_PAGES);
+  });
+
+  it("doesn't start every site with an empty \"Where we work\"", () => {
+    expect(site.sections.some((s) => s.id === "sec_area")).toBe(false);
   });
 });

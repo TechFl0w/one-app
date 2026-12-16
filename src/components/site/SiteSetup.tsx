@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronLeft, ImagePlus, Loader2, MessageSquareText, Monitor, Smartphone, X } from "lucide-react";
+import { Check, ChevronLeft, File, Files, ImagePlus, Loader2, MessageSquareText, Monitor, Smartphone, X } from "lucide-react";
 import type { Catalog } from "@/booking/service";
 import type { Blueprint } from "@/schema/blueprint";
 import { askAssistant } from "@/components/chat/askAssistant";
+import { logoShapeFor } from "@/engine/imageSize";
 import { DEFAULT_PARTS, SITE_PARTS, startLists, type SiteExtra, type SiteKind, type SiteLists, type SitePart } from "@/engine/siteStart";
 import { importDetails, importSections, type SiteImport } from "@/engine/siteImport";
+import { STANDARD_PAGES, layoutOf, type SiteLayout } from "@/engine/siteOldPages";
 import type { SiteSetupState } from "@/engine/siteSetupState";
 import { onSetupEditedByAssistant, registerSiteSetup } from "@/components/chat/siteSetupBridge";
 import { MAX_ITEMS } from "./SectionItems";
@@ -121,8 +123,10 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const offParts = SITE_PARTS.map((p) => p.id).filter((p) => parts[p] && !picked.includes(p));
   // Pages of their current website made again as pages of their own (all of them unless the owner unticks some).
   const [ownPages, setOwnPages] = useState<string[] | null>(null);
+  // One page, or a full website (a page for each part, with a few of each on the home page).
+  const [layout, setLayout] = useState<SiteLayout>(existing ? layoutOf(bp.site?.draft?.site ?? bp.site) : saved ? "pages" : "one");
   const oldPages = imported?.pages ?? [];
-  const keptPages = oldPages.filter((p) => !ownPages || ownPages.includes(p.kind));
+  const keptPages = layout === "one" ? [] : oldPages.length ? oldPages.filter((p) => !ownPages || ownPages.includes(p.kind)) : STANDARD_PAGES;
   const choice: SiteSetupChoice = { template, design, kind, parts: picked, ...(offParts.length ? { hidden: offParts } : {}), words, lists: liveServices ? { faq: lists.faq, work: lists.work } : lists, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra ? { extra } : {}), ...(keptPages.length ? { pages: keptPages } : {}) };
   // The assistant sees this setup while it's open, and can change it (it shows here at once).
   const latest = useRef<SiteSetupState | null>(null);
@@ -236,7 +240,8 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const fromSaved = useRef(false);
   /* eslint-disable react-hooks/set-state-in-effect -- once, on arrival: the reading kept at onboarding */
   useEffect(() => {
-    if (!saved || existing || fromSaved.current) return;
+    // Starting again from a template too: their own photos and words, not stock ones.
+    if (!saved || fromSaved.current) return;
     fromSaved.current = true;
     takeImport(saved.imported);
     if (saved.logo) takeLogo(saved.logo, photos[saved.logo.path]);
@@ -249,7 +254,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const make = () =>
     run(async () => {
       setMsg(null);
-      const r = await build({ ...choice, pages: keptPages.map((p) => p.kind), ...(logo ? { logo } : {}), ...(logoShape ? { logoShape } : {}), address, phone, bookingUrl, ...(imported ? { imported } : {}) });
+      const r = await build({ ...choice, layout, pages: keptPages.map((p) => p.kind), ...(logo ? { logo } : {}), ...(logoShape ? { logoShape } : {}), address, phone, bookingUrl, ...(imported ? { imported } : {}) });
       if (!r.ok) {
         setMsg(r.message ?? "Couldn’t make the website.");
         return;
@@ -327,7 +332,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
       ) : (
         <button type="button" className="btn-primary" disabled={pending || !!busy} onClick={make}>
           {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-          {pending ? "Building your website…" : existing ? "Build it as a draft" : "Build my website"}
+          {pending ? "Building your website…" : existing && bp.site?.enabled ? "Build it as a draft" : existing ? "Build it again" : "Build my website"}
         </button>
       )}
     </div>
@@ -338,12 +343,12 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
       <link rel="stylesheet" href={fontsHref} />
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         {stepper}
-        {existing && <p className="text-[13px] text-muted">Your live website stays as it is. The new one goes into a draft for you to check and publish.</p>}
+        {existing && bp.site?.enabled && <p className="text-[13px] text-muted">Your live website stays as it is. The new one goes into a draft for you to check and publish.</p>}
       </div>
 
       {step === 0 ? (
         <section className="space-y-4">
-          {saved && !existing && imported === saved.imported && (
+          {saved && imported === saved.imported && (
             <div className={`rounded-lg border px-4 py-3 text-sm ${saved.website === "failed" ? "border-amber-500/40 bg-amber-500/10" : "border-line bg-card"}`}>
               {saved.website === "failed" && <p className="font-medium">We couldn’t make your website from {hostOf(saved.imported.url)} when you signed up{saved.problem ? `: ${saved.problem.replace(/\.$/, "")}` : ""}.</p>}
               <p className={saved.website === "failed" ? "mt-1 text-muted" : "text-muted"}>
@@ -352,23 +357,6 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
             </div>
           )}
           <WebsiteImport businessId={businessId} used={imported} onUse={(k) => void applyImport(k)} />
-          {oldPages.length > 0 && (
-            <div className="rounded-lg border border-line bg-card px-4 py-3">
-              <p className="text-sm font-medium">Pages from {hostOf(imported!.url)}</p>
-              <p className="mt-0.5 text-[13px] text-muted">Ticked: a page of its own in the menu, with a few shown on the home page and a “See all” link. Unticked: it all stays on the home page.</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {oldPages.map((p) => {
-                  const on = keptPages.includes(p);
-                  return (
-                    <label key={p.kind} className={`flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm ${on ? "border-accent bg-accent-tint" : "border-line text-muted hover:border-accent"}`}>
-                      <input type="checkbox" className="accent-[var(--accent)]" checked={on} onChange={() => setOwnPages((cur) => { const now = cur ?? oldPages.map((x) => x.kind); return on ? now.filter((k) => k !== p.kind) : [...now, p.kind]; })} />
-                      {p.label} <span className="num text-xs text-faint">/{p.slug}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          )}
           {busy === "import" && <p className="flex items-center gap-2 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> Copying your photos…</p>}
           <div>
             <h2 className="text-[17px] font-semibold">Pick a template</h2>
@@ -397,6 +385,48 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
               );
             })}
           </div>
+          <div>
+            <h2 className="text-[17px] font-semibold">One page or a full website</h2>
+            <p className="mt-1 text-sm text-muted">You can change this later.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Pages">
+            {LAYOUTS.map((l) => {
+              const on = l.id === layout;
+              return (
+                <button key={l.id} type="button" role="radio" aria-checked={on} onClick={() => setLayout(l.id)} className={`flex items-start gap-3 rounded-lg border bg-card p-3.5 text-left ${on ? "border-accent ring-2 ring-accent" : "border-line hover:border-accent"}`}>
+                  <l.icon className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold">{l.label}</span>
+                    <span className="mt-0.5 block text-[13px] text-muted">{l.hint}</span>
+                  </span>
+                  <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${on ? "border-accent bg-accent text-on-accent" : "border-line"}`}>{on && <Check className="h-3 w-3" />}</span>
+                </button>
+              );
+            })}
+          </div>
+          {layout === "pages" && (
+            <div className="rounded-lg border border-line bg-card px-4 py-3">
+              {oldPages.length > 0 ? (
+                <>
+                  <p className="text-sm font-medium">Pages from {hostOf(imported!.url)}</p>
+                  <p className="mt-0.5 text-[13px] text-muted">Each ticked page gets its own place in the menu, at the same address as now. Unticked: it stays on the home page only.</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {oldPages.map((p) => {
+                      const on = keptPages.includes(p);
+                      return (
+                        <label key={p.kind} className={`flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm ${on ? "border-accent bg-accent-tint" : "border-line text-muted hover:border-accent"}`}>
+                          <input type="checkbox" className="accent-[var(--accent)]" checked={on} onChange={() => setOwnPages((cur) => { const now = cur ?? oldPages.map((x) => x.kind); return on ? now.filter((k) => k !== p.kind) : [...now, p.kind]; })} />
+                          {p.label} <span className="num text-xs text-faint">/{p.slug}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <p className="text-[13px] text-muted">A page each for {STANDARD_PAGES.map((p) => p.label).join(", ")}, where your website has that part.</p>
+              )}
+            </div>
+          )}
           <p className="text-[13px] text-muted">
             Have a design in mind?{" "}
             <button type="button" className="font-medium text-accent hover:underline" onClick={() => viaAssistant("Make my website look like the design I’m attaching: ")}><ImagePlus className="mr-1 inline h-3.5 w-3.5" />Show the assistant a picture</button>{" "}
@@ -590,11 +620,16 @@ const LOGO_SHAPES: { id: LogoShape; label: string }[] = [
   { id: "wide", label: "Wide" },
 ];
 
+const LAYOUTS: { id: SiteLayout; label: string; hint: string; icon: typeof File }[] = [
+  { id: "one", label: "One page", hint: "Everything on the home page, one part under the other.", icon: File },
+  { id: "pages", label: "Full website", hint: "A home page with a few of each, and a page of its own for services, work, about and contact.", icon: Files },
+];
+
 /** Square for a mark, wide for a horizontal logo with the name in it; null when it can't be read. */
 function logoShapeOf(src: string): Promise<"square" | "wide" | null> {
   return new Promise((done) => {
     const img = new Image();
-    img.onload = () => done(img.naturalWidth && img.naturalHeight ? (img.naturalWidth / img.naturalHeight >= 1.8 ? "wide" : "square") : null);
+    img.onload = () => done(img.naturalWidth && img.naturalHeight ? (logoShapeFor({ width: img.naturalWidth, height: img.naturalHeight })) : null);
     img.onerror = () => done(null);
     img.src = src;
   });
