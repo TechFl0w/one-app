@@ -91,7 +91,7 @@ export function removable(bp: Blueprint, table: Table, field: Field): boolean {
     // Table columns that list it are simply updated, so they don't count as a use.
     pages: bp.pages.map((p) => ({ ...p, layout: { ...p.layout, blocks: p.layout.blocks.map((b) => (b.source?.table === table.id && b.options?.columns ? { ...b, options: { ...b.options, columns: undefined } } : b)) } })),
     // Other fields' own ids (fld_name is in many tables) aren't uses; what they point at is.
-    tables: bp.tables.map((t) => ({ ...t, primaryField: undefined, fields: t.fields.filter((f) => !(t.id === table.id && f.id === field.id)).map(({ id: _id, ...f }) => f) })),
+    tables: bp.tables.map((t) => ({ ...t, primaryField: undefined, fields: t.fields.filter((f) => !(t.id === table.id && f.id === field.id)).map(({ id, ...f }) => (void id, f)) })),
   };
   return !mentions(JSON.stringify(rest), field.id);
 }

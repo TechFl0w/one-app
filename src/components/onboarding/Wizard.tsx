@@ -219,15 +219,14 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
 
   // A refresh lands where the owner was: put back what's saved in this browser, once, on arrival.
   const [restored, setRestored] = useState(false);
+  /* eslint-disable react-hooks/set-state-in-effect -- once, on arrival: this browser's saved progress (localStorage isn't there on the server) */
   useEffect(() => {
     if (resume && build) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- back from sign-up: the draft below takes over
       setRestored(true);
       return;
     }
     const p = readProgress();
     if (p) {
-      /* eslint-disable react-hooks/set-state-in-effect -- once, on arrival: this browser's saved progress */
       setTemplateId(p.templateId);
       setName(p.name);
       setAbout(p.about);
@@ -238,11 +237,11 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
       setStep(p.step);
       setShaped(p.shaped);
       readFor.current = p.readFor;
-      /* eslint-enable react-hooks/set-state-in-effect */
     }
     setRestored(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
   // … and keep it saved on every change.
   useEffect(() => {
     if (!restored) return;
@@ -256,11 +255,13 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
     } catch {}
   }, [restored, templateId, name, about, picking, known, answers, hidePages, step, shaped]);
   // A refresh after the questions: the shaped plan may not have come back yet; ask once more.
+  /* eslint-disable react-hooks/set-state-in-effect -- asks the server once the saved progress is back */
   useEffect(() => {
     if (!restored || !template || step === 0 || shapedNow) return;
     shape(template.id, about, name, answers, known);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once the saved progress is back
   }, [restored]);
+  /* eslint-enable react-hooks/set-state-in-effect */
   const startOver = () => {
     clearDraft();
     shapingFor.current = "";
