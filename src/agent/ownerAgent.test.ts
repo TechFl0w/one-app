@@ -49,7 +49,7 @@ describe("owner agent", () => {
     expect(JSON.stringify(req.messages[0].content)).toContain('blk_cal calendar \\"Today’s calendar\\" from tbl_bookings');
     expect(req.tools!.map((t) => (t as Anthropic.Beta.BetaTool).name)).toEqual([
       "query_records", "get_record", "create_record", "update_record", "delete_record", "change_setup", "write_component", "plan_build", "read_component", "edit_component", "write_function", "read_function", "list_api_keys", "test_function", "create_invoice_from_quote", "invoice_work", "document_links", "send_document", "find_free_times", "book_appointment", "create_payment_link",
-      "site_activity", "edit_site_setup", "read_site", "edit_site_list", "make_site_page", "link_site_page", "domain_status", "seo_check", "list_payments", "refund_payment", "cancel_recurring_charge",
+      "site_activity", "edit_site_setup", "read_site", "edit_site_list", "make_site_page", "link_site_page", "set_booking_link", "domain_status", "seo_check", "list_payments", "refund_payment", "cancel_recurring_charge",
       "youtube_overview", "youtube_comments", "youtube_comment_action", "youtube_post_video", "youtube_cancel_upload", "explain_automation",
     ]);
     expect(JSON.stringify(req.messages[0].content)).toContain('looking at page \\"Today\\" (pg_today)');
@@ -61,7 +61,7 @@ describe("owner agent", () => {
   it("works on the website setup the owner has open: sees it and adds a question to it", async () => {
     const { backend } = setup();
     const open = {
-      step: 3,
+      step: 2,
       words: { headline: "Spark Electrics", line: "Wiring done right.", about: "" },
       parts: ["about", "faq", "contact"] as ("about" | "faq" | "contact")[],
       available: ["about", "faq", "work", "contact"] as ("about" | "faq" | "work" | "contact")[],
@@ -72,7 +72,7 @@ describe("owner agent", () => {
     const { model, requests } = scripted(call("edit_site_setup", { faq }), say("Added it to your questions."));
     const r = await runOwnerTurn({ backend, history: [], message: "add a question: where do you work?", siteSetup: open, model });
     const first = JSON.stringify(requests[0].messages[0].content);
-    expect(first).toContain("Website › Make your website, step 3 of 3");
+    expect(first).toContain("Website › Make your website, step 2 of 2");
     expect(first).toContain("never say there's no website");
     expect(first).toContain("Do you give quotes?");
     expect(lastToolResult(requests[1]).isError).toBe(false);

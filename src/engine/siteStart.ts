@@ -2,6 +2,7 @@ import { contactTarget, tagline } from "@/engine/site";
 import { areaSection, ctaSection, faqSection, offerSection, pointsSection, reasonsSection, stockGallery, stockImage, stockSetFor, stepsSection } from "@/engine/siteStock";
 import type { Blueprint, Site, SiteSection, Theme, WeeklyHours } from "@/schema/blueprint";
 import { accentSet } from "@/theme/theme";
+import { takesBookings } from "@/engine/bookingLinks";
 
 /** What the website is for: it picks the parts it starts with and what the main button does. */
 export const SITE_KINDS = [
@@ -68,7 +69,7 @@ export function availableParts(bp: Blueprint): Record<SitePart, boolean> {
     hours: sc || !!bp.business.address,
     // The owner can write their own questions, so it's always there to tick.
     faq: true,
-    cta: sc || contact || !!bp.business.phone,
+    cta: sc || !!bp.business.bookingUrl || contact || !!bp.business.phone,
     contact,
   };
 }
@@ -93,7 +94,8 @@ export function pageOrder(order: readonly SitePart[]): SitePart[] {
 
 /** What the page's main buttons do: book when it takes bookings, else the contact form, else a call. */
 export function siteCta(bp: Blueprint, kind: SiteKind, hasContact: boolean): "book" | "contact" | "call" | undefined {
-  return kind === "bookings" && bp.scheduling ? "book" : hasContact ? "contact" : bp.business.phone ? "call" : undefined;
+  // A booking site of the business's own (Jane App…) counts as taking bookings, whatever the kind.
+  return (kind === "bookings" && bp.scheduling) || bp.business.bookingUrl ? "book" : hasContact ? "contact" : bp.business.phone ? "call" : undefined;
 }
 
 /** The parts ticked to start with for a kind of website (only ones that can work). */
@@ -108,7 +110,7 @@ export function defaultParts(bp: Blueprint, kind: SiteKind): SitePart[] {
 }
 
 /** The kind a business most likely wants: bookings when it takes bookings, a creator site for creative work, else a business site. */
-export const likelyKind = (bp: Blueprint): SiteKind => (bp.scheduling ? "bookings" : stockSetFor(bp).id === "creative" ? "creator" : "shop");
+export const likelyKind = (bp: Blueprint): SiteKind => (takesBookings(bp) ? "bookings" : stockSetFor(bp).id === "creative" ? "creator" : "shop");
 
 type LivePart = "about" | "services" | "team" | "hours" | "contact";
 export const PART_TITLES: Record<LivePart, (kind: SiteKind, bp: Pick<Blueprint, "business">) => string> = {

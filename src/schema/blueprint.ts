@@ -411,6 +411,9 @@ export const Module = z.enum(MODULES);
 
 // ---------- blueprint ----------
 
+/** A booking page on another site (Jane App, Calendly, Acuity…): https, on a real host name. */
+export const BookingUrl = z.url({ protocol: /^https$/, hostname: /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i }).max(500);
+
 export const BusinessInfo = z.strictObject({
   name: Label,
   type: z.string().regex(/^[a-z0-9_]{1,40}$/),
@@ -445,6 +448,16 @@ export const BusinessInfo = z.strictObject({
    * the Book button on their Google Business Profile, their Instagram profile, their Facebook page.
    */
   listings: z.strictObject({ google: z.boolean().optional(), instagram: z.boolean().optional(), facebook: z.boolean().optional() }).optional(),
+  /**
+   * The business books on another site (Jane App, Calendly…): every Book button on the website and
+   * landing pages opens it in a new tab, instead of Tailor Waves' booking page (engine/bookingLinks).
+   */
+  bookingUrl: BookingUrl.optional(),
+  /** Booking links of single services or team members, by their record id (a practitioner's own Jane App page). Their cards open these. */
+  bookingUrls: z
+    .record(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), BookingUrl)
+    .refine((m) => Object.keys(m).length <= 200, "At most 200 booking links")
+    .optional(),
 });
 
 // ---------- scheduling (bookings) ----------
@@ -815,7 +828,16 @@ export type RecurringCharge = z.infer<typeof RecurringCharge>;
 const SiteImage = z.strictObject({ path: z.string().min(1).max(500), name: z.string().max(255) });
 /** A page of the website besides the home page (lp_…). */
 export const SitePageId = z.string().regex(/^lp_[a-z0-9_]{1,40}$/);
-const sectionBase = { id: z.string().regex(/^sec_[a-z0-9_]{1,40}$/), title: z.string().max(120).optional() };
+const sectionBase = {
+  id: z.string().regex(/^sec_[a-z0-9_]{1,40}$/),
+  title: z.string().max(120).optional(),
+  /** Kept on the page but not shown to visitors (the owner sees it as a thin strip to bring back). */
+  hidden: z.boolean().optional(),
+  /** The section's ground: white, a soft tint of the brand colour, or the brand colour itself. Unset: the template's own. */
+  ground: z.enum(["white", "soft", "brand"]).optional(),
+};
+/** A lucide icon by its name ("leaf", "phone-call"). */
+const IconName = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(60);
 /**
  * One part of the business's public website, top to bottom. Live sections (services, team,
  * hours, booking) read the business's own data, so a price changed in the app is changed on the
@@ -828,6 +850,8 @@ export const SiteSection = z.discriminatedUnion("type", [
     subtitle: z.string().max(300).optional(),
     image: SiteImage.optional(),
     cta: z.enum(["book", "contact", "call"]).optional(),
+    /** The main button's own words (default: "Book online", "Get a quote"…). */
+    button: z.string().max(40).optional(),
     /** Facts under the opening the owner took off (town, open days, booking or quotes, phone). */
     hideFacts: z.array(z.enum(["place", "open", "book", "call"])).max(4).optional(),
   }),
@@ -852,7 +876,19 @@ export const SiteSection = z.discriminatedUnion("type", [
     type: z.literal("features"),
     intro: z.string().max(500).optional(),
     /** `page`: a page with more about this card (its "Read more" link). */
-    items: z.array(z.strictObject({ title: z.string().max(80), text: z.string().max(300), page: SitePageId.optional() })).max(12),
+    items: z
+      .array(
+        z.strictObject({
+          title: z.string().max(80),
+          text: z.string().max(300),
+          page: SitePageId.optional(),
+          /** An icon of the owner's choice from the icon library (default: one picked from the words). */
+          icon: IconName.optional(),
+          /** A photo on top of the card instead of an icon. */
+          image: SiteImage.optional(),
+        }),
+      )
+      .max(12),
     numbered: z.boolean().optional(),
     /** Questions and answers (title is the question, text the answer). */
     questions: z.boolean().optional(),
@@ -871,7 +907,7 @@ export const SiteSection = z.discriminatedUnion("type", [
     page: SitePageId.optional(),
   }),
   /** A closing band with one big button: book, get in touch or call. */
-  z.strictObject({ ...sectionBase, type: z.literal("cta"), text: z.string().max(300).optional(), cta: z.enum(["book", "contact", "call"]).optional(), image: SiteImage.optional() }),
+  z.strictObject({ ...sectionBase, type: z.literal("cta"), text: z.string().max(300).optional(), cta: z.enum(["book", "contact", "call"]).optional(), button: z.string().max(40).optional(), image: SiteImage.optional() }),
   /**
    * Anything the fixed sections can't do: a section (or, with `chrome: "none"`, the whole page) the
    * assistant wrote as a component, in any look — its own layout, colours and fonts. It runs in the

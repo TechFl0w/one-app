@@ -6,7 +6,7 @@
 export const ASK_ASSISTANT = "one:ask-assistant";
 
 export interface AskAssistant {
-  /** What the assistant gets. */
+  /** What the assistant gets. Empty only opens the assistant. */
   message: string;
   /** What the owner sees in the chat (defaults to the message). */
   shown?: string;

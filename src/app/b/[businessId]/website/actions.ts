@@ -234,6 +234,7 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   const textColour = /^#[0-9a-fA-F]{6}$/.test(String(d.text)) ? String(d.text).toUpperCase() : undefined;
   const buttons = (["square", "rounded", "pill"] as const).find((b) => b === d.buttons);
   const parts = SITE_PARTS.map((p) => p.id).filter((p) => Array.isArray(c.parts) && c.parts.includes(p));
+  const hidden = SITE_PARTS.map((p) => p.id).filter((p) => Array.isArray(c.hidden) && c.hidden.includes(p) && !parts.includes(p));
   const w = (c.words ?? {}) as Record<string, unknown>;
   const words = { headline: str(w.headline, 120), line: str(w.line, 300), about: str(w.about, 3000) };
   // Photos: only files uploaded to this business's website folder.
@@ -255,6 +256,10 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   const lists = readLists(c.lists, workPhoto);
   const address = str(c.address, 300).trim();
   const phone = str(c.phone, 40).trim();
+  // Booking on another site (Jane App…): the Book buttons open it. An empty box keeps what's saved.
+  const { cleanBookingUrl } = await import("@/engine/bookingLinks");
+  const booking = cleanBookingUrl(str(c.bookingUrl, 600));
+  if ("error" in booking) return { message: booking.error };
   const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
   const bp = await getCurrentBlueprint(db, businessId);
   // What the owner kept from their current website (checked again here): its services, people,
@@ -277,12 +282,13 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
     ...(typedAddress && typedAddress !== bp.business.address ? { address: typedAddress } : {}),
     ...(typedPhone && typedPhone !== bp.business.phone ? { phone: typedPhone } : {}),
     ...(logo && logo.path !== bp.business.logo?.path ? { logo } : {}),
+    ...(booking.url && booking.url !== bp.business.bookingUrl ? { bookingUrl: booking.url } : {}),
     ...(found?.email && !bp.business.email ? { email: found.email } : {}),
     ...(found?.website && !bp.business.website ? { website: found.website } : {}),
     ...(found?.socials?.length && !bp.business.socials?.length ? { socials: found.socials } : {}),
   };
   const business = { ...bp.business, ...details };
-  const choice = { template, kind, parts, words, design: { accent, background, fonts, corners, ...(textColour ? { text: textColour } : {}), ...(buttons ? { buttons } : {}) }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}), ...(lists ? { lists } : {}) };
+  const choice = { template, kind, parts, ...(hidden.length ? { hidden } : {}), words, design: { accent, background, fonts, corners, ...(textColour ? { text: textColour } : {}), ...(buttons ? { buttons } : {}) }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}), ...(lists ? { lists } : {}) };
   const built = buildSite({ ...bp, business }, choice);
   const theme = designTheme(choice.design, bp.theme);
   const ops = [

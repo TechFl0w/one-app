@@ -85,8 +85,9 @@ function sectionPart(s: SiteSection): OutlinePart {
  */
 export function siteOutline(bp: Blueprint, sections: SiteSection[], template: string | undefined, has: { booking: boolean; contact: boolean }) {
   const t = templateFor(template);
-  const facts = siteFacts(bp, sections, has);
-  const hero = sections.find((s) => s.type === "hero");
+  const shown = sections.filter((s) => !s.hidden);
+  const facts = siteFacts(bp, shown, has);
+  const hero = shown.find((s) => s.type === "hero");
   const factIssues: string[] = [];
   if (hero) {
     if (!facts.shown.length) factIssues.push("no facts show, so the strip is left out");
@@ -94,6 +95,11 @@ export function siteOutline(bp: Blueprint, sections: SiteSection[], template: st
   }
   const parts: OutlinePart[] = [];
   for (const s of sections) {
+    // Hidden by the owner: on the page for them only, so nothing in it shows to visitors.
+    if (s.hidden) {
+      parts.push({ part: `${sectionPart(s).part} (hidden from visitors by the owner)`, id: s.id, issues: [] });
+      continue;
+    }
     parts.push(sectionPart(s));
     if (s.type === "hero")
       parts.push({

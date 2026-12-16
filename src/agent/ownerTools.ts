@@ -42,6 +42,7 @@ import { checkStandards } from "@/codegen/standards";
 import { compileStyles } from "@/codegen/styles";
 import { ComponentId, FunctionId, GRID_COLUMNS, Host, Label, LibraryPart, PageId } from "@/schema/blueprint";
 import { libraryEntries, partUsage } from "@/engine/siteLibrary";
+import { bookingLinkOp, cleanBookingUrl } from "@/engine/bookingLinks";
 import type { Operation as Op } from "@/schema/changeSet";
 
 /**
@@ -110,6 +111,22 @@ async function landingLinks(b: OwnerBackend, after: Blueprint, ops: Op[]): Promi
 }
 
 const tool = <I>(t: OwnerTool<I>) => t as unknown as OwnerTool<unknown>;
+
+/** A service or team member by record id or name ("Dr Lee" finds "Dr. Jenny Lee" when only one fits). */
+export function matchByName<T extends { id: string; name: string }>(list: T[], q: string, what: string): T {
+  const norm = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const want = norm(q);
+  const exact = list.find((x) => x.id === q.trim()) ?? list.find((x) => norm(x.name) === want);
+  if (exact) return exact;
+  const words = want.split(" ").filter(Boolean);
+  const fits = list.filter((x) => {
+    const has = norm(x.name).split(" ");
+    return words.length > 0 && words.every((w) => has.includes(w));
+  });
+  if (fits.length === 1) return fits[0];
+  const names = list.map((x) => x.name).join(", ") || "none";
+  throw new Error(fits.length > 1 ? `More than one ${what} fits "${q}": ${fits.map((x) => x.name).join(", ")}. Say which.` : `There's no ${what} called "${q}" on the website. They are: ${names}.`);
+}
 
 /** A quote's or invoice's links, added to what the record tools return, so an AI app can hand them over. */
 async function docLinks(b: OwnerBackend, table: string, id: string): Promise<{ links?: Record<string, unknown> }> {
@@ -802,6 +819,56 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops });
       fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
       return { ok: true, in_draft: inDraft };
+    },
+  }),
+
+  tool({
+    name: "set_booking_link",
+    description:
+      "Booking on another site (Jane App, Calendly, Acuity, Square…): set the link every Book button on the website and landing pages opens (in a new tab), " +
+      "or only one service's or team member's own booking page (\"Dr Lee books at https://x.janeapp.com/#/staff_member/3\"): their card opens that. " +
+      "url null takes the link away (the main one: Book buttons go back to the booking page here, if online booking is on). Applies at once; the owner can undo it.",
+    input: z.strictObject({
+      url: z.string().max(600).nullable().describe("The booking page's address as the owner gave it (https://yourclinic.janeapp.com), or null to remove it"),
+      service: z.string().min(1).max(120).optional().describe("Only this service's link: its name as visitors see it, or its record id"),
+      member: z.string().min(1).max(120).optional().describe("Only this team member's link: their name, or their record id"),
+    }),
+    risk: "safe",
+    run: async (b, i, fx) => {
+      if (i.service && i.member) throw new Error("Give a service or a team member, not both.");
+      const clean = cleanBookingUrl(i.url ?? "");
+      if ("error" in clean) throw new Error(clean.error);
+      const bp = await b.blueprint();
+      let target: { id: string; name: string } | null = null;
+      if (i.service || i.member) {
+        if (!bp.scheduling) throw new Error("Services and team members on the website come from the booking setup, which this business doesn't have. Set the main booking link instead (no service or member).");
+        const cat = await catalog(bp, b);
+        target = matchByName(i.service ? cat.services : cat.practitioners, (i.service ?? i.member)!, i.service ? "service" : "team member");
+      }
+      if (!clean.url && !(target ? bp.business.bookingUrls?.[target.id] : bp.business.bookingUrl)) return { ok: true, note: "There was no booking link there to remove." };
+      const op = bookingLinkOp(bp, target?.id ?? null, clean.url);
+      const summary = clean.url ? `Book ${target ? `${target.name} ` : ""}on ${new URL(clean.url).hostname}` : `Remove the booking link${target ? ` of ${target.name}` : ""}`;
+      const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary, ops: [op] }, false);
+      if (!r.ok) throw new Error(r.error);
+      fx.changed = true;
+      const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops: [op] });
+      fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
+      const hero = bp.site?.sections.find((x) => x.type === "hero");
+      return {
+        ok: true,
+        link: clean.url,
+        ...(target ? { for: target.name } : {}),
+        tell_owner: clean.url
+          ? target
+            ? `${target.name}'s card on the website opens this link now (in a new tab).`
+            : "Every Book button on the website and landing pages opens this link now, in a new tab. Clicks on it count as bookings in website activity."
+          : target
+            ? `${target.name}'s card uses the main booking link again.`
+            : bp.scheduling
+              ? "Book buttons go to the booking page here again (when online booking is on)."
+              : "The website has no Book buttons now.",
+        ...(clean.url && !target && hero?.type === "hero" && hero.cta !== "book" ? { also: "The website's opening button isn't a Book button: offer to change the hero's cta to book (read_site, then setSite)." } : {}),
+      };
     },
   }),
 
