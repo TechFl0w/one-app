@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type Anthropic from "@anthropic-ai/sdk";
+import Anthropic from "@anthropic-ai/sdk";
 import { OWNER_SYSTEM, runConfirmedAction, runOwnerTurn, setupSummary, type ModelCall } from "./ownerAgent";
 import { ownerToolDefinitions } from "./ownerTools";
 import { connectionsFrom } from "./connections";
@@ -523,5 +523,40 @@ describe("a reply cut off in the middle of its tool calls", () => {
     const last = r.history.at(-1)!;
     expect(last.role).toBe("user");
     expect((last.content as Anthropic.Beta.BetaToolResultBlockParam[])[0].tool_use_id).toBe("tu_x");
+  });
+});
+
+describe("when the AI provider fails", () => {
+  const outOfCredit = () =>
+    Anthropic.APIError.generate(400, { type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." }, request_id: "req_t" }, undefined, new Headers());
+  const failing = (...before: Anthropic.Beta.BetaMessage[]) => {
+    const { model: scriptedModel, requests } = scripted(...before);
+    let calls = 0;
+    const model: ModelCall = async (params) => {
+      if (calls++ < before.length) return scriptedModel(params);
+      throw outOfCredit();
+    };
+    return { model, requests };
+  };
+
+  it("before anything was done: the error reaches the caller, which keeps the owner's message", async () => {
+    const { backend } = setup();
+    const { model } = failing();
+    await expect(runOwnerTurn({ backend, history: [], message: "hi", model })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("partway through: keeps what was done and ends with a plain note, never the raw error", async () => {
+    const { backend, state } = setup();
+    const { model } = failing(call("change_setup", { summary: "Rename Clients to Guests", ops: [{ op: "rename", target: { kind: "page", pageId: "pg_clients" }, label: "Guests" }] }));
+    const r = await runOwnerTurn({ backend, history: [], message: "call clients guests", model });
+    expect(state.blueprint.pages.find((p) => p.id === "pg_clients")!.label).toBe("Guests");
+    expect(r.response.changed).toBe(true);
+    expect(r.response.preview).toBeTruthy();
+    expect(r.response.problem).toBe("platform_credit");
+    expect(r.problem?.alertAdmins).toBe(true);
+    expect(r.response.text).toMatch(/^I stopped partway because the assistant paused on our side/);
+    expect(r.response.text).not.toMatch(/credit balance|Anthropic|400/);
+    expect(r.usage.requests).toBe(1);
+    expect(r.history.at(-1)!.role).toBe("user");
   });
 });

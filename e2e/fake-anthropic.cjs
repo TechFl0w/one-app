@@ -22,6 +22,10 @@ function script(body) {
   const textOf = (m) => (typeof m.content === "string" ? [m.content] : m.content.filter((b) => b.type === "text").map((b) => b.text));
   const latest = [...msgs].reverse().map(textOf).flat().filter((t) => !t.startsWith("Current setup:")).find((t) => !t.startsWith("[The owner ") || t.startsWith("[The owner is looking"));
   const ownerText = (latest ?? "").replace(/^\[The owner is looking at[^\]]*\]\s*/, "");
+  // The platform's provider account running out of credit (what the real API sends back).
+  if (!isToolResult && /out of credit/i.test(ownerText)) {
+    return { __status: 400, body: { type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits." }, request_id: "req_fake_credit" } };
+  }
   if (isToolResult) {
     let r = {};
     try {
@@ -121,7 +125,9 @@ http
       const body = JSON.parse(raw || "{}");
       res.setHeader("content-type", "application/json");
       if (!req.url.startsWith("/v1/messages")) return res.writeHead(404).end("{}");
-      res.end(JSON.stringify(script(body)));
+      const out = script(body);
+      if (out.__status) return res.writeHead(out.__status).end(JSON.stringify(out.body));
+      res.end(JSON.stringify(out));
     });
   })
   .listen(port, () => console.log(`fake anthropic on ${port}`));
