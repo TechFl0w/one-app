@@ -2,7 +2,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { hasModelCredentials } from "@/agent/chatFlow";
-import { usageCost } from "@/agent/ownerAgent";
+import { requestCost } from "@/agent/usage";
 import { ONBOARDING_MODEL } from "@/agent/models";
 import { templateById, type Answers } from "@/templates";
 import { cleanSuggestions, cleanTailoring, TAILOR_SCHEMA, tailorPrompt, type TailorResult } from "@/templates/tailor";
@@ -41,7 +41,7 @@ export async function tailorPlan(input: { text: string; templateId: string; name
       messages: [{ role: "user", content: words }],
     });
     const u = response.usage;
-    const costUsd = usageCost({ model: TAILOR_MODEL, inputTokens: u.input_tokens ?? 0, outputTokens: u.output_tokens ?? 0, cacheReadTokens: u.cache_read_input_tokens ?? 0, cacheWriteTokens: u.cache_creation_input_tokens ?? 0 });
+    const costUsd = requestCost(TAILOR_MODEL, u).costUsd;
     await recordPublicAi("pick", visitor, costUsd);
     console.info("onboarding tailor", { template: template.id, input: u.input_tokens, output: u.output_tokens, costUsd });
     if (response.stop_reason !== "end_turn") return null;
