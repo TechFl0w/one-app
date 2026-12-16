@@ -17,6 +17,7 @@ import { tenantDb } from "@/lib/supabase/tenant";
 import type { Blueprint, SiteSection } from "@/schema/blueprint";
 import { headers } from "next/headers";
 import { siteUrls } from "@/engine/siteAddress";
+import { siteJsonLd } from "@/engine/seo";
 
 /** The site's data; /s/demo is the sample salon's site, made from its setup (nothing is saved). */
 export async function loadSite(slug: string) {
@@ -103,8 +104,16 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
   const theme = bp.theme;
   const vars = themeVars(theme);
   const fonts = themeFontsHref(theme);
-  // Search engines: the business, its address and phone, as structured data.
-  const ld = { "@context": "https://schema.org", "@type": "LocalBusiness", name: bp.business.name, ...(bp.business.address ? { address: bp.business.address } : {}), ...(bp.business.phone ? { telephone: bp.business.phone } : {}) };
+  // Search engines: the business as Google reads it (type, address, phone, hours, services, logo,
+  // picture). Pictures use the app's own addresses, which sign a fresh photo link on every visit.
+  const app = appUrl();
+  const ld = siteJsonLd(bp, {
+    home: s.urls.home,
+    ...(app && bp.business.logo ? { logo: `${app}/s/${slug}/icon?logo=1` } : {}),
+    ...(app && (site.image ?? bp.business.cover) ? { image: `${app}/s/${slug}/og` } : {}),
+    services: cat?.services.map((x) => ({ name: x.name, price: x.price, description: x.description })) ?? [],
+    currency,
+  });
   return (
     <>
       {fonts && <link rel="stylesheet" href={fonts} />}
