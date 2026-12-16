@@ -5,9 +5,10 @@ import type { Answers } from "./types";
  * turned into a starting point: which template, and the answers the text already gives.
  * Keyword rules, first match wins; the owner can always pick another.
  */
-const RULES: { template: string; when: RegExp; answers?: Answers }[] = [
-  { template: "chair_rental", when: /\b(rent(ing)? (out )?(chairs?|booths?|stations?)|chair rental|booth rent)/i },
-  { template: "mechanic", when: /\b(mechanic|garage|auto ?(repair|shop)|car repair|repair cars|fix cars|cars|body ?shop|workshop|tyres?|tires?|brakes?|oil change|vehicles?)\b/i },
+const RULES: { template: string; when: RegExp; unless?: RegExp; answers?: Answers }[] = [
+  // Renting chairs out is the whole business only when there's no booking of their own clients.
+  { template: "chair_rental", when: /\b(rent(ing)? (out )?((my|our|\d+|two|three|four|five|six) )?(chairs?|booths?|stations?)|chair rental|booth rent)/i, unless: /\b(bookings?|appointments?|book online|clients book)\b/i },
+  { template: "mechanic", when: /\b(mechanic|garage|auto ?(repair|shop)|car repair|repair cars|fix cars|cars|body ?shop|workshop|tyres?|tires?|brakes?|oil change|vehicles?|bikes?|bicycles?|e-?bikes?|scooters?|motorcycles?|repair shop|(drop|drops|dropped) (off|them off))\b/i },
   { template: "contractor", when: /\b(landscap\w*|garden(ing|er)?|lawn)\b/i, answers: { trade: "landscaping" } },
   { template: "contractor", when: /\b(electric\w*|wiring|panel upgrade)\b/i, answers: { trade: "electrical" } },
   { template: "contractor", when: /\b(plumb\w*|heating|hvac|boiler)\b/i, answers: { trade: "plumbing" } },
@@ -28,7 +29,7 @@ const RULES: { template: string; when: RegExp; answers?: Answers }[] = [
 export function guessTemplate(text: string): { templateId: string; answers: Answers } | null {
   const t = text.trim();
   if (t.length < 3) return null;
-  const rule = RULES.find((r) => r.when.test(t));
+  const rule = RULES.find((r) => r.when.test(t) && !r.unless?.test(t));
   if (!rule) return null;
   const answers: Answers = { ...(rule.answers ?? {}) };
   // What they asked for help with switches those parts on (appointments).
@@ -37,7 +38,8 @@ export function guessTemplate(text: string): { templateId: string; answers: Answ
     if (/no.?shows?|deposits?|pay(ments?)? up ?front/i.test(t)) extras.push("deposits");
     if (/reviews?/i.test(t)) extras.push("reviews");
     if (/rebook|come back|regulars/i.test(t)) extras.push("rebook");
-    if (/rooms?|stations?|chairs?|beds?/i.test(t)) extras.push("stations");
+    if (/\brent(ing)?( out)?\b[^.]*\b(chairs?|booths?|rooms?|stations?)\b|\b(chair|booth) (rental|rent)\b/i.test(t)) extras.push("chair_rent");
+    else if (/rooms?|stations?|chairs?|beds?/i.test(t)) extras.push("stations");
     if (extras.length > 1) answers.extras = extras;
   }
   // A list of projects ("- OneApp", "1. Farm Hub") becomes the projects themselves.

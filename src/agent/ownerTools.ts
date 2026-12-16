@@ -36,7 +36,8 @@ import { describeCondition, describeStep, describeTrigger, planStep } from "@/au
 import { checkReferences } from "@/codegen/references";
 import { checkStandards } from "@/codegen/standards";
 import { compileStyles } from "@/codegen/styles";
-import { ComponentId, FunctionId, GRID_COLUMNS, Host, Label, PageId } from "@/schema/blueprint";
+import { ComponentId, FunctionId, GRID_COLUMNS, Host, Label, LibraryPart, PageId } from "@/schema/blueprint";
+import { libraryEntries, partUsage } from "@/engine/siteLibrary";
 import type { Operation as Op } from "@/schema/changeSet";
 
 /**
@@ -249,7 +250,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const bp = await b.blueprint();
       // A landing page needs the website it hangs off: make a first version when there's none.
       if (!bp.site && i.ops.some((o) => o.op === "putSitePage") && !i.ops.some((o) => o.op === "setSite")) i = { ...i, ops: [{ op: "setSite", site: defaultSite(bp) }, ...i.ops] };
-      i = { ...i, ops: withoutOverlaps(bp, i.ops) };
+      i = { ...i, ops: withoutOverlaps(bp, keepSiteStyle(bp, i.ops)) };
       const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary: i.summary, ops: i.ops }, confirmed);
       if (!r.ok) throw new Error(r.error);
       const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops: i.ops });
@@ -295,12 +296,24 @@ export const OWNER_TOOLS: OwnerTool[] = [
         })
         .optional()
         .describe("Show it on the public website instead of in the app"),
+      library: z
+        .union([LibraryPart, z.literal(false)])
+        .optional()
+        .describe(
+          "Website only: make it (or keep it) a part of the website library — { kind, name, description } — so other website components use it with import { <name> } from \"@site/library\" " +
+            "and changing it changes every page that shows it. false takes it out of the library. Omit to leave it as it is.",
+        ),
     }),
     risk: "safe",
     run: async (b, i, fx) => {
-      const compiled = compileComponent(i.source);
-      if (!compiled.ok) throw new Error(`The component didn't compile — fix these and call write_component again:\n${compiled.errors.join("\n")}`);
       const bp = await b.blueprint();
+      const existing = bp.components?.find((x) => x.id === i.id);
+      const library = i.library === false ? undefined : (i.library ?? existing?.library);
+      // Website components (sections, pages, library parts) may use the library; app screens may not.
+      const websiteOnly = !!i.site || !!library || allSiteSections(bp.site).some((x) => x.type === "custom" && x.component === i.id);
+      const compiled = compileComponent(i.source, websiteOnly ? libraryEntries(bp, i.id) : undefined);
+      if (!compiled.ok) throw new Error(`The component didn't compile — fix these and call write_component again:\n${compiled.errors.join("\n")}`);
+      if (library && compiled.uses?.includes(library.name)) throw new Error(`The library part ${library.name} can't import itself — call write_component again without that import.`);
       const unknown = checkReferences(i.source, bp, i.newPage ? [i.newPage.id] : []);
       if (unknown.length) throw new Error(`The component refers to things that don't exist — fix these and call write_component again:\n${unknown.join("\n")}`);
       // Landing pages are public (a live link); an app page nobody outside can open is never one.
@@ -314,7 +327,9 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const rules = onSite ? { errors: [] as string[], warnings: [] as string[] } : checkStandards(i.source, bp, { inlineForm: i.inlineForm });
       if (rules.errors.length) throw new Error(`The component breaks the app rules — fix these and call write_component again:\n${rules.errors.join("\n")}`);
       const css = await compileStyles(i.source);
-      const ops: Op[] = [{ op: "putComponent", component: { id: i.id, label: i.label, source: i.source, compiled: compiled.compiled, ...(css ? { css } : {}) } }];
+      const ops: Op[] = [
+        { op: "putComponent", component: { id: i.id, label: i.label, source: i.source, compiled: compiled.compiled, ...(css ? { css } : {}), ...(library ? { library } : {}), ...(compiled.uses?.length ? { uses: compiled.uses } : {}) } },
+      ];
       const blockId = `blk_${i.id.slice(4)}`.slice(0, 64);
       const block = (x: number, y: number, w: number, h: number) => ({ id: blockId, type: "custom" as const, x, y, w, h, options: { component: i.id, ...(i.props ? { props: i.props } : {}) } });
       const existingPage = i.newPage && bp.pages.find((pg) => pg.id === i.newPage!.id);
@@ -352,7 +367,15 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const shownOn = sitePage ? undefined : (i.newPage?.id ?? i.page ?? bp.pages.find((pg) => pg.layout.blocks.some((x) => x.type === "custom" && x.options?.component === i.id))?.id);
       (fx.verify ??= []).push({ componentId: i.id, ...(shownOn ? { pageId: shownOn } : {}), ...(sitePage ? { site: true, ...(sitePage !== "home" ? { sitePage } : {}) } : {}) });
       const landing = i.site?.page ? await landingLinks(b, r.blueprint, ops) : {};
-      return { applied: i.summary, component: i.id, ...(i.newPage ? { page: i.newPage.id } : i.page ? { page: i.page, block: blockId } : i.site ? { website: i.site.section, ...landing } : {}), ...(rules.warnings.length ? { fix_next: rules.warnings } : {}) };
+      // A library part: every page that shows it has changed.
+      const partPages = library ? (partUsage(r.blueprint)[library.name] ?? []).map((u) => u.page?.title ?? "Home page") : undefined;
+      return {
+        applied: i.summary,
+        component: i.id,
+        ...(i.newPage ? { page: i.newPage.id } : i.page ? { page: i.page, block: blockId } : i.site ? { website: i.site.section, ...landing } : {}),
+        ...(library ? { library_part: library.name, changed_pages: partPages?.length ? partPages : "none yet: import it in a page to show it" } : {}),
+        ...(rules.warnings.length ? { fix_next: rules.warnings } : {}),
+      };
     },
   }),
 
@@ -614,6 +637,42 @@ export const OWNER_TOOLS: OwnerTool[] = [
   }),
 
   tool({
+    name: "seo_check",
+    description:
+      "SEO checkup: how well a website can be found on Google, with a score and what to fix first. Without url: this business's own website — its setup (search title and description, address, phone, hours, text, photos, reviews, own domain, landing pages), the live home page as Google reads it, and the Google Business Profile steps with the exact name, address and phone to use there. With url: any public website (the shop's current site elsewhere, a competitor), e.g. to show a shop what its site is missing. Use it for any question about SEO, Google, showing up in search or Maps, meta titles or descriptions, or a site audit. Answer with the score and the top 3 fixes in plain words; offer to make the ones with assistantCanFix (search title, description, About text, sections, landing page descriptions) through change_setup, and say which steps are the owner's. Never promise a ranking or a place on Google.",
+    input: z.strictObject({ url: z.string().min(3).max(500).optional() }),
+    risk: "read",
+    run: async (b, i) => {
+      const { checkPage, checkSite, googleProfileGuide } = await import("@/engine/seo");
+      const live = async (url: string) => {
+        try {
+          const { fetchForSeo } = await import("@/server/seoFetch");
+          const r = checkPage(await fetchForSeo(url));
+          return { url, score: r.score, title: r.page.title || null, description: r.page.description ?? null, findings: r.findings };
+        } catch (e) {
+          return { url, error: e instanceof Error ? e.message : "The page couldn't be checked." };
+        }
+      };
+      if (i.url) return { checked: "a public website, from its live page", ...(await live(i.url)), note: "Only what's on that page and its robots.txt and sitemap. Google Business Profile, reviews and links from other sites aren't visible here." };
+      const bp = await b.blueprint();
+      if (!bp.site) return { checked: "this business's website", score: 0, findings: [{ level: "problem", title: "No website yet", detail: "There's nothing for Google to find yet." }], note: "Offer to make the website." };
+      const { tagline } = await import("@/engine/site");
+      const links = b.siteLinks ? await b.siteLinks().catch(() => null) : null;
+      const domain = b.siteDomain ? await b.siteDomain().catch(() => null) : null;
+      const own = checkSite(bp, { customDomain: !!domain?.verified, starterDescription: `${bp.business.name}: ${tagline(bp)}`.slice(0, 200) });
+      const home = links?.home && /^https:\/\//.test(links.home) ? links.home : undefined;
+      return {
+        checked: "this business's website: its setup, and the live home page",
+        score: own.score,
+        findings: own.findings,
+        ...(home && bp.site.enabled ? { live_home_page: await live(home) } : {}),
+        google_business_profile: googleProfileGuide(bp, { website: home }),
+        note: "Search changes take Google days to weeks to pick up. The owner sees this checkup under Website › Search, and can submit the sitemap (<website>/sitemap.xml) in Google Search Console.",
+      };
+    },
+  }),
+
+  tool({
     name: "list_payments",
     description: "Recent payments (deposits, payment links, subscriptions) with status.",
     input: z.strictObject({ limit: z.int().min(1).max(50).optional() }),
@@ -729,4 +788,20 @@ export async function executeOwnerTool(name: string, rawInput: unknown, backend:
   } catch (e) {
     return { kind: "error", message: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/**
+ * setSite sends the whole site, and the assistant often leaves out the website style it didn't
+ * mean to touch: keep the saved one unless the op sets a style. An empty style ({}) removes it.
+ */
+export function keepSiteStyle<O extends { op: string }>(bp: Blueprint, ops: O[]): O[] {
+  return ops.map((o) => {
+    if (o.op !== "setSite") return o;
+    const site = (o as unknown as { site: NonNullable<Blueprint["site"]> }).site;
+    if (site.style === undefined) return bp.site?.style ? ({ ...o, site: { ...site, style: bp.site.style } } as O) : o;
+    if (Object.keys(site.style).length) return o;
+    const { style: _empty, ...rest } = site;
+    void _empty;
+    return { ...o, site: rest } as O;
+  });
 }

@@ -516,9 +516,17 @@ function applyOp(bp: Blueprint, op: Operation): Operation[] {
     }
     case "setSite": {
       const old = bp.site ?? null;
-      if (op.site) bp.site = structuredClone(op.site);
+      // A draft being worked on stays when the live site changes (it's dropped with the site).
+      if (op.site) bp.site = { ...structuredClone(op.site), ...(!op.site.draft && old?.draft ? { draft: old.draft } : {}) };
       else delete bp.site;
       return [{ op: "setSite", site: old }];
+    }
+    case "setSiteDraft": {
+      if (!bp.site) throw new ChangeSetError("invalid", "Make the website first");
+      const old = bp.site.draft ?? null;
+      if (op.draft) bp.site.draft = structuredClone(op.draft);
+      else delete bp.site.draft;
+      return [{ op: "setSiteDraft", draft: old }];
     }
     case "putSitePage": {
       if (!bp.site) throw new ChangeSetError("invalid", "Make the website first");
@@ -684,6 +692,8 @@ function describe(bp: Blueprint, op: Operation): string {
       return `Remove screen ${labelOrId(bp.components ?? [], op.componentId)}`;
     case "setSite":
       return op.site ? (op.site.enabled ? "Update the website" : "Update the website (not published)") : "Remove the website";
+    case "setSiteDraft":
+      return op.draft ? (bp.site?.draft ? "Change the website draft" : "Start a website draft") : "Drop the website draft";
     case "putSitePage":
       return (bp.site?.pages ?? []).some((x) => x.id === op.page.id) ? `Update landing page ${q(op.page.title)}` : `Add landing page ${q(op.page.title)} (/${op.page.slug})`;
     case "removeSitePage":

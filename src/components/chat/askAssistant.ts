@@ -10,6 +10,8 @@ export interface AskAssistant {
   message: string;
   /** What the owner sees in the chat (defaults to the message). */
   shown?: string;
+  /** Put the message in the box for the owner to finish (and attach a picture) instead of sending it. */
+  draft?: boolean;
 }
 
 export function askAssistant(ask: AskAssistant): boolean {

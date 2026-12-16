@@ -28,6 +28,9 @@ export default async function ControlLayout({ children }: LayoutProps<"/control"
         <Link href="/control/integrity" className="rounded-md px-3 py-1 hover:bg-ground/10">
           Integrity
         </Link>
+        <Link href="/control/ai" className="rounded-md px-3 py-1 hover:bg-ground/10">
+          AI spend
+        </Link>
         <span className="ml-auto text-ground/60">{email}</span>
       </header>
       {children}

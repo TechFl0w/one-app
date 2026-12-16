@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanPick, pickPrompt } from "./aiPick";
+import { cleanPick, PICK_SCHEMA, pickPrompt } from "./aiPick";
 import { TEMPLATES } from ".";
 
 describe("reading the owner's words with a model", () => {
@@ -8,6 +8,13 @@ describe("reading the owner's words with a model", () => {
     for (const t of TEMPLATES.filter((x) => x.id !== "blank")) expect(p).toContain(`## ${t.id}:`);
     expect(p).toContain("landscaping = Landscaping & gardens");
     expect(p).not.toContain("## blank");
+    expect(p).toContain("extras chair_rent");
+  });
+
+  it("the reply can only name a ready-made app", () => {
+    const ids = PICK_SCHEMA.properties.templateId.enum;
+    expect(ids).toEqual(TEMPLATES.filter((x) => x.id !== "blank").map((x) => x.id));
+    expect(ids).not.toContain("none");
   });
 
   it("keeps real answers and drops made-up ones", () => {
@@ -29,8 +36,8 @@ describe("reading the owner's words with a model", () => {
     expect(cleanPick({ templateId: "contractor", answers: [{ question: "trade", values: ["dentistry"] }], name: null })!.answers).toEqual({});
   });
 
-  it("\"none\" means the assistant builds it; unknown templates and junk mean no pick", () => {
-    expect(cleanPick({ templateId: "none", answers: [], name: null })).toEqual({ templateId: "blank", answers: {} });
+  it("it always picks a real app: \"none\", unknown templates and junk mean no pick (never an empty plan)", () => {
+    expect(cleanPick({ templateId: "none", answers: [], name: null })).toBeNull();
     expect(cleanPick({ templateId: "spaceship", answers: [], name: null })).toBeNull();
     expect(cleanPick({ templateId: "blank", answers: [], name: null })).toBeNull();
     expect(cleanPick(null)).toBeNull();

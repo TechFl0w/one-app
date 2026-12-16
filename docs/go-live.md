@@ -46,6 +46,8 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 ## 3. Vercel
 - [ ] Domains: `app.tailorwaves.com` (production). `tailorwaves.com` and `www.tailorwaves.com` on the same project
       with **no redirect**: the app shows the landing page there and sends every other path to `app.` (`src/engine/frontDoor.ts`).
+      The app itself moves `www.` to the bare domain (308) and serves `tailorwaves.com/robots.txt` and `/sitemap.xml`.
+      Search: see `docs/marketing-seo.md` (Search Console, optional `GOOGLE_SITE_VERIFICATION`).
 - [ ] Site domain (bought): add `tailorwaves.site` (no redirect — **not** the www redirect Vercel suggests) **and**
       `*.tailorwaves.site`; remove `www.tailorwaves.site`. The app sends the bare domain to the app itself.
       Moving from `sites.tailorwaves.com`: set `SITE_DOMAIN=tailorwaves.site` and `SITE_DOMAIN_PREVIOUS=sites.tailorwaves.com`

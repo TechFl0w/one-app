@@ -1,5 +1,6 @@
 import { isoDate, localToday } from "@/engine/dates";
-import { RESERVED_PAGE_SLUGS, type Blueprint, type Site, type SitePage, type SiteSection } from "@/schema/blueprint";
+import { RESERVED_PAGE_SLUGS, type Blueprint, type Component, type Site, type SitePage, type SiteSection } from "@/schema/blueprint";
+import { partsFor } from "@/engine/siteLibrary";
 import type { SiteData } from "@/sandbox/protocol";
 
 /**
@@ -124,8 +125,12 @@ export function sitePhotoPaths(bp: Blueprint, cat: { services: { photo?: string 
 
 // ---------- custom sections ----------
 
-/** The compiled code a page needs for its custom sections, by component id. */
-export type SiteCode = Record<string, { compiled: string; css?: string; label: string }>;
+/**
+ * The compiled code a page needs for its custom sections, by component id. `library`: the website
+ * library parts the component uses (by import name), sent along so the frame can load them; `css`
+ * then covers the parts' classes too. Only parts a section actually uses are sent, so pages stay light.
+ */
+export type SiteCode = Record<string, { compiled: string; css?: string; label: string; library?: Record<string, string> }>;
 
 /** Every section of the website: the home page's, then each landing page's. */
 export function allSiteSections(site: Site | undefined): SiteSection[] {
@@ -135,7 +140,21 @@ export function allSiteSections(site: Site | undefined): SiteSection[] {
 /** Only the components these sections show (default: the home page's), never the app's other screens. */
 export function siteCode(bp: Blueprint, sections: SiteSection[] = bp.site?.sections ?? []): SiteCode {
   const used = new Set(sections.flatMap((s) => (s.type === "custom" ? [s.component] : [])));
-  return Object.fromEntries((bp.components ?? []).filter((c) => used.has(c.id)).map((c) => [c.id, { compiled: c.compiled, label: c.label, ...(c.css ? { css: c.css } : {}) }]));
+  return Object.fromEntries((bp.components ?? []).filter((c) => used.has(c.id)).map((c) => [c.id, sectionCode(bp, c)]));
+}
+
+/** One component with the library parts it needs. */
+export function sectionCode(bp: Blueprint, c: Component): SiteCode[string] {
+  const parts = partsFor(bp, c);
+  if (!parts.length) return { compiled: c.compiled, label: c.label, ...(c.css ? { css: c.css } : {}) };
+  // Styles are built per component; a part without its own falls back to the in-browser compiler for the lot.
+  const css = [c, ...parts].every((x) => x.css) ? [c, ...parts].map((x) => x.css).join("\n") : undefined;
+  return {
+    compiled: c.compiled,
+    label: c.label,
+    ...(css ? { css } : {}),
+    library: Object.fromEntries(parts.map((p) => [p.library!.name, p.compiled])),
+  };
 }
 
 /**
