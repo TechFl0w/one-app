@@ -1017,7 +1017,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
         // Phones: the website's pages behind a menu button (the jumps within a page aren't needed there).
         const phoneMenu = (onDark: boolean) =>
           menu.length > 0 && (
-            <details className="relative lg:hidden">
+            <details key={pageId ?? "home"} className="relative lg:hidden">
               <summary aria-label="Menu" className={`flex h-10 w-10 cursor-pointer list-none items-center justify-center rounded-full transition [&::-webkit-details-marker]:hidden ${onDark ? "text-white/80 hover:text-white" : "text-muted hover:text-ink"}`}>
                 <Menu className="h-5 w-5" />
               </summary>
