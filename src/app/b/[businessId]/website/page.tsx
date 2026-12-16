@@ -435,6 +435,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                 publish={publishPreviewedDraft.bind(null, businessId)}
                 editBase={base}
                 hidden={!site.enabled}
+                shareUrl={previewUrl}
               />
             </>
           ) : tab === "search" ? (
