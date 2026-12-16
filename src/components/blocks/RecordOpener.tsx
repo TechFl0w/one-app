@@ -9,6 +9,7 @@ import { useSandbox } from "@/components/sandbox/SandboxProvider";
 import { RecordDialog, type RecordFormRequest } from "@/components/sandbox/RecordDialog";
 import { sandboxSchema } from "@/sandbox/schema";
 import { opensAsPage, recordPath } from "@/engine/recordPage";
+import { staffBookingStatus } from "@/engine/bookingFill";
 import { asFiles, filesSupported } from "@/components/sandbox/files";
 import { MediaGallery, MediaUploader } from "@/components/media/Media";
 
@@ -31,7 +32,11 @@ export function RecordOpenerProvider({ children }: { children: React.ReactNode }
   // A record opens its own page (everything about it in one place); small things open a pop-up.
   const opener: Opener = {
     go: (table, recordId) => (opensAsPage(blueprint, table) ? router.push(recordPath(sandbox.basePath, table, recordId)) : setRequest({ table, recordId })),
-    form: setRequest,
+    // A booking staff add is booked, not a request waiting for approval.
+    form: (r) => {
+      const booked = !r.recordId ? staffBookingStatus(blueprint, r.table) : undefined;
+      setRequest(booked ? { ...r, defaults: { ...booked, ...r.defaults } } : r);
+    },
   };
   return (
     <Ctx.Provider value={opener}>
