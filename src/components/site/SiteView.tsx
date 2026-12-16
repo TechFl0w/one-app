@@ -282,7 +282,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
   if (vars["--font-body"] && !vars["--font-heading"]) vars["--font-heading"] = vars["--font-body"];
   const fonts = themeFontsHref(bp.theme);
   return (
-    <div className="min-h-screen bg-ground text-ink" style={{ ...vars, ...(vars["--font-body"] ? { fontFamily: "var(--font-body)" } : {}) } as React.CSSProperties}>
+    <div className="site-plain min-h-screen bg-ground text-ink" style={{ ...vars, ...(vars["--font-body"] ? { fontFamily: "var(--font-body)" } : {}) } as React.CSSProperties}>
       {fonts && <link rel="stylesheet" href={fonts} />}
       {!bare && (
       <nav data-site-section="nav" className="sticky top-0 z-30 border-b border-line bg-ground/90 backdrop-blur">
