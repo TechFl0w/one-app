@@ -131,8 +131,13 @@ declare module "@one/kit" {
     /** The contact form works (sendContact). */
     contact: boolean;
   };
-  /** Website contact form: adds the visitor as a lead in the owner's app. Needs an email or phone. Resolves a thank-you text to show; throws with a message to show. */
-  export function sendContact(fields: { name?: string; email?: string; phone?: string; message?: string }): Promise<string>;
+  /**
+   * Website contact or quote form: adds the visitor as a lead in the owner's app and to their
+   * Enquiries inbox. Needs an email or phone. service is what they need, address where, and
+   * details any other answers ({ "Budget": "5000", "Start": "June" }). Resolves a thank-you text
+   * to show; throws with a message to show.
+   */
+  export function sendContact(fields: { name?: string; email?: string; phone?: string; message?: string; service?: string; address?: string; details?: Record<string, string | number | boolean> | string }): Promise<string>;
   /** Website: opens the booking page. */
   export function openBooking(): void;
   /**

@@ -45,7 +45,7 @@ export interface SiteData {
   images: string[];
   /** Online booking is on: links to "#book" (or openBooking()) open the booking page. */
   booking: boolean;
-  /** The contact form works: sendContact({ name, email, phone, message }) adds a lead. */
+  /** The contact form works: sendContact({ name, email, phone, message, service?, address?, details? }) adds a lead and an enquiry. */
   contact: boolean;
 }
 

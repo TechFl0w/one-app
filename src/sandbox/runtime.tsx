@@ -181,7 +181,7 @@ const NO_SITE: SiteData = { business: { name: "" }, services: [], team: [], hour
 /** Website sections: what the public site shows (services, team, hours, photos), live from the app. */
 const useSite = () => useContext(KitContext).site ?? NO_SITE;
 /** Website contact form: adds the visitor as a lead. Resolves the thank-you text; rejects with a message to show. */
-const sendContact = (fields: { name?: string; email?: string; phone?: string; message?: string }) => call<string>("site.contact", fields);
+const sendContact = (fields: { name?: string; email?: string; phone?: string; message?: string; service?: string; address?: string; details?: Record<string, string | number | boolean> | string }) => call<string>("site.contact", fields);
 /** Website: open the booking page. */
 const openBooking = () => void call("site.link", "#book", "Book");
 /** Website: count a moment on the page ("Quiz started", "Video played"); shows with the page's clicks. */

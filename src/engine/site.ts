@@ -3,6 +3,7 @@ import { SITE_FACT_IDS, type SiteFactId } from "./siteFacts";
 import { RESERVED_PAGE_SLUGS, type Blueprint, type Component, type Site, type SitePage, type SiteSection } from "@/schema/blueprint";
 import { partsFor } from "@/engine/siteLibrary";
 import { stockSetFor } from "@/engine/siteStock";
+import { ENQUIRY_TABLE } from "@/engine/enquiries";
 import type { SiteData } from "@/sandbox/protocol";
 
 /**
@@ -18,7 +19,9 @@ export function tagline(bp: Pick<Blueprint, "business" | "scheduling">): string 
 
 /** The table a contact form can add people to: leads first, else clients or customers. */
 export function contactTarget(bp: Blueprint): Site["contact"] {
-  const pick = bp.tables.find((t) => /lead|enquir|inquir/i.test(t.label)) ?? (bp.scheduling ? bp.tables.find((t) => t.id === bp.scheduling!.clients.table) : undefined) ?? bp.tables.find((t) => /client|customer/i.test(t.label));
+  // Never the Enquiries inbox itself: every message lands there anyway, next to this record.
+  const tables = bp.tables.filter((t) => t.id !== ENQUIRY_TABLE);
+  const pick = tables.find((t) => /lead|enquir|inquir/i.test(t.label)) ?? (bp.scheduling ? tables.find((t) => t.id === bp.scheduling!.clients.table) : undefined) ?? tables.find((t) => /client|customer/i.test(t.label));
   if (!pick) return undefined;
   const name = pick.fields.find((f) => f.id === pick.primaryField && f.type === "text") ?? pick.fields.find((f) => f.type === "text");
   if (!name) return undefined;

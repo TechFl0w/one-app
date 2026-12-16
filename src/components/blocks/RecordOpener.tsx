@@ -7,6 +7,7 @@ import { Needle } from "@/components/brand/SewingIcons";
 import { useEdit } from "@/components/edit/EditProvider";
 import { useSandbox } from "@/components/sandbox/SandboxProvider";
 import { RecordDialog, type RecordFormRequest } from "@/components/sandbox/RecordDialog";
+import type { SandboxRecord } from "@/sandbox/protocol";
 import { sandboxSchema } from "@/sandbox/schema";
 import { opensAsPage, recordPath } from "@/engine/recordPage";
 import { staffBookingStatus } from "@/engine/bookingFill";
@@ -22,13 +23,16 @@ import { editableDocument } from "@/engine/documentDraft";
 type Opener = { go: (table: string, recordId: string) => void; form: (r: RecordFormRequest) => void };
 const Ctx = createContext<Opener | null>(null);
 
+/** Open a record, or the add/edit form (its `after` runs once a record was saved). Null outside the app. */
+export const useRecordOpener = () => useContext(Ctx);
+
 export function RecordOpenerProvider({ children }: { children: React.ReactNode }) {
   const sandbox = useSandbox();
   const { blueprint } = useEdit();
   const router = useRouter();
   const [request, setRequest] = useState<RecordFormRequest | null>(null);
   // New quotes and invoices (and "Edit quote") open the editor with lines and totals.
-  const [docRequest, setDocRequest] = useState<DocumentEditorRequest | null>(null);
+  const [docRequest, setDocRequest] = useState<(DocumentEditorRequest & { after?: (saved: SandboxRecord) => void }) | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   // The page reloads its lists after a save; until the new row is on screen the toast says so.
   const [refreshing, startRefresh] = useTransition();
@@ -38,7 +42,7 @@ export function RecordOpenerProvider({ children }: { children: React.ReactNode }
     go: (table, recordId) => (opensAsPage(blueprint, table) ? router.push(recordPath(sandbox.basePath, table, recordId)) : setRequest({ table, recordId })),
     form: (r) => {
       const def = !r.fields ? editableDocument(blueprint, r.table) : undefined;
-      if (def && (!r.recordId || r.document)) return setDocRequest({ def, recordId: r.recordId, defaults: r.defaults });
+      if (def && (!r.recordId || r.document)) return setDocRequest({ def, recordId: r.recordId, defaults: r.defaults, after: r.after });
       // A booking staff add is booked, not a request waiting for approval.
       const booked = !r.recordId ? staffBookingStatus(blueprint, r.table) : undefined;
       setRequest(booked ? { ...r, defaults: { ...booked, ...r.defaults } } : r);
@@ -57,6 +61,7 @@ export function RecordOpenerProvider({ children }: { children: React.ReactNode }
         bridge={sandbox.bridge}
         onDone={(saved, deleted) => {
           const editing = !!request?.recordId;
+          if (saved) request?.after?.(saved);
           const onItsPage = deleted && request?.recordId && typeof window !== "undefined" && window.location.pathname.endsWith(`/r/${request.table}/${request.recordId}`);
           setRequest(null);
           if (saved || deleted) {
@@ -74,6 +79,7 @@ export function RecordOpenerProvider({ children }: { children: React.ReactNode }
         bridge={sandbox.bridge}
         onDone={(saved, created) => {
           const def = docRequest?.def;
+          if (saved) docRequest?.after?.(saved);
           setDocRequest(null);
           if (!saved || !def) return;
           toastFor(created ? `${def.label} saved as a draft` : "Saved");
