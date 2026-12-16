@@ -360,7 +360,7 @@ export function SiteLiveEditor({ bp, site, catalog, photos: saved, bookHref, cur
           icons={picking.kind === "card" && target.type === "features"}
           many={picking.kind === "gallery"}
           hint={item ? `${item.title} ${item.text} ${bp.business.name}` : bp.business.name}
-          current={{ icon: item && "icon" in item ? item.icon : undefined, image: item?.image?.path ?? ("image" in target && picking.kind === "photo" ? target.image?.path : undefined) }}
+          current={{ icon: item && "icon" in item && typeof item.icon === "string" ? item.icon : undefined, image: item?.image?.path ?? ("image" in target && picking.kind === "photo" ? target.image?.path : undefined) }}
           used={usedPhotos}
           upload={upload}
           onIcon={(name) => { editor.op(target.id, { op: "media", index: picking.item ?? 0, media: { icon: name } }); setPicking(null); }}
