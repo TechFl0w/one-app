@@ -152,9 +152,14 @@ export async function sendDocument(supabase: SupabaseClient, businessId: string,
   const [rec] = await store.getMany(tableId, [recordId]);
   const view = await loadDocument(bp, def, rec, store, todayIn(bp));
   if (!view.lines.length) throw new Error(`Add at least one line before sending the ${def.label.toLowerCase()}.`);
-  if (def.sent && !view.sent) await updateRecord(supabase, businessId, tableId, recordId, { [def.sent]: todayIn(bp) }, { confirmed: true });
+  const markSent = async () => {
+    if (def.sent && !view.sent) await updateRecord(supabase, businessId, tableId, recordId, { [def.sent]: todayIn(bp) }, { confirmed: true });
+  };
   const link = documentUrl(token, opts.base);
-  if (!view.customer.email) return { link, emailed: false, reason: "The customer has no email address — share the link another way." };
+  if (!view.customer.email) {
+    await markSent(); // the owner shares the link another way
+    return { link, emailed: false, reason: "The customer has no email address — share the link another way." };
+  }
   const settings = await ensureEmailSettings(admin, businessId, bp.business.name);
   const mail = documentEmail(bp, def, view, link);
   const r = await sendEmail(admin, settings, {
@@ -163,7 +168,9 @@ export async function sendDocument(supabase: SupabaseClient, businessId: string,
     text: mail.text,
     key: `doc:${def.id}:${recordId}:${new Date().toISOString().slice(0, 16)}`,
   });
-  return r.sent ? { link, emailed: true } : { link, emailed: false, reason: r.reason };
+  if (!r.sent) return { link, emailed: false, reason: r.reason }; // not marked sent: nothing reached the client
+  await markSent();
+  return { link, emailed: true };
 }
 
 /** An invoice made from an accepted quote: the full amount (less earlier invoices) or a deposit. */
