@@ -449,9 +449,9 @@ export function stepsSection(set: StockSet, kind: Kind, cta: Cta): SiteSection {
   return { id: "sec_steps", type: "features", title: "How it works", numbered: true, items: [firstStep(cta, kind), ...set.steps.map((x) => ({ ...x }))] };
 }
 
-/** Stock photos of the field, until the owner adds their own. */
-export function stockGallery(set: StockSet, kind: Kind): SiteSection {
-  return { id: "sec_gallery", type: "gallery", title: kind === "creator" && set.galleryTitle === "Our work" ? "My work" : set.galleryTitle, images: set.gallery.map(stockImage) };
+/** Photos of the field (the owner's own when given, else stock ones until they add some). */
+export function stockGallery(set: StockSet, kind: Kind, own?: { path: string; name: string }[]): SiteSection {
+  return { id: "sec_gallery", type: "gallery", title: kind === "creator" && set.galleryTitle === "Our work" ? "My work" : set.galleryTitle, images: own ?? set.gallery.map(stockImage) };
 }
 
 /** A closing band with one big button (book, get in touch or call). */

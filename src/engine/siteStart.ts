@@ -108,7 +108,7 @@ export function partSection(bp: Blueprint, kind: SiteKind, part: SitePart, o: { 
     case "steps":
       return stepsSection(set, kind, o.cta);
     case "photos":
-      return o.photos?.length ? { ...stockGallery(set, kind), images: o.photos.slice(0, 12) } : stockGallery(set, kind);
+      return stockGallery(set, kind, o.photos?.length ? o.photos.slice(0, 12) : undefined);
     case "cta":
       return ctaSection(set, kind, o.cta);
     default:
