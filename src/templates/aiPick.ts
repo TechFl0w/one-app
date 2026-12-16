@@ -3,7 +3,7 @@ import { resolve, type Answers, type Question } from "./types";
 
 /**
  * Onboarding's open question read by a model instead of keywords: which template fits the owner's
- * own words (or none: then the assistant builds from scratch), the answers those words already
+ * own words (always the closest one: the plan is shaped to them afterwards), the answers those words already
  * give, and the business's name if they said it. Everything the model returns is checked against
  * the templates, so a wrong id or option is dropped, never used.
  */
@@ -20,7 +20,7 @@ export const PICK_SCHEMA = {
   additionalProperties: false,
   required: ["templateId", "answers", "name"],
   properties: {
-    templateId: { type: "string", description: "A template id from the list, or \"none\" when none fits well." },
+    templateId: { type: "string", enum: TEMPLATES.filter((t) => t.id !== "blank").map((t) => t.id), description: "The closest template id from the list." },
     answers: {
       type: "array",
       description: "Only questions the owner's words clearly answer.",
@@ -55,7 +55,8 @@ Ready-made apps:
 ${list}
 
 Rules:
-- Pick the app that fits what they actually do and asked for. If none fits well, answer "none": an assistant then builds an app from their description. A wrong app is worse than "none".
+- Always pick the closest app, even when it isn't a perfect fit: the next step renames its pages and fields to suit their business, and they can change anything after. (Drop-off repairs are like a workshop; cleaning and other on-site services are like a trade; classes, sessions and shoots are booked like appointments.)
+- A salon or studio that books its own clients and also rents out chairs or rooms: appointments, with extras chair_rent. Pick chair_rental only when renting out chairs or booths is the whole business.
 - answers: only questions their words clearly answer, with option ids exactly as listed. For lists, use the names they wrote (e.g. their projects, team members, products), without notes in brackets.
 - name: the business's name only if they wrote it.`;
 }
@@ -64,7 +65,7 @@ Rules:
 export function cleanPick(raw: unknown): Pick | null {
   const r = raw as { templateId?: unknown; answers?: unknown; name?: unknown } | null;
   if (!r || typeof r.templateId !== "string") return null;
-  if (r.templateId === "none") return { templateId: "blank", answers: {} };
+  // An empty plan is never shown: anything but a real template falls back to the keyword guess.
   const t = TEMPLATES.find((x) => x.id === r.templateId && x.id !== "blank");
   if (!t) return null;
   const answers: Answers = {};

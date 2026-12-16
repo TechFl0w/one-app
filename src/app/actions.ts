@@ -6,13 +6,14 @@ import { createBusiness } from "@/server/blueprints";
 import { createRecord } from "@/server/records";
 import { templateById, withHiddenPages, type Answers } from "@/templates";
 import { resolveSeed } from "@/templates/types";
+import { applyTailoring, cleanTailoring } from "@/templates/tailor";
 import { withLearnings } from "@/server/control";
 
 /**
  * Onboarding "Build it": builds the template on the server from the answers, then seeds it.
  * "Something else" (blank) starts empty and the assistant builds it from the owner's own words.
  */
-export async function buildBusiness(input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[] }): Promise<{ error?: string }> {
+export async function buildBusiness(input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: unknown }): Promise<{ error?: string }> {
   const name = input.name.trim();
   if (!name || name.length > 80) return { error: "Give your business a name (up to 80 characters)." };
   const template = templateById(input.templateId);
@@ -31,8 +32,12 @@ export async function buildBusiness(input: { templateId: string; name: string; t
   let next: string;
   try {
     const made = template.build({ name, timezone }, input.answers ?? {});
-    // Pages the owner took off the menu on the preview.
-    const built = { ...made, blueprint: withHiddenPages(made.blueprint, Array.isArray(input.hidePages) ? input.hidePages.slice(0, 50) : []) };
+    // Pages the owner took off the menu on the preview, and the names and fields the assistant
+    // shaped for this business there (each checked again; anything that doesn't hold up is left out).
+    const hidden = withHiddenPages(made.blueprint, Array.isArray(input.hidePages) ? input.hidePages.slice(0, 50) : []);
+    const shaped = applyTailoring(hidden, cleanTailoring(input.tailoring, template.id), template.id);
+    const fields = new Map(shaped.tables.map((t) => [t.id, new Set(t.fields.map((f) => f.id))]));
+    const built = { blueprint: shaped, seed: made.seed.map((s) => ({ ...s, data: Object.fromEntries(Object.entries(s.data).filter(([k]) => fields.get(s.table)?.has(k))) })) };
     // Starts with what owners of this kind of business were found to add (control center approvals).
     const learned = await withLearnings(built.blueprint);
     // The first two days are "setting up": the owner (and their assistant) can reshape the app
