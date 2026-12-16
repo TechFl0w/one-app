@@ -78,7 +78,7 @@ export function PreviewLinks({ which, slug, pages, children }: { which: "draft" 
  * Website › Preview: the whole website as visitors will see it, page by page, at desktop or phone
  * width, from the draft or as it is live; with a draft, Publish puts it live from here.
  */
-export function SitePreview({ businessId, pages, initialPage, hasDraft, changed, publish, editBase }: {
+export function SitePreview({ businessId, pages, initialPage, hasDraft, changed, publish, editBase, hidden = false }: {
   businessId: string;
   pages: { id: string; name: string }[];
   initialPage: string;
@@ -88,6 +88,8 @@ export function SitePreview({ businessId, pages, initialPage, hasDraft, changed,
   publish: () => Promise<Result>;
   /** Website › Pages (?page= picks the page). */
   editBase: string;
+  /** The website isn't published, so visitors see nothing yet. */
+  hidden?: boolean;
 }) {
   const [page, setPage] = useState(pages.some((p) => p.id === initialPage) ? initialPage : "");
   const [which, setWhich] = useState<"draft" | "live">(hasDraft ? "draft" : "live");
@@ -145,7 +147,9 @@ export function SitePreview({ businessId, pages, initialPage, hasDraft, changed,
           ? changed
             ? "This is the website with your changes, as visitors will see it once you publish. Click around to look at every page."
             : "Your draft doesn’t change anything yet. Edit a page, then come back here to look it over."
-          : "This is what visitors see today."}
+          : hidden
+            ? "This is your website as visitors will see it once you publish."
+            : "This is what visitors see today."}
       </p>
       <div className={`overflow-hidden ${device === "phone" ? "mx-auto w-[390px] max-w-full rounded-[28px] border-[10px] border-ink/80 shadow-lg" : "rounded-lg border border-line"}`}>
         <div className="relative">

@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
 import { CopyButton } from "@/components/booking/ShareBookingLink";
-import { ChevronDown, ExternalLink, Plus } from "lucide-react";
+import { ChevronDown, ExternalLink, Eye, Plus } from "lucide-react";
 import Link from "next/link";
 import { sectionCode, siteCode, siteCurrency, siteData, sitePhotoPaths } from "@/engine/site";
 import { libraryParts, partUsage, sitePlaces } from "@/engine/siteLibrary";
@@ -220,9 +220,16 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
             {draft && <span className="inline-flex items-center rounded-md bg-sand px-2 py-0.5 text-xs font-medium text-ink">Draft open</span>}
           </div>
           {site && liveUrl ? (
-            <a className="mt-1 block truncate text-sm text-muted underline decoration-line underline-offset-2 hover:text-ink" href={liveUrl} target="_blank" rel="noopener noreferrer">
-              {liveUrl.replace(/^https?:\/\//, "")}
-            </a>
+            site.enabled ? (
+              <a className="mt-1 block truncate text-sm text-muted underline decoration-line underline-offset-2 hover:text-ink" href={liveUrl} target="_blank" rel="noopener noreferrer">
+                {liveUrl.replace(/^https?:\/\//, "")}
+              </a>
+            ) : (
+              // Hidden: the public address shows visitors nothing yet, so it isn't a link.
+              <p className="mt-1 truncate text-sm text-muted">
+                {liveUrl.replace(/^https?:\/\//, "")} <span className="text-faint">· opens once you publish</span>
+              </p>
+            )
           ) : (
             <p className="mt-1 max-w-2xl text-sm text-muted">Your website, made from your app. Change a price or your hours in the app and the site changes with it.</p>
           )}
@@ -230,7 +237,12 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
         {page && site && liveUrl && (
           <form action={save} className="flex flex-wrap items-center gap-2">
             <CopyButton key={liveUrl} text={liveUrl} label="Copy link" />
-            <a className="btn-ghost px-3 py-2" href={liveUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" /> Open</a>
+            {site.enabled ? (
+              <a className="btn-ghost px-3 py-2" href={liveUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" /> Open</a>
+            ) : (
+              // A hidden site isn't public yet: show the owner the preview instead of a page visitors can't see.
+              <Link className="btn-ghost px-3 py-2" href={`${base}?view=preview${editing ? `&page=${editing.id}` : ""}`} title="Your website is hidden. Publish it to open it at its public address."><Eye className="h-4 w-4" /> Preview</Link>
+            )}
             {site.enabled ? (
               <button className="btn-ghost px-3 py-2" name="intent" value="unpublish" title="Hides the whole website, landing pages too, until you publish it again">Hide</button>
             ) : (
@@ -398,7 +410,11 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
             <>
               {!draft && (
                 <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line px-4 py-2.5">
-                  <p className="min-w-0 flex-1 text-[13px] text-muted">There are no unpublished changes. Start a draft to change the website privately, then preview it here and publish when you’re happy.</p>
+                  <p className="min-w-0 flex-1 text-[13px] text-muted">
+                    {site.enabled
+                      ? "There are no unpublished changes. Start a draft to change the website privately, then preview it here and publish when you’re happy."
+                      : "Your website is hidden, so only you can see it here. Publish it when you’re happy and it opens at its public address."}
+                  </p>
                   <DraftAction label="Start a draft" primary action={startSiteDraft.bind(null, businessId)} />
                 </div>
               )}
@@ -411,6 +427,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                 changed={!!draft && (checkPages.some((p) => p.status !== "same") || draftOtherChanges(blueprint).length > 0)}
                 publish={publishPreviewedDraft.bind(null, businessId)}
                 editBase={base}
+                hidden={!site.enabled}
               />
             </>
           ) : tab === "search" ? (
