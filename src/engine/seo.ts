@@ -250,7 +250,7 @@ export function checkSite(
   const f: Finding[] = [];
   const b = bp.business;
   const site = bp.site;
-  if (!site) return { score: 0, findings: [{ level: "problem", title: "No website yet", detail: "There's nothing for Google to find. I can make the website from your setup in a minute.", assistantCanFix: true }] };
+  if (!site) return { score: 0, findings: [{ level: "problem", title: "No website yet", detail: "There's nothing for Google to find. The assistant can make the website from your setup in a minute.", assistantCanFix: true }] };
   if (!site.enabled) f.push({ level: "problem", title: "The website is switched off", detail: "Google can't list a site that's off. Publish it from the Website page.", assistantCanFix: false });
 
   const city = addressCity(b.address);
@@ -280,7 +280,7 @@ export function checkSite(
 
   const sections = [...site.sections, ...(site.pages ?? []).flatMap((p) => p.sections)];
   const hasHours = !!bp.scheduling?.hours && Object.keys(bp.scheduling.hours).length > 0;
-  if (!hasHours) f.push({ level: "improve", title: "No opening hours Google can read", detail: "Hours show in Google results and maps. Set your hours in the app (Settings › Bookings), or keep them up to date on your Google Business Profile at least.", assistantCanFix: false });
+  if (!hasHours) f.push({ level: "improve", title: "No opening hours Google can read", detail: "Hours show in Google results and maps. Set your hours in the app (Settings › Online booking), or keep them up to date on your Google Business Profile at least.", assistantCanFix: false });
   else f.push({ level: "good", title: "Opening hours", detail: "Google reads them from the site." });
 
   if (!b.logo) f.push({ level: "improve", title: "No logo", detail: "The logo shows in search results and link previews. Send it to the assistant in the chat and it goes on the website.", assistantCanFix: false });
@@ -292,11 +292,11 @@ export function checkSite(
   if (!custom && n < 150 && !(ctx.services && ctx.services >= 5)) {
     f.push({ level: "improve", title: "Little text for Google to read", detail: `The website has about ${n} words of its own. Google ranks pages that explain what you do: add an About section with your services, the brands or treatments you offer, who you help and the area you serve (200 to 400 words).`, assistantCanFix: true });
   }
-  if (!sections.some((s) => s.type === "reviews")) f.push({ level: "improve", title: "No reviews on the website", detail: "Quotes from happy customers help people choose you. I can add a reviews section with quotes you paste in.", assistantCanFix: true });
-  if (!sections.some((s) => s.type === "gallery" || (s.type === "custom" && (s.images?.length ?? 0) > 0))) f.push({ level: "improve", title: "No photo gallery", detail: "Real photos of the shop, team and work help people and Google trust the business. Upload a few and I can add a gallery.", assistantCanFix: true });
+  if (!sections.some((s) => s.type === "reviews")) f.push({ level: "improve", title: "No reviews on the website", detail: "Quotes from happy customers help people choose you. The assistant can add a reviews section with quotes you paste in.", assistantCanFix: true });
+  if (!sections.some((s) => s.type === "gallery" || (s.type === "custom" && (s.images?.length ?? 0) > 0))) f.push({ level: "improve", title: "No photo gallery", detail: "Real photos of the shop, team and work help people and Google trust the business. Send a few to the assistant and it can add a gallery.", assistantCanFix: true });
 
-  if (!b.reviewUrl) f.push({ level: "improve", title: "No Google review link", detail: "Reviews are one of the biggest reasons a business shows up in Google Maps. Add your Google review link (Settings › Business) so review requests send customers straight there.", assistantCanFix: false });
-  if (!b.listings?.google) f.push({ level: "improve", title: "Website and booking link not confirmed on Google", detail: "Put the website link and the booking link on your Google Business Profile, then tick it off under Settings › Integrations.", assistantCanFix: false });
+  if (!b.reviewUrl) f.push({ level: "improve", title: "No Google review link", detail: "Reviews are one of the biggest reasons a business shows up in Google Maps. Add your Google review link under Settings › Integrations › Google Business Profile so review requests send customers straight there.", assistantCanFix: false });
+  if (!b.listings?.google) f.push({ level: "improve", title: "Website and booking link not confirmed on Google", detail: "Put the website link and the booking link on your Google Business Profile, then tick it off under Settings › Integrations › Google Business Profile.", assistantCanFix: false });
   if (!ctx.customDomain) f.push({ level: "improve", title: "No own domain yet", detail: "On your own domain (yourbusiness.com) every link and mention builds up your own name, and you keep it if you ever move. Connect one under Website › Settings › Domain.", assistantCanFix: false });
   else f.push({ level: "good", title: "Own domain", detail: "The website is on the business's own domain." });
 
@@ -501,7 +501,7 @@ export function googleProfileGuide(bp: Pick<Blueprint, "business" | "scheduling"
       "Hours, plus holiday hours before each holiday.",
       "Services or products with short descriptions and prices, and the business description (750 characters) naming the main services and the area served.",
       "Photos: logo, cover, storefront outside and inside, team and work; add a few new ones every month.",
-      "Reviews: ask every happy customer (the review link goes in Settings › Business, so review requests use it) and reply to every review, good or bad, within a few days.",
+      "Reviews: ask every happy customer (the review link goes in Settings › Integrations › Google Business Profile, so review requests use it) and reply to every review, good or bad, within a few days.",
       "Posts: an offer, news or event every week or two; they show on the profile.",
       "To let someone manage it for you: Business Profile › Menu › Business Profile settings › Managers › Add, with their email (Manager, not Owner).",
     ],

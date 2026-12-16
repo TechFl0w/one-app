@@ -13,9 +13,12 @@ export function SearchPanel({ businessId, blueprint: bp, home, ownDomain }: { bu
   const report = checkSite(bp, { customDomain: ownDomain, starterDescription: `${bp.business.name}: ${tagline(bp)}`.slice(0, 200) });
   const website = home && /^https:\/\//.test(home) ? home : undefined;
   const guide = googleProfileGuide(bp, { website });
+  // Only name what the site's structured data actually carries, so this line never contradicts a finding below.
+  const facts = ["your business type", bp.business.address && "address", bp.business.phone && "phone", bp.scheduling?.hours && Object.keys(bp.scheduling.hours).length > 0 && "opening hours", "services"].filter(Boolean) as string[];
+  const told = facts.length > 1 ? `${facts.slice(0, -1).join(", ")} and ${facts[facts.length - 1]}` : facts[0];
   return (
     <div className="max-w-3xl space-y-5">
-      <p className="text-sm text-muted">How well your website can be found on Google, and what to fix first. Your site already has a sitemap and tells Google your business type, address, phone, hours and services.</p>
+      <p className="text-sm text-muted">How well your website can be found on Google, and what to fix first. Your site already has a sitemap and tells Google {told}.</p>
 
       <section className="card p-5">
         <SeoScore score={report.score} label="your website’s setup" />
