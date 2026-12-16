@@ -155,8 +155,14 @@ Connect already lets businesses take payments; what's missing is our own billing
   the plans. **Connect AI apps** (`one_ai_apps_monthly`) turns on the MCP server for a plan that doesn't
   include it (Starter); Pro and the trial include it. Without it the MCP endpoint answers 403 and new
   tokens can't be made. Owners pick it at Checkout or add/remove it in Settings › Billing (prorated).
-- `scripts/stripe-catalog.mjs` creates the products and monthly prices with their lookup keys (test mode by
-  default; refuses a live key without `--live`).
+- **Control center › Pricing** sets the plan and add-on prices from the app: it creates the products and
+  monthly prices (CAD) in Stripe, and a change makes a new price, moves the lookup key to it (new checkouts
+  use it at once) and archives the old one. Current subscribers stay on their price unless that change's
+  "move current subscribers" box is ticked (new price from their next bill, no charge now). It also keeps
+  Tailor Waves' own billing portal settings (card, invoices, cancel at period end, Starter ↔ Pro) on the
+  current prices. Test keys always; a live key only with `ONE_PRICING_LIVE=on`.
+- `scripts/stripe-catalog.mjs` does the same from a terminal (test mode by default; refuses a live key
+  without `--live`).
 - **Decisions needed:** plan names, prices, limits (people, AI per month, which features), trial length,
   `PLATFORM_FEE_PERCENT`. **Not built yet:** seat limits apply once team invites exist (`assertSeatFree` is
   ready); one trial per owner (today each new business gets its own trial).

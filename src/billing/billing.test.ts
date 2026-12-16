@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aiAllowance } from "./allowance";
+import { CATALOG, catalogItem, parseAmount, priceChange, pricingWritable } from "./catalog";
 import { entitlementsFor, type SubscriptionRow } from "./entitlements";
 import { addonForLookupKey, billingEnabled, cleanAddons, planForLookupKey, PLANS } from "./plans";
 
@@ -83,5 +84,39 @@ describe("AI allowance", () => {
 
   it("never goes below zero", () => {
     expect(aiAllowance({ usage: [u("2026-11-05T00:00:00Z", 50), u("2026-12-02T00:00:00Z", 9)], credits: 10, monthly: 5, legacyFree: 5, now })).toEqual({ total: 5, used: 9, left: 0 });
+  });
+});
+
+describe("price catalog", () => {
+
+  it("lists every plan and add-on by its lookup key, with a starting price", () => {
+    expect(CATALOG.map((i) => i.lookupKey)).toEqual(["one_starter_monthly", "one_pro_monthly", "one_ai_apps_monthly"]);
+    expect(CATALOG.map((i) => i.defaultCents)).toEqual([4900, 9900, 1900]);
+    expect(catalogItem("one_pro_monthly")?.kind).toBe("plan");
+    expect(catalogItem("something_else")).toBeNull();
+  });
+
+  it("reads amounts the way people type them", () => {
+    expect(parseAmount("49")).toBe(4900);
+    expect(parseAmount("$59.5")).toBe(5950);
+    expect(parseAmount("1,049.00")).toBe(104900);
+    expect(parseAmount("0.50")).toBeNull();
+    expect(parseAmount("-5")).toBeNull();
+    expect(parseAmount("49.999")).toBeNull();
+    expect(parseAmount("abc")).toBeNull();
+  });
+
+  it("knows when a price changes", () => {
+    expect(priceChange(null, 4900)).toBe("new");
+    expect(priceChange({ cents: 4900, currency: "cad", interval: "month" }, 4900)).toBe("same");
+    expect(priceChange({ cents: 4900, currency: "cad", interval: "month" }, 5900)).toBe("change");
+    expect(priceChange({ cents: 4900, currency: "usd", interval: "month" }, 4900)).toBe("change");
+  });
+
+  it("only lets live prices change when switched on", () => {
+    expect(pricingWritable({})).toBe(false);
+    expect(pricingWritable({ STRIPE_SECRET_KEY: "sk_test_x" })).toBe(true);
+    expect(pricingWritable({ STRIPE_SECRET_KEY: "sk_live_x" })).toBe(false);
+    expect(pricingWritable({ STRIPE_SECRET_KEY: "sk_live_x", ONE_PRICING_LIVE: "on" })).toBe(true);
   });
 });

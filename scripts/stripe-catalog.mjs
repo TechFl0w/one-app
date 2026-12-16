@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 /**
+ * The usual way to set prices is in the app: Control center › Pricing (src/server/stripeCatalog.ts).
+ * This script does the same from a terminal.
+ *
  * Sets up Tailor Waves' plans and add-ons in Stripe: one product each, with a monthly price that
  * carries the lookup key the app looks for (src/billing/plans.ts). Safe to run again: a price that
  * already matches is left alone; a changed amount gets a new price and the lookup key moves to it
