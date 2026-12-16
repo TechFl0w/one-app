@@ -31,8 +31,8 @@ history to the Clerk id. `records.created_by/updated_by` keep the old id (attrib
 3. Supabase → Authentication → Sign In / Providers → **Third-party auth** → add Clerk with that domain.
 4. Apply `supabase/migrations/20261211000000_clerk_auth.sql`.
 5. Vercel env (production and preview): `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`.
-6. AI apps: Clerk → Configure → **OAuth applications** → turn on **dynamic client registration**
-   (Claude.ai and ChatGPT register themselves). The MCP server's discovery document names Clerk as the
+6. AI apps, in **each** Clerk instance (development for staging and previews, production for live): Configure → **OAuth applications** → turn on **client ID metadata documents** (how ChatGPT and Claude register themselves; dynamic client registration is Clerk's older, deprecated way). Then run **Test the connection** on Connect AI apps on that copy. Sign-in details for Muse are made per instance, so details made on staging never work on live.
+   The MCP server's discovery document names Clerk as the
    authorization server (`/.well-known/oauth-protected-resource/api/mcp/<business>`), and
    `src/server/mcpHttp.ts` verifies Clerk OAuth access tokens. Personal access tokens are unchanged.
 7. Supabase Auth's own OAuth server (used before) can be switched off.

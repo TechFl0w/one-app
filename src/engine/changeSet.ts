@@ -545,6 +545,12 @@ function applyOp(bp: Blueprint, op: Operation): Operation[] {
       if (!pages.length) delete bp.site!.pages;
       return [{ op: "putSitePage", page }];
     }
+    case "setDocumentStyle": {
+      const old = bp.documentStyle ?? null;
+      if (op.style) bp.documentStyle = structuredClone(op.style);
+      else delete bp.documentStyle;
+      return [{ op: "setDocumentStyle", style: old }];
+    }
     case "setTheme": {
       const old = bp.theme ?? null;
       if (op.theme) bp.theme = structuredClone(op.theme);
@@ -700,6 +706,8 @@ function describe(bp: Blueprint, op: Operation): string {
       return `Remove landing page ${q(bp.site?.pages?.find((x) => x.id === op.pageId)?.title ?? op.pageId)}`;
     case "setTheme":
       return op.theme ? "Change the look (colours, fonts, shape)" : "Go back to the standard look";
+    case "setDocumentStyle":
+      return op.style ? "Change how quotes and invoices look" : "Go back to the standard quote and invoice look";
     case "putFunction": {
       const verb = (bp.functions ?? []).some((f) => f.id === op.fn.id) ? "Update" : "Add";
       return `${verb} background task ${q(op.fn.label)}${op.fn.hosts.length ? ` (connects to ${op.fn.hosts.join(", ")})` : ""}${op.fn.webhook ? ", other services can start it" : ""}`;

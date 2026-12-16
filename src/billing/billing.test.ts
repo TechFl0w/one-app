@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { aiAllowance } from "./allowance";
+import { CATALOG, catalogItem, parseAmount, priceChange, pricingWritable } from "./catalog";
 import { entitlementsFor, type SubscriptionRow } from "./entitlements";
-import { billingEnabled, planForLookupKey, PLANS } from "./plans";
+import { addonForLookupKey, billingEnabled, cleanAddons, planForLookupKey, PLANS } from "./plans";
 
 const now = new Date("2026-12-09T12:00:00Z");
 const row = (r: Partial<SubscriptionRow>): SubscriptionRow => ({ status: "trial", plan: null, trial_end: null, current_period_end: null, cancel_at_period_end: false, ...r });
@@ -38,6 +39,17 @@ describe("entitlements", () => {
     expect(entitlementsFor(row({ status: "incomplete" }), on).readOnly).toBe(true);
   });
 
+  it("AI apps: off without billing limits nobody, on in the trial and Pro, an add-on on Starter", () => {
+    expect(entitlementsFor(row({ status: "canceled" }), { enabled: false, now }).aiApps).toBe(true);
+    expect(entitlementsFor(null, on).aiApps).toBe(true);
+    expect(entitlementsFor(row({ status: "active", plan: "pro" }), on).aiApps).toBe(true);
+    expect(entitlementsFor(row({ status: "active", plan: "starter" }), on)).toMatchObject({ aiApps: false, addons: [] });
+    expect(entitlementsFor(row({ status: "active", plan: "starter", addons: ["ai_apps", "nope"] }), on)).toMatchObject({ aiApps: true, addons: ["ai_apps"] });
+    expect(entitlementsFor(row({ status: "past_due", plan: "starter", addons: ["ai_apps"] }), on).aiApps).toBe(true);
+    // The add-on doesn't change the plan's other limits.
+    expect(entitlementsFor(row({ status: "active", plan: "starter", addons: ["ai_apps"] }), on)).toMatchObject({ seats: PLANS.starter.seats, whatsapp: false });
+  });
+
   it("treats an unknown plan id as the smallest plan", () => {
     expect(entitlementsFor(row({ status: "active", plan: "gold" }), on)).toMatchObject({ plan: "starter", seats: PLANS.starter.seats });
   });
@@ -47,6 +59,10 @@ describe("plans", () => {
   it("finds plans by Stripe lookup key and needs both the switch and Stripe", () => {
     expect(planForLookupKey("one_pro_monthly")).toBe("pro");
     expect(planForLookupKey("other")).toBeNull();
+    expect(addonForLookupKey("one_ai_apps_monthly")).toBe("ai_apps");
+    expect(addonForLookupKey("one_pro_monthly")).toBeNull();
+    expect(cleanAddons(["ai_apps", "ai_apps", 3, null])).toEqual(["ai_apps"]);
+    expect(cleanAddons(null)).toEqual([]);
     expect(billingEnabled({ ONE_BILLING: "on", STRIPE_SECRET_KEY: "sk_test_x" })).toBe(true);
     expect(billingEnabled({ ONE_BILLING: "on" })).toBe(false);
     expect(billingEnabled({ STRIPE_SECRET_KEY: "sk_test_x" })).toBe(false);
@@ -68,5 +84,39 @@ describe("AI allowance", () => {
 
   it("never goes below zero", () => {
     expect(aiAllowance({ usage: [u("2026-11-05T00:00:00Z", 50), u("2026-12-02T00:00:00Z", 9)], credits: 10, monthly: 5, legacyFree: 5, now })).toEqual({ total: 5, used: 9, left: 0 });
+  });
+});
+
+describe("price catalog", () => {
+
+  it("lists every plan and add-on by its lookup key, with a starting price", () => {
+    expect(CATALOG.map((i) => i.lookupKey)).toEqual(["one_starter_monthly", "one_pro_monthly", "one_ai_apps_monthly"]);
+    expect(CATALOG.map((i) => i.defaultCents)).toEqual([4900, 9900, 1900]);
+    expect(catalogItem("one_pro_monthly")?.kind).toBe("plan");
+    expect(catalogItem("something_else")).toBeNull();
+  });
+
+  it("reads amounts the way people type them", () => {
+    expect(parseAmount("49")).toBe(4900);
+    expect(parseAmount("$59.5")).toBe(5950);
+    expect(parseAmount("1,049.00")).toBe(104900);
+    expect(parseAmount("0.50")).toBeNull();
+    expect(parseAmount("-5")).toBeNull();
+    expect(parseAmount("49.999")).toBeNull();
+    expect(parseAmount("abc")).toBeNull();
+  });
+
+  it("knows when a price changes", () => {
+    expect(priceChange(null, 4900)).toBe("new");
+    expect(priceChange({ cents: 4900, currency: "cad", interval: "month" }, 4900)).toBe("same");
+    expect(priceChange({ cents: 4900, currency: "cad", interval: "month" }, 5900)).toBe("change");
+    expect(priceChange({ cents: 4900, currency: "usd", interval: "month" }, 4900)).toBe("change");
+  });
+
+  it("only lets live prices change when switched on", () => {
+    expect(pricingWritable({})).toBe(false);
+    expect(pricingWritable({ STRIPE_SECRET_KEY: "sk_test_x" })).toBe(true);
+    expect(pricingWritable({ STRIPE_SECRET_KEY: "sk_live_x" })).toBe(false);
+    expect(pricingWritable({ STRIPE_SECRET_KEY: "sk_live_x", ONE_PRICING_LIVE: "on" })).toBe(true);
   });
 });

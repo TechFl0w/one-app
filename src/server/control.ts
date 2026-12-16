@@ -5,6 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { Blueprint, type Field } from "@/schema/blueprint";
 import { insightsFrom, learnedAdvice, withLearnedFields, type HistoryEntry, type Insight } from "@/engine/learning";
 import { getClaims, verifiedEmail } from "@/lib/auth";
+import { monthRange, spendByBusiness, spendByModel, type SpendRow } from "@/billing/aiSpend";
+import { creditPrice } from "./aiCredit";
 
 /**
  * The control center: Tailor Waves' own people see every app their users built (setup only — never
@@ -199,4 +201,81 @@ export async function loadIntegrity(businessId?: string) {
   const rows = overview.map((o) => ({ ...o, name: name.get(o.businessId) ?? o.businessId }));
   const findings = businessId && rows.some((r) => r.businessId === businessId) ? await integrityFindings(admin, businessId) : [];
   return { rows, unchecked: Math.max(0, name.size - rows.length), findings };
+}
+
+/**
+ * The control center's AI spend for a month: every business's cost (owner and customer turns
+ * apart), the model mix, AI credit bought and granted, and the public demo and template pick.
+ */
+export async function loadPlatformAiSpend(month?: unknown) {
+  await requirePlatformAdmin();
+  const range = monthRange(month);
+  const admin = createAdminClient();
+  const since = range.start.toISOString();
+  const until = range.end.toISOString();
+  const [spend, credits, publicUse] = await Promise.all([
+    admin.rpc("platform_ai_spend", { p_since: since, p_until: until }),
+    admin.from("ai_credits").select("business_id, amount_usd, stripe_session_id").gte("created_at", since).lt("created_at", until).limit(20000),
+    admin.from("public_ai_usage").select("kind, cost_usd, calls").gte("day", since.slice(0, 10)).lt("day", until.slice(0, 10)).limit(50000),
+  ]);
+  if (spend.error) throw new Error(`Couldn’t read AI spend: ${spend.error.message}`);
+  const rows = (spend.data ?? []) as SpendRow[];
+  const businesses = spendByBusiness(rows);
+
+  const bought = new Map<string, number>();
+  const granted = new Map<string, number>();
+  for (const c of credits.data ?? []) {
+    const into = c.stripe_session_id ? bought : granted;
+    into.set(c.business_id, (into.get(c.business_id) ?? 0) + Number(c.amount_usd ?? 0));
+  }
+  const ids = [...new Set([...businesses.map((b) => b.businessId), ...bought.keys(), ...granted.keys()])];
+  const { data: names } = ids.length ? await admin.from("businesses").select("id, name").in("id", ids) : { data: [] };
+  const nameOf = new Map<string, string>((names ?? []).map((b) => [String(b.id), String(b.name)] as const));
+
+  const pub = { demo: { cost: 0, calls: 0 }, pick: { cost: 0, calls: 0 } };
+  for (const p of publicUse.data ?? []) {
+    const k = p.kind === "demo" ? "demo" : "pick";
+    pub[k].cost += Number(p.cost_usd ?? 0);
+    pub[k].calls += Number(p.calls ?? 0);
+  }
+
+  const withCredits = businesses.map((b) => ({ ...b, name: nameOf.get(b.businessId) ?? "(deleted business)", creditBought: bought.get(b.businessId) ?? 0, creditGranted: granted.get(b.businessId) ?? 0 }));
+  // Businesses that bought or were given credit this month without using the assistant.
+  for (const id of ids)
+    if (!businesses.some((b) => b.businessId === id))
+      withCredits.push({
+        businessId: id,
+        name: nameOf.get(id) ?? "(deleted business)",
+        cost: 0,
+        ownerCost: 0,
+        customerCost: 0,
+        turns: 0,
+        requests: 0,
+        fallbackRequests: 0,
+        tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        models: {},
+        creditBought: bought.get(id) ?? 0,
+        creditGranted: granted.get(id) ?? 0,
+      });
+
+  const creditBought = [...bought.values()].reduce((a, v) => a + v, 0);
+  return {
+    range,
+    businesses: withCredits,
+    models: spendByModel(rows),
+    publicUse: pub,
+    totals: {
+      cost: businesses.reduce((a, b) => a + b.cost, 0),
+      ownerCost: businesses.reduce((a, b) => a + b.ownerCost, 0),
+      customerCost: businesses.reduce((a, b) => a + b.customerCost, 0),
+      turns: businesses.reduce((a, b) => a + b.turns, 0),
+      requests: businesses.reduce((a, b) => a + b.requests, 0),
+      fallbackRequests: businesses.reduce((a, b) => a + b.fallbackRequests, 0),
+      publicCost: pub.demo.cost + pub.pick.cost,
+      creditBought,
+      /** What buyers paid for that credit, at today's ONE_AI_CREDIT_MARKUP. */
+      creditPaid: [...bought.values()].reduce((a, v) => a + creditPrice(v), 0),
+      creditGranted: [...granted.values()].reduce((a, v) => a + v, 0),
+    },
+  };
 }

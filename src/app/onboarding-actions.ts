@@ -2,7 +2,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { hasModelCredentials } from "@/agent/chatFlow";
-import { usageCost } from "@/agent/ownerAgent";
+import { requestCost } from "@/agent/usage";
 import { ONBOARDING_MODEL } from "@/agent/models";
 import { cleanPick, PICK_SCHEMA, pickPrompt, type Pick } from "@/templates/aiPick";
 import { publicAiLeft, recordPublicAi, visitorKey } from "@/server/publicAi";
@@ -28,8 +28,7 @@ export async function pickTemplateFromWords(text: string): Promise<Pick | null> 
       system: pickPrompt(),
       messages: [{ role: "user", content: words }],
     });
-    const u = response.usage;
-    await recordPublicAi("pick", visitor, usageCost({ model: PICK_MODEL, inputTokens: u.input_tokens ?? 0, outputTokens: u.output_tokens ?? 0, cacheReadTokens: u.cache_read_input_tokens ?? 0, cacheWriteTokens: u.cache_creation_input_tokens ?? 0 }));
+    await recordPublicAi("pick", visitor, requestCost(PICK_MODEL, response.usage).costUsd);
     if (response.stop_reason !== "end_turn") return null;
     const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
     return cleanPick(JSON.parse(text));

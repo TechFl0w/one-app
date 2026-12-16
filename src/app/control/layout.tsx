@@ -19,11 +19,17 @@ export default async function ControlLayout({ children }: LayoutProps<"/control"
         <Link href="/control/shops" className="rounded-md px-3 py-1 hover:bg-ground/10">
           Shops
         </Link>
+        <Link href="/control/pricing" className="rounded-md px-3 py-1 hover:bg-ground/10">
+          Pricing
+        </Link>
         <Link href="/control/learning" className="rounded-md px-3 py-1 hover:bg-ground/10">
           Learning
         </Link>
         <Link href="/control/integrity" className="rounded-md px-3 py-1 hover:bg-ground/10">
           Integrity
+        </Link>
+        <Link href="/control/ai" className="rounded-md px-3 py-1 hover:bg-ground/10">
+          AI spend
         </Link>
         <span className="ml-auto text-ground/60">{email}</span>
       </header>

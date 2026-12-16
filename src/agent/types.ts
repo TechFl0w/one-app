@@ -38,6 +38,8 @@ export interface OwnerBackend {
   commitChangeSet(changeSet: ChangeSet, confirmed: boolean): Promise<CommitResult>;
   /** Stripe payments; missing when payments aren't available (demo, not configured). */
   payments?: PaymentsBackend;
+  /** Quote and invoice links and sending; missing where documents can't be shared (demo). */
+  documents?: DocumentsBackend;
   /** Generated server code; missing where it can't run (demo, not configured). */
   functions?: FunctionsBackend;
 }
@@ -49,6 +51,15 @@ export interface Connections {
   messaging: "whatsapp" | "sms_only" | "not_connected" | "unavailable";
   /** The "Connect AI apps" page (full URL), where ChatGPT, Claude, Muse… are connected. */
   aiAppsPage?: string;
+}
+
+export interface DocumentsBackend {
+  /** Where a quote or invoice opens: in Tailor Waves (owner) and the customer's private link. */
+  links(tableId: string, recordId: string): Promise<{ label: string; number?: string; in_app: string; customer_link: string; state: string }>;
+  /** The email sending it would send, for the owner to approve. Throws when it can't be emailed. */
+  emailPreview(tableId: string, recordId: string): Promise<{ to: string; name: string; label: string; number?: string; subject: string; text: string; total: number; currency: string; already_sent?: string }>;
+  /** Marks it sent and emails the customer. Only called after the owner confirmed. */
+  send(tableId: string, recordId: string): Promise<{ link: string; emailed: boolean; reason?: string }>;
 }
 
 export interface FunctionsBackend {

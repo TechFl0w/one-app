@@ -23,6 +23,7 @@ export function PaymentsSettings({
   getSecret,
   refresh,
   saveDeposit,
+  showDeposits = true,
 }: {
   publishableKey: string | null;
   status: { connected: boolean; chargesEnabled: boolean; payoutsEnabled: boolean };
@@ -31,6 +32,8 @@ export function PaymentsSettings({
   getSecret: () => Promise<string>;
   refresh: () => Promise<void>;
   saveDeposit: (prev: { message?: string; ok?: boolean }, form: FormData) => Promise<{ message?: string; ok?: boolean }>;
+  /** Setup shows only the Stripe part; deposits wait in Settings › Payments. */
+  showDeposits?: boolean;
 }) {
   const [connect, setConnect] = useState<ConnectInstance | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -96,6 +99,7 @@ export function PaymentsSettings({
         </div>
       </section>
 
+      {showDeposits && (
       <form action={saveAction} className="card">
         <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Deposits for online bookings</h2>
         <div className="space-y-4 p-5">
@@ -121,6 +125,7 @@ export function PaymentsSettings({
           <button className="btn-primary" disabled={saving}>{saving ? "Saving…" : "Save"}</button>
         </div>
       </form>
+      )}
     </div>
   );
 }

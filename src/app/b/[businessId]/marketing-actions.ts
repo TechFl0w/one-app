@@ -20,7 +20,7 @@ async function requireManager(businessId: string) {
   return { supabase };
 }
 
-const page = (businessId: string) => `/b/${businessId}/settings/integrations`;
+const page = (businessId: string) => `/b/${businessId}/settings/integrations/marketing`;
 const back = (businessId: string, msg: string, anchor: string): never => redirect(`${page(businessId)}?mailchimp=${encodeURIComponent(msg)}#${anchor}`);
 
 export async function chooseMailchimpAudience(businessId: string, form: FormData) {

@@ -1,7 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { MessageSquarePlus, MousePointerClick, Sparkles, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Maximize2, MessageSquarePlus, Minimize2, MousePointerClick, Sparkles, X } from "lucide-react";
+import { shortPageName } from "@/engine/siteNames";
 import { askAssistant } from "@/components/chat/askAssistant";
 import { commentLabel, siteCommentsMessage, siteCommentsShown, type SiteCommentTarget } from "@/engine/siteComments";
 import { useEditOptional } from "@/components/edit/editContext";
@@ -41,7 +42,25 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
   const [draft, setDraft] = useState<Omit<Pin, "id" | "text"> | null>(null);
   const [hover, setHover] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [lit, setLit] = useState<string | null>(null);
+  // Full screen: the page fills the window, with the toolbar on top (Escape or the button closes it).
+  const [full, setFull] = useState(false);
   const page$ = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!full) return;
+    const was = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      // Escape first closes an open comment box or the assistant; only then full screen.
+      if (e.key !== "Escape" || e.defaultPrevented || draft) return;
+      if (e.target instanceof Element && e.target.closest("[data-comment-ui], [role=dialog]")) return;
+      setFull(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = was;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [full, draft]);
   if (!edit) return null;
 
   /** A point on screen → a point on the preview page (scrolls with it). */
@@ -97,11 +116,18 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
     setMsg({ text: inDraft ? "Saved in your draft. Visitors see it once you publish." : "Saved — your website is updated." });
   };
 
+  const toggleFull = () => {
+    setDraft(null);
+    setHover(null);
+    setFull((f) => !f);
+  };
+
   return (
-    <div className="overflow-hidden rounded-card border border-line">
+    <div className={full ? "fixed inset-0 z-[35] flex flex-col bg-card" : "overflow-hidden rounded-card border border-line"} {...(full ? { role: "region", "aria-label": "Page editor, full screen" } : {})}>
       <div className="flex flex-wrap items-center gap-3 border-b border-line bg-card px-4 py-2.5">
+        {full && <span className="max-w-[16rem] truncate text-sm font-semibold text-ink">{shortPageName(page?.title ?? "Home", "Home")}</span>}
         {commenting ? <MessageSquarePlus className="h-4 w-4 text-accent" /> : <MousePointerClick className="h-4 w-4 text-accent" />}
-        <p className="flex-1 text-[13px] text-muted">
+        <p className="min-w-0 flex-1 text-[13px] text-muted">
           {commenting ? "Click anything on the page to leave a comment, then send them to the assistant." : "Click any words on the page to change them. Services, team and hours come from your app."}
         </p>
         {msg && <span role="status" className={`text-[13px] ${msg.bad ? "text-bad" : "text-accent"}`}>{msg.text}</span>}
@@ -124,6 +150,9 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
         </button>
         <button type="button" className="btn-primary px-3 py-1.5 text-sm" disabled={!dirty || busy} onClick={save}>
           {busy ? "Saving…" : "Save"}
+        </button>
+        <button type="button" className="btn-ghost px-3 py-1.5 text-sm" onClick={toggleFull} title={full ? "Back to the normal view (Esc)" : "Edit the page using the whole window"} aria-pressed={full}>
+          {full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />} {full ? "Exit full screen" : "Full screen"}
         </button>
       </div>
       {pins.length > 0 && (
@@ -153,7 +182,7 @@ export function SiteLiveEditor({ bp, site, catalog, photos, bookHref, currency, 
       )}
       {/* A preview: links stay put, so a stray click doesn't leave the editor. */}
       <div
-        className="max-h-[calc(100dvh-13rem)] min-h-[420px] overflow-y-auto"
+        className={full ? "min-h-0 flex-1 overflow-y-auto" : "max-h-[calc(100dvh-6.5rem)] min-h-[520px] overflow-y-auto"}
         onClickCapture={(e) => {
           if (commenting) return pickHere(e);
           if ((e.target as HTMLElement).closest("a")) e.preventDefault();

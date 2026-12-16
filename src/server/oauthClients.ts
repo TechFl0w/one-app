@@ -37,3 +37,8 @@ export async function removeOAuthClient(businessId: string, id: string) {
   if (oauthClientLabel(app.name, businessId) === null) throw new Error("Not found");
   await clerk.oauthApplications.delete(id);
 }
+
+/** Removes this business's sign-in details with one label (the connection check's leftovers). */
+export async function removeOAuthClientsLabelled(businessId: string, label: string) {
+  for (const c of await listOAuthClients(businessId)) if (c.label === label) await removeOAuthClient(businessId, c.id).catch(() => undefined);
+}

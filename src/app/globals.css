@@ -300,6 +300,29 @@ h1, h2, h3 {
     cursor: default;
     opacity: 0.5;
   }
+  /* Everything that can be clicked shows the hand (Tailwind 4 leaves buttons on the arrow);
+     switched off, the "not allowed" sign. A cursor utility on an element still wins. */
+  button,
+  summary,
+  select,
+  label[for],
+  [role="button"],
+  [role="tab"],
+  [role="switch"],
+  [role="radio"],
+  [role="checkbox"],
+  [role="menuitem"],
+  [role="menuitemradio"],
+  [role="menuitemcheckbox"],
+  [role="option"],
+  [role="link"],
+  input:is([type="checkbox"], [type="radio"], [type="file"], [type="submit"], [type="button"], [type="reset"], [type="color"], [type="range"]) {
+    cursor: pointer;
+  }
+  :is(button, select, input):disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
 }
 
 /* A switch (role="switch" with the .tw-switch class): under the cloth, the track is teal twill
@@ -382,5 +405,11 @@ h1, h2, h3 {
 @media print {
   .no-print { display: none !important; }
   body { background: #fff !important; }
-  .doc-paper { box-shadow: none !important; border: 0 !important; padding: 0 !important; }
+  .doc-paper { box-shadow: none !important; border: 0 !important; border-radius: 0 !important; }
+  .doc-ink { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .doc-print-host { overflow: visible !important; background: transparent !important; padding: 0 !important; }
+  /* The printer makes the pages; the on-screen page shape would only add a blank page. */
+  .doc-sheet { display: none !important; }
+  .doc-paper { max-width: none !important; }
 }
+@page { margin: 12mm; }

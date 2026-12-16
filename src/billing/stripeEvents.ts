@@ -1,5 +1,5 @@
 import type Stripe from "stripe";
-import { isPlanId, planForLookupKey, type PlanId } from "./plans";
+import { addonForLookupKey, isPlanId, planForLookupKey, type AddonId, type PlanId } from "./plans";
 
 /**
  * Stripe events about Tailor Waves' own plans (launch plan item 31), as plain updates. Pure.
@@ -16,6 +16,7 @@ export type BillingUpdate =
       subscriptionId: string;
       status: string;
       plan: PlanId | null;
+      addons: AddonId[];
       trialEnd: string | null;
       periodEnd: string | null;
       cancelAtPeriodEnd: boolean;
@@ -43,14 +44,26 @@ export function isPlanEvent(event: Stripe.Event): boolean {
   return false;
 }
 
+/** The subscription line that is the plan (add-ons are other lines on the same subscription). */
+function planItem(sub: Stripe.Subscription): Stripe.SubscriptionItem | undefined {
+  const items = sub.items?.data ?? [];
+  return items.find((i) => planForLookupKey(i.price?.lookup_key)) ?? items.find((i) => !addonForLookupKey(i.price?.lookup_key)) ?? items[0];
+}
+
 function periodEnd(sub: Stripe.Subscription): string | null {
   const top = (sub as unknown as { current_period_end?: number }).current_period_end;
-  const item = sub.items?.data?.[0] as unknown as { current_period_end?: number } | undefined;
+  const item = planItem(sub) as unknown as { current_period_end?: number } | undefined;
   return iso(top ?? item?.current_period_end);
 }
 
+/** Add-ons on the subscription, from their price lookup keys. */
+export function subscriptionAddons(sub: Pick<Stripe.Subscription, "items">): AddonId[] {
+  const ids = (sub.items?.data ?? []).map((i) => addonForLookupKey(i.price?.lookup_key)).filter((a): a is AddonId => !!a);
+  return [...new Set(ids)];
+}
+
 export function subscriptionUpdate(sub: Stripe.Subscription, deleted = false): Extract<BillingUpdate, { kind: "subscription" }> {
-  const price = sub.items?.data?.[0]?.price;
+  const price = planItem(sub)?.price;
   return {
     kind: "subscription",
     businessId: business(sub.metadata),
@@ -58,6 +71,7 @@ export function subscriptionUpdate(sub: Stripe.Subscription, deleted = false): E
     subscriptionId: sub.id,
     status: deleted ? "canceled" : sub.status,
     plan: planForLookupKey(price?.lookup_key) ?? (isPlanId(sub.metadata?.plan) ? sub.metadata.plan : null),
+    addons: deleted ? [] : subscriptionAddons(sub),
     trialEnd: iso(sub.trial_end),
     periodEnd: periodEnd(sub),
     cancelAtPeriodEnd: !!sub.cancel_at_period_end || !!sub.cancel_at,

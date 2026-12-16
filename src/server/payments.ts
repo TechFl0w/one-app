@@ -43,28 +43,76 @@ export async function getAccount(db: SupabaseClient, businessId: string): Promis
     : null;
 }
 
+/** What we can tell Stripe up front about the business: its web address, or what it sells when it has none. */
+export interface StripeProfile {
+  name?: string;
+  url?: string;
+  productDescription?: string;
+}
+
+const profileParams = (p?: StripeProfile) => {
+  const bp: { name?: string; url?: string; product_description?: string } = {};
+  if (p?.name) bp.name = p.name.slice(0, 100);
+  if (p?.url) bp.url = p.url;
+  if (p?.productDescription) bp.product_description = p.productDescription.slice(0, 500);
+  return Object.keys(bp).length ? { business_profile: bp } : {};
+};
+
 /**
  * The business's connected account, created on first use. Stripe-dashboard accounts that pay their
  * own fees, so existing Stripe users can sign in during onboarding (networked onboarding).
+ * Stripe asks every business for a website (or what it sells instead): we fill in the shop's own
+ * Tailor Waves address when it has one, so owners without a website aren't stuck. They can still
+ * change it in Stripe's form.
  */
-export async function ensureAccount(admin: SupabaseClient, businessId: string, opts: { email?: string; country?: string }): Promise<PaymentAccount> {
+export async function ensureAccount(admin: SupabaseClient, businessId: string, opts: { email?: string; country?: string; profile?: StripeProfile }): Promise<PaymentAccount> {
   const existing = await getAccount(admin, businessId);
-  if (existing) return existing;
+  if (existing) {
+    if (!existing.detailsSubmitted) await prefillProfile(existing.accountId, opts.profile);
+    return existing;
+  }
   const stripe = stripeClient();
-  const account = await stripe.accounts.create(
-    {
-      ...(opts.email ? { email: opts.email } : {}),
-      ...(opts.country ? { country: opts.country } : {}),
-      controller: { fees: { payer: "account" }, losses: { payments: "stripe" }, stripe_dashboard: { type: "full" } },
-      metadata: { business_id: businessId },
-    },
-    { idempotencyKey: `account:${businessId}` },
-  );
+  const base = {
+    ...(opts.email ? { email: opts.email } : {}),
+    ...(opts.country ? { country: opts.country } : {}),
+    controller: { fees: { payer: "account" as const }, losses: { payments: "stripe" as const }, stripe_dashboard: { type: "full" as const } },
+    metadata: { business_id: businessId },
+  };
+  let account: Stripe.Account;
+  try {
+    account = await stripe.accounts.create({ ...base, ...profileParams(opts.profile) }, { idempotencyKey: `account:${businessId}:p` });
+  } catch (e) {
+    // A web address Stripe won't take (a test server's, say) must never stop payments setup.
+    if (!opts.profile || !(e instanceof Stripe.errors.StripeInvalidRequestError)) throw e;
+    console.error("stripe account with profile failed; creating without", e.message);
+    account = await stripe.accounts.create(base, { idempotencyKey: `account:${businessId}` });
+  }
   const { error } = await admin
     .from("business_payments")
     .upsert({ business_id: businessId, stripe_account_id: account.id }, { onConflict: "business_id", ignoreDuplicates: true });
   if (error) throw new Error(`Could not save Stripe account: ${error.message}`);
   return (await getAccount(admin, businessId))!;
+}
+
+/**
+ * An account made before the shop had a website: fill in the address it has now, if Stripe's form
+ * is still empty there. Best effort — Stripe may no longer let the platform change it.
+ */
+async function prefillProfile(accountId: string, profile?: StripeProfile) {
+  if (!profile?.url && !profile?.productDescription) return;
+  try {
+    const stripe = stripeClient();
+    const a = await stripe.accounts.retrieve(accountId);
+    if (a.details_submitted) return;
+    const now: { url?: string | null; product_description?: string | null } = a.business_profile ?? {};
+    const want: StripeProfile = {
+      ...(profile.url && !now.url ? { url: profile.url } : {}),
+      ...(profile.productDescription && !now.product_description && !now.url && !profile.url ? { productDescription: profile.productDescription } : {}),
+    };
+    if (want.url || want.productDescription) await stripe.accounts.update(accountId, profileParams(want));
+  } catch (e) {
+    console.error("stripe profile prefill skipped", e instanceof Error ? e.message : e);
+  }
 }
 
 /** Client secret for the embedded onboarding component. */

@@ -25,9 +25,10 @@ export async function logUsage(supabase: SupabaseClient, businessId: string, u: 
     cache_read_tokens: u.cacheReadTokens,
     cache_write_tokens: u.cacheWriteTokens,
     cost_usd: Number(u.costUsd.toFixed(6)),
+    fallback_requests: u.fallbackRequests ?? 0,
   });
   if (error) console.error("ai usage not logged:", error.message);
-  console.info(`ai turn ${u.model}: ${u.requests} calls, input ${u.inputTokens}, cache read ${u.cacheReadTokens}, cache write ${u.cacheWriteTokens}, output ${u.outputTokens}, about ${u.costUsd.toFixed(3)} USD`);
+  console.info(`ai turn ${u.model}: ${u.requests} calls, input ${u.inputTokens}, cache read ${u.cacheReadTokens}, cache write ${u.cacheWriteTokens}, output ${u.outputTokens}${u.fallbackRequests ? `, ${u.fallbackRequests} answered by a fallback model` : ""}, about ${u.costUsd.toFixed(3)} USD`);
 }
 
 /**
