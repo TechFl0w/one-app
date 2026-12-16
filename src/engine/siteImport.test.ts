@@ -83,7 +83,7 @@ describe("reading a current website", () => {
 
   it("picks the business's own about, services, team and contact pages, not the blog or legal pages", () => {
     const pages = pickSubpages(readPage(html, HOME).links, HOME);
-    expect(pages).toEqual(expect.arrayContaining(["https://www.sparkyelectric.ca/about-us/", "https://www.sparkyelectric.ca/contact"]));
+    expect(pages).toEqual(expect.arrayContaining(["https://www.sparkyelectric.ca/about-us", "https://www.sparkyelectric.ca/contact", "https://www.sparkyelectric.ca/services/panel-upgrades"]));
     expect(pages.some((u) => /blog|privacy/.test(u))).toBe(false);
     expect(pages.length).toBeLessThanOrEqual(5);
   });
