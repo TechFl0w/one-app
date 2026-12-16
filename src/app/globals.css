@@ -405,5 +405,8 @@ h1, h2, h3 {
 @media print {
   .no-print { display: none !important; }
   body { background: #fff !important; }
-  .doc-paper { box-shadow: none !important; border: 0 !important; padding: 0 !important; }
+  .doc-paper { box-shadow: none !important; border: 0 !important; border-radius: 0 !important; }
+  .doc-ink { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .doc-print-host { overflow: visible !important; background: transparent !important; padding: 0 !important; }
 }
+@page { margin: 12mm; }
