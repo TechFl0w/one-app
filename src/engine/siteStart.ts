@@ -1,6 +1,6 @@
 import { contactTarget, tagline } from "@/engine/site";
 import { areaSection, ctaSection, faqSection, offerSection, pointsSection, reasonsSection, stockGallery, stockImage, stockSetFor, stepsSection } from "@/engine/siteStock";
-import type { Blueprint, Site, SiteSection, Theme } from "@/schema/blueprint";
+import type { Blueprint, Site, SiteSection, Theme, WeeklyHours } from "@/schema/blueprint";
 import { accentSet } from "@/theme/theme";
 
 /** What the website is for: it picks the parts it starts with and what the main button does. */
@@ -120,18 +120,26 @@ export const PART_TITLES: Record<LivePart, (kind: SiteKind, bp: Pick<Blueprint, 
  * One part as a section: live parts read the app, the rest start from words and stock photos that
  * fit the kind of business. `about` is the About text; `photos` the owner's own, when they added some.
  */
-export function partSection(bp: Blueprint, kind: SiteKind, part: SitePart, o: { about: string; cta: "book" | "contact" | "call" | undefined; photos?: { path: string; name: string }[] }): SiteSection | null {
+/** Cards and hours from the owner's current website, used in place of the starter ones. */
+export type SiteExtra = { services?: { title: string; text: string }[]; team?: { title: string; text: string }[]; faq?: { title: string; text: string }[]; hours?: WeeklyHours };
+
+export function partSection(bp: Blueprint, kind: SiteKind, part: SitePart, o: { about: string; cta: "book" | "contact" | "call" | undefined; photos?: { path: string; name: string }[]; extra?: SiteExtra }): SiteSection | null {
   const set = stockSetFor(bp);
+  const x = o.extra;
   switch (part) {
     case "services":
-      // Booked services come live from the app; otherwise what the business does, as cards.
-      return bp.scheduling ? { id: "sec_services", type: "services", title: PART_TITLES.services(kind, bp) } : offerSection(set);
+      // Booked services come live from the app; otherwise what the business does, as cards (its own, when its site listed them).
+      if (bp.scheduling) return { id: "sec_services", type: "services", title: PART_TITLES.services(kind, bp) };
+      return x?.services?.length ? { id: "sec_offer", type: "features", title: "Our services", items: x.services.slice(0, 6).map((i) => ({ ...i })) } : offerSection(set);
     case "reasons":
       return reasonsSection(set, bp);
     case "area":
       return areaSection(set, bp);
     case "faq":
-      return faqSection(set);
+      return x?.faq?.length ? { id: "sec_faq", type: "features", title: "Questions people ask", questions: true, items: x.faq.slice(0, 6).map((i) => ({ ...i })) } : faqSection(set);
+    case "hours":
+      // The opening hours their own site gave, when kept (else, with bookings, the booking hours show).
+      return { id: "sec_hours", type: "hours", title: PART_TITLES.hours(kind, bp), ...(x?.hours && Object.keys(x.hours).length ? { opening: x.hours } : {}) };
     case "about":
       return { id: "sec_about", type: "about", title: PART_TITLES.about(kind, bp), text: o.about, image: stockImage(set.about) };
     case "highlights":

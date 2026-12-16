@@ -1,4 +1,5 @@
-import { CalendarCheck, Check, Clock, MapPin, Phone, Quote, Star } from "lucide-react";
+import { CalendarCheck, Check, Clock, Mail, MapPin, Phone, Quote, Star } from "lucide-react";
+import { socialName } from "@/engine/siteImport";
 import type { Blueprint, SiteSection, WeeklyHours } from "@/schema/blueprint";
 import type { Catalog } from "@/booking/service";
 import { iconFor, initials, moneyFmt } from "@/components/booking/parts";
@@ -427,7 +428,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           </SectionBlock>
         );
       case "hours": {
-        const hours = bp.scheduling?.hours;
+        const hours = s.opening ?? bp.scheduling?.hours;
         return (
           <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} id="visit" title={edit ? words(s.id, "title", s.title ?? "Visit us", "Title") : (s.title ?? "Visit us")}>
             <div className="grid gap-4 md:grid-cols-2">
@@ -553,10 +554,16 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                   <p className="text-[17px] font-semibold tracking-[-0.01em]" style={{ fontFamily: "var(--font-heading)" }}>{b.name}</p>
                   {line && <p className={`mt-1.5 max-w-sm text-sm ${soft}`}>{line}</p>}
                 </div>
-                {(b.address || b.phone) && (
+                {(b.address || b.phone || b.email || b.socials?.length) && (
                   <div className={`space-y-2 text-sm ${soft}`}>
                     {b.address && <p className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /> {b.address}</p>}
                     {phoneHref && <a href={phoneHref} className="flex items-center gap-2 hover:underline"><Phone className="h-4 w-4 shrink-0" /> <span className="num">{b.phone}</span></a>}
+                    {b.email && <a href={`mailto:${b.email}`} className="flex items-center gap-2 hover:underline"><Mail className="h-4 w-4 shrink-0" /> {b.email}</a>}
+                    {!!b.socials?.length && (
+                      <p className="flex flex-wrap gap-x-3 gap-y-1 pt-1">
+                        {b.socials.map((u) => <a key={u} href={u} target="_blank" rel="noopener noreferrer" className="font-medium hover:underline">{socialName(u) ?? "Link"}</a>)}
+                      </p>
+                    )}
                   </div>
                 )}
                 {(bookHref || contact) && (

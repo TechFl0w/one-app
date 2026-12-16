@@ -189,6 +189,25 @@ export async function startWebsite(businessId: string, choice: { kind: string; p
 }
 
 /**
+ * Pictures the owner kept from their current website, copied into the website's own folder (so the
+ * new site never depends on the old one), with a preview address for each. Lines up with `urls`;
+ * null where one couldn't be copied.
+ */
+export async function copyImportedPhotos(businessId: string, urls: unknown): Promise<({ path: string; name: string; url: string } | null)[] | { error: string }> {
+  const db = await ownerDb(businessId);
+  if (!db) return { error: "Only owners and admins can change the website." };
+  const list = (Array.isArray(urls) ? urls : []).slice(0, 12).map((u) => (typeof u === "string" && /^https?:\/\//i.test(u) ? u.slice(0, 1000) : ""));
+  const { copySitePhotos } = await import("@/server/siteImport");
+  const valid = list.filter(Boolean);
+  const got = await copySitePhotos(db, businessId, valid);
+  let n = 0;
+  const copied = list.map((u) => (u ? got[n++] : null));
+  const { signPhotos } = await import("@/server/site");
+  const signed = await signPhotos(businessId, copied.map((x) => x?.path)).catch(() => ({}) as Record<string, string>);
+  return copied.map((x) => (x ? { ...x, url: signed[x.path] ?? "" } : null));
+}
+
+/**
  * Website › guided setup: builds a whole website from a template, a design and the owner's words,
  * with their real details (services, team, hours, contact) read from the app. A first website is
  * made hidden, ready to look over and publish; for a business that has one, it goes into a draft so
@@ -228,10 +247,32 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   const phone = str(c.phone, 40).trim();
   const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
   const bp = await getCurrentBlueprint(db, businessId);
-  // Only what was typed and differs; an empty box never clears what's already saved.
-  const details = { ...(address && address !== bp.business.address ? { address } : {}), ...(phone && phone !== bp.business.phone ? { phone } : {}), ...(logo && logo.path !== bp.business.logo?.path ? { logo } : {}) };
+  // What the owner kept from their current website (checked again here): its services, people,
+  // questions and opening hours fill the page, its contact details and social pages the shop.
+  const { cleanImport, importDetails, importSections } = await import("@/engine/siteImport");
+  const imported = c.imported ? cleanImport(c.imported) : null;
+  const extra = imported ? { ...importSections(imported), ...(imported.hours ? { hours: imported.hours } : {}) } : undefined;
+  if (imported && !c.words) {
+    const { startWords } = await import("@/engine/siteTemplates");
+    const fresh = startWords(bp, kind);
+    words.headline = imported.name || fresh.headline;
+    words.line = imported.tagline || fresh.line;
+    words.about = imported.about || fresh.about;
+  }
+  const found = imported ? importDetails(imported) : null;
+  const typedAddress = address || found?.address || "";
+  const typedPhone = phone || found?.phone || "";
+  // Only what was typed (or kept) and differs; an empty box never clears what's already saved.
+  const details = {
+    ...(typedAddress && typedAddress !== bp.business.address ? { address: typedAddress } : {}),
+    ...(typedPhone && typedPhone !== bp.business.phone ? { phone: typedPhone } : {}),
+    ...(logo && logo.path !== bp.business.logo?.path ? { logo } : {}),
+    ...(found?.email && !bp.business.email ? { email: found.email } : {}),
+    ...(found?.website && !bp.business.website ? { website: found.website } : {}),
+    ...(found?.socials?.length && !bp.business.socials?.length ? { socials: found.socials } : {}),
+  };
   const business = { ...bp.business, ...details };
-  const choice = { template, kind, parts, words, design: { accent, background, fonts, corners }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}) };
+  const choice = { template, kind, parts, words, design: { accent, background, fonts, corners }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}) };
   const built = buildSite({ ...bp, business }, choice);
   const theme = designTheme(choice.design, bp.theme);
   const ops = [

@@ -6,7 +6,8 @@ import { Check, ChevronLeft, ImagePlus, Loader2, MessageSquareText, Monitor, Sma
 import type { Catalog } from "@/booking/service";
 import type { Blueprint } from "@/schema/blueprint";
 import { askAssistant } from "@/components/chat/askAssistant";
-import { DEFAULT_PARTS, SITE_PARTS, type SiteKind, type SitePart } from "@/engine/siteStart";
+import { DEFAULT_PARTS, SITE_PARTS, type SiteExtra, type SiteKind, type SitePart } from "@/engine/siteStart";
+import { importDetails, importSections, type SiteImport } from "@/engine/siteImport";
 import { allStockPhotoUrls, stockSetFor, stockUrl } from "@/engine/siteStock";
 import { toWebImage } from "@/lib/heic";
 import {
@@ -16,6 +17,7 @@ import {
   SITE_FONT_PAIRS,
   SITE_TEMPLATES,
   buildSite,
+  partsWith,
   designTheme,
   readableAccent,
   recommendedTemplate,
@@ -28,6 +30,7 @@ import {
 } from "@/engine/siteTemplates";
 import { SitePreviewFrame } from "./SitePreviewFrame";
 import { SiteView } from "./SiteView";
+import { WebsiteImport } from "./WebsiteImport";
 
 type Img = { path: string; name: string };
 type Upload = (name: string, size: number, mime: string) => Promise<{ path: string; url: string } | { error: string }>;
@@ -42,7 +45,7 @@ const fontsHref = `https://fonts.googleapis.com/css2?${[...new Set(SITE_FONT_PAI
  * live preview on a computer or a phone, then the words and parts. Build makes the whole website
  * from it: hidden until published, or as a draft when there's a live website already.
  */
-export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency, likely, parts, own, existing, upload, build, after }: {
+export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency, likely, parts: baseParts, own, existing, upload, build, copyPhotos, after }: {
   businessId: string;
   bp: Blueprint;
   catalog: Catalog | null;
@@ -58,6 +61,8 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   existing: boolean;
   upload: Upload;
   build: (choice: unknown) => Promise<{ ok?: boolean; message?: string; draft?: boolean }>;
+  /** Copies pictures kept from the owner's current website into the website's folder. */
+  copyPhotos?: (urls: string[]) => Promise<({ path: string; name: string; url: string } | null)[] | { error: string }>;
   /** Where to go once a new website is built (setup's website step), instead of Website. */
   after?: string;
 }) {
@@ -69,6 +74,10 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const [design, setDesign] = useState<SiteDesign>(own ?? designOf(template));
   // The kind of website follows from what the business is (bookings, a business site, or one person's work): never asked.
   const kind: SiteKind = likely;
+  // What the owner kept from their current website: its services, people, questions and hours.
+  const [imported, setImported] = useState<SiteImport | null>(null);
+  const extra = useMemo<SiteExtra | undefined>(() => (imported ? { ...importSections(imported), ...(imported.hours ? { hours: imported.hours } : {}) } : undefined), [imported]);
+  const parts = useMemo(() => (extra ? partsWith(bp, extra) : baseParts), [bp, extra, baseParts]);
   const startParts = (k: SiteKind): SitePart[] => DEFAULT_PARTS[k].filter((p) => parts[p]);
   // The stock photos that fit the business, shown until the owner adds their own.
   const stock = useMemo(() => stockSetFor(bp), [bp]);
@@ -86,9 +95,17 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, run] = useTransition();
 
-  const choice: SiteSetupChoice = { template, design, kind, parts: picked, words, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}) };
-  /** The business as the website will show it, with what was typed or uploaded here. */
-  const business = { ...bp.business, ...(address.trim() ? { address: address.trim() } : {}), ...(phone.trim() ? { phone: phone.trim() } : {}), ...(logo ? { logo } : {}) };
+  const choice: SiteSetupChoice = { template, design, kind, parts: picked, words, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra ? { extra } : {}) };
+  /** The business as the website will show it, with what was typed, uploaded or kept here. */
+  const found = imported ? importDetails(imported) : null;
+  const business = {
+    ...bp.business,
+    ...(address.trim() ? { address: address.trim() } : {}),
+    ...(phone.trim() ? { phone: phone.trim() } : {}),
+    ...(logo ? { logo } : {}),
+    ...(found?.email && !bp.business.email ? { email: found.email } : {}),
+    ...(found?.socials?.length && !bp.business.socials?.length ? { socials: found.socials } : {}),
+  };
   const allPhotos = { ...stockPhotos, ...photos, ...local };
   const preview = (c: SiteSetupChoice) => {
     const base = { ...bp, business };
@@ -130,10 +147,39 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
     }
   };
 
+  /** Uses what the owner kept from their current website: words, details, photos and lists. */
+  const applyImport = async (kept: SiteImport) => {
+    setMsg(null);
+    setImported(kept);
+    setWords((w) => ({ headline: kept.name || w.headline, line: kept.tagline || w.line, about: kept.about || w.about }));
+    if (kept.address) setAddress(kept.address);
+    if (kept.phone) setPhone(kept.phone);
+    setPicked((p) => [...new Set<SitePart>([...p, ...(kept.services?.length ? (["services"] as SitePart[]) : []), ...(kept.faq?.length ? (["faq"] as SitePart[]) : []), ...(kept.hours ? (["hours"] as SitePart[]) : [])])]);
+    const urls = [...(kept.logo ? [kept.logo] : []), ...(kept.photos ?? [])];
+    if (!urls.length || !copyPhotos) return;
+    setBusy("import");
+    try {
+      const got = await copyPhotos(urls);
+      if ("error" in got) throw new Error(got.error);
+      const rest = [...got];
+      const logoCopy = kept.logo ? rest.shift() : null;
+      const pics = rest.filter((x): x is { path: string; name: string; url: string } => !!x);
+      setLocal((m) => ({ ...m, ...Object.fromEntries([logoCopy, ...pics].filter((x): x is { path: string; name: string; url: string } => !!x?.url).map((x) => [x.path, x.url])) }));
+      if (logoCopy) setLogo({ path: logoCopy.path, name: logoCopy.name });
+      if (pics[0]) setCover({ path: pics[0].path, name: pics[0].name });
+      if (pics.length > 1) setGallery(pics.slice(1, 7).map((x) => ({ path: x.path, name: x.name })));
+      if (got.some((g) => !g)) setMsg("Some photos couldn’t be copied from your website. You can add them yourself in the next step.");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Couldn’t copy the photos.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const make = () =>
     run(async () => {
       setMsg(null);
-      const r = await build({ ...choice, ...(logo ? { logo } : {}), address, phone });
+      const r = await build({ ...choice, ...(logo ? { logo } : {}), address, phone, ...(imported ? { imported } : {}) });
       if (!r.ok) {
         setMsg(r.message ?? "Couldn’t make the website.");
         return;
@@ -224,6 +270,8 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
 
       {step === 0 ? (
         <section className="space-y-4">
+          <WebsiteImport used={imported} onUse={(k) => void applyImport(k)} />
+          {busy === "import" && <p className="flex items-center gap-2 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> Copying your photos…</p>}
           <div>
             <h2 className="text-[17px] font-semibold">Pick a template</h2>
             <p className="mt-1 text-sm text-muted">Each one is shown with your own name{services.length ? ", services" : ""}{catalog?.practitioners.length ? " and team" : ""}. You choose the colours, fonts and photos next.</p>
