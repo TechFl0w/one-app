@@ -44,6 +44,24 @@ const log = (...a) => console.log("•", ...a);
   await p.waitForSelector("text=Done");
   log("confirm ok");
 
+  // The platform's AI account runs out of credit: a calm note, never the raw error, and the
+  // message kept to send again (once, not twice).
+  const asked = "make the header blue (out of credit)";
+  await p.getByLabel("Message").fill(asked);
+  await p.getByLabel("Message").press("Enter");
+  const paused = p.locator("aside[aria-label=Assistant] [data-role=assistant-paused]");
+  await paused.waitFor();
+  const note = await paused.textContent();
+  log("paused:", note);
+  assert.match(note, /paused for a moment on our side/);
+  assert.doesNotMatch(note, /credit balance|Plans & Billing|\{|400/);
+  await p.screenshot({ path: (process.env.SCREENSHOTS ?? require("node:os").tmpdir()) + "/chat-paused.png" });
+  await p.getByRole("button", { name: "Send again" }).click();
+  await paused.waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
+  await paused.waitFor();
+  assert.equal(await p.locator(`aside[aria-label=Assistant] p:text-is("${asked}")`).count(), 1, "the kept message shows once");
+  log("paused ok");
+
   assert.deepEqual(errors, []);
   log("ok");
   await b.close();

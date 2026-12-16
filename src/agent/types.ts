@@ -101,4 +101,8 @@ export interface AgentResponse {
   plan?: BuildPlan;
   /** The business ran out of AI allowance: nothing continues by itself. */
   allowanceUsed?: boolean;
+  /** Where the allowance stands, when it ran out (shown with the message). */
+  allowance?: { used: number; total: number };
+  /** The AI provider failed partway through; nothing continues by itself. */
+  problem?: import("./aiErrors").AiProblemKind;
 }
