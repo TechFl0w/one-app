@@ -77,6 +77,11 @@ describe("building the website", () => {
     const salon = { ...bp, business: { ...bp.business, name: "Glow Hair" } };
     expect(startWords(salon, "bookings").line).toMatch(/book in a minute/);
   });
+  it("starting again keeps the words of the website that exists", () => {
+    const built = buildSite(demoBlueprint, choice(demoBlueprint, { words: { headline: "Glow", line: "Calm cuts.", about: "Our story." } }));
+    const bp = { ...demoBlueprint, site: built };
+    expect(startWords(bp, "bookings")).toEqual({ headline: "Glow", line: "Calm cuts.", about: "Our story." });
+  });
 
   it("tidies the words and falls back to the business name for an empty headline", () => {
     const site = buildSite(demoBlueprint, choice(demoBlueprint, { words: { headline: "   ", line: "  Fresh   cuts \n daily ", about: "Line one\n\n\n\nLine two" } }));

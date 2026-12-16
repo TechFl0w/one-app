@@ -243,10 +243,21 @@ const KIND_LINES: Record<SiteKind, string> = {
   creator: "Say hello. I’d love to hear from you.",
 };
 
+/**
+ * The words the setup starts from. For a website that exists, its own headline, line and about text
+ * (starting again from a template keeps what the owner wrote); otherwise what the app knows.
+ */
 export function startWords(bp: Blueprint, kind: SiteKind, services: string[] = []): SiteWords {
   const fitted = tagline(bp);
   const line = fitted === tagline({ ...bp, business: { ...bp.business, type: "", name: "" } }) ? KIND_LINES[kind] : fitted;
-  return { headline: bp.business.name, line, about: aboutText(bp, kind, services) };
+  const fresh = { headline: bp.business.name, line, about: aboutText(bp, kind, services) };
+  const hero = bp.site?.sections.find((s) => s.type === "hero");
+  const about = bp.site?.sections.find((s) => s.type === "about");
+  return {
+    headline: hero?.title?.trim() || fresh.headline,
+    line: (hero?.type === "hero" && hero.subtitle?.trim()) || fresh.line,
+    about: (about?.type === "about" && about.text?.trim()) || fresh.about,
+  };
 }
 
 const TITLES: Record<SitePart, (kind: SiteKind) => string> = {
