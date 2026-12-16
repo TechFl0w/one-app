@@ -1,4 +1,5 @@
 import { pairToolCalls } from "./toolPairs";
+import { aiProblem, partwayText, type AiProblem } from "./aiErrors";
 import Anthropic from "@anthropic-ai/sdk";
 import type { Blueprint } from "@/schema/blueprint";
 import { menuOrder } from "@/engine/editing";
@@ -372,6 +373,8 @@ export interface OwnerTurnResult {
   pending: PendingAction[];
   /** Tokens and estimated cost of this turn. */
   usage: TurnUsage;
+  /** The AI provider failed partway through the turn; what was done before it is kept. */
+  problem?: AiProblem;
 }
 
 export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResult> {
@@ -410,6 +413,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   const pending: PendingAction[] = [];
   let text = "";
   let allowanceUsed = false;
+  let problem: AiProblem | undefined;
   let lastStepCost = 0;
 
   for (let step = 0; step < MAX_STEPS; step++) {
@@ -424,19 +428,30 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
       text = effects.plan ? "Still building — carrying on with the next part." : "That took a while — tell me to continue and I’ll pick up where I left off.";
       break;
     }
-    const response = await model({
-      model: modelId,
-      // Under the SDK's non-streaming limit (~21k); enough for the biggest component (60k chars).
-      max_tokens: 21000,
-      output_config: { effort: "medium" },
-      // Haiku has no server-side refusal fallback.
-      ...(modelId.includes("haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
-      system: [{ type: "text", text: OWNER_SYSTEM, cache_control: { type: "ephemeral" } }],
-      // Caches the whole conversation so far: each step of a turn re-reads it at a tenth of the price.
-      cache_control: { type: "ephemeral" },
-      tools: ownerToolDefinitions(),
-      messages,
-    });
+    let response: Awaited<ReturnType<ModelCall>>;
+    try {
+      response = await model({
+        model: modelId,
+        // Under the SDK's non-streaming limit (~21k); enough for the biggest component (60k chars).
+        max_tokens: 21000,
+        output_config: { effort: "medium" },
+        // Haiku has no server-side refusal fallback.
+        ...(modelId.includes("haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),
+        system: [{ type: "text", text: OWNER_SYSTEM, cache_control: { type: "ephemeral" } }],
+        // Caches the whole conversation so far: each step of a turn re-reads it at a tenth of the price.
+        cache_control: { type: "ephemeral" },
+        tools: ownerToolDefinitions(),
+        messages,
+      });
+    } catch (e) {
+      // Nothing done yet: the caller shows the problem and keeps the owner's message to resend.
+      // Partway through: keep what was done (and paid for) and end the turn with a plain note.
+      const p = aiProblem(e);
+      if (!p || step === 0) throw e;
+      problem = p;
+      text = partwayText(p.kind);
+      break;
+    }
     const u = response.usage;
     const before = usageCost(usage);
     if (u) {
@@ -488,6 +503,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   if (effects.verify?.length) response.verify = effects.verify;
   if (effects.plan) response.plan = effects.plan;
   if (allowanceUsed) response.allowanceUsed = true;
+  if (problem) response.problem = problem.kind;
   if (effects.preview) {
     response.preview = effects.preview;
     response.buttons = [
@@ -504,7 +520,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   }
   usage.costUsd = usageCost(usage);
   // However the turn ended, the saved history pairs every call with a result.
-  return { history: pairToolCalls(messages), response, pending, usage };
+  return { history: pairToolCalls(messages), response, pending, usage, ...(problem ? { problem } : {}) };
 }
 
 const setupNote = (bp: Blueprint, now: Date, connections: Connections | null, site: SiteLinks | null = null) => `Current setup:\n${setupSummary(bp, now, null, connections, site)}`;

@@ -8,6 +8,8 @@ import type { AgentResponse, PendingAction } from "@/agent/types";
 import { currentDemo } from "@/demo/current";
 import { isAiModel } from "@/agent/models";
 import { publicAiLeft, recordPublicAi, visitorKey } from "@/server/publicAi";
+import { messageForOwner } from "@/agent/aiErrors";
+import { alertPlatformAdmins } from "@/server/platformAlerts";
 
 /**
  * Demo chat: the browser keeps the conversation, pending actions and blueprint (nothing is
@@ -16,7 +18,7 @@ import { publicAiLeft, recordPublicAi, visitorKey } from "@/server/publicAi";
 
 export type DemoChatResult =
   | { ok: true; response: AgentResponse; history: Message[]; pending: PendingAction[]; blueprint: Blueprint }
-  | { ok: false; error: string };
+  | { ok: false; error: string; retry?: boolean };
 
 const MAX_DEMO_HISTORY = 40;
 
@@ -47,11 +49,14 @@ export async function sendDemoMessage(blueprint: unknown, history: Message[], te
     const { backend, state } = memoryBackend({ blueprint: bp.data, records: (await currentDemo()).records });
     const turn = await runOwnerTurn({ backend, history: Array.isArray(history) && history.length <= MAX_DEMO_HISTORY ? history : [], message, pageId, images, modelId: demoModel(), spendLimitUsd: left });
     await recordPublicAi("demo", visitor, turn.usage.costUsd);
+    await alertPlatformAdmins(turn.problem ?? null, "demo chat");
     if (turn.response.allowanceUsed) turn.response.text = DEMO_LIMIT_TEXT;
     return { ok: true, response: turn.response, history: withoutImages(turn.history), pending: turn.pending, blueprint: state.blueprint };
   } catch (e) {
     console.error(e);
-    return { ok: false, error: "The assistant couldn’t answer just now." };
+    const { problem } = messageForOwner(e);
+    await alertPlatformAdmins(problem, "demo chat");
+    return { ok: false, error: problem?.text ?? "The assistant couldn’t answer just now.", ...(problem?.retry ? { retry: true } : {}) };
   }
 }
 
