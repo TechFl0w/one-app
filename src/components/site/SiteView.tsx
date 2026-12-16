@@ -32,7 +32,7 @@ const HEADING: Record<string, [number, string]> = {
   "Plus Jakarta Sans": [700, "-0.035em"],
 };
 /** The little label over a section's title, by what the section is. */
-const EYEBROW: Record<string, string> = { sec_offer: "Services", sec_reasons: "How we help", sec_points: "Why us", sec_steps: "The process", sec_area: "Where we work", sec_faq: "FAQ" };
+const EYEBROW: Record<string, string> = { sec_offer: "Services", sec_reasons: "How we help", sec_points: "Why us", sec_steps: "The process", sec_area: "Service area", sec_faq: "FAQ" };
 
 /**
  * A business's public website: its sections top to bottom, in its theme and template. Services,
@@ -760,13 +760,16 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
           eyebrow: "Visit",
           title: titleOf(s, "Visit us"),
           children: (
-            <div className="grid gap-5 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-              <div className={`${card} !translate-y-0 flex flex-col ${pad}`}>
+            <div className={hours ? "grid gap-5 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]" : ""}>
+              {/* With no opening hours to show, the card spans the row: where to find them on the left, the buttons on the right. */}
+              <div className={`${card} !translate-y-0 flex flex-col ${hours ? "" : "md:flex-row md:items-end md:justify-between md:gap-10"} ${pad}`}>
+                <div>
                 {tile(b.address ? MapPin : bookHref ? CalendarCheck : Phone)}
                 <p className="sv-hf mt-6 text-[22px] leading-snug sm:text-[26px]">{b.address ?? (bookHref ? "Book a time online" : phoneHref ? "Call to book a time" : "Get in touch")}</p>
                 {!b.address && bookHref && <p className="mt-2 text-[16px] text-muted">Pick a time that suits you, any time of day.</p>}
                 {phoneHref && <a href={phoneHref} className="num mt-4 inline-flex items-center gap-2 text-[17px] font-semibold hover:text-accent"><Phone className="h-4 w-4" /> {b.phone}</a>}
-                <div className="mt-auto flex flex-wrap gap-3 pt-8">
+                </div>
+                <div className={`flex flex-wrap gap-3 pt-8 ${hours ? "mt-auto" : "md:shrink-0 md:pt-0"}`}>
                   {bookHref && cta("book")}
                   {mapsHref && <a href={mapsHref} target="_blank" rel="noopener noreferrer" className={`btn ${BTN} border border-line bg-card text-ink hover:border-ink/40`}><MapPin className="h-4 w-4" /> Directions</a>}
                 </div>
