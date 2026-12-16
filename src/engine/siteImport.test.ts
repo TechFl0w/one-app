@@ -13,6 +13,7 @@ import {
   importRows,
   importSections,
   keptImport,
+  money,
   parseOpeningHours,
   pickSubpages,
   readPage,
@@ -106,6 +107,14 @@ describe("reading a current website", () => {
     expect(keptImport(imp, ["booking"]).booking).toBeUndefined();
     expect(cleanImport({ url: HOME, booking: "https://evil.example.com/x" })?.booking).toBeUndefined();
     expect(cleanImport({ url: HOME, booking: "https://denman.janeapp.com" })?.booking).toBe("https://denman.janeapp.com");
+  });
+
+  it("keeps only the amount of money as a service's price", () => {
+    expect(money("Acupuncture Treatment (75 Minutes) $110")).toBe("$110");
+    expect(money("Initial Consult and Treatment (60-90 Min)")).toBe("");
+    expect(money("From $85.50")).toBe("From $85.50");
+    expect(money("$65 – $90")).toBe("$65 – $90");
+    expect(money("120 CAD")).toBe("120 CAD");
   });
 
   it("reads a clinic's hours, fees and practitioner pages too", () => {

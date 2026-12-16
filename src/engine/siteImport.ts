@@ -463,7 +463,7 @@ export const READING_SCHEMA = {
     address: { type: ["string", "null"], description: "Street address of the business if the site shows one, as one line." },
     hours: {
       type: "array",
-      description: "Opening hours as written on the site; one entry per day and range, 24-hour HH:MM. Empty if not shown.",
+      description: "The business's opening hours from the site; one entry per day and range, 24-hour HH:MM. When the site gives hours per person (each practitioner or staff member), give the business's hours instead: for each day, one range from the earliest start to the latest finish of anyone working that day, every day anyone works (Saturdays too). Empty if not shown.",
       items: { type: "object", additionalProperties: false, required: ["day", "open", "close"], properties: { day: { type: "string", enum: [...WEEKDAY_IDS] }, open: { type: "string" }, close: { type: "string" } } },
     },
     services: {
@@ -496,6 +496,11 @@ const clip = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/\s+/
 const clipText = (v: unknown, n: number) => (typeof v === "string" ? v.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, n).trim() : "");
 const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const digits = (s: string) => s.replace(/\D/g, "");
+/** Only the amount of money in a price ("$110" from "Acupuncture (75 Minutes) $110"); "" when there's none. */
+export const money = (s: string): string => {
+  const m = String(s ?? "").match(/(?:from\s+)?(?:[$€£]\s?\d[\d,]*(?:\.\d{2})?(?:\s?[-–]\s?[$€£]?\s?\d[\d,]*(?:\.\d{2})?)?|\d[\d,]*(?:\.\d{2})?\s?(?:\$|€|£|CAD|USD|dollars))/i);
+  return m ? m[0].trim().slice(0, 40) : "";
+};
 
 /** Everything read from the site, as the checks below need it. */
 export interface Gathered {
@@ -581,7 +586,10 @@ export function cleanReading(g: Gathered, raw: Partial<ModelReading> | null): Si
   const services = (Array.isArray(r.services) ? r.services : [])
     .map((s) => ({ name: clip(s?.name, 80), text: clip(s?.description, 300), price: clip(s?.price, 40) }))
     .filter((s) => s.name && onPage(s.name) && !seenSvc.has(norm(s.name)) && seenSvc.add(norm(s.name)))
-    .map((s) => ({ name: s.name, text: s.text, ...(s.price && /\d/.test(s.price) && allDigits.includes(digits(s.price)) ? { price: s.price } : {}) }))
+    .map((s) => {
+      const price = money(s.price);
+      return { name: s.name, text: s.text, ...(price && allDigits.includes(digits(price)) ? { price } : {}) };
+    })
     .slice(0, IMPORT_LIMITS.services);
   if (services.length) out.services = services;
 
