@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { googleConfigured } from "@/integrations/googleCalendar";
 import { mailchimpConfigured } from "@/integrations/mailchimp";
+import { youtubeConfigured } from "@/integrations/youtube";
 import { IntegrationCatalog, type CatalogItem } from "@/components/settings/IntegrationCatalog";
 
 /** Everything Tailor Waves can connect to, ready or not; owners ask for the ones that aren't. */
@@ -36,6 +37,7 @@ export default async function AllIntegrationsPage({ params }: PageProps<"/b/[bus
     { id: "accounting_csv", name: "Spreadsheet export", category: "Accounting", text: "Sent invoices as a spreadsheet for your accountant.", ...(invoices ? { href: `${s}#accounting` } : {}) },
     { id: "google_business", name: "Google Business Profile", category: "Marketing", text: "A Book button on Google Maps and Search, and review requests.", href: `${s}/marketing#google-business`, action: "Set up" },
     { id: "instagram", name: "Instagram & Facebook", category: "Marketing", text: "Book from your profile and page. Messages in your inbox are coming.", href: `${s}/marketing#instagram`, action: "Set up" },
+    { id: "youtube", name: "YouTube", category: "Marketing", text: "Post videos, answer comments and see your channel’s stats.", ...(youtubeConfigured() ? { href: `${s}/youtube` } : {}) },
     { id: "mailchimp", name: "Mailchimp", category: "Marketing", text: "Keep your mailing list in step with your clients.", ...(mailchimpConfigured() ? { href: `${s}/marketing#mailchimp` } : {}) },
     { id: "zapier", name: "Zapier / Make", category: "Automation", text: "Connect thousands of other apps with no code." },
     { id: "webhooks", name: "API & webhooks", category: "Automation", text: "Your own code and services, with API keys.", href: `${base}/settings/code` },

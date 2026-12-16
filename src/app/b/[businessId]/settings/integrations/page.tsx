@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bot, CalendarDays, ChevronRight, CreditCard, FileSpreadsheet, Globe, Mail, Megaphone, MessageCircle, type Plug } from "lucide-react";
+import { Bot, CalendarDays, ChevronRight, CreditCard, FileSpreadsheet, Globe, Mail, Megaphone, MessageCircle, Video, type Plug } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { getAccount, stripeConfigured } from "@/server/payments";
@@ -11,6 +11,8 @@ import { mailchimpConfigured } from "@/integrations/mailchimp";
 import { getStatus as mailchimpStatus } from "@/server/mailchimp";
 import { listingProgress } from "@/integrations/listings";
 import { listOAuthClients } from "@/server/oauthClients";
+import { youtubeConfigured } from "@/integrations/youtube";
+import { youtubeStatus } from "@/server/youtube";
 
 type Health = "on" | "off" | "attention" | "soon";
 const PILL: Record<Health, [string, string]> = {
@@ -36,13 +38,15 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
   const s = `${base}/settings/integrations`;
   const admin = tenantDb(businessId);
   const sc = bp.scheduling;
-  const [account, line, tokens, clients, googleConns, mcStatus] = await Promise.all([
+  const youtube = youtubeConfigured();
+  const [account, line, tokens, clients, googleConns, mcStatus, ytStatus] = await Promise.all([
     getAccount(supabase, businessId).catch(() => null),
     getLine(supabase, businessId).catch(() => null),
     supabase.from("api_tokens").select("id", { count: "exact", head: true }).eq("business_id", businessId).is("revoked_at", null),
     listOAuthClients(businessId).catch(() => []),
     googleConfigured() && sc ? listConnections(admin, businessId).catch(() => []) : Promise.resolve([]),
     mailchimpConfigured() ? mailchimpStatus(admin, businessId).catch(() => null) : Promise.resolve(null),
+    youtube ? youtubeStatus(admin, businessId).catch(() => null) : Promise.resolve(null),
   ]);
   const invoices = bp.documents?.some((d) => d.kind === "invoice");
   const listings = listingProgress(bp);
@@ -101,6 +105,15 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
       text: mcStatus && !mcStatus.ok ? "Mailchimp needs connecting again." : "Google Business Profile, Instagram, Facebook and Mailchimp.",
       href: `${s}/marketing`,
     },
+    ...(youtube
+      ? [{
+          icon: Video,
+          title: "YouTube",
+          health: (ytStatus && (!ytStatus.ok || ytStatus.syncError) ? "attention" : ytStatus ? "on" : "off") as Health,
+          text: ytStatus && !ytStatus.ok ? "Your channel needs connecting again." : ytStatus ? `${ytStatus.channel ?? "Your channel"}${ytStatus.newComments ? ` · ${ytStatus.newComments} new ${ytStatus.newComments === 1 ? "comment" : "comments"}` : ""}` : "Post videos, answer comments and see your stats.",
+          href: `${s}/youtube`,
+        }]
+      : []),
     {
       icon: Bot,
       title: "AI apps",

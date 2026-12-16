@@ -14,7 +14,7 @@ they're needed (inside the "what I'll build" checklist), with visible health sta
 ## Health
 Settings › Integrations lists every connection with a status pill (Connected / Not connected / Needs
 attention / Coming soon) and what uses it, with a "needs attention" summary on top. When a connection
-breaks and needs the owner — Google Calendar or Mailchimp access removed, Stripe pausing card payments,
+breaks and needs the owner — Google Calendar, YouTube or Mailchimp access removed, Stripe pausing card payments,
 the WhatsApp number going offline — they get a notification (Notifications in the menu) once a day per
 connection while it stays broken (`src/integrations/health.ts`, `src/server/connectionAlerts.ts`).
 Passing sync errors only show on the card.
@@ -48,6 +48,29 @@ Owners then connect in Settings › Integrations › Mailchimp: sign in, pick an
   who unsubscribed stay unsubscribed. Unticking the box unsubscribes them. Deleting a client doesn't remove
   them from Mailchimp. Sync runs right after a save (`after()`) and in the 5-minute job; "Sync now" sends
   everyone (up to 5,000, five at a time). Failures never block a save; they show on the card.
+
+## Turning YouTube on (once, for the platform)
+Uses the same Google Cloud project and OAuth client as Google Calendar (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`).
+1. Google Cloud → APIs & Services → Library: enable **YouTube Data API v3** and **YouTube Analytics API**.
+2. OAuth client → Authorised redirect URIs: add `https://<app>/api/integrations/youtube/callback`.
+3. OAuth consent screen → scopes: `youtube.force-ssl` and `yt-analytics.readonly` (plus `openid`, `email`).
+   Both are **sensitive**: Google has to verify the app before strangers can connect (a demo video of the
+   flow, up to ~10 days). Until then add each tester under Test users (100 max).
+4. Optional: `YOUTUBE_ENABLED=false` hides it (the card says "Coming soon") while Calendar keeps working.
+Owners then connect in Settings › Integrations › YouTube and work in `/b/<id>/youtube` (or ask the assistant).
+- **One channel per business** (`social_connections`, token in Vault). Connecting another channel drops the
+  old one's copied comments and stats. Disconnect deletes our copy only; the Google token isn't revoked,
+  because that would also cut a Calendar connection made with the same Google account.
+- **Quota:** 10,000 units a day for the whole app, shared by every business. An upload costs about 100,
+  a reply 50, a comment page 1. The 5-minute job (`/api/cron/social`) sends waiting uploads, copies comments
+  every 15 minutes and stats once a day, and stops for the day when YouTube says the quota is used up.
+  Ask Google for more quota (the audit form) before many businesses use it.
+- **Uploads** come from files already in a record (video fields, up to 200 MB), sent to YouTube's resumable
+  upload in 16 MB pieces across job runs. A scheduled video goes up private with `publishAt`.
+- **Comments:** YouTube has no comment webhook, so they're polled. "Hide" holds a comment for review in
+  YouTube Studio (it can be approved again); nothing here deletes comments.
+- The assistant has `youtube_overview`, `youtube_comments`, `youtube_comment_action`, `youtube_post_video`
+  and `youtube_cancel_upload`; replies, hiding and posting wait for the owner's confirmation.
 
 ## Guided (no API)
 - **Google Business Profile:** copy the booking link → business.google.com → Edit profile → Booking

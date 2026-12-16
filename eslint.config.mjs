@@ -14,6 +14,7 @@ const RAW_ADMIN_CLIENT = [
   "src/lib/supabase/tenant.ts",
   "src/app/api/cron/automations/route.ts",
   "src/app/api/cron/integrity/route.ts",
+  "src/app/api/cron/social/route.ts",
   "src/app/api/fn/kit/route.ts",
   "src/app/api/health/route.ts",
   "src/app/api/test/businesses/\\[id\\]/clock/route.ts",
