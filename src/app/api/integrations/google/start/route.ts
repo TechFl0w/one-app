@@ -8,7 +8,7 @@ import { getClaims } from "@/lib/auth";
 export async function GET(req: NextRequest) {
   const businessId = req.nextUrl.searchParams.get("business") ?? "";
   const personId = req.nextUrl.searchParams.get("person") || null;
-  const back = (msg: string) => NextResponse.redirect(new URL(`/b/${businessId}/settings/integrations?google=${encodeURIComponent(msg)}`, req.url));
+  const back = (msg: string) => NextResponse.redirect(new URL(`/b/${businessId}/settings/integrations/calendar?google=${encodeURIComponent(msg)}`, req.url));
   if (!googleConfigured()) return back("not_configured");
   const supabase = await createClient();
   const { data: claims } = await getClaims();

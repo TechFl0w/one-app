@@ -123,6 +123,7 @@ export function Connections({
                 <p className="text-sm font-semibold">Copy the secret now — it won’t be shown again.</p>
                 <CopyField label="Client ID" value={freshClient.clientId} />
                 <CopyField label="Client secret" value={freshClient.clientSecret} />
+                <p className="text-xs text-muted">These work only with the address above. If you added {app.name} before, remove that connector in {app.name} and add it again with this address and these details.</p>
               </div>
             )}
           </div>

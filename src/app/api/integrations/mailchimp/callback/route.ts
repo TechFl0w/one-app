@@ -7,7 +7,7 @@ import { mailchimpRedirectUri, readState, saveConnection } from "@/server/mailch
 export async function GET(req: NextRequest) {
   const state = readState(req.nextUrl.searchParams.get("state") ?? "");
   if (!state) return new Response("This link has expired — connect again from Settings › Integrations.", { status: 400 });
-  const back = (msg: string) => NextResponse.redirect(`${state.origin}/b/${state.businessId}/settings/integrations?mailchimp=${msg}#mailchimp`);
+  const back = (msg: string) => NextResponse.redirect(`${state.origin}/b/${state.businessId}/settings/integrations/marketing?mailchimp=${msg}#mailchimp`);
   const code = req.nextUrl.searchParams.get("code");
   if (!code) return back("cancelled");
   try {

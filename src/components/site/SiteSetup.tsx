@@ -40,7 +40,7 @@ const fontsHref = `https://fonts.googleapis.com/css2?${[...new Set(SITE_FONT_PAI
  * live preview on a computer or a phone, then the words and parts. Build makes the whole website
  * from it: hidden until published, or as a draft when there's a live website already.
  */
-export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency, likely, parts, own, existing, upload, build }: {
+export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency, likely, parts, own, existing, upload, build, after }: {
   businessId: string;
   bp: Blueprint;
   catalog: Catalog | null;
@@ -56,6 +56,8 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   existing: boolean;
   upload: Upload;
   build: (choice: unknown) => Promise<{ ok?: boolean; message?: string; draft?: boolean }>;
+  /** Where to go once a new website is built (setup's website step), instead of Website. */
+  after?: string;
 }) {
   const router = useRouter();
   const services = useMemo(() => (catalog?.services ?? []).map((s) => s.name), [catalog]);
@@ -138,7 +140,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
         setMsg(r.message ?? "Couldn’t make the website.");
         return;
       }
-      router.push(`/b/${businessId}/website${r.draft ? "?view=check" : ""}`);
+      router.push(after && !r.draft ? after : `/b/${businessId}/website${r.draft ? "?view=check" : ""}`);
       router.refresh();
     });
 

@@ -8,7 +8,7 @@ import { getClaims } from "@/lib/auth";
 export async function GET(req: NextRequest) {
   const businessId = req.nextUrl.searchParams.get("business") ?? "";
   if (!/^[0-9a-f-]{36}$/i.test(businessId)) return new Response("Unknown business", { status: 400 });
-  const back = (msg: string) => NextResponse.redirect(new URL(`/b/${businessId}/settings/integrations?mailchimp=${encodeURIComponent(msg)}#mailchimp`, req.url));
+  const back = (msg: string) => NextResponse.redirect(new URL(`/b/${businessId}/settings/integrations/marketing?mailchimp=${encodeURIComponent(msg)}#mailchimp`, req.url));
   if (!mailchimpConfigured()) return back("not_configured");
   const supabase = await createClient();
   const { data: claims } = await getClaims();
