@@ -15,6 +15,7 @@ import { PreviewLinks } from "@/components/site/SitePreview";
 import { SitePreviewBar } from "@/components/site/SitePreviewBar";
 import { CopyButton } from "@/components/booking/ShareBookingLink";
 import { sitePreviewUrl } from "@/server/sitePreview";
+import { previewContact } from "@/app/s/[slug]/actions";
 
 export const metadata: Metadata = { title: "Website preview", robots: { index: false, follow: false } };
 
@@ -88,7 +89,8 @@ export default async function SitePreviewPage({ params, searchParams }: { params
         catalog={cat}
         photos={photos}
         bookHref={bp.scheduling && booking?.enabled ? `/book/${booking.slug}` : null}
-        contact={null}
+        // The contact form shows as visitors see it; sending it here only says that it's a preview.
+        contact={site.contact ? previewContact : null}
         currency={siteCurrency(bp)}
         code={siteCode(bp, sections)}
         {...(lp ? { chrome: lp.chrome ?? "standard", pageId: lp.id, homeHref: "#preview-home" } : {})}
