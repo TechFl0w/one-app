@@ -75,7 +75,7 @@ describe("building the website", () => {
     expect(startWords(bp, "bookings").line).toBe("Book your next visit online in a minute.");
     expect(startWords(bp, "shop").line).toBe("Come by, call, or send us a question.");
     const salon = { ...bp, business: { ...bp.business, name: "Glow Hair" } };
-    expect(startWords(salon, "bookings").line).toMatch(/book in a minute/);
+    expect(startWords(salon, "bookings").line).toMatch(/book in a minute/i);
   });
   it("starting again keeps the words of the website that exists", () => {
     const built = buildSite(demoBlueprint, choice(demoBlueprint, { words: { headline: "Glow", line: "Calm cuts.", about: "Our story." } }));

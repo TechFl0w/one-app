@@ -1,4 +1,5 @@
 import { contactTarget, tagline } from "@/engine/site";
+import { ctaSection, pointsSection, stockGallery, stockImage, stockSetFor, stepsSection } from "@/engine/siteStock";
 import type { Blueprint, Site, SiteSection, Theme } from "@/schema/blueprint";
 import { accentSet } from "@/theme/theme";
 
@@ -14,8 +15,12 @@ export type SiteKind = (typeof SITE_KINDS)[number]["id"];
 export const SITE_PARTS = [
   { id: "about", label: "About", hint: "Your story, in your words" },
   { id: "services", label: "Services and prices", hint: "Read from the app, always up to date" },
+  { id: "highlights", label: "What to expect", hint: "Three short points about your work" },
   { id: "team", label: "Team", hint: "Read from the app" },
+  { id: "photos", label: "Photos", hint: "Yours, or stock photos until you add them" },
+  { id: "steps", label: "How it works", hint: "Three simple steps to get started" },
   { id: "hours", label: "Hours and directions", hint: "Opening hours and a map link" },
+  { id: "cta", label: "Closing button", hint: "A last nudge to book or get in touch" },
   { id: "contact", label: "Contact form", hint: "Messages come into the app" },
 ] as const;
 export type SitePart = (typeof SITE_PARTS)[number]["id"];
@@ -44,30 +49,72 @@ export function styleTheme(id: SiteStyleId, current: Theme | undefined): Theme {
 /** Which parts can work for this business: live parts need the app's data behind them. */
 export function availableParts(bp: Blueprint): Record<SitePart, boolean> {
   const sc = !!bp.scheduling;
-  return { about: true, services: sc, team: sc, hours: sc || !!bp.business.address, contact: !!contactTarget(bp) };
+  const contact = !!contactTarget(bp);
+  return { about: true, services: sc, highlights: true, team: sc, photos: true, steps: true, hours: sc || !!bp.business.address, cta: sc || contact || !!bp.business.phone, contact };
+}
+
+/** Where the parts sit under a template's order: points and photos after About, steps before hours, the closing button above the form. */
+export function pageOrder(order: readonly SitePart[]): SitePart[] {
+  const out: SitePart[] = [];
+  for (const p of order) {
+    if ((p === "hours" || p === "contact") && !out.includes("steps")) out.push("steps");
+    if (p === "contact" && !out.includes("cta")) out.push("cta");
+    if (!out.includes(p)) out.push(p);
+    if (p === "about") out.push(...(["highlights", "photos"] as const).filter((x) => !out.includes(x)));
+  }
+  for (const p of SITE_PARTS) if (!out.includes(p.id)) out.push(p.id);
+  return out;
+}
+
+/** What the page's main buttons do: book when it takes bookings, else the contact form, else a call. */
+export function siteCta(bp: Blueprint, kind: SiteKind, hasContact: boolean): "book" | "contact" | "call" | undefined {
+  return kind === "bookings" && bp.scheduling ? "book" : hasContact ? "contact" : bp.business.phone ? "call" : undefined;
 }
 
 /** The parts ticked to start with for a kind of website (only ones that can work). */
+export const DEFAULT_PARTS: Record<SiteKind, SitePart[]> = {
+  bookings: ["about", "services", "highlights", "team", "photos", "steps", "hours", "cta", "contact"],
+  creator: ["about", "highlights", "photos", "steps", "cta", "contact"],
+  shop: ["about", "services", "highlights", "photos", "steps", "hours", "cta", "contact"],
+};
 export function defaultParts(bp: Blueprint, kind: SiteKind): SitePart[] {
-  const want: Record<SiteKind, SitePart[]> = {
-    bookings: ["services", "team", "hours", "contact"],
-    creator: ["about", "contact"],
-    shop: ["about", "hours", "contact"],
-  };
   const ok = availableParts(bp);
-  return want[kind].filter((p) => ok[p]);
+  return DEFAULT_PARTS[kind].filter((p) => ok[p]);
 }
 
-/** The kind a business most likely wants: bookings when it takes bookings. */
-export const likelyKind = (bp: Blueprint): SiteKind => (bp.scheduling ? "bookings" : "creator");
+/** The kind a business most likely wants: bookings when it takes bookings, a creator site for creative work, else a business site. */
+export const likelyKind = (bp: Blueprint): SiteKind => (bp.scheduling ? "bookings" : stockSetFor(bp).id === "creative" ? "creator" : "shop");
 
-const TITLES: Record<SitePart, (kind: SiteKind) => string> = {
+type LivePart = "about" | "services" | "team" | "hours" | "contact";
+export const PART_TITLES: Record<LivePart, (kind: SiteKind, bp: Pick<Blueprint, "business">) => string> = {
   about: (k) => (k === "creator" ? "About me" : "About us"),
   services: () => "Services & prices",
   team: () => "Meet the team",
   hours: (k) => (k === "bookings" ? "Opening hours" : "Find us"),
-  contact: (k) => (k === "creator" ? "Work with me" : k === "shop" ? "Ask us anything" : "Questions? Get in touch"),
+  contact: (k, bp) => (k === "creator" ? "Work with me" : (stockSetFor(bp).contactTitle ?? (k === "shop" ? "Ask us anything" : "Questions? Get in touch"))),
 };
+
+/**
+ * One part as a section: live parts read the app, the rest start from words and stock photos that
+ * fit the kind of business. `about` is the About text; `photos` the owner's own, when they added some.
+ */
+export function partSection(bp: Blueprint, kind: SiteKind, part: SitePart, o: { about: string; cta: "book" | "contact" | "call" | undefined; photos?: { path: string; name: string }[] }): SiteSection | null {
+  const set = stockSetFor(bp);
+  switch (part) {
+    case "about":
+      return { id: "sec_about", type: "about", title: PART_TITLES.about(kind, bp), text: o.about, image: stockImage(set.about) };
+    case "highlights":
+      return pointsSection(set, kind);
+    case "steps":
+      return stepsSection(set, kind, o.cta);
+    case "photos":
+      return o.photos?.length ? { ...stockGallery(set, kind), images: o.photos.slice(0, 12) } : stockGallery(set, kind);
+    case "cta":
+      return ctaSection(set, kind, o.cta);
+    default:
+      return { id: `sec_${part}`, type: part, title: PART_TITLES[part](kind, bp) };
+  }
+}
 
 /**
  * A new website from the first step: a heading, then the parts picked, in page order. The About
@@ -77,10 +124,10 @@ export function startSite(bp: Blueprint, kind: SiteKind, picked: SitePart[]): Si
   const ok = availableParts(bp);
   const parts = SITE_PARTS.map((p) => p.id).filter((p) => picked.includes(p) && ok[p]);
   const contact = parts.includes("contact") ? contactTarget(bp) : undefined;
-  const cta: "book" | "contact" | "call" | undefined = kind === "bookings" && bp.scheduling ? "book" : contact ? "contact" : bp.business.phone ? "call" : undefined;
+  const cta = siteCta(bp, kind, !!contact);
   const sections: SiteSection[] = [
-    { id: "sec_hero", type: "hero", title: bp.business.name, subtitle: tagline(bp), ...(cta ? { cta } : {}) },
-    ...parts.map((p): SiteSection => (p === "about" ? { id: "sec_about", type: "about", title: TITLES.about(kind), text: "" } : { id: `sec_${p}`, type: p, title: TITLES[p](kind) })),
+    { id: "sec_hero", type: "hero", title: bp.business.name, subtitle: tagline(bp), ...(bp.business.cover ? {} : { image: stockImage(stockSetFor(bp).hero) }), ...(cta ? { cta } : {}) },
+    ...parts.map((p) => partSection(bp, kind, p, { about: "", cta })).filter((x): x is SiteSection => !!x),
   ];
   return {
     enabled: true,

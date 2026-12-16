@@ -29,6 +29,8 @@ const SECTION_LABEL: Record<string, string> = {
   services: "Services",
   team: "Team",
   about: "About",
+  features: "Points",
+  cta: "Closing button",
   gallery: "Gallery",
   reviews: "Reviews",
   hours: "Hours & visit",

@@ -1,4 +1,4 @@
-import { CalendarCheck, Clock, MapPin, Phone, Quote, Star } from "lucide-react";
+import { CalendarCheck, Check, Clock, MapPin, Phone, Quote, Star } from "lucide-react";
 import type { Blueprint, SiteSection, WeeklyHours } from "@/schema/blueprint";
 import type { Catalog } from "@/booking/service";
 import { iconFor, initials, moneyFmt } from "@/components/booking/parts";
@@ -90,7 +90,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
     return <>{new Set(prices).size > 1 && <span className="text-xs font-normal text-muted">from </span>}<span className="num">{money(Math.min(...prices))}</span></>;
   };
   // Sections after the opening take turns on a tinted ground in some templates.
-  const SECTIONED = new Set(["services", "team", "about", "gallery", "reviews", "hours", "contact"]);
+  const SECTIONED = new Set(["services", "team", "about", "features", "gallery", "reviews", "hours", "contact"]);
   const tones = new Map<string, boolean>();
   sections.filter((x) => SECTIONED.has(x.type)).forEach((x, i) => tones.set(x.id, L.alternate && i % 2 === 1));
 
@@ -325,13 +325,76 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
         if (!pics.length) return null;
         return (
           <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} title={edit ? words(s.id, "title", s.title ?? "Our work", "Title") : (s.title ?? "Our work")}>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-              {pics.map((p, i) => (
-                // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                <img key={i} src={p.url} alt={p.alt} loading="lazy" className={`w-full rounded-card object-cover ${i === 0 ? "col-span-2 row-span-2 aspect-square" : "aspect-square"}`} />
-              ))}
-            </div>
+            {pics.length === 4 ? (
+              // Four photos sit in an even row (a large first photo would leave a gap).
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+                {pics.map((p, i) => (
+                  // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+                  <img key={i} src={p.url} alt={p.alt} loading="lazy" className="aspect-[4/5] w-full rounded-card object-cover" />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+                {pics.map((p, i) => (
+                  // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+                  <img key={i} src={p.url} alt={p.alt} loading="lazy" className={`w-full rounded-card object-cover ${i === 0 ? "col-span-2 row-span-2 aspect-square" : "aspect-square"}`} />
+                ))}
+              </div>
+            )}
           </SectionBlock>
+        );
+      }
+      case "features": {
+        const items = s.items.filter((x) => edit || x.title.trim() || x.text.trim());
+        if (!items.length) return null;
+        const fallback = s.numbered ? "How it works" : "What to expect";
+        return (
+          <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} title={edit ? words(s.id, "title", s.title ?? fallback, "Title") : (s.title ?? fallback)} intro={edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro}>
+            {s.numbered ? (
+              <ol className={`grid gap-8 ${items.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+                {items.map((x, i) => (
+                  <li key={i} className="border-t-2 border-accent pt-5">
+                    <span className="num text-[13px] font-semibold tracking-[0.12em] text-accent">{String(i + 1).padStart(2, "0")}</span>
+                    <p className="mt-2 text-[19px] font-semibold tracking-[-0.015em]">{words(s.id, `item.${i}.title`, x.title, "A step")}</p>
+                    <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{words(s.id, `item.${i}.text`, x.text, "What happens", true)}</p>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <div className={`grid gap-4 ${items.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+                {items.map((x, i) => (
+                  <div key={i} className="card p-6">
+                    <span aria-hidden className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-tint text-accent"><Check className="h-4 w-4" /></span>
+                    <p className="mt-4 text-[17px] font-semibold tracking-[-0.01em]">{words(s.id, `item.${i}.title`, x.title, "A point")}</p>
+                    <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{words(s.id, `item.${i}.text`, x.text, "A sentence about it", true)}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </SectionBlock>
+        );
+      }
+      case "cta": {
+        const button = cta(s.cta, true);
+        if (!button && !edit) return null;
+        const pic = img(s.image);
+        const title = edit ? words(s.id, "title", s.title ?? "Ready when you are", "Title") : (s.title ?? "Ready when you are");
+        const text = s.text || edit ? words(s.id, "text", s.text, "A line under the title (optional)") : null;
+        return (
+          <section key={s.id} className={`relative overflow-hidden ${pic ? "bg-ink text-white" : "bg-accent text-on-accent"}`}>
+            {pic && (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
+                <img src={pic} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                <div className="absolute inset-0 bg-black/55" />
+              </>
+            )}
+            <div className="relative mx-auto flex max-w-3xl flex-col items-center px-4 py-16 text-center sm:px-6 sm:py-20">
+              <h2 className="text-[30px] font-semibold tracking-[-0.025em] sm:text-[40px]">{title}</h2>
+              {text && <p className="mt-3 max-w-xl text-base opacity-85 sm:text-lg">{text}</p>}
+              {button && <div className="mt-8 flex flex-wrap justify-center gap-2.5">{button}</div>}
+            </div>
+          </section>
         );
       }
       case "reviews":
@@ -465,12 +528,37 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
 
       {!bare && (
       <footer data-site-section="footer" className={L.footer === "dark" ? "bg-ink text-ground" : "border-t border-line"}>
-        <div className={`mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-6 text-[13px] sm:px-6 ${L.footer === "dark" ? "" : "text-muted"}`}>
-          <span className={`font-semibold ${L.footer === "dark" ? "" : "text-ink"}`}>{b.name}</span>
-          {b.address && <span className={L.footer === "dark" ? "opacity-70" : ""}>{b.address}</span>}
-          {b.phone && <span className={`num ${L.footer === "dark" ? "opacity-70" : ""}`}>{b.phone}</span>}
-          <span className={`ml-auto ${L.footer === "dark" ? "opacity-50" : "text-faint"}`}>© <span className="num">{new Date().getFullYear()}</span></span>
-        </div>
+        {(() => {
+          const dark = L.footer === "dark";
+          const soft = dark ? "opacity-70" : "text-muted";
+          const hero = sections.find((x) => x.type === "hero");
+          const line = hero?.type === "hero" ? hero.subtitle : undefined;
+          return (
+            <div className="mx-auto max-w-6xl px-4 sm:px-6">
+              <div className="grid gap-8 py-10 md:grid-cols-[1.4fr_1fr_auto]">
+                <div>
+                  <p className="text-[17px] font-semibold tracking-[-0.01em]" style={{ fontFamily: "var(--font-heading)" }}>{b.name}</p>
+                  {line && <p className={`mt-1.5 max-w-sm text-sm ${soft}`}>{line}</p>}
+                </div>
+                {(b.address || b.phone) && (
+                  <div className={`space-y-2 text-sm ${soft}`}>
+                    {b.address && <p className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /> {b.address}</p>}
+                    {phoneHref && <a href={phoneHref} className="flex items-center gap-2 hover:underline"><Phone className="h-4 w-4 shrink-0" /> <span className="num">{b.phone}</span></a>}
+                  </div>
+                )}
+                {(bookHref || contact) && (
+                  <div className="flex flex-col items-start gap-2 text-sm font-medium">
+                    {bookHref && <a href={bookHref} className="hover:underline">Book online</a>}
+                    {contact && <a href="#contact" className="hover:underline">Get in touch</a>}
+                  </div>
+                )}
+              </div>
+              <div className={`flex border-t py-5 text-[13px] ${dark ? "border-white/15 opacity-50" : "border-line text-faint"}`}>
+                <span>© <span className="num">{new Date().getFullYear()}</span> {b.name}</span>
+              </div>
+            </div>
+          );
+        })()}
       </footer>
       )}
     </div>

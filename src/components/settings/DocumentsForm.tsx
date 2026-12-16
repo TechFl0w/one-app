@@ -7,6 +7,7 @@ import { DocumentView, documentFontHref } from "@/components/documents/DocumentV
 import { THEME_FONTS, type DocumentStyle } from "@/schema/blueprint";
 import { DEFAULT_DOCUMENT_ACCENT, DEFAULT_DOCUMENT_FONT, defaultDueDays, defaultPaper, formatNumber, type DocLook, type DocView } from "@/engine/documents";
 import { ACCENT_PRESETS } from "@/theme/theme";
+import { toWebImage } from "@/lib/heic";
 import type { FormResult } from "@/app/b/[businessId]/settings-actions";
 import type { DocumentSettingsInput } from "@/app/b/[businessId]/document-actions";
 
@@ -127,10 +128,12 @@ export function DocumentsForm({ style, inherited, business, documents, save, upl
     setShow({ address: true, phone: true, email: true, website: true, taxNumber: true, clientContact: true }); setColumns("auto"); setPayment(""); setFooter(""); setPaper(standardPaper);
   };
 
-  const pickLogo = async (file: File) => {
+  const pickLogo = async (picked: File) => {
     setResult({});
     setUploading(true);
     try {
+      // iPhone photos (HEIC) become JPEGs first, so every browser and PDF can show them.
+      const file = await toWebImage(picked);
       const t = await upload(file.name, file.size, file.type);
       if ("error" in t) throw new Error(t.error);
       const r = await fetch(t.url, { method: "PUT", body: file, headers: { "content-type": file.type } }).catch(() => null);
@@ -215,7 +218,7 @@ export function DocumentsForm({ style, inherited, business, documents, save, upl
                 )}
                 <label className="btn-ghost cursor-pointer px-2.5 py-1 text-xs">
                   {uploading ? "Uploading…" : logo ? "Change the logo" : "Add your logo"}
-                  <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" disabled={uploading} onChange={(e) => { const f = e.target.files?.[0]; if (f) void pickLogo(f); e.target.value = ""; }} />
+                  <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml,image/heic,image/heif,.heic,.heif" className="sr-only" disabled={uploading} onChange={(e) => { const f = e.target.files?.[0]; if (f) void pickLogo(f); e.target.value = ""; }} />
                 </label>
                 {logo && <button type="button" className="btn-ghost px-2.5 py-1 text-xs" onClick={() => { setLogo(null); setLogoUrl(undefined); }}>Remove</button>}
               </div>

@@ -1,5 +1,6 @@
 import { contactTarget, tagline } from "@/engine/site";
-import { availableParts, SITE_PARTS, type SiteKind, type SitePart } from "@/engine/siteStart";
+import { availableParts, pageOrder, partSection, siteCta, SITE_PARTS, type SiteKind, type SitePart } from "@/engine/siteStart";
+import { stockImage, stockSetFor } from "@/engine/siteStock";
 import { SITE_TEMPLATE_IDS, type Blueprint, type Site, type SiteContent, type SiteDraft, type SiteSection, type Theme } from "@/schema/blueprint";
 import { liveContent } from "@/engine/siteDraft";
 import { accentSet, mixHex } from "@/theme/theme";
@@ -260,14 +261,6 @@ export function startWords(bp: Blueprint, kind: SiteKind, services: string[] = [
   };
 }
 
-const TITLES: Record<SitePart, (kind: SiteKind) => string> = {
-  about: (k) => (k === "creator" ? "About me" : "About us"),
-  services: () => "Services & prices",
-  team: () => "Meet the team",
-  hours: (k) => (k === "bookings" ? "Opening hours" : "Find us"),
-  contact: (k) => (k === "creator" ? "Work with me" : k === "shop" ? "Ask us anything" : "Questions? Get in touch"),
-};
-
 /** Everything the guided setup collects. */
 export interface SiteSetupChoice {
   template: SiteTemplateId;
@@ -288,21 +281,26 @@ export interface SiteSetupChoice {
 export function buildSite(bp: Blueprint, c: SiteSetupChoice): Site {
   const t = templateFor(c.template);
   const ok = availableParts(bp);
-  const parts = t.order.filter((p) => c.parts.includes(p) && ok[p] && SITE_PARTS.some((x) => x.id === p));
+  const parts = pageOrder(t.order).filter((p) => c.parts.includes(p) && ok[p] && SITE_PARTS.some((x) => x.id === p));
   const contact = parts.includes("contact") ? contactTarget(bp) : undefined;
-  const cta: "book" | "contact" | "call" | undefined = c.kind === "bookings" && bp.scheduling ? "book" : contact ? "contact" : bp.business.phone ? "call" : undefined;
+  const cta = siteCta(bp, c.kind, !!contact);
   const headline = clip(c.words.headline, 120) || bp.business.name;
   const line = clip(c.words.line, 300);
   const about = clip(c.words.about, 3000, true);
   const gallery = (c.gallery ?? []).slice(0, 12);
-  const sections: SiteSection[] = [{ id: "sec_hero", type: "hero", title: headline, ...(line ? { subtitle: line } : {}), ...(c.cover ? { image: c.cover } : {}), ...(cta ? { cta } : {}) }];
+  // Where there's no photo of their own yet (the business's main photo shows otherwise), a stock photo from their field fills the spot.
+  const cover = c.cover ?? (bp.business.cover ? undefined : stockImage(stockSetFor(bp).hero));
+  const sections: SiteSection[] = [{ id: "sec_hero", type: "hero", title: headline, ...(line ? { subtitle: line } : {}), ...(cover ? { image: cover } : {}), ...(cta ? { cta } : {}) }];
   for (const p of parts) {
-    if (p === "about") sections.push({ id: "sec_about", type: "about", title: TITLES.about(c.kind), text: about });
-    else sections.push({ id: `sec_${p}`, type: p, title: TITLES[p](c.kind) });
-    // Photos sit after the About text (or after the first part when there's none).
-    if (gallery.length && (p === "about" || (!parts.includes("about") && p === parts[0]))) sections.push({ id: "sec_gallery", type: "gallery", title: c.kind === "creator" ? "My work" : "Our work", images: gallery });
+    const s = partSection(bp, c.kind, p, { about, cta, photos: gallery });
+    if (s) sections.push(s);
   }
-  if (gallery.length && !parts.length) sections.push({ id: "sec_gallery", type: "gallery", title: "Our work", images: gallery });
+  // Photos they uploaded always show, even with the Photos part unticked.
+  if (gallery.length && !parts.includes("photos")) {
+    const at = sections.findIndex((s) => s.type === "about");
+    const own: SiteSection = { id: "sec_gallery", type: "gallery", title: c.kind === "creator" ? "My work" : "Our work", images: gallery };
+    sections.splice(at >= 0 ? at + 1 : Math.min(2, sections.length), 0, own);
+  }
   return {
     enabled: false,
     template: t.id,

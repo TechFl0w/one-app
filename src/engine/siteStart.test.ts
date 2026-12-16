@@ -12,10 +12,14 @@ describe("a new website from the first step", () => {
     expect(likelyKind(demoBlueprint)).toBe("bookings");
     const parts = defaultParts(demoBlueprint, "bookings");
     const site = startSite(demoBlueprint, "bookings", parts);
-    expect(site.sections.map((s) => s.type)).toEqual(["hero", "services", "team", "hours", "contact"]);
-    expect(site.sections[0]).toMatchObject({ cta: "book" });
+    expect(site.sections.map((s) => s.type)).toEqual(["hero", "about", "services", "features", "team", "gallery", "features", "hours", "cta", "contact"]);
+    expect(site.sections[0]).toMatchObject({ cta: "book", image: { path: expect.stringMatching(/^stock:/) } });
     const r = applyChangeSet(demoBlueprint, { baseVersion: demoBlueprint.version, source: "ui", ops: [{ op: "setSite", site }] });
-    expect(Blueprint.parse(r.blueprint).site?.sections).toHaveLength(5);
+    expect(Blueprint.parse(r.blueprint).site?.sections).toHaveLength(10);
+  });
+  it("a business without bookings gets a business site, not a personal one", () => {
+    expect(likelyKind(contractor())).toBe("shop");
+    expect(likelyKind({ ...contractor(), business: { ...contractor().business, type: "maker_shop", name: "Lens Photography" } })).toBe("creator");
   });
   it("needs no street address, and leaves out parts with nothing behind them", () => {
     const bp = contractor();

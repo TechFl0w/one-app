@@ -8,8 +8,12 @@ import type { Site, SitePage, SiteSection } from "@/schema/blueprint";
 import { publishableSections } from "@/engine/site";
 
 type Img = { path: string; name: string };
-const ADD: { type: SiteSection["type"]; label: string; make: (id: string) => SiteSection }[] = [
+const blank = () => ({ title: "", text: "" });
+const ADD: { type: string; label: string; make: (id: string) => SiteSection }[] = [
   { type: "about", label: "About us", make: (id) => ({ id, type: "about", title: "About us", text: "" }) },
+  { type: "points", label: "Points side by side (what to expect)", make: (id) => ({ id, type: "features", title: "What to expect", items: [blank(), blank(), blank()] }) },
+  { type: "steps", label: "Steps (how it works)", make: (id) => ({ id, type: "features", title: "How it works", numbered: true, items: [blank(), blank(), blank()] }) },
+  { type: "cta", label: "Closing button (book or get in touch)", make: (id) => ({ id, type: "cta", title: "Ready when you are", cta: "contact" }) },
   { type: "banner", label: "Banner (a special or notice)", make: (id) => ({ id, type: "banner", text: "" }) },
   { type: "gallery", label: "Photo gallery", make: (id) => ({ id, type: "gallery", title: "Our work", images: [] }) },
   { type: "reviews", label: "Reviews", make: (id) => ({ id, type: "reviews", title: "What clients say", quotes: [{ text: "", name: "" }] }) },
@@ -18,7 +22,7 @@ const ADD: { type: SiteSection["type"]; label: string; make: (id: string) => Sit
   { type: "hours", label: "Hours & address (live)", make: (id) => ({ id, type: "hours", title: "Visit us" }) },
   { type: "contact", label: "Contact form", make: (id) => ({ id, type: "contact", title: "Get in touch" }) },
 ];
-const NAMES: Record<SiteSection["type"], string> = { hero: "Top banner", services: "Services", team: "Team", about: "About", gallery: "Gallery", reviews: "Reviews", banner: "Banner", hours: "Hours & address", contact: "Contact form", custom: "Custom design" };
+const NAMES: Record<SiteSection["type"], string> = { hero: "Top banner", services: "Services", team: "Team", about: "About", features: "Points", gallery: "Gallery", reviews: "Reviews", banner: "Banner", hours: "Hours & address", contact: "Contact form", cta: "Closing button", custom: "Custom design" };
 
 /**
  * The owner edits their website's words and photos here: section by section, move, remove, add.
@@ -64,7 +68,7 @@ export function SiteEditor({ site, upload, photos, page, inDraft }: { /** A land
       {sections.map((s, i) => (
         <div key={s.id} className="card space-y-3 p-4">
           <div className="flex items-center gap-2">
-            <p className="text-sm font-semibold">{NAMES[s.type]}</p>
+            <p className="text-sm font-semibold">{s.type === "features" && s.numbered ? "Steps" : NAMES[s.type]}</p>
             <span className="ml-auto flex gap-1">
               <button type="button" disabled={i === 0} onClick={() => move(i, -1)} className="rounded-md p-1.5 text-muted hover:bg-ink/[0.04] hover:text-ink disabled:opacity-30" aria-label="Move up"><ArrowUp className="h-4 w-4" /></button>
               <button type="button" disabled={i === sections.length - 1} onClick={() => move(i, 1)} className="rounded-md p-1.5 text-muted hover:bg-ink/[0.04] hover:text-ink disabled:opacity-30" aria-label="Move down"><ArrowDown className="h-4 w-4" /></button>
@@ -73,11 +77,36 @@ export function SiteEditor({ site, upload, photos, page, inDraft }: { /** A land
           </div>
           {s.type !== "banner" && <input className={field} value={s.title ?? ""} onChange={(e) => set(i, { title: e.target.value })} placeholder="Heading" aria-label="Heading" />}
           {s.type === "hero" && <input className={field} value={s.subtitle ?? ""} onChange={(e) => set(i, { subtitle: e.target.value })} placeholder="One line under the heading" aria-label="Subtitle" />}
-          {(s.type === "services" || s.type === "team" || s.type === "contact") && <input className={field} value={s.intro ?? ""} onChange={(e) => set(i, { intro: e.target.value })} placeholder="A short intro (optional)" aria-label="Intro" />}
+          {(s.type === "services" || s.type === "team" || s.type === "contact" || s.type === "features") && <input className={field} value={s.intro ?? ""} onChange={(e) => set(i, { intro: e.target.value })} placeholder="A short intro (optional)" aria-label="Intro" />}
           {s.type === "custom" && <p className="text-[13px] text-muted">Built by the assistant to match your design. Ask the assistant to change it — “make the hero darker”, “add a pricing section”.</p>}
           {s.type === "about" && <textarea className={field} rows={5} value={s.text} onChange={(e) => set(i, { text: e.target.value })} placeholder="Your story, what makes you different" aria-label="Text" />}
           {s.type === "banner" && <input className={field} value={s.text} onChange={(e) => set(i, { text: e.target.value })} placeholder="Winter special: 20% off deep cleans in December" aria-label="Banner text" />}
-          {(s.type === "hero" || s.type === "about") && (
+          {s.type === "features" && (
+            <div className="space-y-2">
+              {s.items.map((x, k) => (
+                <div key={k} className="grid gap-2 sm:grid-cols-[12rem_1fr_auto]">
+                  <input className={field} value={x.title} onChange={(e) => set(i, { items: s.items.map((y, n) => (n === k ? { ...y, title: e.target.value } : y)) })} placeholder={s.numbered ? `Step ${k + 1}` : "A short point"} aria-label="Point title" />
+                  <input className={field} value={x.text} onChange={(e) => set(i, { items: s.items.map((y, n) => (n === k ? { ...y, text: e.target.value } : y)) })} placeholder="One sentence about it" aria-label="Point text" />
+                  <button type="button" onClick={() => set(i, { items: s.items.filter((_, n) => n !== k) })} className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-700" aria-label="Remove point"><Scissors className="h-4 w-4" /></button>
+                </div>
+              ))}
+              <div className="flex flex-wrap items-center gap-4">
+                {s.items.length < 6 && <button type="button" className="text-sm font-medium text-accent hover:underline" onClick={() => set(i, { items: [...s.items, blank()] })}>+ Add {s.numbered ? "a step" : "a point"}</button>}
+                <label className="flex items-center gap-2 text-sm text-muted"><input type="checkbox" checked={!!s.numbered} onChange={(e) => set(i, { numbered: e.target.checked || undefined })} /> Number them as steps</label>
+              </div>
+            </div>
+          )}
+          {s.type === "cta" && (
+            <div className="grid gap-2 sm:grid-cols-[1fr_12rem]">
+              <input className={field} value={s.text ?? ""} onChange={(e) => set(i, { text: e.target.value || undefined })} placeholder="A line under the heading (optional)" aria-label="Text" />
+              <select className={field} value={s.cta ?? ""} onChange={(e) => set(i, { cta: (e.target.value || undefined) as "book" | "contact" | "call" | undefined })} aria-label="Button">
+                <option value="book">Book online</option>
+                <option value="contact">Get in touch</option>
+                <option value="call">Call us</option>
+              </select>
+            </div>
+          )}
+          {(s.type === "hero" || s.type === "about" || s.type === "cta") && (
             <label className="flex cursor-pointer items-center gap-3 text-sm">
               {s.image && previews[s.image.path] ? (
                 // eslint-disable-next-line @next/next/no-img-element -- local preview or signed URL
@@ -86,6 +115,7 @@ export function SiteEditor({ site, upload, photos, page, inDraft }: { /** A land
                 <span className="flex h-14 w-20 items-center justify-center rounded-md border border-dashed border-line bg-ground text-muted"><ImagePlus className="h-5 w-5" /></span>
               )}
               <span className="font-medium text-accent">{s.image ? "Change photo" : "Add a photo"}</span>
+              {s.image && <button type="button" className="text-muted hover:text-ink hover:underline" onClick={(e) => { e.preventDefault(); set(i, { image: undefined }); }}>Remove</button>}
               <input type="file" accept="image/*" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const img = await photo(f); if (img) set(i, { image: img }); } }} />
             </label>
           )}
