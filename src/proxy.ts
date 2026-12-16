@@ -2,7 +2,7 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 import { clerkMiddleware } from "@clerk/nextjs/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { isClerkConfigured } from "@/lib/clerkEnv";
-import { forwardUrl, isAppAddress, isReservedSiteSlug, sitePath } from "@/engine/siteAddress";
+import { forwardUrl, isAppAddress, isReservedSiteSlug, sitePath, siteRoute } from "@/engine/siteAddress";
 import { LANDING_PATH, frontDoorRoute } from "@/engine/frontDoor";
 
 // Open to signed-out visitors, but still run through Clerk so they can see who is signed in:
@@ -34,7 +34,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     if (isReservedSiteSlug(slug)) return new NextResponse("Not found", { status: 404 });
     if (/^[a-z0-9][a-z0-9-]{2,39}$/.test(slug) && !path.startsWith("/book/") && !path.startsWith("/_next/") && !path.startsWith("/api/")) {
       const to = request.nextUrl.clone();
-      to.pathname = path === "/" ? `/s/${slug}` : `/s/${slug}${path}`;
+      to.pathname = path === "/" ? `/s/${slug}` : siteRoute(`/s/${slug}${path}`);
       return NextResponse.rewrite(to);
     }
     return NextResponse.next();
@@ -68,7 +68,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     url.pathname = door.rewrite;
     return NextResponse.rewrite(url);
   }
-  if (door && "redirect" in door) return NextResponse.redirect(door.redirect, 307);
+  if (door && "redirect" in door) return NextResponse.redirect(door.redirect, door.permanent ? 308 : 307);
   if (door) return NextResponse.next();
   // The landing page is open to everyone on the app's address too (previews show it there).
   if (path === LANDING_PATH) return NextResponse.next();
@@ -78,6 +78,11 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     const res = NextResponse.redirect(new URL("/demo", request.url));
     res.cookies.set("demo_type", request.nextUrl.searchParams.get("type")!.replace(/[^a-z_]/g, "").slice(0, 30), { path: "/demo", sameSite: "lax" });
     return res;
+  }
+  if (siteRoute(path) !== path) {
+    const url = request.nextUrl.clone();
+    url.pathname = siteRoute(path);
+    return NextResponse.rewrite(url);
   }
   if (path === "/demo" || path.startsWith("/demo/") || path.startsWith("/book/") || path.startsWith("/s/") || path.startsWith("/d/") || path === "/paid") return NextResponse.next();
   // Terms, privacy and the security contact are for everyone, signed in or not.

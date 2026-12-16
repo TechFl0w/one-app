@@ -4,11 +4,19 @@ import Link from "next/link";
 import { CalendarCheck, FileText, Globe, MessageSquare, Repeat, Users } from "lucide-react";
 import { FabricBanner, Logo, StitchedMark } from "@/components/brand/Brand";
 import { TRIAL_DAYS } from "@/billing/plans";
+import { frontDoorOrigin } from "@/engine/frontDoor";
+import { frontDoorJsonLd } from "@/engine/frontDoorSeo";
 
 /** The offer, from the app's own trial length so the page never promises more than billing gives. */
 const TRIAL = `${TRIAL_DAYS}-day free trial`;
 /** The monthly price after the trial, as Daan set it (Dec 14). Charged through the Stripe prices in src/billing/plans.ts. */
 const PRICE = "$49";
+
+/** Where search engines and shared links should point: https://tailorwaves.com (the same page also answers on www and the app's /welcome). */
+const ORIGIN = frontDoorOrigin(process.env.NEXT_PUBLIC_APP_URL);
+/** Led by what shop owners search for; the brand line stays in the heading and the share card. */
+const TITLE = "Small business booking, invoices and website | Tailor Waves";
+const DESCRIPTION = `Tailor Waves sets up online booking, client records, quotes, invoices and a website for your shop, fitted to how you work. Try it free for ${TRIAL_DAYS} days.`;
 
 /**
  * tailorwaves.com: what Tailor Waves does for a local shop, the free trial, and the way in.
@@ -17,16 +25,20 @@ const PRICE = "$49";
  * dark like the app. No customer quotes or results here until there are real ones.
  */
 export const metadata: Metadata = {
-  title: "Tailor Waves: your business, made to measure",
-  description: `Tell Tailor Waves how your shop works and it builds the system to run it: bookings, clients, products, quotes, invoices and a website. Start with a ${TRIAL}.`,
+  ...(ORIGIN ? { metadataBase: new URL(ORIGIN), alternates: { canonical: "/" } } : {}),
+  title: { absolute: TITLE },
+  description: DESCRIPTION,
   // The share card (opengraph-image.png beside this file) for links to tailorwaves.com.
   openGraph: {
     type: "website",
     siteName: "Tailor Waves",
+    ...(ORIGIN ? { url: "/" } : {}),
     title: "Tailor Waves: your business, made to measure",
     description: `Tell Tailor Waves how your shop works and it builds the system to run it. Start with a ${TRIAL}.`,
   },
   twitter: { card: "summary_large_image" },
+  // Google Search Console's HTML tag check, when that's the way the site is verified (set in Vercel).
+  ...(process.env.GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } } : {}),
 };
 
 const STEPS = [
@@ -87,6 +99,9 @@ const app = (path: string) => `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace
 export default function Welcome() {
   return (
     <div className="flex flex-1 flex-col bg-ground">
+      {frontDoorJsonLd(process.env.NEXT_PUBLIC_APP_URL).map((ld, i) => (
+        <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
+      ))}
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-5 sm:px-8">
         <Link href="/" aria-label="Tailor Waves home" className="text-ink">
           <Logo size={40} />

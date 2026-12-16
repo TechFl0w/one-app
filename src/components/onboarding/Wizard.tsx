@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
-import { ArrowLeft, Check, Plus, Sparkles, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { ArrowLeft, Check, Plus, RotateCcw, Sparkles, X } from "lucide-react";
 import { StitchLoader } from "@/components/brand/Brand";
 import { TEMPLATES, templateById, type Answers, type Question } from "@/templates";
 import { initialValue, resolve } from "@/templates/types";
@@ -16,11 +16,14 @@ const EXAMPLES = [
 ];
 import { AssistantBuildPreview, BuildPreview } from "./BuildPreview";
 import { pickTemplateFromWords } from "@/app/onboarding-actions";
+import { tailorPlan } from "@/app/plan-actions";
+import { applyTailoring, type Tailoring } from "@/templates/tailor";
+import { encodePlan } from "@/engine/planCode";
 import { SignUpToBuild } from "@/components/auth/SignUpToBuild";
 
 /** The interview's answers, kept in this browser while the owner signs up (so nothing is asked twice). */
 const DRAFT_KEY = "one-onboarding-draft";
-type Draft = { templateId: string; name: string; answers: Answers; known: string[]; about?: string; hidePages?: string[]; at: number };
+type Draft = { templateId: string; name: string; answers: Answers; known: string[]; about?: string; hidePages?: string[]; tailoring?: Tailoring; at: number };
 function saveDraft(d: Omit<Draft, "at">) {
   try {
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...d, at: Date.now() }));
@@ -34,13 +37,50 @@ function readDraft(): Draft | null {
     return null;
   }
 }
+
+/**
+ * Everything so far (step, answers, the plan the assistant shaped), kept in this browser on every
+ * change, so a refresh lands on the same step with the same plan and the assistant isn't asked
+ * again. Gone after a day, on Start over, and once the app is built.
+ */
+const PROGRESS_KEY = "one-onboarding-progress";
+const PROGRESS_VERSION = 1;
+const PROGRESS_DAYS = 1;
+/** The shaped plan, and the words and app it was shaped for (asked again only when those change). */
+type Shaped = { for: string; tailoring: Tailoring; suggested: Answers };
+type Progress = {
+  v: number;
+  at: number;
+  templateId: string | null;
+  name: string;
+  about: string;
+  picking: boolean;
+  known: string[];
+  answers: Answers;
+  hidePages: string[];
+  step: number;
+  readFor: string;
+  shaped: Shaped | null;
+};
+function readProgress(): Progress | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? "null") as Progress | null;
+    if (!p || p.v !== PROGRESS_VERSION || Date.now() - p.at > PROGRESS_DAYS * 86_400_000) return null;
+    if (p.templateId && !templateById(p.templateId)) return null;
+    return p;
+  } catch {
+    return null;
+  }
+}
 const clearDraft = () => {
   try {
     localStorage.removeItem(DRAFT_KEY);
+    localStorage.removeItem(PROGRESS_KEY);
   } catch {}
 };
+const shapeKey = (templateId: string, words: string) => `${templateId}\n${words.trim()}`;
 
-type BuildAction = (input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[] }) => Promise<{ error?: string }>;
+type BuildAction = (input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: Tailoring }) => Promise<{ error?: string }>;
 
 /**
  * Onboarding interview: kind of business + name → 3 short questions → "Here's what I'll build"
@@ -64,7 +104,16 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   // While coming back from sign-up there's nothing to ask: show the build happening instead.
   const [resuming, setResuming] = useState(resume && !!build);
 
+  // The assistant's shaping of the plan (names in the owner's words, starting items, sample records).
+  const [shaped, setShaped] = useState<Shaped | null>(null);
+  const [shaping, setShaping] = useState(false);
+  const shapingFor = useRef("");
+
   const template = templateId ? templateById(templateId) : undefined;
+  const shapedNow = template && shaped && shaped.for === shapeKey(template.id, about) ? shaped : null;
+  // Starting items and switches the assistant suggested fill in what the owner hasn't answered;
+  // the questions are still asked, already filled in.
+  const effective = useMemo<Answers>(() => ({ ...(shapedNow?.suggested ?? {}), ...answers }), [shapedNow, answers]);
   // At most three follow-up questions; anything after that starts from its default (changeable later).
   // Tick-boxes (extras like reminders) aren't a step of their own: they're switches on the preview,
   // next to what they change.
@@ -73,7 +122,26 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   const lastStep = questions.length + 1; // 0 = type+name, 1..n = questions, n+1 = preview
   // "Something else": the assistant builds it from the owner's description after sign-up.
   const blank = template?.id === "blank";
-  const preview = template && !blank && step === lastStep ? template.build({ name: name.trim() || "Your business", timezone: "UTC" }, answers) : null;
+  const timezone = typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" : "UTC";
+  // (The React compiler memoizes these.)
+  const built = template && !blank && step === lastStep ? template.build({ name: name.trim() || "Your business", timezone: "UTC" }, effective) : null;
+  const preview = template && built ? { ...built, blueprint: applyTailoring(built.blueprint, shapedNow?.tailoring, template.id) } : null;
+  const plan = template && preview ? encodePlan({ t: template.id, n: name.trim() || "Your business", tz: timezone, a: effective, h: hidePages, ...(shapedNow ? { x: shapedNow.tailoring } : {}) }) : undefined;
+
+  // Shapes the plan in the background while the owner answers the questions (once per description).
+  const shape = (tid: string, words: string, nm: string, a: Answers, given: string[]) => {
+    const key = shapeKey(tid, words);
+    if (tid === "blank" || words.trim().length < 15 || shapingFor.current === key || shaped?.for === key) return;
+    shapingFor.current = key;
+    setShaping(true);
+    void tailorPlan({ text: words, templateId: tid, name: nm, answers: a, given })
+      .catch(() => null)
+      .then((r) => {
+        if (shapingFor.current !== key) return;
+        setShaping(false);
+        if (r) setShaped({ for: key, tailoring: r.tailoring, suggested: r.suggested });
+      });
+  };
 
   const describe = (text: string) => {
     setAbout(text);
@@ -91,9 +159,13 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   // it picks the closest ready-made app and fills in what they already said, or none.
   const [reading, setReading] = useState(false);
   const readFor = useRef("");
+  const answersNow = useRef<Answers>({});
+  const knownNow = useRef<string[]>([]);
   const next = async () => {
     setError(null);
     if (step === 0) {
+      answersNow.current = answers;
+      knownNow.current = known;
       let tid = templateId;
       let nm = name;
       const words = about.trim();
@@ -112,6 +184,8 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
           setTemplateId(pick.templateId);
           setAnswers(merged);
           setKnown(Object.keys(merged));
+          answersNow.current = merged;
+          knownNow.current = Object.keys(merged);
           if (pick.name && !nm.trim()) setName((nm = pick.name));
         }
       }
@@ -121,21 +195,94 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
       }
       if (!nm.trim()) return setError("Give your business a name.");
       if (tid === "blank" && words.length < 15) return setError("Tell me in a sentence or two what you need — the assistant builds it from that.");
+      shape(tid, words, nm, answersNow.current, knownNow.current);
       return setStep(1);
     }
     setStep((s) => Math.min(s + 1, lastStep));
   };
 
-  const buildFrom = (d: { templateId: string; name: string; answers: Answers; about?: string; hidePages?: string[] }) =>
+  /** Set while the app is being built: nothing more is saved (the build clears what was). */
+  const leaving = useRef(false);
+  const [saveAgain, setSaveAgain] = useState(0);
+
+  const buildFrom = (d: { templateId: string; name: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: Tailoring }) =>
     startTransition(async () => {
       if (!build) return;
-      // The answers are in memory now; a successful build navigates away before anything after it runs.
+      // On success build() redirects to the new app and never comes back here, so the saved progress
+      // goes first (and isn't written again on the way out). Only errors come back: then it's saved
+      // again, so nothing is lost.
+      leaving.current = true;
       clearDraft();
-      const r = await build({ templateId: d.templateId, name: d.name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers: d.answers, about: d.about, hidePages: d.hidePages });
-      // On success build() redirects to the new app; only errors come back.
-      if (r?.error) setError(r.error);
+      const r = await build({ templateId: d.templateId, name: d.name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers: d.answers, about: d.about, hidePages: d.hidePages, tailoring: d.tailoring });
+      if (r?.error) {
+        leaving.current = false;
+        setSaveAgain((n) => n + 1);
+        setError(r.error);
+      }
     });
-  const submit = () => template && buildFrom({ templateId: template.id, name, answers, about, hidePages });
+  const submit = () => template && buildFrom({ templateId: template.id, name, answers: effective, about, hidePages, tailoring: shapedNow?.tailoring });
+
+  // A refresh lands where the owner was: put back what's saved in this browser, once, on arrival.
+  const [restored, setRestored] = useState(false);
+  /* eslint-disable react-hooks/set-state-in-effect -- once, on arrival: this browser's saved progress (localStorage isn't there on the server) */
+  useEffect(() => {
+    if (resume && build) {
+      setRestored(true);
+      return;
+    }
+    const p = readProgress();
+    if (p) {
+      setTemplateId(p.templateId);
+      setName(p.name);
+      setAbout(p.about);
+      setPicking(p.picking);
+      setKnown(p.known);
+      setAnswers(p.answers);
+      setHidePages(p.hidePages);
+      setStep(p.step);
+      setShaped(p.shaped);
+      readFor.current = p.readFor;
+    }
+    setRestored(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
+  // … and keep it saved on every change.
+  useEffect(() => {
+    if (!restored || leaving.current) return;
+    const empty = !templateId && !about.trim() && !name.trim();
+    try {
+      if (empty) localStorage.removeItem(PROGRESS_KEY);
+      else {
+        const p: Progress = { v: PROGRESS_VERSION, at: Date.now(), templateId, name, about, picking, known, answers, hidePages, step, readFor: readFor.current, shaped };
+        localStorage.setItem(PROGRESS_KEY, JSON.stringify(p));
+      }
+    } catch {}
+  }, [restored, templateId, name, about, picking, known, answers, hidePages, step, shaped, saveAgain]);
+  // A refresh after the questions: the shaped plan may not have come back yet; ask once more.
+  /* eslint-disable react-hooks/set-state-in-effect -- asks the server once the saved progress is back */
+  useEffect(() => {
+    if (!restored || !template || step === 0 || shapedNow) return;
+    shape(template.id, about, name, answers, known);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once the saved progress is back
+  }, [restored]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+  const startOver = () => {
+    clearDraft();
+    shapingFor.current = "";
+    readFor.current = "";
+    setTemplateId(null);
+    setName("");
+    setAbout("");
+    setPicking(false);
+    setKnown([]);
+    setAnswers({});
+    setHidePages([]);
+    setShaped(null);
+    setShaping(false);
+    setError(null);
+    setStep(0);
+  };
 
   // Back from sign-up: put the answers back and build without asking anything again.
   useEffect(() => {
@@ -150,11 +297,18 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
     setKnown(d.known);
     setAbout(d.about ?? "");
     setHidePages(d.hidePages ?? []);
+    if (d.tailoring) setShaped({ for: shapeKey(d.templateId, d.about ?? ""), tailoring: d.tailoring, suggested: {} });
     buildFrom(d);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, [resume, build]);
 
   const q = step >= 1 && step <= questions.length ? questions[step - 1] : null;
+
+  // The step saved in this browser can point past the questions of an app changed since.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- keeps a restored step in range
+    if (step > lastStep) setStep(lastStep);
+  }, [step, lastStep]);
 
   if (resuming && !error) {
     return (
@@ -167,7 +321,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   }
 
   return (
-    <div className="card w-full max-w-xl p-5 sm:p-6">
+    <div className={`card w-full p-5 sm:p-6 ${step === lastStep && template && !blank ? "max-w-4xl" : "max-w-xl"}`}>
       <div className="mb-5 flex items-center gap-3">
         {step > 0 && (
           <button type="button" className="rounded-md p-1.5 hover:bg-ground" onClick={() => setStep((s) => s - 1)} aria-label="Back">
@@ -184,6 +338,11 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
           <span className="num text-xs text-muted">
             {step + 1} / {lastStep + 1}
           </span>
+        )}
+        {(step > 0 || about.trim() || name.trim()) && (
+          <button type="button" className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted hover:bg-ground hover:text-ink" onClick={startOver} title="Clear your answers and start again">
+            <RotateCcw className="h-3 w-3" /> Start over
+          </button>
         )}
       </div>
 
@@ -235,7 +394,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
         </div>
       )}
 
-      {q && <QuestionStep key={q.id} question={q} answers={answers} value={answers[q.id] ?? initialValue(q, answers)} onChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))} />}
+      {q && <QuestionStep key={q.id} question={q} answers={effective} value={effective[q.id] ?? initialValue(q, effective)} onChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))} />}
 
       {step === lastStep && template && (
         <div className="space-y-5">
@@ -249,12 +408,14 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
           {blank ? <AssistantBuildPreview about={about} /> : preview && (
             <BuildPreview
               built={preview}
+              plan={plan}
+              shaping={shaping && !shapedNow}
               hidden={hidePages}
               onHiddenChange={setHidePages}
               switches={switches.map((sq) => ({
                 question: sq,
-                label: resolve(sq.label, answers),
-                value: Array.isArray(answers[sq.id]) ? (answers[sq.id] as string[]) : sq.default,
+                label: resolve(sq.label, effective),
+                value: Array.isArray(effective[sq.id]) ? (effective[sq.id] as string[]) : sq.default,
                 onChange: (v: string[]) => setAnswers((a) => ({ ...a, [sq.id]: v })),
               }))}
             />
@@ -274,7 +435,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
         ) : (
           <SignUpToBuild
             withClerk={signUp}
-            beforeOpen={() => template && saveDraft({ templateId: template.id, name: name.trim(), answers, known, about, hidePages })}
+            beforeOpen={() => template && saveDraft({ templateId: template.id, name: name.trim(), answers: effective, known, about, hidePages, tailoring: shapedNow?.tailoring })}
           />
         )}
       </div>
