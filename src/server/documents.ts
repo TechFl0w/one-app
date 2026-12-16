@@ -33,7 +33,50 @@ export async function ensureDocumentLink(admin: SupabaseClient, businessId: stri
   return again.data!.token as string;
 }
 
-export const documentUrl = (token: string) => `${appUrl()}/d/${token}`;
+/** The customer link. `base` is the address the caller is on (staging, a preview, live); defaults to the app's address. */
+export const documentUrl = (token: string, base?: string) => `${(base ?? appUrl()).replace(/\/$/, "")}/d/${token}`;
+
+/** Where a quote or invoice opens: in Tailor Waves (for the owner) and the customer's private link. */
+export async function documentLinks(supabase: SupabaseClient, businessId: string, tableId: string, recordId: string, base?: string): Promise<{ label: string; number?: string; in_app: string; customer_link: string; state: DocView["state"] }> {
+  const bp = await getCurrentBlueprint(supabase, businessId);
+  const def = documentFor(bp, tableId);
+  if (!def) throw new Error("This isn’t a quote or invoice.");
+  const store = withComputed(supabaseStore(supabase, businessId), bp);
+  const [rec] = await store.getMany(tableId, [recordId]); // the caller can see it (RLS)
+  if (!rec) throw new Error(`That ${def.label.toLowerCase()} wasn’t found.`);
+  const view = await loadDocument(bp, def, rec, store, todayIn(bp));
+  const token = await ensureDocumentLink(tenantDb(businessId), businessId, def.id, recordId);
+  const root = (base ?? appUrl()).replace(/\/$/, "");
+  return { label: def.label, number: view.number, in_app: `${root}/b/${businessId}/r/${tableId}/${recordId}`, customer_link: documentUrl(token, base), state: view.state };
+}
+
+/** The email a customer gets for a document (the same words for the preview and the send). */
+function documentEmail(bp: Blueprint, def: DocumentDef, view: DocView, link: string) {
+  const ask = def.kind === "quote" ? "You can read it and accept it here" : "You can view and pay it here";
+  return {
+    subject: `${def.label} ${view.number ?? ""} from ${bp.business.name}`.replace(/\s+/g, " "),
+    text: `Hi ${view.customer.name.split(" ")[0]},\n\n${ask}:\n${link}\n\n${view.title ? `${view.title}\n` : ""}Total: ${new Intl.NumberFormat("en-CA", { style: "currency", currency: view.business.currency }).format(view.balance ?? view.total)}\n\nThank you,\n${bp.business.name}`,
+  };
+}
+
+/**
+ * What sending a document would do, for the owner to approve first: who gets it and the email's
+ * words. Throws when it can't be emailed (no lines, no email address).
+ */
+export async function documentEmailPreview(supabase: SupabaseClient, businessId: string, tableId: string, recordId: string, base?: string): Promise<{ to: string; name: string; label: string; number?: string; subject: string; text: string; total: number; currency: string; already_sent?: string }> {
+  const bp = await getCurrentBlueprint(supabase, businessId);
+  const def = documentFor(bp, tableId);
+  if (!def) throw new Error("This isn’t a quote or invoice.");
+  const store = withComputed(supabaseStore(supabase, businessId), bp);
+  const [rec] = await store.getMany(tableId, [recordId]);
+  if (!rec) throw new Error(`That ${def.label.toLowerCase()} wasn’t found.`);
+  const view = await loadDocument(bp, def, rec, store, todayIn(bp));
+  if (!view.lines.length) throw new Error(`Add at least one line before sending the ${def.label.toLowerCase()}.`);
+  if (!view.customer.email) throw new Error(`The ${def.label.toLowerCase()}’s client has no email address. Add one to the client, or give the owner the customer link to share another way.`);
+  const token = await ensureDocumentLink(tenantDb(businessId), businessId, def.id, recordId);
+  const mail = documentEmail(bp, def, view, documentUrl(token, base));
+  return { to: view.customer.email, name: view.customer.name, label: def.label, number: view.number, ...mail, total: view.balance ?? view.total, currency: view.business.currency, ...(view.sent ? { already_sent: view.sent } : {}) };
+}
 
 /** What a customer link shows. Null when the link (or the document) is gone. */
 export async function publicDocument(token: string, opts: { viewed?: boolean } = {}): Promise<{ view: DocView; def: DocumentDef; businessId: string; bp: Blueprint } | null> {
@@ -98,7 +141,7 @@ export async function recordDocumentPayment(admin: SupabaseClient, p: { business
  * Sends a document: makes its link, marks it sent (first time), and emails the customer when
  * they have an email address. Returns the link so it can also be shared by hand.
  */
-export async function sendDocument(supabase: SupabaseClient, businessId: string, tableId: string, recordId: string): Promise<{ link: string; emailed: boolean; reason?: string }> {
+export async function sendDocument(supabase: SupabaseClient, businessId: string, tableId: string, recordId: string, opts: { base?: string } = {}): Promise<{ link: string; emailed: boolean; reason?: string }> {
   const bp = await getCurrentBlueprint(supabase, businessId);
   const def = documentFor(bp, tableId);
   if (!def) throw new Error("This isn’t a quote or invoice.");
@@ -109,18 +152,25 @@ export async function sendDocument(supabase: SupabaseClient, businessId: string,
   const [rec] = await store.getMany(tableId, [recordId]);
   const view = await loadDocument(bp, def, rec, store, todayIn(bp));
   if (!view.lines.length) throw new Error(`Add at least one line before sending the ${def.label.toLowerCase()}.`);
-  if (def.sent && !view.sent) await updateRecord(supabase, businessId, tableId, recordId, { [def.sent]: todayIn(bp) }, { confirmed: true });
-  const link = documentUrl(token);
-  if (!view.customer.email) return { link, emailed: false, reason: "The customer has no email address — share the link another way." };
+  const markSent = async () => {
+    if (def.sent && !view.sent) await updateRecord(supabase, businessId, tableId, recordId, { [def.sent]: todayIn(bp) }, { confirmed: true });
+  };
+  const link = documentUrl(token, opts.base);
+  if (!view.customer.email) {
+    await markSent(); // the owner shares the link another way
+    return { link, emailed: false, reason: "The customer has no email address — share the link another way." };
+  }
   const settings = await ensureEmailSettings(admin, businessId, bp.business.name);
-  const ask = def.kind === "quote" ? "You can read it and accept it here" : "You can view and pay it here";
+  const mail = documentEmail(bp, def, view, link);
   const r = await sendEmail(admin, settings, {
     to: view.customer.email,
-    subject: `${def.label} ${view.number ?? ""} from ${bp.business.name}`.replace(/\s+/g, " "),
-    text: `Hi ${view.customer.name.split(" ")[0]},\n\n${ask}:\n${link}\n\n${view.title ? `${view.title}\n` : ""}Total: ${new Intl.NumberFormat("en-CA", { style: "currency", currency: view.business.currency }).format(view.balance ?? view.total)}\n\nThank you,\n${bp.business.name}`,
+    subject: mail.subject,
+    text: mail.text,
     key: `doc:${def.id}:${recordId}:${new Date().toISOString().slice(0, 16)}`,
   });
-  return r.sent ? { link, emailed: true } : { link, emailed: false, reason: r.reason };
+  if (!r.sent) return { link, emailed: false, reason: r.reason }; // not marked sent: nothing reached the client
+  await markSent();
+  return { link, emailed: true };
 }
 
 /** An invoice made from an accepted quote: the full amount (less earlier invoices) or a deposit. */
