@@ -46,6 +46,13 @@ export function EditSection({ ed, s, first, last, children, ...attrs }: { ed: Si
   const grounds = !hero && s.type !== "banner" && s.type !== "cta" && s.type !== "custom";
   const button = s.type === "hero" || s.type === "cta" ? (s.cta ?? "") : null;
   const hasPhoto = (s.type === "hero" || s.type === "about" || s.type === "cta") && !!s.image;
+  // A bar opened near the bottom of the window would sit under the assistant's button: bring it into view.
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = bar.current;
+    const win = el?.ownerDocument.defaultView;
+    if (open && el && win && el.getBoundingClientRect().bottom > win.innerHeight - 96) el.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [open]);
   return (
     <div {...attrs} className="group/sec relative hover:shadow-[inset_0_0_0_2px_rgb(15_111_124/0.45)]">
       {children}
@@ -55,7 +62,7 @@ export function EditSection({ ed, s, first, last, children, ...attrs }: { ed: Si
           <MoreHorizontal aria-hidden className="h-4 w-4" />
         </button>
         {open && (
-          <div role="toolbar" aria-label={`${sectionLabel(s)} settings`} className={`${BAR} max-w-[calc(100vw-1.5rem)] flex-wrap justify-end`}>
+          <div ref={bar} role="toolbar" aria-label={`${sectionLabel(s)} settings`} className={`${BAR} max-w-[calc(100vw-1.5rem)] flex-wrap justify-end`}>
             {grounds &&
               GROUNDS.map((g) => (
                 <button key={g.id} type="button" title={g.label} aria-label={`Background: ${g.label}`} aria-pressed={s.ground === g.id} onClick={() => ed.op(s.id, { op: "ground", ground: s.ground === g.id ? null : g.id })} className="mx-0.5 h-6 w-6 rounded-full" style={{ background: g.swatch, boxShadow: s.ground === g.id ? "0 0 0 2px #1d2427, 0 0 0 4px #7fd3dd" : "0 0 0 1px rgb(255 255 255 / 0.5)" }} />
