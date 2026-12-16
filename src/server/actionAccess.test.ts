@@ -196,6 +196,7 @@ const USER_CLIENT_ONLY = new Set([
   "mcp.resolveApproval",
   "payment.saveDepositRule",
   "settings.saveBusiness",
+  "settings.saveBookingLinks",
   "settings.saveAiModel",
   "whatsapp.setConversationMode",
   "whatsapp.markConversationRead",
