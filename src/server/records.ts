@@ -4,7 +4,7 @@ import { assertWritable } from "./billing";
 import { after } from "next/server";
 import { assignNumber } from "@/engine/documents";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Blueprint } from "@/schema/blueprint";
+import type { Blueprint, Table } from "@/schema/blueprint";
 import { RecordId, type RecordQuery, type RecordRow } from "@/schema/records";
 import {
   buildRecordQuery,
@@ -21,6 +21,7 @@ import { addComputed, loadAllVia, queryWithComputed } from "@/engine/computed";
 import { supabaseStore } from "./store";
 import { recordUpdateIsRisky } from "@/engine/risk";
 import { fillInput } from "@/engine/fill";
+import { fillBooking } from "@/engine/bookingFill";
 import { contactSource } from "@/integrations/mailchimp";
 
 /**
@@ -49,6 +50,20 @@ const loader = (supabase: SupabaseClient, businessId: string) => async (tableId:
   const { data } = await supabase.from("records").select("data").eq("business_id", businessId).eq("table_id", tableId).eq("id", id).maybeSingle();
   return (data?.data as Record<string, unknown>) ?? null;
 };
+
+/** Ids of up to two records in a table: enough to tell "just one" from "several". */
+const firstIds = (supabase: SupabaseClient, businessId: string, tableId: string) => async () => {
+  const { data } = await supabase.from("records").select("id").eq("business_id", businessId).eq("table_id", tableId).limit(2);
+  return (data ?? []).map((r) => r.id as string);
+};
+
+/** Link fills, then a typed-in booking's end, amount and who (see fillBooking). */
+async function fillAll(supabase: SupabaseClient, businessId: string, bp: Blueprint, table: Table, input: unknown, before: Record<string, unknown> | null): Promise<unknown> {
+  const load = loader(supabase, businessId);
+  const filled = await fillInput(table, input, load);
+  if (!bp.scheduling || table.id !== bp.scheduling.bookings.table || !filled || typeof filled !== "object" || Array.isArray(filled)) return filled;
+  return fillBooking(bp, table.id, filled as Record<string, unknown>, load, { before, practitioners: firstIds(supabase, businessId, bp.scheduling.practitioners.table) });
+}
 
 export async function listRecords(
   supabase: SupabaseClient,
@@ -100,7 +115,7 @@ export async function createRecord(
   const bp = await getCurrentBlueprint(supabase, businessId);
   const table = tableOrThrow(bp, tableId);
   // Quotes and invoices get the next number when they're created without one.
-  const data = await assignNumber(bp, tableId, validateRecordInput(table, await fillInput(table, input, loader(supabase, businessId)), "create"), async (docId) => {
+  const data = await assignNumber(bp, tableId, validateRecordInput(table, await fillAll(supabase, businessId, bp, table, input, null), "create"), async (docId) => {
     const { data: n, error } = await supabase.rpc("next_document_number", { p_business_id: businessId, p_document_id: docId });
     if (error) throw new Error(`Could not number the document: ${error.message}`);
     return Number(n);
@@ -161,7 +176,8 @@ export async function updateRecord(
   await assertWritable(businessId);
   const bp = await getCurrentBlueprint(supabase, businessId);
   const table = tableOrThrow(bp, tableId);
-  const patch = validateRecordInput(table, await fillInput(table, input, loader(supabase, businessId)), "update");
+  const before = bp.scheduling?.bookings.table === tableId ? ((await loader(supabase, businessId)(tableId, recordId)) ?? {}) : null;
+  const patch = validateRecordInput(table, await fillAll(supabase, businessId, bp, table, input, before), "update");
   if (recordUpdateIsRisky(table, patch) && !opts.confirmed) {
     throw new RecordError("needs_confirmation", "Changing a price or amount needs confirmation");
   }

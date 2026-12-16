@@ -9,6 +9,7 @@ import { useSandbox } from "@/components/sandbox/SandboxProvider";
 import { RecordDialog, type RecordFormRequest } from "@/components/sandbox/RecordDialog";
 import { sandboxSchema } from "@/sandbox/schema";
 import { opensAsPage, recordPath } from "@/engine/recordPage";
+import { staffBookingStatus } from "@/engine/bookingFill";
 import { asFiles, filesSupported } from "@/components/sandbox/files";
 import { MediaGallery, MediaUploader } from "@/components/media/Media";
 import { DocumentEditor, type DocumentEditorRequest } from "@/components/documents/DocumentEditor";
@@ -38,7 +39,9 @@ export function RecordOpenerProvider({ children }: { children: React.ReactNode }
     form: (r) => {
       const def = !r.fields ? editableDocument(blueprint, r.table) : undefined;
       if (def && (!r.recordId || r.document)) return setDocRequest({ def, recordId: r.recordId, defaults: r.defaults });
-      setRequest(r);
+      // A booking staff add is booked, not a request waiting for approval.
+      const booked = !r.recordId ? staffBookingStatus(blueprint, r.table) : undefined;
+      setRequest(booked ? { ...r, defaults: { ...booked, ...r.defaults } } : r);
     },
   };
   const toastFor = (text: string) => {
