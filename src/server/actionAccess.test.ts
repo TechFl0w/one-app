@@ -123,6 +123,7 @@ import * as wa from "@/app/b/[businessId]/whatsapp-actions";
 import * as chat from "@/app/b/[businessId]/chat-actions";
 import * as sandbox from "@/app/b/[businessId]/sandbox-actions";
 import * as appearance from "@/app/b/[businessId]/appearance-actions";
+import * as documentActions from "@/app/b/[businessId]/document-actions";
 import * as importActions from "@/app/b/[businessId]/import-actions";
 import * as notification from "@/app/b/[businessId]/notification-actions";
 import * as billing from "@/app/b/[businessId]/billing-actions";
@@ -200,12 +201,13 @@ const USER_CLIENT_ONLY = new Set([
   "whatsapp.markConversationRead",
   "whatsapp.conversationMessages",
   "appearance.saveAppearance",
+  "documents.saveDocumentSettings",
   "import.importSpreadsheet",
   "notification.markNotificationsRead",
   ...Object.keys(sandbox).filter((k) => k !== "sandboxDocumentLink").map((k) => `sandbox.${k}`),
 ]);
 
-const MODULES = { billing, code, email: emailActions, marketing, mcp: mcpActions, payment, settings, whatsapp: wa, chat, sandbox, appearance, import: importActions, notification };
+const MODULES = { billing, code, email: emailActions, marketing, mcp: mcpActions, payment, settings, whatsapp: wa, chat, sandbox, appearance, documents: documentActions, import: importActions, notification };
 
 describe("owner server actions", () => {
   beforeEach(() => {

@@ -14,7 +14,7 @@ import { calendarState } from "@/engine/calendarView";
 import { localToday } from "@/engine/dates";
 import { HeaderBlock } from "./HeaderBlock";
 import { ActivityBlock } from "./ActivityBlock";
-import { DocumentView } from "@/components/documents/DocumentView";
+import { DocumentView, documentFontHref } from "@/components/documents/DocumentView";
 import { DocumentActions } from "@/components/documents/DocumentActions";
 import { FormBlock, type FormAction } from "./FormBlock";
 import type { FormatCtx } from "./format";
@@ -51,6 +51,10 @@ export interface BlockEnv {
   params?: Params;
   /** Online payments: ready, or not yet connected (then invoices offer to connect Stripe). */
   payments?: { ready: boolean; settingsHref: string };
+  /** Signed link to the business's logo, for quotes and invoices. */
+  documentLogo?: string;
+  /** Where the owner changes how quotes and invoices look. */
+  documentSettingsHref?: string;
 }
 
 /** The filters a block offers, with their choices in plain words. */
@@ -139,20 +143,34 @@ export async function BlockView({ block, env, fullPage = false }: { block: Block
       const target = typeof block.options?.page === "string" ? blueprint.pages.find((p) => p.id === block.options!.page) : undefined;
       return <NumberBlock value={data.value} field={data.field} agg={block.source?.agg ?? "count"} ctx={ctx} title={title} options={block.options} href={target && env.sandbox ? `${env.sandbox.basePath}/p/${target.id}` : undefined} />;
     }
-    case "document":
+    case "document": {
+      const view = env.documentLogo ? { ...data.view, business: { ...data.view.business, logo: env.documentLogo } } : data.view;
+      const fontHref = documentFontHref(view.look.font);
       return (
         <section className="card flex h-full flex-col gap-3 overflow-hidden p-4">
+          {fontHref && <link rel="stylesheet" href={fontHref} precedence="default" />}
           <DocumentActions table={block.source!.table} recordId={env.recordId!} kind={data.view.kind} label={data.view.label} sent={data.view.state !== "draft"} canInvoice={data.canInvoice} invoice={data.invoice} />
           {data.view.kind === "invoice" && env.payments && !env.payments.ready && data.view.state !== "paid" && (
             <a href={env.payments.settingsHref} className="no-print flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 hover:underline">
               <span className="font-medium">Connect Stripe to get paid online.</span> Until then {data.view.customer.name || "your client"} can’t pay this invoice from the link.
             </a>
           )}
-          <div className="min-h-0 flex-1 overflow-y-auto rounded-md border border-line p-5 md:p-6">
-            <DocumentView doc={data.view} />
+          {/* The paper on a desk: it keeps its own margins in any width, light or dark. */}
+          <div className="doc-print-host min-h-0 flex-1 overflow-y-auto rounded-md bg-rail p-2 sm:p-4">
+            <DocumentView doc={view} className="mx-auto max-w-[880px] rounded-md shadow-[0_1px_3px_rgba(0,0,0,0.08),0_0_0_1px_rgba(0,0,0,0.04)]" />
+            {env.documentSettingsHref && (
+              <p className="no-print mt-3 text-center text-xs text-muted">
+                Change the layout, colours and wording of your {view.label.toLowerCase()}s in{" "}
+                <a href={env.documentSettingsHref} className="font-medium text-ink underline underline-offset-2">
+                  Settings › Documents
+                </a>
+                .
+              </p>
+            )}
           </div>
         </section>
       );
+    }
     case "activity":
       return (
         <BlockFrame title={typeof block.options?.title === "string" ? block.options.title : "Activity"}>

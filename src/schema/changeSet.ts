@@ -8,6 +8,7 @@ import {
   Component,
   ComponentId,
   DocumentDef,
+  DocumentStyle,
   DocumentId,
   RecurringCharge,
   Site,
@@ -106,6 +107,8 @@ export const Operation = z.discriminatedUnion("op", [
 
   /** Replace the business's theme (colours, fonts, shape); null goes back to the default look. */
   z.strictObject({ op: z.literal("setTheme"), theme: Theme.nullable() }),
+  // How quotes and invoices look (null: the standard look).
+  z.strictObject({ op: z.literal("setDocumentStyle"), style: DocumentStyle.nullable() }),
 
   /** Add or replace a generated server function (it can reach outside services: risky). */
   z.strictObject({ op: z.literal("putFunction"), fn: ServerFunction }),
@@ -176,6 +179,7 @@ export const OP_RISK: Record<OpName, "safe" | "risky"> = {
   putComponent: "safe",
   removeComponent: "safe",
   setTheme: "safe",
+  setDocumentStyle: "safe",
   putFunction: "risky",
   removeFunction: "risky",
 };
