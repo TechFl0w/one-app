@@ -17,8 +17,10 @@ import { buildWebsite, siteImageTarget } from "../actions";
  * the business's own details. The first step for a new website (Website sends owners here), and
  * "Start again from a template" for one that exists (the result goes into a draft).
  */
-export default async function WebsiteSetupPage({ params }: { params: Promise<{ businessId: string }> }) {
+export default async function WebsiteSetupPage({ params, searchParams }: { params: Promise<{ businessId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { businessId } = await params;
+  // From the app's setup steps: back there once it's built, to publish it and go on to payments.
+  const fromSetup = (await searchParams).then === "welcome";
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const page = await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null);
   const cat = blueprint.scheduling ? await loadCatalog(blueprint, supabaseOwnerBackend(supabase, businessId)).catch(() => null) : null;
@@ -31,7 +33,11 @@ export default async function WebsiteSetupPage({ params }: { params: Promise<{ b
   return (
     <div className="mx-auto max-w-[1400px]">
       <div className="mb-5">
-        {existing && (
+        {fromSetup ? (
+          <Link href={`/b/${businessId}/welcome?step=website`} className="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
+            <ChevronLeft className="h-4 w-4" /> Setup
+          </Link>
+        ) : existing && (
           <Link href={`/b/${businessId}/website`} className="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
             <ChevronLeft className="h-4 w-4" /> Website
           </Link>
@@ -55,6 +61,7 @@ export default async function WebsiteSetupPage({ params }: { params: Promise<{ b
           existing={existing}
           upload={siteImageTarget.bind(null, businessId)}
           build={buildWebsite.bind(null, businessId)}
+          {...(fromSetup ? { after: `/b/${businessId}/welcome?step=website` } : {})}
         />
       )}
     </div>
