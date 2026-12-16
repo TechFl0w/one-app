@@ -19,6 +19,7 @@ export const SITE_PARTS = [
   { id: "highlights", label: "Why choose us", hint: "Three short points about your work" },
   { id: "team", label: "Team", hint: "Read from the app" },
   { id: "photos", label: "Photos", hint: "Yours, or stock photos until you add them" },
+  { id: "work", label: "Recent work", hint: "Jobs with a photo and the story behind each" },
   { id: "steps", label: "How it works", hint: "Three simple steps to get started" },
   { id: "area", label: "Where we work", hint: "The area you cover, from your address" },
   { id: "hours", label: "Hours and directions", hint: "Opening hours and a map link" },
@@ -61,10 +62,12 @@ export function availableParts(bp: Blueprint): Record<SitePart, boolean> {
     highlights: true,
     team: sc,
     photos: true,
+    work: true,
     steps: true,
     area: !!set.area,
     hours: sc || !!bp.business.address,
-    faq: !!set.faq?.length,
+    // The owner can write their own questions, so it's always there to tick.
+    faq: true,
     cta: sc || contact || !!bp.business.phone,
     contact,
   };
@@ -82,7 +85,7 @@ export function pageOrder(order: readonly SitePart[]): SitePart[] {
     if (p === "contact") add("faq", "cta");
     add(p);
     if (p === "services") add("reasons");
-    if (p === "about") add("highlights", "photos");
+    if (p === "about") add("highlights", "photos", "work");
   }
   for (const p of SITE_PARTS) if (!out.includes(p.id)) out.push(p.id);
   return out;
@@ -116,27 +119,100 @@ export const PART_TITLES: Record<LivePart, (kind: SiteKind, bp: Pick<Blueprint, 
   contact: (k, bp) => (k === "creator" ? "Work with me" : (stockSetFor(bp).contactTitle ?? (k === "shop" ? "Ask us anything" : "Questions? Get in touch"))),
 };
 
+/** A question and answer, a service card or a point: a title and a sentence. */
+export type SiteListItem = { title: string; text: string };
+/** A piece of recent work: a title, the story visitors read when they click it, and a photo. */
+export type SiteWorkItem = { title: string; text: string; image?: { path: string; name: string } };
+/** The lists the owner edits before building: questions, service cards (when not booked) and recent work. */
+export interface SiteLists {
+  faq?: SiteListItem[];
+  services?: SiteListItem[];
+  work?: SiteWorkItem[];
+}
+
+const MAX_LIST = 12;
+const cleanList = (xs: SiteListItem[]) =>
+  xs.map((x) => ({ title: x.title.replace(/\s+/g, " ").trim().slice(0, 80), text: x.text.replace(/\s+/g, " ").trim().slice(0, 300) })).filter((x) => x.title || x.text).slice(0, MAX_LIST);
+const cleanWork = (xs: SiteWorkItem[]) =>
+  xs
+    .map((x) => ({ title: x.title.replace(/\s+/g, " ").trim().slice(0, 80), text: x.text.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 2000), ...(x.image ? { image: x.image } : {}) }))
+    .filter((x) => x.title || x.text || x.image)
+    .slice(0, MAX_LIST);
+
+/**
+ * The lists as sent from the browser, checked: text only, at most 12 items each, and photos only
+ * where `photo` accepts them (the business's own website folder). A list left out stays undefined,
+ * so that part keeps its stock words.
+ */
+export function readLists(raw: unknown, photo: (v: unknown) => { path: string; name: string } | null): SiteLists | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const str = (v: unknown, n: number) => (typeof v === "string" ? v : "").slice(0, n);
+  const list = (v: unknown) => (Array.isArray(v) ? cleanList(v.slice(0, MAX_LIST).map((x) => ({ title: str((x as SiteListItem)?.title, 200), text: str((x as SiteListItem)?.text, 600) }))) : undefined);
+  const work = Array.isArray(r.work)
+    ? cleanWork(
+        r.work.slice(0, MAX_LIST).map((x) => {
+          const img = photo((x as SiteWorkItem)?.image);
+          return { title: str((x as SiteWorkItem)?.title, 200), text: str((x as SiteWorkItem)?.text, 4000), ...(img ? { image: img } : {}) };
+        }),
+      )
+    : undefined;
+  const faq = list(r.faq);
+  const services = list(r.services);
+  const out: SiteLists = { ...(faq ? { faq } : {}), ...(services ? { services } : {}), ...(work ? { work } : {}) };
+  return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * The lists a website setup starts from: the website's own (starting again keeps what the owner
+ * wrote), else the stock questions and service cards for their field. Recent work starts empty.
+ */
+export function startLists(bp: Blueprint): Required<SiteLists> {
+  const set = stockSetFor(bp);
+  const home = bp.site?.draft?.site.sections ?? bp.site?.sections ?? [];
+  const faq = home.find((s) => s.type === "features" && s.questions);
+  const offer = home.find((s) => s.id === "sec_offer" && s.type === "features");
+  const work = home.find((s) => s.type === "work");
+  return {
+    faq: faq?.type === "features" ? faq.items.map((x) => ({ ...x })) : (set.faq ?? []).map((x) => ({ ...x })),
+    services: offer?.type === "features" ? offer.items.map((x) => ({ ...x })) : (set.services ?? []).map((x) => ({ ...x })),
+    work: work?.type === "work" ? work.items.map((x) => ({ ...x })) : [],
+  };
+}
+
 /**
  * One part as a section: live parts read the app, the rest start from words and stock photos that
- * fit the kind of business. `about` is the About text; `photos` the owner's own, when they added some.
+ * fit the kind of business. `about` is the About text; `photos` the owner's own, when they added some;
+ * `lists` the questions, service cards and recent work the owner wrote (stock ones when not given).
  */
 /** Cards and hours from the owner's current website, used in place of the starter ones. */
 export type SiteExtra = { services?: { title: string; text: string }[]; team?: { title: string; text: string }[]; faq?: { title: string; text: string }[]; hours?: WeeklyHours };
 
-export function partSection(bp: Blueprint, kind: SiteKind, part: SitePart, o: { about: string; cta: "book" | "contact" | "call" | undefined; photos?: { path: string; name: string }[]; extra?: SiteExtra }): SiteSection | null {
+export function partSection(bp: Blueprint, kind: SiteKind, part: SitePart, o: { about: string; cta: "book" | "contact" | "call" | undefined; photos?: { path: string; name: string }[]; extra?: SiteExtra; lists?: SiteLists }): SiteSection | null {
   const set = stockSetFor(bp);
   const x = o.extra;
   switch (part) {
-    case "services":
-      // Booked services come live from the app; otherwise what the business does, as cards (its own, when its site listed them).
+    case "services": {
+      // Booked services come live from the app; otherwise what the business does, as cards:
+      // the owner's own list, else the cards their current site listed, else starter ones.
       if (bp.scheduling) return { id: "sec_services", type: "services", title: PART_TITLES.services(kind, bp) };
-      return x?.services?.length ? { id: "sec_offer", type: "features", title: "Our services", items: x.services.slice(0, 6).map((i) => ({ ...i })) } : offerSection(set);
+      if (!o.lists?.services) return x?.services?.length ? { id: "sec_offer", type: "features", title: "Our services", items: x.services.slice(0, 6).map((i) => ({ ...i })) } : offerSection(set);
+      const items = cleanList(o.lists.services);
+      return items.length ? { id: "sec_offer", type: "features", title: "Our services", items } : null;
+    }
+    case "work": {
+      const items = cleanWork(o.lists?.work ?? []);
+      return items.length ? { id: "sec_work", type: "work", title: kind === "creator" ? "My recent work" : "Recent work", items } : null;
+    }
     case "reasons":
       return reasonsSection(set, bp);
     case "area":
       return areaSection(set, bp);
-    case "faq":
-      return x?.faq?.length ? { id: "sec_faq", type: "features", title: "Questions people ask", questions: true, items: x.faq.slice(0, 6).map((i) => ({ ...i })) } : faqSection(set);
+    case "faq": {
+      if (!o.lists?.faq) return x?.faq?.length ? { id: "sec_faq", type: "features", title: "Questions people ask", questions: true, items: x.faq.slice(0, 6).map((i) => ({ ...i })) } : faqSection(set);
+      const items = cleanList(o.lists.faq);
+      return items.length ? { id: "sec_faq", type: "features", title: "Questions people ask", questions: true, items } : null;
+    }
     case "hours":
       // The opening hours their own site gave, when kept (else, with bookings, the booking hours show).
       return { id: "sec_hours", type: "hours", title: PART_TITLES.hours(kind, bp), ...(x?.hours && Object.keys(x.hours).length ? { opening: x.hours } : {}) };

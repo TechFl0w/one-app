@@ -5,6 +5,7 @@ import type { Catalog } from "@/booking/service";
 import { iconFor, initials, moneyFmt } from "@/components/booking/parts";
 import { ContactForm } from "./ContactForm";
 import { EditableText } from "./EditableText";
+import { WorkGrid } from "./WorkSection";
 import { siteData, type SiteCode, type SiteTextKey } from "@/engine/site";
 import { siteLayout } from "@/engine/siteTemplates";
 import { photoAlt } from "@/engine/seo";
@@ -94,7 +95,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
     return <>{new Set(prices).size > 1 && <span className="text-xs font-normal text-muted">from </span>}<span className="num">{money(Math.min(...prices))}</span></>;
   };
   // Sections after the opening take turns on a tinted ground in some templates.
-  const SECTIONED = new Set(["services", "team", "about", "features", "gallery", "reviews", "hours", "contact"]);
+  const SECTIONED = new Set(["services", "team", "about", "features", "work", "gallery", "reviews", "hours", "contact"]);
   const tones = new Map<string, boolean>();
   sections.filter((x) => SECTIONED.has(x.type)).forEach((x, i) => tones.set(x.id, L.alternate && i % 2 === 1));
 
@@ -355,7 +356,20 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
         const fallback = s.questions ? "Questions people ask" : s.numbered ? "How it works" : "What to expect";
         return (
           <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} title={edit ? words(s.id, "title", s.title ?? fallback, "Title") : (s.title ?? fallback)} intro={edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro}>
-            {!items.length ? null : s.questions ? (
+            {!items.length ? null : s.questions && !edit ? (
+              // Questions fold: a visitor taps one to open its answer (no script needed).
+              <div className="max-w-3xl divide-y divide-line border-y border-line">
+                {items.map((x, i) => (
+                  <details key={i} className="group py-5">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[17px] font-semibold tracking-[-0.01em] [&::-webkit-details-marker]:hidden">
+                      <span>{x.title}</span>
+                      <span aria-hidden className="text-[22px] font-normal leading-none text-muted transition-transform group-open:rotate-45">+</span>
+                    </summary>
+                    <p className="mt-2 whitespace-pre-line text-[15px] leading-relaxed text-muted">{x.text}</p>
+                  </details>
+                ))}
+              </div>
+            ) : s.questions ? (
               <dl className="max-w-3xl divide-y divide-line border-y border-line">
                 {items.map((x, i) => (
                   <div key={i} className="py-5">
@@ -385,6 +399,47 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
                 ))}
               </div>
             )}
+          </SectionBlock>
+        );
+      }
+      case "work": {
+        const fallback = "Recent work";
+        const title = edit ? words(s.id, "title", s.title ?? fallback, "Title") : (s.title ?? fallback);
+        const intro = edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro;
+        if (edit) {
+          // Editing in place: every card shows its whole story, click-to-type.
+          if (!s.items.length) return null;
+          return (
+            <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} title={title} intro={intro}>
+              <div className={`grid gap-4 ${s.items.length >= 3 ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2"}`}>
+                {s.items.map((x, i) => {
+                  const url = img(x.image);
+                  return (
+                    <div key={i} className="card flex flex-col overflow-hidden">
+                      {url ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+                        <img src={url} alt="" className="aspect-[4/3] w-full object-cover" />
+                      ) : (
+                        <span aria-hidden className="block aspect-[4/3] w-full bg-accent-tint" />
+                      )}
+                      <div className="p-5">
+                        <p className="text-[17px] font-semibold tracking-[-0.01em]">{words(s.id, `item.${i}.title`, x.title, "What you did")}</p>
+                        <p className="mt-1.5 whitespace-pre-line text-[15px] leading-relaxed text-muted">{words(s.id, `item.${i}.text`, x.text, "The story: what the client needed and how it went", true)}</p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </SectionBlock>
+          );
+        }
+        const items = s.items
+          .filter((x) => x.title.trim() || x.text.trim() || img(x.image))
+          .map((x, i) => ({ title: x.title, text: x.text, url: img(x.image), alt: photoAlt(x.image?.name, `${x.title || fallback} by ${b.name}, photo ${i + 1}`) }));
+        if (!items.length) return null;
+        return (
+          <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} title={title} intro={intro}>
+            <WorkGrid items={items} />
           </SectionBlock>
         );
       }

@@ -835,10 +835,20 @@ export const SiteSection = z.discriminatedUnion("type", [
     ...sectionBase,
     type: z.literal("features"),
     intro: z.string().max(500).optional(),
-    items: z.array(z.strictObject({ title: z.string().max(80), text: z.string().max(300) })).max(6),
+    items: z.array(z.strictObject({ title: z.string().max(80), text: z.string().max(300) })).max(12),
     numbered: z.boolean().optional(),
     /** Questions and answers (title is the question, text the answer). */
     questions: z.boolean().optional(),
+  }),
+  /**
+   * Recent work: cards with a photo, a title and a short write-up. Visitors click a card to read
+   * the whole story with the big photo.
+   */
+  z.strictObject({
+    ...sectionBase,
+    type: z.literal("work"),
+    intro: z.string().max(500).optional(),
+    items: z.array(z.strictObject({ title: z.string().max(80), text: z.string().max(2000), image: SiteImage.optional() })).max(12),
   }),
   /** A closing band with one big button: book, get in touch or call. */
   z.strictObject({ ...sectionBase, type: z.literal("cta"), text: z.string().max(300).optional(), cta: z.enum(["book", "contact", "call"]).optional(), image: SiteImage.optional() }),

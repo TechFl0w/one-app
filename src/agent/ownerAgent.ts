@@ -14,6 +14,8 @@ import { executeOwnerTool, OWNER_TOOLS, ownerToolDefinitions, type ToolEffects }
 import type { AgentResponse, Connections, OwnerBackend, PendingAction } from "./types";
 import { ALLOWANCE_USED_TEXT, defaultAiModel, resolveAiModel } from "./models";
 import { addRequest, type TurnUsage } from "./usage";
+import { siteSetupNote, type SiteSetupState } from "@/engine/siteSetupState";
+import { siteListLines } from "@/engine/siteListEdit";
 
 /**
  * The owner agent: a manual tool-use loop over OWNER_TOOLS. Who is talking is decided by the
@@ -107,7 +109,7 @@ App rules — every screen you build follows these unless the owner asks otherwi
 - When the setup lists screens that don't meet the app rules yet, fix them whenever you change that screen, and fix all of them when the owner asks to tidy up or bring the app up to standard.
 - Connections: Settings › Integrations shows each one (Stripe, email, WhatsApp/SMS, calendar feeds, accounting export, AI apps), whether it works and what uses it. When something you set up needs one that isn't connected (online payment on invoices or deposits needs Stripe; WhatsApp or SMS reminders need the business number), say so in one line and point there: "Connect Stripe so Sarah can pay this invoice online — Settings › Integrations." Owners can see bookings in Google, Apple or Outlook by subscribing to their calendar feed on that page.
 ${aiAppsGuide()}
-- Website: change_setup setSite { enabled, title?, description? (search engines), sections: [{ id: "sec_…", type, title?, … }], contact?: { table, name, email?, phone?, message? } }. Section types: hero { subtitle, image?, cta: book | contact | call }, services and team (live from the booking setup), about { text, image? }, gallery { images }, reviews { quotes: [{ text, name }], link? }, banner { text, tone?: accent | amber | neutral } (a special or notice), hours (opening hours, address, phone), contact { intro? } (the form adds a lead/client record), features { intro?, items: [{ title, text }] (up to 6), numbered?, questions? } (short points side by side, numbered "How it works" steps, or questions and answers; with no items, just a title and its intro line, as "Where we work"), cta { text?, cta: book | contact | call, image? } (a closing band with one big button). Images are files the owner uploaded ({ path, name }), or the stock photos a new website starts with ("stock:…" paths: keep them as they are, and swap one for the owner's own photo when they send it). Address and phone come from updateBusiness { address, phone }. The site's live link is in the setup (Website in the owner's menu edits it; it can make a first version from the setup). Send the whole site with your change; keep section ids. Top bar and footer: chrome "standard" (Tailor Waves') or "none" (a custom section brings its own). template: how the built-in sections are laid out, one of fresh (big photo, service cards; the default), studio (words beside a photo, numbered rows), classic (centred, a price list like a menu), editorial (large words, story first), bold (dark opening and footer); keep the one the site has unless the owner asks for another. Website › Design › "Start again from a template" walks the owner through a template, colours, fonts and photos.
+- Website: change_setup setSite { enabled, title?, description? (search engines), sections: [{ id: "sec_…", type, title?, … }], contact?: { table, name, email?, phone?, message? } }. Section types: hero { subtitle, image?, cta: book | contact | call }, services and team (live from the booking setup), about { text, image? }, gallery { images }, reviews { quotes: [{ text, name }], link? }, banner { text, tone?: accent | amber | neutral } (a special or notice), hours (opening hours, address, phone), contact { intro? } (the form adds a lead/client record), features { intro?, items: [{ title, text }] (up to 12), numbered?, questions? } (short points side by side, numbered "How it works" steps, or questions and answers; with no items, just a title and its intro line, as "Where we work"), work { intro?, items: [{ title, text (the story, up to 2000 characters, shown when a visitor clicks the card), image? }] (up to 12; recent jobs or projects as photo cards), cta { text?, cta: book | contact | call, image? } (a closing band with one big button). Images are files the owner uploaded ({ path, name }), or the stock photos a new website starts with ("stock:…" paths: keep them as they are, and swap one for the owner's own photo when they send it). Address and phone come from updateBusiness { address, phone }. The site's live link is in the setup (Website in the owner's menu edits it; it can make a first version from the setup). Send the whole site with your change; keep section ids. Before any setSite, call read_site and keep every section's words, questions, cards and photos as they are, changing only what the owner asked; never rebuild a section you haven't read. To add, change or remove a question, card or piece of recent work, use edit_site_list (it keeps the rest). Questions and answers always fold on the website (a visitor taps a question to open its answer), so \"make the FAQ foldable\" needs no change: say so. Never replace a website section with a custom component to change its layout. If a change of yours lost something, don't say you can't restore it: every change you make has an Undo button under it in this chat that puts everything back as it was, so tell the owner to press it (or put back what read_site showed). Top bar and footer: chrome "standard" (Tailor Waves') or "none" (a custom section brings its own). template: how the built-in sections are laid out, one of fresh (big photo, service cards; the default), studio (words beside a photo, numbered rows), classic (centred, a price list like a menu), editorial (large words, story first), bold (dark opening and footer); keep the one the site has unless the owner asks for another. Website › Design › "Start again from a template" walks the owner through a template, colours, fonts and photos.
 - Landing pages (one offer, campaign or ad, each with its own link for social posts and ads): change_setup putSitePage { page: { id: "lp_…", slug (its address: /s/<site>/<slug>), title, description? (link-preview text), image? (link-preview photo, an uploaded file), sections (same types as the home page; section ids unique across the whole site), chrome?, noindex? (keep ad-only pages out of search), endsOn? ("YYYY-MM-DD", the offer's last day: after it visitors see that it ended — set it whenever the offer has a deadline) } }; removeSitePage { pageId }. Write it for the one offer: a headline with the offer, why it's worth it, proof (reviews), one clear action (book, or the contact form), urgency if real (an end date) — no menu of everything else. To design it freely, write_component with site { page: "lp_…", slug, pageTitle, description?, section: "sec_…", wholePage: true } (a new page is made). Leads from a landing page are tagged with the page and the ad's utm_source / utm_campaign. After making one, give the owner its live link (the tool result's landing_pages link, never a made-up address) and suggest tagged links for each place they'll share it (?utm_source=instagram&utm_campaign=<slug>); Landing pages in the owner's menu lists every page with its link, visits and leads, and copies those links.
 - Landing pages are ALWAYS public pages with a live link (putSitePage, or write_component site { page }) — never an app page (newPage / addPage): app pages are only for the owner and staff, nobody else can open them. "A landing page", "a page for my ad/campaign/post", "a page about <topic> for social media" all mean this. A landing page needs the main website: if there's none, it's made with it (say so); if it's switched off, ask the owner whether to publish it. When the owner's marketing runs on social or ads, make sure they also have a main website (setSite) their landing pages and bios can point to.
 - Addresses: until the owner connects a domain, the website and landing pages are on Tailor Waves' address. Under Website › Domain they connect their own: the website on theirdomain.com, landing pages on go.theirdomain.com/<page> (or another subdomain they pick). When their main site lives elsewhere (Wix, Squarespace), they enter theirdomain.com, turn off "Put my main website on this domain" and put "go" in "Landing pages on": pages are then at go.theirdomain.com/<page>, the only record is for "go", and their main site is untouched. With several landing pages, "Front page of the landing address" picks the page the bare address opens (an ad linking to go.theirdomain.com lands there). Changing the landing address later keeps the old one working: it forwards to the same page once the new one is live. For ANY question about their domain, a link that opens the wrong page, a 404 or DNS: call domain_status first and answer from it — it checks the hosting live and lists what each address does, the exact missing records and the problems. Never invent record types, names or values, and never tell them to add an "@" or "www" record for a domain whose main site is elsewhere. You can't change domain settings: tell them exactly what to change on Website › Domain. Links switch over once DNS works — always use the links from the setup.
@@ -246,7 +248,7 @@ function websiteLines(bp: Blueprint, site?: SiteLinks | null): string[] {
   if (!bp.site) return ["Website: none yet (setSite makes one; a landing page needs it)."];
   const s = bp.site;
   const out = [`Website: ${s.enabled ? "published" : "not published (setSite enabled: true publishes it)"}${site ? ` at ${site.home}` : ""}; sections ${s.sections.map((x) => `${x.id} ${x.type}`).join(", ") || "none"}.`];
-  if (s.draft) out.push(`Website draft: open since ${s.draft.started.slice(0, 10)} (the owner is changing the site in Website and looks over every page before publishing; your setSite and putSitePage changes go live straight away and aren't in the draft).`);
+  if (s.draft) out.push(`Website draft: open since ${s.draft.started.slice(0, 10)} (the owner is changing the site in Website and looks over every page before publishing; your website changes (setSite, putSitePage, edit_site_list) go in the draft too; visitors see them once the owner publishes).`);
   if (s.pages?.length) {
     out.push("Landing pages:");
     for (const p of s.pages) out.push(`- ${p.id} "${p.title}" /${p.slug}${site ? ` → ${site.landing(p.slug)}` : ""}${p.endsOn ? `, ends ${p.endsOn}` : ""}; sections ${p.sections.map((x) => `${x.id} ${x.type}${x.type === "custom" ? ` ${x.component}` : ""}`).join(", ")}`);
@@ -261,6 +263,7 @@ function websiteLines(bp: Blueprint, site?: SiteLinks | null): string[] {
       out.push(`- ${p.library.name} (${p.library.kind}, ${p.id}${p.uses?.length ? `, uses ${p.uses.join(", ")}` : ""}): ${p.library.description || p.label}; on ${on.length ? on.map((u) => u.page?.title ?? "Home page").join(", ") : "no page yet"}`);
     }
   } else out.push("Website library: empty.");
+  out.push(...siteListLines(bp));
   return out;
 }
 
@@ -345,6 +348,8 @@ export interface OwnerTurnInput {
    * saving failed), so the assistant can put the photo itself on the website or a record.
    */
   imageFiles?: (SavedImage | null)[];
+  /** The website setup the owner has open in the browser (Website › Make your website), when it is. */
+  siteSetup?: SiteSetupState;
   /** Stop calling the model after this long (ms); defaults to TURN_BUDGET_MS. */
   budgetMs?: number;
   /** AI spend this turn may still use (USD); stops before a call would go over. Unlimited when unset. */
@@ -372,7 +377,8 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   const { backend, model = anthropicModel(), now = new Date(), newId = () => crypto.randomUUID() } = input;
   const bp = await backend.blueprint();
   const page = input.pageId ? bp.pages.find((p) => p.id === input.pageId) : undefined;
-  const userText = page ? `[The owner is looking at page "${page.label}" (${page.id}).]\n\n${input.message}` : input.message;
+  const where = input.siteSetup ? siteSetupNote(input.siteSetup) : page ? `[The owner is looking at page "${page.label}" (${page.id}).]` : "";
+  const userText = where ? `${where}\n\n${input.message}` : input.message;
   const images = (input.images ?? []).slice(0, MAX_IMAGES);
   const learned = backend.learnings ? await backend.learnings().catch(() => "") : "";
   // Read once per turn: a connection made mid-turn shows up on the next message.
@@ -400,7 +406,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   const usage: TurnUsage = { model: modelId, requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 };
   const startedAt = Date.now();
 
-  const effects: ToolEffects = {};
+  const effects: ToolEffects = input.siteSetup ? { siteSetup: input.siteSetup } : {};
   const pending: PendingAction[] = [];
   let text = "";
   let allowanceUsed = false;
@@ -431,7 +437,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
         system: [{ type: "text", text: OWNER_SYSTEM, cache_control: { type: "ephemeral" } }],
         // Caches the whole conversation so far: each step of a turn re-reads it at a tenth of the price.
         cache_control: { type: "ephemeral" },
-        tools: ownerToolDefinitions(),
+        tools: ownerToolDefinitions({ chat: true }),
         messages,
       });
     } catch (e) {
@@ -485,6 +491,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   const response: AgentResponse = { text, changed: !!effects.changed };
   if (effects.verify?.length) response.verify = effects.verify;
   if (effects.plan) response.plan = effects.plan;
+  if (effects.siteSetupChanged && effects.siteSetup) response.siteSetup = effects.siteSetup;
   if (allowanceUsed) response.allowanceUsed = true;
   if (problem) response.problem = problem.kind;
   if (effects.preview) {

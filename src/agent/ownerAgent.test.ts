@@ -49,13 +49,45 @@ describe("owner agent", () => {
     expect(JSON.stringify(req.messages[0].content)).toContain('blk_cal calendar \\"Today’s calendar\\" from tbl_bookings');
     expect(req.tools!.map((t) => (t as Anthropic.Beta.BetaTool).name)).toEqual([
       "query_records", "get_record", "create_record", "update_record", "delete_record", "change_setup", "write_component", "plan_build", "read_component", "edit_component", "write_function", "read_function", "list_api_keys", "test_function", "create_invoice_from_quote", "invoice_work", "document_links", "send_document", "find_free_times", "book_appointment", "create_payment_link",
-      "site_activity", "domain_status", "seo_check", "list_payments", "refund_payment", "cancel_recurring_charge",
+      "site_activity", "edit_site_setup", "read_site", "edit_site_list", "domain_status", "seo_check", "list_payments", "refund_payment", "cancel_recurring_charge",
       "youtube_overview", "youtube_comments", "youtube_comment_action", "youtube_post_video", "youtube_cancel_upload", "explain_automation",
     ]);
     expect(JSON.stringify(req.messages[0].content)).toContain('looking at page \\"Today\\" (pg_today)');
     expect(r.usage).toMatchObject({ model: "claude-opus-5-5" });
     expect(r.response).toEqual({ text: "Hi!", changed: false });
     expect(r.history).toHaveLength(2);
+  });
+
+  it("works on the website setup the owner has open: sees it and adds a question to it", async () => {
+    const { backend } = setup();
+    const open = {
+      step: 3,
+      words: { headline: "Spark Electrics", line: "Wiring done right.", about: "" },
+      parts: ["about", "faq", "contact"] as ("about" | "faq" | "contact")[],
+      available: ["about", "faq", "work", "contact"] as ("about" | "faq" | "work" | "contact")[],
+      lists: { faq: [{ title: "Do you give quotes?", text: "Yes, free." }], services: [], work: [] },
+      liveServices: false,
+    };
+    const faq = [...open.lists.faq, { title: "Where do you work?", text: "All over the Lower Mainland. For a specific location, just reach out." }];
+    const { model, requests } = scripted(call("edit_site_setup", { faq }), say("Added it to your questions."));
+    const r = await runOwnerTurn({ backend, history: [], message: "add a question: where do you work?", siteSetup: open, model });
+    const first = JSON.stringify(requests[0].messages[0].content);
+    expect(first).toContain("Website › Make your website, step 3 of 3");
+    expect(first).toContain("never say there's no website");
+    expect(first).toContain("Do you give quotes?");
+    expect(lastToolResult(requests[1]).isError).toBe(false);
+    expect(r.response.siteSetup?.lists.faq).toEqual(faq);
+    expect(r.response.siteSetup?.parts).toContain("faq");
+    // Nothing was saved: the setup lives in the browser until the owner builds it.
+    expect(r.response.changed).toBe(false);
+  });
+
+  it("refuses edit_site_setup when no setup is open", async () => {
+    const { backend } = setup();
+    const { model, requests } = scripted(call("edit_site_setup", { headline: "Hi" }), say("Ok."));
+    const r = await runOwnerTurn({ backend, history: [], message: "change the headline", model });
+    expect(lastToolResult(requests[1]).isError).toBe(true);
+    expect(r.response.siteSetup).toBeUndefined();
   });
 
   it("uses the business's chosen model (no refusal fallback on the fast model)", async () => {
@@ -225,10 +257,12 @@ describe("owner agent", () => {
 
 describe("tool definitions and setup summary", () => {
   it("generates JSON schemas for every tool", () => {
-    for (const t of ownerToolDefinitions()) {
+    for (const t of ownerToolDefinitions({ chat: true })) {
       expect(t.input_schema.type).toBe("object");
       expect(t.input_schema).not.toHaveProperty("$schema");
     }
+    // AI apps don't get the tools that act on what's open in the browser.
+    expect(ownerToolDefinitions().some((t) => t.name === "edit_site_setup")).toBe(false);
     const changeSetup = ownerToolDefinitions().find((t) => t.name === "change_setup")!;
     expect(JSON.stringify(changeSetup.input_schema)).toContain("addField");
   });

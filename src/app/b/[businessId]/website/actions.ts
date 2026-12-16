@@ -217,7 +217,7 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   const db = await ownerDb(businessId);
   if (!db) return { message: "Only owners and admins can make the website." };
   const { SITE_TEMPLATES, SITE_BACKGROUNDS, SITE_FONT_PAIRS, SITE_CORNERS, buildSite, designTheme, setupDraft } = await import("@/engine/siteTemplates");
-  const { SITE_KINDS, SITE_PARTS } = await import("@/engine/siteStart");
+  const { SITE_KINDS, SITE_PARTS, readLists } = await import("@/engine/siteStart");
   const { isBusinessFilePath } = await import("@/lib/files");
   const c = (input ?? {}) as Record<string, unknown>;
   const str = (v: unknown, n: number) => (typeof v === "string" ? v : "").slice(0, n);
@@ -243,6 +243,14 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   const cover = photo(c.cover) ?? undefined;
   const logo = photo(c.logo);
   const gallery = (Array.isArray(c.gallery) ? c.gallery : []).slice(0, 12).map(photo).filter((x): x is { path: string; name: string } => !!x);
+  // Questions, service cards and recent work as the owner edited them.
+  // A work photo may also be one the owner sent the assistant in the chat.
+  const workPhoto = (v: unknown) => {
+    const p = v as { path?: unknown; name?: unknown } | null;
+    const path = typeof p?.path === "string" ? p.path : "";
+    return path && isBusinessFilePath(businessId, path) && ["site", "chat"].includes(path.split("/")[1]) ? { path, name: str(p?.name, 255) || "photo" } : null;
+  };
+  const lists = readLists(c.lists, workPhoto);
   const address = str(c.address, 300).trim();
   const phone = str(c.phone, 40).trim();
   const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
@@ -272,7 +280,7 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
     ...(found?.socials?.length && !bp.business.socials?.length ? { socials: found.socials } : {}),
   };
   const business = { ...bp.business, ...details };
-  const choice = { template, kind, parts, words, design: { accent, background, fonts, corners }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}) };
+  const choice = { template, kind, parts, words, design: { accent, background, fonts, corners }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}), ...(lists ? { lists } : {}) };
   const built = buildSite({ ...bp, business }, choice);
   const theme = designTheme(choice.design, bp.theme);
   const ops = [
