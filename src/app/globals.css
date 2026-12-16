@@ -216,6 +216,23 @@ h1, h2, h3 {
   --ghost-line-hover: rgb(244 239 230 / 0.6);
   --ghost-ink: var(--cloth-light);
 }
+/* A business's website shown inside the app (the editor's preview): its buttons in its own colours,
+   as visitors see them, not the app's cloth. */
+.site-plain {
+  --btn-cloth: initial;
+  --btn-cloth-hover: initial;
+  --btn-cloth-ink: initial;
+  --btn-weave: initial;
+  --btn-stitch: initial;
+  --sand-cloth: initial;
+  --sand-cloth-hover: initial;
+  --sand-cloth-ink: initial;
+  --sand-weave: initial;
+  --sand-stitch: initial;
+  --sand-line: initial;
+  --focus-style: initial;
+  --focus-color: initial;
+}
 /* A card lying on the fabric is back on plain ground: its buttons are the usual ones again. */
 .on-fabric .card {
   --btn-cloth: var(--cloth-teal);

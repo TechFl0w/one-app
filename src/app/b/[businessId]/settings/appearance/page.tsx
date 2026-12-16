@@ -2,7 +2,7 @@ import { getBusinessContext } from "@/server/context";
 import { AppearanceForm } from "@/components/settings/AppearanceForm";
 import { saveAppearance } from "../../appearance-actions";
 
-/** Settings › Appearance: accent, font, corners, buttons and where the menu sits. */
+/** Settings › Appearance: light or dark and the menu for the app; the booking page and website look. */
 export default async function AppearancePage({ params }: PageProps<"/b/[businessId]/settings/appearance">) {
   const { businessId } = await params;
   const { blueprint } = await getBusinessContext(businessId);
@@ -10,7 +10,7 @@ export default async function AppearancePage({ params }: PageProps<"/b/[business
     <div className="mx-auto max-w-3xl space-y-5">
       <div>
         <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Appearance</h1>
-        <p className="mt-1 text-sm text-muted">How the app looks for you and your team. You can also ask the assistant (“make it look like our shop”).</p>
+        <p className="mt-1 text-sm text-muted">Light or dark and the menu for the app, and the colours and fonts your clients see on your booking page and website. You can also ask the assistant (“make it look like our shop”).</p>
       </div>
       <AppearanceForm theme={blueprint.theme ?? null} save={saveAppearance.bind(null, businessId)} />
     </div>

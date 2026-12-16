@@ -1,5 +1,4 @@
 import type { Block, Blueprint, Table } from "@/schema/blueprint";
-import { tailorLook } from "@/theme/theme";
 import type { RecordStore } from "@/engine/store";
 import { loadBlockData, recordLabel } from "@/engine/blockData";
 import { blockQuery, DATE_FILTERS, filterableFields, matchingLinks, type Params } from "@/engine/search";
@@ -208,7 +207,7 @@ export async function BlockView({ block, env, fullPage = false }: { block: Block
               now={now}
               view={calendar!.view}
               anchor={calendar!.anchor}
-              cloth={tailorLook(blueprint.theme)}
+              cloth
               requested={requestedStatus(blueprint, data.table.id)}
             />
           )}

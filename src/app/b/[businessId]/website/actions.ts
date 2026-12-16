@@ -152,3 +152,65 @@ export async function saveSiteStyle(businessId: string, style: unknown): Promise
   revalidatePath(`/b/${businessId}`, "layout");
   return { ok: true, message: "Saved. Every page that uses the style shows it now." };
 }
+
+/**
+ * Website › the first step: makes the website from what it's for, the parts picked and a style.
+ * No street address needed; one is added only when the owner types it. Owners and admins only.
+ */
+export async function startWebsite(businessId: string, choice: { kind: string; parts: string[]; style: string; address?: string; phone?: string }): Promise<{ ok?: boolean; message?: string }> {
+  const db = await ownerDb(businessId);
+  if (!db) return { message: "Only owners and admins can make the website." };
+  const { SITE_KINDS, SITE_PARTS, SITE_STYLES, startSite, styleTheme } = await import("@/engine/siteStart");
+  const kind = SITE_KINDS.find((k) => k.id === choice.kind)?.id;
+  if (!kind) return { message: "Pick what the website is for." };
+  const parts = SITE_PARTS.map((p) => p.id).filter((p) => choice.parts?.includes(p));
+  const style = SITE_STYLES.find((s) => s.id === choice.style)?.id;
+  const address = String(choice.address ?? "").trim().slice(0, 300);
+  const phone = String(choice.phone ?? "").trim().slice(0, 40);
+  const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
+  const bp = await getCurrentBlueprint(db, businessId);
+  if (bp.site) return { ok: true };
+  // Only what was typed and differs; an empty box never clears what's already saved.
+  const details = { ...(address && address !== bp.business.address ? { address } : {}), ...(phone && phone !== bp.business.phone ? { phone } : {}) };
+  const business = { ...bp.business, ...details };
+  const ops = [
+    ...(Object.keys(details).length ? [{ op: "updateBusiness" as const, business: details }] : []),
+    ...(style ? [{ op: "setTheme" as const, theme: styleTheme(style, bp.theme) }] : []),
+    { op: "setSite" as const, site: startSite({ ...bp, business }, kind, parts) },
+  ];
+  try {
+    await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: "Make the website", ops });
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t make the website." };
+  }
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+  return { ok: true };
+}
+
+/** One page's title and description for search engines and link previews (the home page: pageId ""). */
+export async function savePageSearch(businessId: string, pageId: string, form: FormData): Promise<void> {
+  const db = await ownerDb(businessId);
+  if (!db) return;
+  const title = String(form.get("title") ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const description = String(form.get("description") ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+  const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
+  const bp = await getCurrentBlueprint(db, businessId);
+  if (!bp.site) return;
+  // An empty box clears the description; a page always keeps a title (the home page falls back to the business name).
+  const pick = <T extends object>(x: T): T => {
+    const next = { ...x } as Record<string, unknown>;
+    if (title) next.title = title;
+    else if (!pageId) delete next.title;
+    if (description) next.description = description;
+    else delete next.description;
+    return next as T;
+  };
+  const page = pageId ? bp.site.pages?.find((p) => p.id === pageId) : undefined;
+  if (pageId && !page) return;
+  const ops = page ? [{ op: "putSitePage" as const, page: pick(page) }] : [{ op: "setSite" as const, site: pick(bp.site) }];
+  if (JSON.stringify(ops[0]) === JSON.stringify(page ? { op: "putSitePage", page } : { op: "setSite", site: bp.site })) return;
+  await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: `Search title for ${page ? page.title : "the home page"}`, ops });
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+}
