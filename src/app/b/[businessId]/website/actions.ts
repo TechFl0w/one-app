@@ -388,6 +388,28 @@ export async function publishSiteDraft(businessId: string): Promise<ActionResult
   return { ok: true };
 }
 
+/**
+ * Website › Preview › Publish: the owner looked the website over in the preview and is happy with
+ * it, so the draft goes live in one change (one undo puts the old site back), without ticking each page.
+ */
+export async function publishPreviewedDraft(businessId: string): Promise<ActionResult> {
+  const db = await ownerDb(businessId);
+  if (!db) return { message: "Only owners and admins can publish the website." };
+  const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
+  const { draftOtherChanges, draftPages, publishOps } = await import("@/engine/siteDraft");
+  const bp = await getCurrentBlueprint(db, businessId);
+  if (!bp.site?.draft) return { message: "There's no draft to publish." };
+  if (!draftPages(bp).some((p) => p.status !== "same") && !draftOtherChanges(bp).length) return { message: "Your draft doesn’t change anything yet." };
+  try {
+    await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: "Publish the website draft", ops: publishOps(bp) });
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t publish." };
+  }
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+  return { ok: true };
+}
+
 /** Website › Versions: puts the website back the way it was at `version` (as a new change; undo works). */
 export async function restoreSiteVersion(businessId: string, version: number): Promise<ActionResult> {
   const db = await ownerDb(businessId);
