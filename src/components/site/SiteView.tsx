@@ -1,4 +1,4 @@
-import { CalendarCheck, Clock, MapPin, Phone, Quote, Star } from "lucide-react";
+import { CalendarCheck, Check, Clock, MapPin, Phone, Quote, Star } from "lucide-react";
 import type { Blueprint, SiteSection, WeeklyHours } from "@/schema/blueprint";
 import type { Catalog } from "@/booking/service";
 import { iconFor, initials, moneyFmt } from "@/components/booking/parts";
@@ -7,6 +7,7 @@ import { EditableText } from "./EditableText";
 import { siteData, type SiteCode, type SiteTextKey } from "@/engine/site";
 import { siteLayout } from "@/engine/siteTemplates";
 import { photoAlt } from "@/engine/seo";
+import { stockSetFor } from "@/engine/siteStock";
 import { SiteFrame } from "./SiteFrame";
 import type { PickedElement } from "@/sandbox/protocol";
 import { marketingConsentField } from "@/integrations/consent";
@@ -57,11 +58,13 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
     edit ? <EditableText value={value ?? ""} placeholder={placeholder} multiline={multiline} onSave={(v) => edit(id, key, v)} /> : value;
   const b = bp.business;
   const phoneHref = b.phone ? `tel:${b.phone.replace(/[^+\d]/g, "")}` : null;
+  // Trades and other quote-first work: the contact buttons ask for a quote.
+  const quote = !!stockSetFor(bp).quote;
   const cta = (kind: "book" | "contact" | "call" | undefined, light = false) => {
     const cls = light ? "btn bg-card px-5 py-2.5 text-[15px] text-ink hover:bg-ground" : "btn-primary px-5 py-2.5 text-[15px]";
     if (kind === "book" && bookHref) return <a href={bookHref} className={cls}><CalendarCheck className="h-4 w-4" /> Book online</a>;
     if (kind === "call" && phoneHref) return <a href={phoneHref} className={cls}><Phone className="h-4 w-4" /> Call us</a>;
-    if (kind === "contact" && contact) return <a href="#contact" className={cls}>Get in touch</a>;
+    if (kind === "contact" && contact) return <a href="#contact" className={cls}>{quote ? "Get a quote" : "Get in touch"}</a>;
     return null;
   };
   const img = (p?: { path: string }) => (p ? photos[p.path] : undefined);
@@ -90,7 +93,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
     return <>{new Set(prices).size > 1 && <span className="text-xs font-normal text-muted">from </span>}<span className="num">{money(Math.min(...prices))}</span></>;
   };
   // Sections after the opening take turns on a tinted ground in some templates.
-  const SECTIONED = new Set(["services", "team", "about", "gallery", "reviews", "hours", "contact"]);
+  const SECTIONED = new Set(["services", "team", "about", "features", "gallery", "reviews", "hours", "contact"]);
   const tones = new Map<string, boolean>();
   sections.filter((x) => SECTIONED.has(x.type)).forEach((x, i) => tones.set(x.id, L.alternate && i % 2 === 1));
 
@@ -325,13 +328,86 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
         if (!pics.length) return null;
         return (
           <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} title={edit ? words(s.id, "title", s.title ?? "Our work", "Title") : (s.title ?? "Our work")}>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
-              {pics.map((p, i) => (
-                // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                <img key={i} src={p.url} alt={p.alt} loading="lazy" className={`w-full rounded-card object-cover ${i === 0 ? "col-span-2 row-span-2 aspect-square" : "aspect-square"}`} />
-              ))}
-            </div>
+            {pics.length === 4 ? (
+              // Four photos sit in an even row (a large first photo would leave a gap).
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+                {pics.map((p, i) => (
+                  // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+                  <img key={i} src={p.url} alt={p.alt} loading="lazy" className="aspect-[4/5] w-full rounded-card object-cover" />
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3">
+                {pics.map((p, i) => (
+                  // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+                  <img key={i} src={p.url} alt={p.alt} loading="lazy" className={`w-full rounded-card object-cover ${i === 0 ? "col-span-2 row-span-2 aspect-square" : "aspect-square"}`} />
+                ))}
+              </div>
+            )}
           </SectionBlock>
+        );
+      }
+      case "features": {
+        const items = s.items.filter((x) => edit || x.title.trim() || x.text.trim());
+        // A section with words but no points (where the business works) shows just its title and line.
+        if (!items.length && !s.intro?.trim()) return null;
+        const fallback = s.questions ? "Questions people ask" : s.numbered ? "How it works" : "What to expect";
+        return (
+          <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} title={edit ? words(s.id, "title", s.title ?? fallback, "Title") : (s.title ?? fallback)} intro={edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro}>
+            {!items.length ? null : s.questions ? (
+              <dl className="max-w-3xl divide-y divide-line border-y border-line">
+                {items.map((x, i) => (
+                  <div key={i} className="py-5">
+                    <dt className="text-[17px] font-semibold tracking-[-0.01em]">{words(s.id, `item.${i}.title`, x.title, "A question")}</dt>
+                    <dd className="mt-1.5 text-[15px] leading-relaxed text-muted">{words(s.id, `item.${i}.text`, x.text, "The answer", true)}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : s.numbered ? (
+              <ol className={`grid gap-8 ${items.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+                {items.map((x, i) => (
+                  <li key={i} className="border-t-2 border-accent pt-5">
+                    <span className="num text-[13px] font-semibold tracking-[0.12em] text-accent">{String(i + 1).padStart(2, "0")}</span>
+                    <p className="mt-2 text-[19px] font-semibold tracking-[-0.015em]">{words(s.id, `item.${i}.title`, x.title, "A step")}</p>
+                    <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{words(s.id, `item.${i}.text`, x.text, "What happens", true)}</p>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <div className={`grid gap-4 ${items.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+                {items.map((x, i) => (
+                  <div key={i} className="card p-6">
+                    <span aria-hidden className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-tint text-accent"><Check className="h-4 w-4" /></span>
+                    <p className="mt-4 text-[17px] font-semibold tracking-[-0.01em]">{words(s.id, `item.${i}.title`, x.title, "A point")}</p>
+                    <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{words(s.id, `item.${i}.text`, x.text, "A sentence about it", true)}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </SectionBlock>
+        );
+      }
+      case "cta": {
+        const button = cta(s.cta, true);
+        if (!button && !edit) return null;
+        const pic = img(s.image);
+        const title = edit ? words(s.id, "title", s.title ?? "Ready when you are", "Title") : (s.title ?? "Ready when you are");
+        const text = s.text || edit ? words(s.id, "text", s.text, "A line under the title (optional)") : null;
+        return (
+          <section key={s.id} className={`relative overflow-hidden ${pic ? "bg-ink text-white" : "bg-accent text-on-accent"}`}>
+            {pic && (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
+                <img src={pic} alt="" className="absolute inset-0 h-full w-full object-cover" />
+                <div className="absolute inset-0 bg-black/55" />
+              </>
+            )}
+            <div className="relative mx-auto flex max-w-3xl flex-col items-center px-4 py-16 text-center sm:px-6 sm:py-20">
+              <h2 className="text-[30px] font-semibold tracking-[-0.025em] sm:text-[40px]">{title}</h2>
+              {text && <p className="mt-3 max-w-xl text-base opacity-85 sm:text-lg">{text}</p>}
+              {button && <div className="mt-8 flex flex-wrap justify-center gap-2.5">{button}</div>}
+            </div>
+          </section>
         );
       }
       case "reviews":
@@ -432,7 +508,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
         const dark = L.nav === "dark";
         const name = homeHref ? <a href={homeHref} className="truncate text-[15px] font-semibold tracking-[-0.01em]">{b.name}</a> : <span className="truncate text-[15px] font-semibold tracking-[-0.01em]">{b.name}</span>;
         const phone = phoneHref && <a href={phoneHref} className={`num hidden rounded-md px-2.5 py-1.5 text-[13px] sm:inline-flex ${dark ? "opacity-70 hover:opacity-100" : "text-muted hover:bg-ink/[0.04] hover:text-ink"}`}>{b.phone}</a>;
-        const main = bookHref ? <a href={bookHref} className="btn-primary py-1.5">Book</a> : contact ? <a href="#contact" className="btn-primary py-1.5">Contact</a> : null;
+        const main = bookHref ? <a href={bookHref} className="btn-primary py-1.5">Book</a> : contact ? <a href="#contact" className="btn-primary py-1.5">{quote ? "Get a quote" : "Contact"}</a> : null;
         if (L.nav === "center")
           return (
             <nav data-site-section="nav" className="sticky top-0 z-30 border-b border-line bg-ground/90 backdrop-blur">
@@ -465,12 +541,37 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
 
       {!bare && (
       <footer data-site-section="footer" className={L.footer === "dark" ? "bg-ink text-ground" : "border-t border-line"}>
-        <div className={`mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-6 text-[13px] sm:px-6 ${L.footer === "dark" ? "" : "text-muted"}`}>
-          <span className={`font-semibold ${L.footer === "dark" ? "" : "text-ink"}`}>{b.name}</span>
-          {b.address && <span className={L.footer === "dark" ? "opacity-70" : ""}>{b.address}</span>}
-          {b.phone && <span className={`num ${L.footer === "dark" ? "opacity-70" : ""}`}>{b.phone}</span>}
-          <span className={`ml-auto ${L.footer === "dark" ? "opacity-50" : "text-faint"}`}>© <span className="num">{new Date().getFullYear()}</span></span>
-        </div>
+        {(() => {
+          const dark = L.footer === "dark";
+          const soft = dark ? "opacity-70" : "text-muted";
+          const hero = sections.find((x) => x.type === "hero");
+          const line = hero?.type === "hero" ? hero.subtitle : undefined;
+          return (
+            <div className="mx-auto max-w-6xl px-4 sm:px-6">
+              <div className="grid gap-8 py-10 md:grid-cols-[1.4fr_1fr_auto]">
+                <div>
+                  <p className="text-[17px] font-semibold tracking-[-0.01em]" style={{ fontFamily: "var(--font-heading)" }}>{b.name}</p>
+                  {line && <p className={`mt-1.5 max-w-sm text-sm ${soft}`}>{line}</p>}
+                </div>
+                {(b.address || b.phone) && (
+                  <div className={`space-y-2 text-sm ${soft}`}>
+                    {b.address && <p className="flex items-start gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0" /> {b.address}</p>}
+                    {phoneHref && <a href={phoneHref} className="flex items-center gap-2 hover:underline"><Phone className="h-4 w-4 shrink-0" /> <span className="num">{b.phone}</span></a>}
+                  </div>
+                )}
+                {(bookHref || contact) && (
+                  <div className="flex flex-col items-start gap-2 text-sm font-medium">
+                    {bookHref && <a href={bookHref} className="hover:underline">Book online</a>}
+                    {contact && <a href="#contact" className="hover:underline">Get in touch</a>}
+                  </div>
+                )}
+              </div>
+              <div className={`flex border-t py-5 text-[13px] ${dark ? "border-white/15 opacity-50" : "border-line text-faint"}`}>
+                <span>© <span className="num">{new Date().getFullYear()}</span> {b.name}</span>
+              </div>
+            </div>
+          );
+        })()}
       </footer>
       )}
     </div>

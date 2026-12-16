@@ -286,7 +286,7 @@ export function checkSite(
   if (!b.logo) f.push({ level: "improve", title: "No logo", detail: "The logo shows in search results and link previews. Send it to the assistant in the chat and it goes on the website.", assistantCanFix: false });
   if (!site.image && !b.cover) f.push({ level: "improve", title: "No main photo", detail: "A good photo of the shop or your work shows when the site is shared and helps Google show it. Send one to the assistant in the chat and it goes on the website.", assistantCanFix: false });
 
-  const text = sections.map((s) => (s.type === "about" ? s.text : s.type === "hero" ? `${s.title ?? ""} ${s.subtitle ?? ""}` : s.type === "services" || s.type === "team" || s.type === "contact" ? (s.intro ?? "") : s.type === "banner" ? s.text : s.type === "reviews" ? s.quotes.map((q) => q.text).join(" ") : "")).join(" ");
+  const text = sections.map((s) => (s.type === "about" ? s.text : s.type === "hero" ? `${s.title ?? ""} ${s.subtitle ?? ""}` : s.type === "services" || s.type === "team" || s.type === "contact" ? (s.intro ?? "") : s.type === "banner" ? s.text : s.type === "reviews" ? s.quotes.map((q) => q.text).join(" ") : s.type === "features" ? `${s.intro ?? ""} ${s.items.map((x) => `${x.title} ${x.text}`).join(" ")}` : s.type === "cta" ? (s.text ?? "") : "")).join(" ");
   const custom = sections.some((s) => s.type === "custom");
   const n = words(text);
   if (!custom && n < 150 && !(ctx.services && ctx.services >= 5)) {

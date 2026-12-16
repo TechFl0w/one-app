@@ -10,6 +10,7 @@ import { SiteTracking } from "@/components/site/SiteTracking";
 import { cssDeclarations, themeFontsHref, themeVars } from "@/theme/theme";
 import { demoBlueprint, demoRecords } from "@/demo/salon";
 import { memoryBackend } from "@/agent/memoryBackend";
+import { stockPhotoUrls } from "@/engine/siteStock";
 import { defaultSite, newLandingPage, offerState, siteCode, siteCurrency, sitePhotoPaths, tagline } from "@/engine/site";
 import { countVisit, submitContact } from "./actions";
 import { siteSnapshots } from "@/server/siteSnapshots";
@@ -95,7 +96,7 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
   ];
   const sections = ended ? endedSections : page ? page.sections : site.sections;
   const cat = bp.scheduling ? await loadCatalog(bp, s.backend).catch(() => null) : null;
-  const photos = s.demo ? {} : await signPhotos(s.businessId, sitePhotoPaths(bp, cat));
+  const photos = s.demo ? stockPhotoUrls(sitePhotoPaths(bp, cat)) : await signPhotos(s.businessId, sitePhotoPaths(bp, cat));
   const currency = siteCurrency(bp);
   // Custom sections as real HTML (search engines, first paint); the live sections load over them.
   const snapshots = s.demo ? {} : await siteSnapshots(tenantDb(s.businessId, "public"), s.businessId, bp, photos);

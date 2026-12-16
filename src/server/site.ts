@@ -6,6 +6,7 @@ import { supabaseOwnerBackend } from "./ownerBackend";
 import { FILES_BUCKET, isBusinessFilePath } from "@/lib/files";
 import { urlsFor } from "./siteDomain";
 import { withoutDraft } from "@/engine/siteDraft";
+import { stockPhotoUrls } from "@/engine/siteStock";
 
 /**
  * The public website at /s/<slug> (the same slug as the booking page). Uses the service role
@@ -27,8 +28,10 @@ export async function publicSite(slug: string) {
 
 /** Signed links for the site's photos (only files of this business). */
 export async function signPhotos(businessId: string, paths: (string | undefined)[]): Promise<Record<string, string>> {
+  // Stock photos (a new website's starting pictures) show from the stock library, not the business's folder.
+  const stock = stockPhotoUrls(paths);
   const mine = [...new Set(paths.filter((p): p is string => !!p && isBusinessFilePath(businessId, p)))];
-  if (!mine.length) return {};
+  if (!mine.length) return stock;
   const { data } = await tenantDb(businessId, "public").storage.from(FILES_BUCKET).createSignedUrls(mine, 3600);
-  return Object.fromEntries((data ?? []).filter((d) => d.path && d.signedUrl).map((d) => [d.path!, d.signedUrl as string]));
+  return { ...stock, ...Object.fromEntries((data ?? []).filter((d) => d.path && d.signedUrl).map((d) => [d.path!, d.signedUrl as string])) };
 }

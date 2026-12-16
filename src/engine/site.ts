@@ -1,29 +1,18 @@
 import { isoDate, localToday } from "@/engine/dates";
 import { RESERVED_PAGE_SLUGS, type Blueprint, type Component, type Site, type SitePage, type SiteSection } from "@/schema/blueprint";
 import { partsFor } from "@/engine/siteLibrary";
+import { stockSetFor } from "@/engine/siteStock";
 import type { SiteData } from "@/sandbox/protocol";
 
 /**
- * The first version of a business's website, made from its own setup: a hero with its name, its
- * services and team (live), opening hours and where to find it, and a contact form that adds a
- * lead or client. The owner (or the assistant) changes it from there.
+ * The opening line under the business's name, in its own field: a clinic gets clinic words, an
+ * electrician gets trade words (whole words only, so "Spark" isn't a spa). A business that doesn't
+ * take bookings gets the line without its "book online" part.
  */
-const TAGLINES: [RegExp, string][] = [
-  [/nail|beauty|spa|lash|brow/, "Treat yourself — book online any time."],
-  [/salon|hair|barber/, "Cuts, colour and care — book in a minute."],
-  [/groom|pet|dog/, "Happy, clean pets — book their next groom online."],
-  [/clean/, "A spotless home, every time."],
-  [/mechanic|auto|garage/, "Honest repairs, done right the first time."],
-  [/landscap|garden/, "Beautiful outdoor spaces, built to last."],
-  [/electric/, "Safe, certified electrical work."],
-  [/plumb/, "Fast, reliable plumbing."],
-  [/contractor|build|reno/, "Quality work, clear quotes."],
-  [/rent/, "Space that works for you."],
-];
-
-export function tagline(bp: Blueprint): string {
-  const t = `${bp.business.type} ${bp.business.name}`.toLowerCase();
-  return TAGLINES.find(([re]) => re.test(t))?.[1] ?? "Get in touch — we’d love to help.";
+export function tagline(bp: Pick<Blueprint, "business" | "scheduling">): string {
+  const line = stockSetFor(bp).line;
+  const [first, ...rest] = line.split(/(?<=\.) /);
+  return !bp.scheduling && /\bbook\b/i.test(rest.join(" ")) ? first : line;
 }
 
 /** The table a contact form can add people to: leads first, else clients or customers. */
@@ -38,6 +27,11 @@ export function contactTarget(bp: Blueprint): Site["contact"] {
   return { table: pick.id, name: name.id, ...(email ? { email: email.id } : {}), ...(phone ? { phone: phone.id } : {}), ...(message ? { message: message.id } : {}) };
 }
 
+/**
+ * The first version of a business's website, made from its own setup: a hero with its name, its
+ * services and team (live), opening hours and where to find it, and a contact form that adds a
+ * lead or client. The owner (or the assistant) changes it from there.
+ */
 export function defaultSite(bp: Blueprint): Site {
   const sc = bp.scheduling;
   const contact = contactTarget(bp);
@@ -60,9 +54,9 @@ export function defaultSite(bp: Blueprint): Site {
 // ---------- editing words in place ----------
 
 /** Which words of a section can be typed over on the page: "title", "subtitle", "quote.2.name"… */
-export type SiteTextKey = "title" | "subtitle" | "intro" | "text" | `quote.${number}.text` | `quote.${number}.name`;
+export type SiteTextKey = "title" | "subtitle" | "intro" | "text" | `quote.${number}.text` | `quote.${number}.name` | `item.${number}.title` | `item.${number}.text`;
 
-const LIMITS: Record<string, number> = { title: 120, subtitle: 300, intro: 500, text: 3000, banner: 300, quoteText: 600, quoteName: 80 };
+const LIMITS: Record<string, number> = { title: 120, subtitle: 300, intro: 500, text: 3000, banner: 300, quoteText: 600, quoteName: 80, itemTitle: 80, itemText: 300 };
 
 /**
  * One text edit made on the page itself. Trimmed and clipped to what the site allows; clearing an
@@ -81,12 +75,27 @@ export function setSectionText(sections: SiteSection[], id: string, key: SiteTex
       const value = raw.trim().slice(0, part === "text" ? LIMITS.quoteText : LIMITS.quoteName);
       return { ...s, quotes: s.quotes.map((q, n) => (n === i ? { ...q, [part]: value } : q)) };
     }
+    const item = /^item\.(\d+)\.(title|text)$/.exec(key);
+    if (item) {
+      if (s.type !== "features") return s;
+      const i = Number(item[1]);
+      const part = item[2] as "title" | "text";
+      if (!s.items[i]) return s;
+      const value = raw.replace(/\s+/g, " ").trim().slice(0, part === "title" ? LIMITS.itemTitle : LIMITS.itemText);
+      return { ...s, items: s.items.map((x, n) => (n === i ? { ...x, [part]: value } : x)) };
+    }
+    if (key === "text" && s.type === "cta") {
+      const value = raw.replace(/\s+/g, " ").trim().slice(0, LIMITS.banner);
+      const { text: _old, ...rest } = s;
+      void _old;
+      return value ? { ...rest, text: value } : rest;
+    }
     if (key === "text") {
       if (s.type !== "about" && s.type !== "banner") return s;
       // Required: an emptied text stays empty here; saving leaves blank sections out (as the form does).
       return { ...s, text: raw.trim().slice(0, s.type === "banner" ? LIMITS.banner : LIMITS.text) };
     }
-    const allowed = key === "title" || (key === "subtitle" && s.type === "hero") || (key === "intro" && (s.type === "services" || s.type === "team" || s.type === "contact"));
+    const allowed = key === "title" || (key === "subtitle" && s.type === "hero") || (key === "intro" && (s.type === "services" || s.type === "team" || s.type === "contact" || s.type === "features"));
     if (!allowed) return s;
     const value = raw.replace(/\s+/g, " ").trim().slice(0, LIMITS[key]);
     const next = { ...s } as Record<string, unknown>;
@@ -99,8 +108,8 @@ export function setSectionText(sections: SiteSection[], id: string, key: SiteTex
 /** What's published: blank reviews, banners and about texts are left out rather than shown empty. */
 export function publishableSections(sections: SiteSection[]): SiteSection[] {
   return sections
-    .map((s) => (s.type === "reviews" ? { ...s, quotes: s.quotes.filter((q) => q.text.trim()) } : s))
-    .filter((s) => !(s.type === "banner" && !s.text.trim()) && !(s.type === "about" && !s.text.trim()));
+    .map((s) => (s.type === "reviews" ? { ...s, quotes: s.quotes.filter((q) => q.text.trim()) } : s.type === "features" ? { ...s, items: s.items.filter((x) => x.title.trim() || x.text.trim()) } : s))
+    .filter((s) => !(s.type === "banner" && !s.text.trim()) && !(s.type === "about" && !s.text.trim()) && !(s.type === "features" && !s.items.length && !s.intro?.trim()));
 }
 
 /** The currency prices show in: the services' money field, else the business's, else CAD. */

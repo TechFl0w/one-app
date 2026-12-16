@@ -6,7 +6,9 @@ import { Check, ChevronLeft, ImagePlus, Loader2, MessageSquareText, Monitor, Sma
 import type { Catalog } from "@/booking/service";
 import type { Blueprint } from "@/schema/blueprint";
 import { askAssistant } from "@/components/chat/askAssistant";
-import { SITE_KINDS, SITE_PARTS, type SiteKind, type SitePart } from "@/engine/siteStart";
+import { DEFAULT_PARTS, SITE_PARTS, type SiteKind, type SitePart } from "@/engine/siteStart";
+import { allStockPhotoUrls, stockSetFor, stockUrl } from "@/engine/siteStock";
+import { toWebImage } from "@/lib/heic";
 import {
   SITE_BACKGROUNDS,
   SITE_COLOURS,
@@ -65,14 +67,14 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const [template, setTemplate] = useState<SiteTemplateId>(recommendedTemplate(likely));
   const designOf = (id: SiteTemplateId): SiteDesign => ({ ...templateFor(id).design, ...(own ? { accent: own.accent } : {}) });
   const [design, setDesign] = useState<SiteDesign>(own ?? designOf(template));
-  const [kind, setKind] = useState<SiteKind>(likely);
-  const startParts = (k: SiteKind): SitePart[] => {
-    const want: Record<SiteKind, SitePart[]> = { bookings: ["services", "team", "about", "hours", "contact"], creator: ["about", "contact"], shop: ["about", "services", "hours", "contact"] };
-    return want[k].filter((p) => parts[p]);
-  };
+  // The kind of website follows from what the business is (bookings, a business site, or one person's work): never asked.
+  const kind: SiteKind = likely;
+  const startParts = (k: SiteKind): SitePart[] => DEFAULT_PARTS[k].filter((p) => parts[p]);
+  // The stock photos that fit the business, shown until the owner adds their own.
+  const stock = useMemo(() => stockSetFor(bp), [bp]);
+  const stockPhotos = useMemo(() => allStockPhotoUrls(), []);
   const [picked, setPicked] = useState<SitePart[]>(startParts(likely));
   const [words, setWords] = useState<SiteWords>(startWords(bp, likely, services));
-  const [touched, setTouched] = useState(false);
   const [address, setAddress] = useState(bp.business.address ?? "");
   const [phone, setPhone] = useState(bp.business.phone ?? "");
   const [logo, setLogo] = useState<Img | null>(null);
@@ -87,7 +89,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const choice: SiteSetupChoice = { template, design, kind, parts: picked, words, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}) };
   /** The business as the website will show it, with what was typed or uploaded here. */
   const business = { ...bp.business, ...(address.trim() ? { address: address.trim() } : {}), ...(phone.trim() ? { phone: phone.trim() } : {}), ...(logo ? { logo } : {}) };
-  const allPhotos = { ...photos, ...local };
+  const allPhotos = { ...stockPhotos, ...photos, ...local };
   const preview = (c: SiteSetupChoice) => {
     const base = { ...bp, business };
     const site = { ...buildSite(base, c), enabled: true };
@@ -102,14 +104,8 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
     setTemplate(id);
     setDesign(designOf(id));
   };
-  const pickKind = (k: SiteKind) => {
-    setKind(k);
-    setPicked(startParts(k));
-    if (!touched) setWords(startWords(bp, k, services));
-  };
   const toggle = (p: SitePart) => setPicked((x) => (x.includes(p) ? x.filter((y) => y !== p) : [...x, p]));
   const word = (k: keyof SiteWords, v: string) => {
-    setTouched(true);
     setWords((w) => ({ ...w, [k]: v }));
   };
 
@@ -118,12 +114,14 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
     setMsg(null);
     setBusy(what);
     try {
-      const t = await upload(file.name, file.size, file.type);
+      // iPhone photos (HEIC) become JPEGs first, so every browser can show them.
+      const f = await toWebImage(file);
+      const t = await upload(f.name, f.size, f.type);
       if ("error" in t) throw new Error(t.error);
-      const r = await fetch(t.url, { method: "PUT", body: file, headers: { "content-type": file.type } }).catch(() => null);
+      const r = await fetch(t.url, { method: "PUT", body: f, headers: { "content-type": f.type } }).catch(() => null);
       if (!r?.ok) throw new Error("Couldn’t upload the photo. Try again.");
-      setLocal((m) => ({ ...m, [t.path]: URL.createObjectURL(file) }));
-      return { path: t.path, name: file.name.slice(0, 255) };
+      setLocal((m) => ({ ...m, [t.path]: URL.createObjectURL(f) }));
+      return { path: t.path, name: f.name.slice(0, 255) };
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Couldn’t upload the photo.");
       return null;
@@ -199,7 +197,14 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
       {msg && <p role="status" className="min-w-0 flex-1 text-sm text-red-700">{msg}</p>}
       <span className="ml-auto" />
       {next ? (
-        <button type="button" className="btn-primary" onClick={() => setStep(step + 1)}>{next}</button>
+        <>
+          {/* Everything already fits the business: the owner can build straight away and change it on the page. */}
+          <button type="button" className="btn-ghost px-3 py-2" disabled={pending || !!busy} onClick={make}>
+            {pending && <Loader2 className="h-4 w-4 animate-spin" />}
+            {pending ? "Building…" : "Build it now"}
+          </button>
+          <button type="button" className="btn-primary" onClick={() => setStep(step + 1)}>{next}</button>
+        </>
       ) : (
         <button type="button" className="btn-primary" disabled={pending || !!busy} onClick={make}>
           {pending && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -295,10 +300,10 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
                 <Field label="Logo" hint="Shows in the top bar. Without one, your initials do.">
                   <PhotoPick busy={busy === "logo"} src={logo ? allPhotos[logo.path] : bp.business.logo ? photos[bp.business.logo.path] : undefined} label={logo || bp.business.logo ? "Change the logo" : "Add your logo"} onPick={async (f) => { const r = await put(f, "logo"); if (r) setLogo(r); }} onClear={logo ? () => setLogo(null) : undefined} square />
                 </Field>
-                <Field label="Main photo" hint="The big picture at the top. A photo of your place, your work or you.">
-                  <PhotoPick busy={busy === "cover"} src={cover ? allPhotos[cover.path] : bp.business.cover ? photos[bp.business.cover.path] : undefined} label={cover ? "Change the photo" : "Add a photo"} onPick={async (f) => { const r = await put(f, "cover"); if (r) setCover(r); }} onClear={cover ? () => setCover(null) : undefined} />
+                <Field label="Main photo" hint={cover || bp.business.cover ? "The big picture at the top. A photo of your place, your work or you." : "The big picture at the top. Until you add your own, a stock photo shows."}>
+                  <PhotoPick busy={busy === "cover"} src={cover ? allPhotos[cover.path] : bp.business.cover ? photos[bp.business.cover.path] : stockUrl(`stock:${stock.hero.src}`, 400)} label={cover || bp.business.cover ? "Change the photo" : "Add your own photo"} onPick={async (f) => { const r = await put(f, "cover"); if (r) setCover(r); }} onClear={cover ? () => setCover(null) : undefined} />
                 </Field>
-                <Field label="Photos of your work" hint="Up to 6, shown together on the page. Optional.">
+                <Field label="Photos of your work" hint="Up to 6, shown together on the page. Until you add some, stock photos show.">
                   <div className="grid grid-cols-3 gap-2">
                     {gallery.map((g) => (
                       <div key={g.path} className="relative">
@@ -311,7 +316,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
                       <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line text-xs text-muted hover:border-accent">
                         {busy === "gallery" ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
                         Add
-                        <input type="file" accept="image/*" multiple className="sr-only" disabled={busy === "gallery"} onChange={async (e) => {
+                        <input type="file" accept="image/*,.heic,.heif" multiple className="sr-only" disabled={busy === "gallery"} onChange={async (e) => {
                           const files = [...(e.target.files ?? [])].slice(0, 6 - gallery.length);
                           e.target.value = "";
                           for (const f of files) {
@@ -331,16 +336,6 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
                   <h2 className="text-[17px] font-semibold">Words and parts</h2>
                   <p className="mt-1 text-sm text-muted">Started from what the app knows about {bp.business.name}. Change anything; you can edit it all again later.</p>
                 </div>
-                <Field label="What is it for?">
-                  <div className="grid gap-1.5" role="radiogroup" aria-label="What the website is for">
-                    {SITE_KINDS.map((k) => (
-                      <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} onClick={() => pickKind(k.id)} className={`rounded-md border px-3 py-2 text-left ${kind === k.id ? "border-accent bg-accent-tint" : "border-line hover:border-accent"}`}>
-                        <span className="block text-sm font-medium">{k.label}</span>
-                        <span className="block text-xs text-muted">{k.hint}</span>
-                      </button>
-                    ))}
-                  </div>
-                </Field>
                 <Field label="Headline">
                   <input className="input" value={words.headline} maxLength={120} onChange={(e) => word("headline", e.target.value)} placeholder={bp.business.name} />
                 </Field>
@@ -348,24 +343,22 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
                   <input className="input" value={words.line} maxLength={300} onChange={(e) => word("line", e.target.value)} />
                 </Field>
                 {picked.includes("about") && (
-                  <Field label="About" hint="In your own words. Nothing here is made up for you.">
+                  <Field label="About" hint="In your own words. The points and steps on the page start from general words for your kind of business; change them on the page after.">
                     <textarea className="input min-h-[120px]" value={words.about} maxLength={3000} onChange={(e) => word("about", e.target.value)} />
                   </Field>
                 )}
-                <Field label="On the page">
+                <Field label="On the page" hint={`Everything that fits ${bp.business.name} is already on. Untick what you don’t want.`}>
                   <div className="grid gap-1.5">
-                    {SITE_PARTS.map((p) => {
-                      const can = parts[p.id];
-                      return (
-                        <label key={p.id} className={`flex items-start gap-2.5 rounded-md border px-3 py-2 ${can ? "cursor-pointer border-line hover:border-accent" : "border-dashed border-line opacity-60"}`}>
-                          <input type="checkbox" className="mt-0.5" checked={can && picked.includes(p.id)} disabled={!can} onChange={() => toggle(p.id)} />
-                          <span>
-                            <span className="block text-sm">{p.label}</span>
-                            <span className="block text-xs text-muted">{can ? p.hint : p.id === "contact" ? "Needs a clients or leads list in the app" : p.id === "hours" ? "Needs bookings or a street address" : "Needs bookings set up in the app"}</span>
-                          </span>
-                        </label>
-                      );
-                    })}
+                    {/* Only the parts that work for this business: everything that fits is ticked already. */}
+                    {SITE_PARTS.filter((p) => parts[p.id]).map((p) => (
+                      <label key={p.id} className="flex cursor-pointer items-start gap-2.5 rounded-md border border-line px-3 py-2 hover:border-accent">
+                        <input type="checkbox" className="mt-0.5" checked={picked.includes(p.id)} onChange={() => toggle(p.id)} />
+                        <span>
+                          <span className="block text-sm">{p.label}</span>
+                          <span className="block text-xs text-muted">{p.hint}</span>
+                        </span>
+                      </label>
+                    ))}
                   </div>
                 </Field>
                 <details className="rounded-md border border-line px-3 py-2.5">
@@ -429,7 +422,7 @@ function PhotoPick({ src, label, busy, onPick, onClear, square = false }: { src?
       <label className={`btn-ghost cursor-pointer px-3 py-1.5 text-sm ${busy ? "pointer-events-none opacity-60" : ""}`}>
         {busy && <Loader2 className="h-4 w-4 animate-spin" />}
         {busy ? "Uploading…" : label}
-        <input type="file" accept="image/*" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onPick(f); }} />
+        <input type="file" accept="image/*,.heic,.heif" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onPick(f); }} />
       </label>
       {onClear && <button type="button" className="text-xs text-muted hover:text-ink" onClick={onClear}>Remove</button>}
     </div>
