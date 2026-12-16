@@ -11,7 +11,7 @@ import { menuPages, type PageLinkRef } from "@/engine/sitePages";
 import { siteLayout, type SiteLayout } from "@/engine/siteTemplates";
 import { photoAlt } from "@/engine/seo";
 import { cityOf, stockSetFor } from "@/engine/siteStock";
-import { siteFacts, siteHours, type SiteFact, type SiteFactId } from "@/engine/siteFacts";
+import { openDaysText, siteFacts, siteHours, type SiteFact, type SiteFactId } from "@/engine/siteFacts";
 import { SiteFrame } from "./SiteFrame";
 import { siteIcon } from "./siteIcons";
 import type { PickedElement } from "@/sandbox/protocol";
@@ -117,6 +117,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
   const city = cityOf(b.address);
   // Opening hours: what their old website listed (on the hours section) when set, else the booking hours.
   const hours = siteHours(bp, sections);
+  const openDays = openDaysText(hours);
   const dayText = (d: keyof WeeklyHours) => (hours?.[d]?.length ? hours[d]!.map(([a, z]) => `${hm(a)}–${hm(z)}`).join(", ") : null);
   // Days with the same hours side by side, for the footer ("Mon–Fri 9 a.m.–5 p.m.").
   const hourLines: string[] = [];
