@@ -99,6 +99,12 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const [bookingUrl, setBookingUrl] = useState(bp.business.bookingUrl ?? "");
   const booking = cleanBookingUrl(bookingUrl);
   const [logo, setLogo] = useState<Img | null>(null);
+  const [logoShape, setLogoShape] = useState<LogoShape | undefined>(bp.business.logoShape);
+  /** A new logo: square or wide, read from the picture itself (the owner can change it). */
+  const takeLogo = (img: Img, src: string | undefined) => {
+    setLogo(img);
+    if (src) void logoShapeOf(src).then((s) => s && setLogoShape((cur) => (s === "wide" ? "wide" : cur === "wide" ? undefined : cur)));
+  };
   const [cover, setCover] = useState<Img | null>(null);
   const [gallery, setGallery] = useState<Img[]>([]);
   const [local, setLocal] = useState<Record<string, string>>({});
@@ -135,6 +141,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
     ...(address.trim() ? { address: address.trim() } : {}),
     ...(phone.trim() ? { phone: phone.trim() } : {}),
     ...(logo ? { logo } : {}),
+    ...(logoShape ? { logoShape } : {}),
     ...("url" in booking && booking.url ? { bookingUrl: booking.url } : {}),
     ...(found?.email && !bp.business.email ? { email: found.email } : {}),
     ...(found?.socials?.length && !bp.business.socials?.length ? { socials: found.socials } : {}),
@@ -203,7 +210,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
       const logoCopy = kept.logo ? rest.shift() : null;
       const pics = rest.filter((x): x is { path: string; name: string; url: string } => !!x);
       setLocal((m) => ({ ...m, ...Object.fromEntries([logoCopy, ...pics].filter((x): x is { path: string; name: string; url: string } => !!x?.url).map((x) => [x.path, x.url])) }));
-      if (logoCopy) setLogo({ path: logoCopy.path, name: logoCopy.name });
+      if (logoCopy) takeLogo({ path: logoCopy.path, name: logoCopy.name }, logoCopy.url);
       if (pics[0]) setCover({ path: pics[0].path, name: pics[0].name });
       if (pics.length > 1) setGallery(pics.slice(1, 7).map((x) => ({ path: x.path, name: x.name })));
       if (got.some((g) => !g)) setMsg("Some photos couldn’t be copied from your website. You can add them yourself in the next step.");
@@ -217,7 +224,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const make = () =>
     run(async () => {
       setMsg(null);
-      const r = await build({ ...choice, ...(logo ? { logo } : {}), address, phone, bookingUrl, ...(imported ? { imported } : {}) });
+      const r = await build({ ...choice, ...(logo ? { logo } : {}), ...(logoShape ? { logoShape } : {}), address, phone, bookingUrl, ...(imported ? { imported } : {}) });
       if (!r.ok) {
         setMsg(r.message ?? "Couldn’t make the website.");
         return;
@@ -403,8 +410,21 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
                 <Field label="Buttons">
                   <Choices label="Buttons" value={design.buttons ?? "rounded"} onPick={(v) => setDesign({ ...design, buttons: v })} options={SITE_BUTTONS.map((b) => ({ id: b.id, label: b.label, radius: b.id === "square" ? 0 : b.id === "pill" ? 99 : 6 }))} />
                 </Field>
-                <Field label="Logo" hint="Shows in the top bar. Without one, your initials do.">
-                  <PhotoPick busy={busy === "logo"} src={logo ? allPhotos[logo.path] : bp.business.logo ? photos[bp.business.logo.path] : undefined} label={logo || bp.business.logo ? "Change the logo" : "Add your logo"} onPick={async (f) => { const r = await put(f, "logo"); if (r) setLogo(r); }} onClear={logo ? () => setLogo(null) : undefined} square />
+                <Field label="Logo" hint={logoShape === "wide" ? "Shows whole in the top bar, in place of your name." : "Shows in the top bar beside your name. Without one, your initials do."}>
+                  <PhotoPick busy={busy === "logo"} src={logo ? allPhotos[logo.path] : bp.business.logo ? photos[bp.business.logo.path] : undefined} label={logo || bp.business.logo ? "Change the logo" : "Add your logo"} onPick={async (f) => { const r = await put(f, "logo"); if (r) takeLogo(r, URL.createObjectURL(f)); }} onClear={logo ? () => setLogo(null) : undefined} square={logoShape !== "wide"} round={logoShape === "round"} contain={logoShape === "wide"} />
+                  {(logo || bp.business.logo) && (
+                    <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Logo shape">
+                      {LOGO_SHAPES.map((o) => {
+                        const on = (logoShape ?? (tpl.layout.team === "round" ? "round" : "square")) === o.id;
+                        return (
+                          <button key={o.id} type="button" role="radio" aria-checked={on} onClick={() => setLogoShape(o.id)} className={`flex items-center gap-2 rounded-md border px-2.5 py-2 text-sm ${on ? "border-accent bg-accent-tint font-medium" : "border-line hover:border-accent"}`}>
+                            <span aria-hidden className={`shrink-0 border-2 border-muted ${o.id === "wide" ? "h-3 w-6 rounded-[3px]" : o.id === "round" ? "h-4 w-4 rounded-full" : "h-4 w-4 rounded-[3px]"}`} />
+                            {o.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </Field>
                 <Field label="Main photo" hint={cover || bp.business.cover ? "The big picture at the top. A photo of your place, your work or you." : "The big picture at the top. Until you add your own, a stock photo shows."}>
                   <PhotoPick busy={busy === "cover"} src={cover ? allPhotos[cover.path] : bp.business.cover ? photos[bp.business.cover.path] : stockUrl(`stock:${stock.hero.src}`, 400)} label={cover || bp.business.cover ? "Change the photo" : "Add your own photo"} onPick={async (f) => { const r = await put(f, "cover"); if (r) setCover(r); }} onClear={cover ? () => setCover(null) : undefined} />
@@ -491,12 +511,29 @@ function Choices<T extends string>({ label, value, onPick, options }: { label: s
   );
 }
 
-function PhotoPick({ src, label, busy, onPick, onClear, square = false }: { src?: string; label: string; busy: boolean; onPick: (f: File) => void; onClear?: () => void; square?: boolean }) {
+type LogoShape = "square" | "round" | "wide";
+const LOGO_SHAPES: { id: LogoShape; label: string }[] = [
+  { id: "square", label: "Square" },
+  { id: "round", label: "Circle" },
+  { id: "wide", label: "Wide" },
+];
+
+/** Square for a mark, wide for a horizontal logo with the name in it; null when it can't be read. */
+function logoShapeOf(src: string): Promise<"square" | "wide" | null> {
+  return new Promise((done) => {
+    const img = new Image();
+    img.onload = () => done(img.naturalWidth && img.naturalHeight ? (img.naturalWidth / img.naturalHeight >= 1.8 ? "wide" : "square") : null);
+    img.onerror = () => done(null);
+    img.src = src;
+  });
+}
+
+function PhotoPick({ src, label, busy, onPick, onClear, square = false, round = false, contain = false }: { src?: string; label: string; busy: boolean; onPick: (f: File) => void; onClear?: () => void; square?: boolean; round?: boolean; contain?: boolean }) {
   return (
     <div className="flex items-center gap-3">
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element -- local preview of an upload
-        <img src={src} alt="" className={`shrink-0 rounded-md border border-line object-cover ${square ? "h-12 w-12" : "h-12 w-20"}`} />
+        <img src={src} alt="" className={`shrink-0 border border-line ${round ? "rounded-full" : "rounded-md"} ${contain ? "h-12 w-28 bg-card object-contain p-1" : "object-cover"} ${contain ? "" : square ? "h-12 w-12" : "h-12 w-20"}`} />
       ) : (
         <span className={`flex shrink-0 items-center justify-center rounded-md border border-dashed border-line text-faint ${square ? "h-12 w-12" : "h-12 w-20"}`}><ImagePlus className="h-4 w-4" /></span>
       )}

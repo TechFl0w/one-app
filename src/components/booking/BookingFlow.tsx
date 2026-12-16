@@ -19,6 +19,8 @@ export interface Shop {
   address: string | null;
   phone: string | null;
   logo: string | null;
+  /** How the logo is drawn (business.logoShape); wide shows it whole under the cover. */
+  logoShape?: "square" | "round" | "wide";
   cover: string | null;
   hours: WeeklyHours;
   /** Signed URLs of service and staff photos, by storage path. */
@@ -373,14 +375,21 @@ function ShopHeader({ shop, tz }: { shop: Shop; tz: string }) {
         )}
       </div>
       <div className="relative z-10 mx-auto -mt-10 flex max-w-5xl items-end gap-4 px-4 sm:-mt-12 sm:px-6">
-        <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-3xl border border-line bg-card text-2xl font-semibold tracking-[-0.02em] text-accent ring-4 ring-ground sm:h-24 sm:w-24">
-          {shop.logo ? (
-            // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-            <img src={shop.logo} alt="" className="h-full w-full object-cover" />
-          ) : (
-            initials(shop.name)
-          )}
-        </div>
+        {shop.logo && shop.logoShape === "wide" ? (
+          <div className="flex h-20 max-w-[60%] shrink-0 items-center overflow-hidden rounded-2xl border border-line bg-card px-4 ring-4 ring-ground sm:h-24">
+            {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
+            <img src={shop.logo} alt="" className="max-h-14 w-auto max-w-full object-contain sm:max-h-16" />
+          </div>
+        ) : (
+          <div className={`flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden border border-line bg-card text-2xl font-semibold tracking-[-0.02em] text-accent ring-4 ring-ground sm:h-24 sm:w-24 ${shop.logoShape === "round" ? "rounded-full" : "rounded-3xl"}`}>
+            {shop.logo ? (
+              // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+              <img src={shop.logo} alt="" className="h-full w-full object-cover" />
+            ) : (
+              initials(shop.name)
+            )}
+          </div>
+        )}
         <div className="min-w-0 pb-1">
           <h1 className="truncate pt-12 text-[22px] font-semibold tracking-[-0.02em] sm:text-[28px]">{shop.name}</h1>
           <p className="text-sm text-muted">{ranges?.length ? `Open today ${ranges.map(([a, b]) => `${hm(a)}–${hm(b)}`).join(", ")}` : "Closed today"}</p>

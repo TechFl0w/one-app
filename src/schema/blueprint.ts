@@ -439,6 +439,11 @@ export const BusinessInfo = z.strictObject({
   taxNumber: z.string().max(60).optional(),
   /** Uploaded images (file paths in the business's storage) for the booking page and website. */
   logo: z.strictObject({ path: z.string().min(1).max(500), name: z.string().max(255) }).optional(),
+  /**
+   * How the logo is drawn: a mark in a square or a circle, or a wide (horizontal) logo that has the
+   * name in it, shown whole and in place of the name. Absent: the website template decides the corners.
+   */
+  logoShape: z.enum(["square", "round", "wide"]).optional(),
   cover: z.strictObject({ path: z.string().min(1).max(500), name: z.string().max(255) }).optional(),
   /** Sales tax the business charges (GST, HST, VAT), in percent; 0/absent = none. */
   taxRate: z.number().min(0).max(30).optional(),

@@ -245,6 +245,7 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   };
   const cover = photo(c.cover) ?? undefined;
   const logo = photo(c.logo);
+  const logoShape = (["square", "round", "wide"] as const).find((x) => x === c.logoShape);
   const gallery = (Array.isArray(c.gallery) ? c.gallery : []).slice(0, 12).map(photo).filter((x): x is { path: string; name: string } => !!x);
   // Questions, service cards and recent work as the owner edited them.
   // A work photo may also be one the owner sent the assistant in the chat.
@@ -282,6 +283,7 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
     ...(typedAddress && typedAddress !== bp.business.address ? { address: typedAddress } : {}),
     ...(typedPhone && typedPhone !== bp.business.phone ? { phone: typedPhone } : {}),
     ...(logo && logo.path !== bp.business.logo?.path ? { logo } : {}),
+    ...(logoShape && logoShape !== bp.business.logoShape ? { logoShape } : {}),
     ...(booking.url && booking.url !== bp.business.bookingUrl ? { bookingUrl: booking.url } : {}),
     ...(found?.email && !bp.business.email ? { email: found.email } : {}),
     ...(found?.website && !bp.business.website ? { website: found.website } : {}),

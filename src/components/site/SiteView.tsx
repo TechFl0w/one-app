@@ -210,8 +210,12 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
     if (phoneHref && main !== "call") return <a href={phoneHref} className={cls}><Phone className="h-4 w-4" /> Call us</a>;
     return null;
   };
+  const logoSrc = b.logo ? photos[b.logo.path] : undefined;
+  /** A wide (horizontal) logo has the name in it: shown whole, in place of the name. */
+  const wide = !!logoSrc && b.logoShape === "wide";
+  const corner = (b.logoShape ?? (L.team === "round" ? "round" : "square")) === "round" ? "rounded-full" : "rounded-[calc(var(--card-radius)*0.6)]";
   const logo = (cls: string) => (
-    <span className={`flex shrink-0 items-center justify-center overflow-hidden bg-accent font-semibold text-on-accent ${cls}`}>
+    <span className={`flex shrink-0 items-center justify-center overflow-hidden bg-accent font-semibold text-on-accent ${corner} ${cls}`}>
       {b.logo && photos[b.logo.path] ? (
         // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
         <img src={photos[b.logo.path]} alt="" className="h-full w-full object-cover" />
@@ -1165,12 +1169,18 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
       {fonts.map((h) => <link key={h} rel="stylesheet" href={h} />)}
       {!bare && (() => {
         const name = (cls: string) => (homeHref ? <a href={homeHref} className={`truncate ${cls}`}>{b.name}</a> : <span className={`truncate ${cls}`}>{b.name}</span>);
-        const brand = (onDark: boolean, cls = "") => (
-          <span className={`flex min-w-0 items-center gap-3 ${cls}`}>
-            {(b.logo || L.hero !== "type") && logo(`h-9 w-9 text-[13px] ${L.team === "round" ? "rounded-full" : "rounded-[calc(var(--card-radius)*0.6)]"}`)}
-            {name(`sv-hf text-[17px] font-semibold tracking-[-0.01em] ${onDark ? "text-white" : ""}`)}
-          </span>
-        );
+        const brand = (onDark: boolean, cls = "") =>
+          wide ? (
+            <span className={`flex min-w-0 items-center ${cls}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
+              {homeHref ? <a href={homeHref} className="min-w-0"><img src={logoSrc} alt={b.name} className="h-10 w-auto max-w-[200px] object-contain sm:max-w-[240px]" /></a> : <img src={logoSrc} alt={b.name} className="h-10 w-auto max-w-[200px] object-contain sm:max-w-[240px]" />}
+            </span>
+          ) : (
+            <span className={`flex min-w-0 items-center gap-3 ${cls}`}>
+              {(b.logo || L.hero !== "type") && logo("h-9 w-9 text-[13px]")}
+              {name(`sv-hf text-[17px] font-semibold tracking-[-0.01em] ${onDark ? "text-white" : ""}`)}
+            </span>
+          );
         const navLinks = (cls: string) =>
           (navItems.length > 1 || menu.length > 0) && (
             <span className={`hidden items-center gap-1 lg:flex ${cls}`}>
@@ -1279,10 +1289,15 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
               <div className={wrap}>
                 <div className="grid gap-12 py-16 sm:py-20 md:grid-cols-[1.5fr_repeat(3,minmax(0,1fr))]">
                   <div>
-                    <span className="flex items-center gap-3">
-                      {logo(`h-10 w-10 text-[13px] ${L.team === "round" ? "rounded-full" : "rounded-[calc(var(--card-radius)*0.6)]"}`)}
-                      <span className="sv-h text-[22px]">{b.name}</span>
-                    </span>
+                    {wide ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+                      <img src={logoSrc} alt={b.name} className="h-12 w-auto max-w-[260px] object-contain" />
+                    ) : (
+                      <span className="flex items-center gap-3">
+                        {logo("h-10 w-10 text-[13px]")}
+                        <span className="sv-h text-[22px]">{b.name}</span>
+                      </span>
+                    )}
                     {line && <p className={`mt-5 max-w-sm text-[15px] leading-relaxed ${soft}`}>{line}</p>}
                     {mainHref && mainHref !== phoneHref && <a href={mainHref} {...newTab(mainHref)} className="btn-primary sv-btn mt-7 h-11 px-5 text-[14px] font-semibold">{mainLabel}</a>}
                   </div>
