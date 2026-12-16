@@ -256,6 +256,7 @@ function websiteLines(bp: Blueprint, site?: SiteLinks | null): string[] {
   if (!bp.site) return ["Website: none yet (setSite makes one; a landing page needs it)."];
   const s = bp.site;
   const out = [`Website: ${s.enabled ? "published" : "not published (setSite enabled: true publishes it)"}${site ? ` at ${site.home}` : ""}; sections ${s.sections.map((x) => `${x.id} ${x.type}`).join(", ") || "none"}.`];
+  if (s.draft) out.push(`Website draft: open since ${s.draft.started.slice(0, 10)} (the owner is changing the site in Website and looks over every page before publishing; your setSite and putSitePage changes go live straight away and aren't in the draft).`);
   if (s.pages?.length) {
     out.push("Landing pages:");
     for (const p of s.pages) out.push(`- ${p.id} "${p.title}" /${p.slug}${site ? ` → ${site.landing(p.slug)}` : ""}${p.endsOn ? `, ends ${p.endsOn}` : ""}; sections ${p.sections.map((x) => `${x.id} ${x.type}${x.type === "custom" ? ` ${x.component}` : ""}`).join(", ")}`);

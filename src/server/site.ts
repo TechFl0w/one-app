@@ -5,6 +5,7 @@ import { tenantDb } from "@/lib/supabase/tenant";
 import { supabaseOwnerBackend } from "./ownerBackend";
 import { FILES_BUCKET, isBusinessFilePath } from "@/lib/files";
 import { urlsFor } from "./siteDomain";
+import { withoutDraft } from "@/engine/siteDraft";
 
 /**
  * The public website at /s/<slug> (the same slug as the booking page). Uses the service role
@@ -20,7 +21,8 @@ export async function publicSite(slug: string) {
   const { data: bp } = await db.from("current_blueprints").select("json").maybeSingle();
   const parsed = bp ? Blueprint.safeParse(bp.json) : null;
   if (!parsed?.success || !parsed.data.site?.enabled) return null;
-  return { blueprint: parsed.data, businessId: data.business_id as string, slug, bookingOn: !!data.enabled && !!parsed.data.scheduling, urls: urlsFor(data), backend: supabaseOwnerBackend(db, data.business_id as string) };
+  // Visitors get the live site only: a draft being worked on never leaves the server.
+  return { blueprint: withoutDraft(parsed.data), businessId: data.business_id as string, slug, bookingOn: !!data.enabled && !!parsed.data.scheduling, urls: urlsFor(data), backend: supabaseOwnerBackend(db, data.business_id as string) };
 }
 
 /** Signed links for the site's photos (only files of this business). */

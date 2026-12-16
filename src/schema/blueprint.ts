@@ -861,7 +861,8 @@ export const SiteStyle = z.strictObject({
 });
 export type SiteStyle = z.infer<typeof SiteStyle>;
 
-export const Site = z.strictObject({
+/** The website without its draft: what visitors see (and what a draft holds). */
+export const SiteContent = z.strictObject({
   enabled: z.boolean(),
   /** For search engines and link previews. */
   title: z.string().max(80).optional(),
@@ -883,6 +884,34 @@ export const Site = z.strictObject({
   contact: z
     .strictObject({ table: TableId, name: FieldId, email: FieldId.optional(), phone: FieldId.optional(), message: FieldId.optional() })
     .optional(),
+});
+export type SiteContent = z.infer<typeof SiteContent>;
+
+/**
+ * Changes to the website worked out before they go live. Visitors keep seeing the live site;
+ * the owner edits the draft, checks every page against the live one, then publishes it in one
+ * change (undo puts the old site back). Website components (custom sections, library parts) that
+ * differ in the draft are kept here, so changing one never touches the live site early.
+ */
+export const SiteDraft = z.strictObject({
+  site: SiteContent,
+  /** Website components as they are in the draft, only those that differ from the live ones. */
+  components: z.array(Component).max(40).optional(),
+  /** The booking page and website look, when the draft changes it. */
+  theme: Theme.optional(),
+  /** The setup version the draft started from (to tell the owner when the live site changed since). */
+  from: z.int().min(1),
+  /** Goes up with every change to the draft (two tabs saving over each other are caught). */
+  rev: z.int().min(1),
+  /** Pages the owner looked over ("home" or a page id), each with a fingerprint of what it showed then: a page that changed since needs a new look. */
+  checked: z.record(z.string().regex(/^(home|lp_[a-z0-9_]{1,40})$/), z.int().min(0)).optional(),
+  started: z.string().max(40),
+});
+export type SiteDraft = z.infer<typeof SiteDraft>;
+
+export const Site = SiteContent.extend({
+  /** Changes not live yet (Website › draft). */
+  draft: SiteDraft.optional(),
 });
 export type Site = z.infer<typeof Site>;
 
@@ -1089,6 +1118,38 @@ const CheckedBlueprint = BlueprintShape.superRefine((bp, ctx) => {
       if (RESERVED_PAGE_SLUGS.includes(pg.slug)) issue(["site", "pages", pi, "slug"], `/${pg.slug} is reserved`);
       slugs.add(pg.slug);
       checkSections(pg.sections, ["site", "pages", pi, "sections"]);
+    });
+  }
+
+  // A website draft: the same checks as the live site, against the live components and the draft's own.
+  if (bp.site?.draft) {
+    const d = bp.site.draft;
+    const at = ["site", "draft", "site"];
+    const known = new Set([...(bp.components ?? []), ...(d.components ?? [])].map((c) => c.id));
+    const ids = new Set<string>();
+    const checkSections = (sections: SiteSection[], where: (string | number)[]) =>
+      sections.forEach((sec, i) => {
+        if (ids.has(sec.id)) issue([...where, i, "id"], `duplicate section id ${sec.id}`);
+        ids.add(sec.id);
+        if (sec.type === "custom" && !known.has(sec.component)) issue([...where, i, "component"], `unknown component ${sec.component}`);
+      });
+    checkSections(d.site.sections, [...at, "sections"]);
+    const pageIds = new Set<string>();
+    const slugs = new Set<string>();
+    (d.site.pages ?? []).forEach((pg, pi) => {
+      if (pageIds.has(pg.id)) issue([...at, "pages", pi, "id"], `duplicate page id ${pg.id}`);
+      pageIds.add(pg.id);
+      if (slugs.has(pg.slug)) issue([...at, "pages", pi, "slug"], `another page already uses /${pg.slug}`);
+      if (RESERVED_PAGE_SLUGS.includes(pg.slug)) issue([...at, "pages", pi, "slug"], `/${pg.slug} is reserved`);
+      slugs.add(pg.slug);
+      checkSections(pg.sections, [...at, "pages", pi, "sections"]);
+    });
+    const c = d.site.contact;
+    if (c && !tables.has(c.table)) issue([...at, "contact", "table"], `unknown table ${c.table}`);
+    const draftIds = new Set<string>();
+    (d.components ?? []).forEach((comp, ci) => {
+      if (draftIds.has(comp.id)) issue(["site", "draft", "components", ci, "id"], `duplicate component ${comp.id}`);
+      draftIds.add(comp.id);
     });
   }
 
