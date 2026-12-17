@@ -112,7 +112,14 @@ export function WebsiteImport({ onUse, used, compact = false, businessId, onStat
       {found && (
         <div className="space-y-3">
           <p className="text-sm font-medium">Here’s what I found. Untick anything you don’t want.</p>
-          {basic && <p className="text-[13px] text-muted">I could only pick up the basics this time, so add your services and team yourself later.</p>}
+          {basic && (
+            <p className="rounded-md border border-line bg-sand/40 px-3 py-2 text-[13px] text-ink" role="status">
+              {basic.startsWith("budget")
+                ? "Today’s free website readings are used up, so I only picked up the basics: no team, services or pages. Sign in and read it again to get everything."
+                : "I could only pick up the basics this time: no team, services or pages."}{" "}
+              <button type="button" className="font-medium text-accent hover:underline" disabled={pending} onClick={() => read()}>Read it again</button>
+            </p>
+          )}
           <ul className="max-h-80 space-y-1 overflow-y-auto rounded-md border border-line p-2">
             {textRows.map((r) => (
               <li key={r.key}>

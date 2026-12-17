@@ -18,7 +18,7 @@ const usd = (name: string, fallback: number) => {
   return process.env[name]?.trim() && Number.isFinite(v) && v >= 0 ? v : fallback;
 };
 /** Per visitor per day, by use. */
-export const visitorLimit = (kind: PublicAiKind) => (kind === "demo" ? usd("ONE_DEMO_AI_USD_PER_VISITOR", 0.5) : usd("ONE_PICK_AI_USD_PER_VISITOR", 0.05));
+export const visitorLimit = (kind: PublicAiKind) => (kind === "demo" ? usd("ONE_DEMO_AI_USD_PER_VISITOR", 0.5) : usd("ONE_PICK_AI_USD_PER_VISITOR", 0.3));
 /** A signed-in person reading their own website while setting up, per day (they're known, not a passer-by). */
 export const signedInReadLimit = () => usd("ONE_SIGNED_IN_READ_USD_PER_DAY", 1);
 /** Everyone together, per day, all uses. */
