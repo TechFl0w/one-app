@@ -6,6 +6,9 @@ import { buildSite, startWords } from "./siteTemplates";
 import { withLayout } from "./siteOldPages";
 import { templateById } from "@/templates";
 import { SiteContent } from "@/schema/blueprint";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { SiteView } from "@/components/site/SiteView";
 
 /**
  * Denman Chiropractic's real pages (saved without scripts and styles): its menu has a page for each
@@ -101,6 +104,15 @@ describe("a page for each practitioner and treatment", () => {
     const teams = [site.sections, ...(site.pages ?? []).map((p) => p.sections)].flat().filter((s) => s.type === "team");
     expect(teams.length).toBeGreaterThan(0);
     for (const s of teams) expect(s.type === "team" && s.pages?.rec_yen).toBe(her!.id);
+    // On the page: her Book buttons open her own Jane page; her card says "More about Dr. Cam"… "Yen".
+    const shown = { ...bp, business: { ...bp.business, bookingUrl: "https://vancouver-chiropractor.janeapp.com", bookingUrls: { rec_yen: "https://vancouver-chiropractor.janeapp.com/#/staff_member/10" } }, site };
+    const catalog = { practitioners: [{ id: "rec_yen", name: "Dr. Yen Cam" }], services: [] } as unknown as Parameters<typeof SiteView>[0]["catalog"];
+    const view = (sections: typeof site.sections, pageId?: string) =>
+      renderToStaticMarkup(createElement(SiteView, { bp: shown, sections, catalog, photos: {}, bookHref: "https://vancouver-chiropractor.janeapp.com", contact: null, currency: "CAD", pageId, homeHref: "/s/denman", pageLinks: Object.fromEntries((site.pages ?? []).map((p) => [p.id, `/s/denman/${p.slug}`])) }));
+    const herHtml = view(her!.sections, her!.id);
+    expect(herHtml).toContain('href="https://vancouver-chiropractor.janeapp.com/#/staff_member/10"');
+    expect(herHtml).toContain("$225");
+    expect(view(site.sections)).toContain('href="/s/denman/dr-yen-cam-naturopathic-doctor"');
     // One page: the person's page goes too; a full website again: back.
     const one = withLayout(bp, site, "one");
     expect(one.pages ?? []).toHaveLength(0);

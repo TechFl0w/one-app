@@ -737,7 +737,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
         const memberLinks = (p: { id: string; name: string }, cls = "") => (
           <span className={`flex flex-col ${cls.includes("justify-center") ? "items-center" : "items-start"}`}>
             {memberPage(p, cls)}
-            {memberLinks(p, cls)}
+            {memberBook(p, cls)}
           </span>
         );
         return frame(s, {
