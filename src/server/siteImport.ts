@@ -284,7 +284,7 @@ async function fetchImage(src: string) {
 }
 
 /** A copied picture: where it is now, and (when it could be read) whether it's wide, for a logo. */
-export type CopiedPhoto = { path: string; name: string; shape?: "wide" | "square" };
+export type CopiedPhoto = { path: string; name: string; shape?: "wide" | "square"; width?: number; height?: number };
 
 export async function copySitePhotos(db: SupabaseClient, businessId: string, urls: string[]): Promise<(CopiedPhoto | null)[]> {
   // A few at a time: small sites' hosts turn away a burst of 40 at once.
@@ -305,8 +305,9 @@ export async function copySitePhotos(db: SupabaseClient, businessId: string, url
         console.error("site photo copy:", error.message);
         return null;
       }
-      const shape = logoShapeFor(imageSize(r.bytes));
-      return { path, name, ...(shape ? { shape } : {}) };
+      const size = imageSize(r.bytes);
+      const shape = logoShapeFor(size);
+      return { path, name, ...(shape ? { shape } : {}), ...(size ? { width: size.width, height: size.height } : {}) };
     } catch {
       return null;
     }

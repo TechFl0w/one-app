@@ -978,7 +978,8 @@ export function cleanReading(g: Gathered, raw: Partial<ModelReading> | null): Si
     const said = norm(`${read.title}\n${read.text}`);
     const saidDigits = digits(read.text);
     const on = (v: string) => !!v && norm(v).length >= 2 && said.includes(norm(v.split(/(?<=[.!?])\s/)[0].slice(0, 120)));
-    const name = clip(x.name, 80);
+    // A treatment goes by its menu name ("Chiropractic Care"), not a long page heading ("What to Expect at …").
+    const name = d.kind === "treatment" && clip(d.label, 80) ? clip(d.label, 80) : clip(x.name, 80);
     if (!name || !(on(name) || norm(d.label).includes(norm(name)))) continue;
     const role = clip(x.role, 80);
     const heading = clip(x.heading, 160);

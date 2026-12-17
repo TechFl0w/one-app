@@ -102,7 +102,16 @@ export async function startFromWebsite(db: SupabaseClient, businessId: string, r
   });
   const logoCopy = imported.logo ? (copied[urls.indexOf(imported.logo)] ?? null) : null;
   const logo = logoCopy ? { path: logoCopy.path, name: logoCopy.name } : null;
-  const photos = (imported.photos ?? []).flatMap((u) => (images[u] ? [images[u]] : []));
+  // Photos for the website's backgrounds and gallery: not portraits (a face blown up behind a
+  // heading) and not thumbnails. The cover goes first: the widest landscape photo, if it's big enough.
+  const sized = (u: string) => copied[urls.indexOf(u)] ?? null;
+  const fits = (u: string) => {
+    const c = sized(u);
+    return !c?.width || !c.height || (c.width >= 600 && c.height <= c.width * 1.1);
+  };
+  const usable = (imported.photos ?? []).filter((u) => images[u] && fits(u));
+  const big = usable.filter((u) => (sized(u)?.width ?? 0) >= 1000 && (sized(u)?.width ?? 0) >= (sized(u)?.height ?? 0) * 1.2);
+  const photos = [...big.slice(0, 1), ...usable.filter((u) => u !== big[0])].map((u) => images[u]);
   const saved: SavedImport = { imported, ...(logo ? { logo } : {}), photos, ...(Object.keys(images).length ? { images } : {}), at: new Date().toISOString() };
   await saveImport(db, businessId, saved).catch((e) => fail("keeping the reading", e));
 
