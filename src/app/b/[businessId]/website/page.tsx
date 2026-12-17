@@ -206,6 +206,68 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const liveUrl = urls ? (editing && site?.pages?.some((p) => p.id === editing.id) ? urls.landing(editing.slug) : urls.home) : null;
   const pageHref = (id: string) => `${base}?${new URLSearchParams(id ? { page: id } : {})}`.replace(/\?$/, "");
 
+  // Setup's look-over: the website as it will go live, edited where it is, with the assistant beside it.
+  if (sp.setup === "1" && page && site && vsite && !site.enabled) {
+    const { layoutOf } = await import("@/engine/siteOldPages");
+    const { loadImport } = await import("@/server/websiteImport");
+    const { publishFromSetup, setWebsiteLayout } = await import("../welcome/actions");
+    const { SetupAssistant } = await import("@/components/site/SetupAssistant");
+    const saved = await loadImport(supabase, businessId).catch(() => null);
+    const from = (saved?.imported.url ?? blueprint.business.website ?? "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+    const layout = layoutOf(vsite);
+    const setupHref = (id: string) => `${base}?${new URLSearchParams({ setup: "1", ...(id ? { page: id } : {}) })}`;
+    const shownPages = list.filter((p) => !p.campaign);
+    const names = shownPages.map((p) => p.name);
+    const intro = [
+      `I made your website${from ? ` from ${from}` : ""}: ${names.length === 1 ? "one page" : `${names.length} pages (${names.join(", ")})`}, with your words, photos and details.`,
+      "Ask me for any change: colours, fonts, words, photos or a new page. I can see every page.",
+      "For one spot, switch to Comment and click it.",
+    ].join("\n\n");
+    const suggestions = [
+      blueprint.business.logo ? "Use the colours from our logo" : "Make the colours warmer",
+      "Make the fonts feel more classic",
+      ...(vsite.pages?.some((p) => p.slug.includes("service")) ? ["Bigger photos on Services"] : ["Add a page for our services"]),
+      "Add a page for our service area",
+    ];
+    const editor = (
+      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} bp={forBrowser(view)} site={vsite} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} upload={siteImageTarget.bind(null, businessId)} linkBase={setupHref("")} commentsInto="setup-comments" fill />
+    );
+    const seg = (on: boolean) => `inline-flex items-center rounded-[4px] px-2.5 py-1 text-xs font-medium ${on ? "bg-card text-ink shadow-[0_0_0_1px_var(--line)]" : "text-muted hover:text-ink"}`;
+    return (
+      <div className="fixed inset-0 z-30 flex flex-col bg-ground" role="region" aria-label="Look over your website">
+        <header className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 border-b border-line bg-card px-4 py-2.5">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Setup · step 1 of 2</p>
+            <h1 className="truncate text-[15px] font-semibold">Your website{from ? <>, made from <span className="text-accent">{from}</span></> : ""}</h1>
+          </div>
+          <nav aria-label="Pages" className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+            {shownPages.map((p) => (
+              <Link key={p.id || "home"} href={setupHref(p.id)} aria-current={p.id === current.id ? "page" : undefined} className={`shrink-0 rounded-md px-2.5 py-1.5 text-[13px] ${p.id === current.id ? "bg-accent-tint font-medium text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"}`}>
+                {p.name}
+              </Link>
+            ))}
+          </nav>
+          <div role="group" aria-label="Pages or one page" className="inline-flex gap-0.5 rounded-md border border-line bg-rail p-0.5">
+            <form action={setWebsiteLayout.bind(null, businessId, "pages")}><button className={seg(layout === "pages")} aria-pressed={layout === "pages"} title="A home page with a few of each, and a page of its own for each part">Full website</button></form>
+            <form action={setWebsiteLayout.bind(null, businessId, "one")}><button className={seg(layout === "one")} aria-pressed={layout === "one"} title="Everything on one long page">One page</button></form>
+          </div>
+          <Link href={`${base}/setup?then=welcome`} className="btn-ghost px-3 py-1.5 text-sm">Try another template</Link>
+          <form action={publishFromSetup.bind(null, businessId)}>
+            <button className="btn-primary px-3 py-1.5 text-sm" title="Your website goes live, then you set up payments">Publish &amp; continue</button>
+          </form>
+        </header>
+        <div className="flex min-h-0 flex-1">
+          <div className="min-w-0 flex-1">
+            {draft ? <DraftEditProvider blueprint={forBrowser(view)} rev={draft.rev} save={saveSiteDraft.bind(null, businessId)}>{editor}</DraftEditProvider> : editor}
+          </div>
+          <div className="hidden w-[380px] shrink-0 border-l border-line bg-card md:block">
+            <SetupAssistant intro={intro} suggestions={suggestions} commentsId="setup-comments" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`mx-auto ${tab === "pages" || tab === "preview" ? "max-w-[1760px]" : "max-w-[1400px]"}`}>
       <div className="mb-5 flex flex-wrap items-start gap-x-6 gap-y-3">

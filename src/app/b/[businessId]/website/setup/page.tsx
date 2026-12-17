@@ -67,7 +67,7 @@ export default async function WebsiteSetupPage({ params, searchParams }: { param
           build={buildWebsite.bind(null, businessId)}
           copyPhotos={copyImportedPhotos.bind(null, businessId)}
           {...(saved ? { saved } : {})}
-          {...(fromSetup ? { after: `/b/${businessId}/welcome?step=website` } : {})}
+          {...(fromSetup ? { after: `/b/${businessId}/website?setup=1` } : {})}
         />
       )}
     </div>
