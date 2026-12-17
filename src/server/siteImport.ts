@@ -301,3 +301,36 @@ export async function copySitePhotos(db: SupabaseClient, businessId: string, url
   );
   return out;
 }
+
+/** One page of the owner's own (old) website as the assistant reads it: its words with pictures in place, its pictures, menu and booking links. */
+export type OldSitePage = { url: string; title: string; text: string; pictures: { url: string; alt: string }[]; menu: { url: string; label: string; under?: string }[]; booking_links: string[] } | { error: string };
+
+/**
+ * A page of the business's own website (`site`: its address; `page`: a path or address on it, the
+ * home page when empty). Only that site's pages are read, never another site.
+ */
+export async function readOldSitePage(site: string, page?: string): Promise<OldSitePage> {
+  const root = siteUrl(site);
+  if (!root) return { error: "The business has no website address saved." };
+  let url: URL;
+  try {
+    url = new URL(page?.trim() || "/", root);
+  } catch {
+    return { error: "That isn't an address on their website." };
+  }
+  const home = new URL(root);
+  const bare = (h: string) => h.toLowerCase().replace(/^www\./, "");
+  if (bare(url.hostname) !== bare(home.hostname) || (url.protocol !== "https:" && url.protocol !== "http:")) return { error: `Only pages of their own website (${home.hostname}) can be read.` };
+  const r = await fetchPage(url.href, Date.now() + 25_000);
+  if (!("page" in r)) return { error: `The page couldn't be read (${"error" in r ? r.error : `status ${r.status}`}).` };
+  const p = r.page;
+  const text = (p.marked ?? p.text).replace(/\[\[img:([^\]\s]+)\]\]/g, "[picture: $1]").slice(0, 14_000);
+  return {
+    url: r.finalUrl,
+    title: p.title,
+    text,
+    pictures: p.images.slice(0, 40).map((im) => ({ url: im.src, alt: im.alt })),
+    menu: (p.nav ?? []).map((n) => ({ url: n.href, label: n.label, ...(n.group ? { under: n.group } : {}) })),
+    booking_links: [...new Set([...(p.ownBookings ?? []), ...p.bookings])].slice(0, 12),
+  };
+}
