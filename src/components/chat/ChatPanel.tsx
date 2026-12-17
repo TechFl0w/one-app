@@ -64,6 +64,14 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   const voice = useDictation(setDraft);
   const [images, setImages] = useState<(ChatImage & { url: string })[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  // The message box grows with what's typed (up to about ten lines, then it scrolls).
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight + 2, 240)}px`;
+  }, [draft]);
   const [error, setError] = useState<string | null>(null);
   // A message the AI couldn't answer (busy, or paused on our side): kept so it can go again as is.
   const [retry, setRetry] = useState<{ message: string; attached: ChatImage[]; shown: string; bubbleId: string } | null>(null);
@@ -593,7 +601,8 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
           <ImagePlus className="mx-auto h-4 w-4" />
         </button>
         <textarea
-          className="input max-h-40 min-h-[38px] resize-none"
+          ref={boxRef}
+          className="input max-h-60 min-h-[38px] resize-none overflow-y-auto leading-snug"
           rows={1}
           placeholder="Ask or tell me what to change…"
           value={draft}
