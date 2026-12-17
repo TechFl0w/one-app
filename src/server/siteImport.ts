@@ -8,6 +8,8 @@ import { SeoFetchError, getPublic } from "@/server/seoFetch";
 import {
   READING_PROMPT,
   READING_SCHEMA,
+  DETAILS_SCHEMA,
+  DETAILS_PROMPT,
   candidateImages,
   cleanReading,
   oldSitePages,
@@ -146,30 +148,48 @@ async function fetchHome(url: string, until: number): Promise<{ home: { page: Pa
 }
 
 /** The model's reading of the gathered pages, within the budget. */
-async function readGathered(gathered: Gathered, budget: number): Promise<{ reading: Partial<ModelReading> | null; cost: number; usage?: TurnUsage; why: string }> {
-  let why = !hasModelCredentials() ? "no model" : budget <= 0.002 ? `budget ${budget.toFixed(4)}` : "";
-  if (why) return { reading: null, cost: 0, why };
+/** One request to the reading model with a strict JSON schema; null (and why) when it doesn't come back whole. */
+async function askReader(system: string, schema: unknown, input: string, maxTokens: number): Promise<{ out: unknown; cost: number; usage?: TurnUsage; why: string }> {
   try {
     const response = await new Anthropic({ maxRetries: 1, timeout: 90_000 }).messages.create({
       model: READ_MODEL,
-      max_tokens: 12_000,
-      output_config: { format: { type: "json_schema", schema: READING_SCHEMA as unknown as Record<string, unknown> } },
-      system: READING_PROMPT,
-      messages: [{ role: "user", content: readingInput(gathered, gathered.details?.length ? 64_000 : 36_000) }],
+      max_tokens: maxTokens,
+      output_config: { format: { type: "json_schema", schema: schema as Record<string, unknown> } },
+      system,
+      messages: [{ role: "user", content: input }],
     });
     const c = requestCost(READ_MODEL, response.usage);
     const usage: TurnUsage = { model: READ_MODEL, requests: 1, inputTokens: c.inputTokens, outputTokens: c.outputTokens, cacheReadTokens: c.cacheReadTokens, cacheWriteTokens: c.cacheWriteTokens, costUsd: c.costUsd };
     if (response.stop_reason !== "end_turn") {
-      why = `stopped: ${response.stop_reason}`;
       console.error("website reading stopped:", response.stop_reason);
-      return { reading: null, cost: c.costUsd, usage, why };
+      return { out: null, cost: c.costUsd, usage, why: `stopped: ${response.stop_reason}` };
     }
     const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-    return { reading: JSON.parse(text) as Partial<ModelReading>, cost: c.costUsd, usage, why: "" };
+    return { out: JSON.parse(text), cost: c.costUsd, usage, why: "" };
   } catch (e) {
     console.error("website reading failed", e);
-    return { reading: null, cost: 0, why: e instanceof Error ? e.message.slice(0, 200) : "model error" };
+    return { out: null, cost: 0, why: e instanceof Error ? e.message.slice(0, 200) : "model error" };
   }
+}
+
+const addUsage = (a: TurnUsage | undefined, b: TurnUsage | undefined): TurnUsage | undefined =>
+  !a ? b : !b ? a : { ...a, requests: a.requests + b.requests, inputTokens: a.inputTokens + b.inputTokens, outputTokens: a.outputTokens + b.outputTokens, cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens, cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens, costUsd: a.costUsd + b.costUsd };
+
+/**
+ * The model's reading of the gathered pages: the site as a whole, and (in a request of its own,
+ * alongside) the pages about one person or treatment. Losing the second never loses the first.
+ */
+async function readGathered(gathered: Gathered, budget: number): Promise<{ reading: Partial<ModelReading> | null; cost: number; usage?: TurnUsage; why: string }> {
+  const why = !hasModelCredentials() ? "no model" : budget <= 0.002 ? `budget ${budget.toFixed(4)}` : "";
+  if (why) return { reading: null, cost: 0, why };
+  const detailPages = gathered.details?.length ? gathered.pages.filter((p) => gathered.details!.some((d) => d.href.replace(/\/+$/, "") === p.url.replace(/\/+$/, ""))) : [];
+  const [main, more] = await Promise.all([
+    askReader(READING_PROMPT, READING_SCHEMA, readingInput({ ...gathered, pages: gathered.pages.filter((p) => !detailPages.includes(p)) }, 36_000), 8000),
+    detailPages.length ? askReader(DETAILS_PROMPT, DETAILS_SCHEMA, readingInput({ ...gathered, pages: detailPages }, 40_000), 10_000) : Promise.resolve(null),
+  ]);
+  if (more && !more.out) console.error("website reading: person and treatment pages:", more.why);
+  const reading = main.out ? ({ ...(main.out as Partial<ModelReading>), ...(more?.out ? { details: (more.out as { details?: ModelReading["details"] }).details ?? [] } : {}) }) : null;
+  return { reading, cost: main.cost + (more?.cost ?? 0), usage: addUsage(main.usage, more?.usage), why: main.why };
 }
 
 /**
