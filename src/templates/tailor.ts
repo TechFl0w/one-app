@@ -5,6 +5,7 @@ import { checkDataRules } from "@/engine/dataRules";
 import { sampleRecords } from "@/engine/sampleRecords";
 import { addDays, isoDate, localDateTimeToIso, localToday } from "@/engine/dates";
 import { resolve, resolveSeed, type Answers, type Question, type Seed, type Template } from "./types";
+import { PEOPLE } from "@/engine/websiteAnswers";
 
 /**
  * Onboarding's plan, shaped for one business by a model: the ready-made app stays underneath and
@@ -211,6 +212,8 @@ export function cleanSuggestions(raw: unknown, template: Template): Answers {
     const q = template.questions.find((x) => x.id === (s as { question?: unknown })?.question);
     const values = ((s as { values?: unknown })?.values ?? []) as unknown[];
     if (!q || !Array.isArray(values)) continue;
+    // People's names are never made up: only the owner or their website says who works there.
+    if (PEOPLE.has(q.id)) continue;
     const strings = values.filter((v): v is string => typeof v === "string").map((v) => v.trim()).filter(Boolean);
     if (q.kind === "list") {
       const v = [...new Set(strings.map((x) => x.slice(0, 60)))].slice(0, Math.min(q.max, 12));

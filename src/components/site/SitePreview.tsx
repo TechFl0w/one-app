@@ -82,23 +82,25 @@ export function PreviewLinks({ which, slug, pages, children }: { which: "draft" 
  * Website › Preview: the whole website as visitors will see it, page by page, at desktop or phone
  * width, from the draft or as it is live; with a draft, Publish puts it live from here.
  */
-export function SitePreview({ businessId, pages, initialPage, hasDraft, changed, publish, editBase, hidden = false, shareUrl = null }: {
+export function SitePreview({ businessId, pages, initialPage, hasDraft, changed, publish, editBase, hidden = false, shareUrl = null, start }: {
   businessId: string;
   pages: { id: string; name: string }[];
   initialPage: string;
   hasDraft: boolean;
   /** Something in the draft differs from the live site. */
   changed: boolean;
-  publish: () => Promise<Result>;
+  publish?: () => Promise<Result>;
   /** Website › Pages (?page= picks the page). */
   editBase: string;
   /** The website isn't published, so visitors see nothing yet. */
   hidden?: boolean;
   /** A hidden site's private preview link, to send someone before publishing. */
   shareUrl?: string | null;
+  /** Which version to show, when it isn't the usual (the draft when there is one). */
+  start?: "draft" | "live";
 }) {
   const [page, setPage] = useState(pages.some((p) => p.id === initialPage) ? initialPage : "");
-  const [which, setWhich] = useState<"draft" | "live">(hasDraft ? "draft" : "live");
+  const [which, setWhich] = useState<"draft" | "live">(start ?? (hasDraft ? "draft" : "live"));
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
   const [src, setSrc] = useState(() => frameSrc(businessId, which, page));
   // The page takes a moment to render; show that instead of a blank frame.
@@ -143,7 +145,7 @@ export function SitePreview({ businessId, pages, initialPage, hasDraft, changed,
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <a href={href} target="_blank" rel="noopener noreferrer" className="btn-ghost px-3 py-1.5 text-sm"><ExternalLink className="h-4 w-4" aria-hidden /> Open in a new tab</a>
           <Link href={page ? `${editBase}?page=${page}` : editBase} className="btn-ghost px-3 py-1.5 text-sm">Edit this page</Link>
-          {hasDraft && (
+          {hasDraft && publish && (
             <DraftAction label="Publish" primary disabled={!changed} question="Publish your changes? Visitors see them right away, and one undo puts the old site back." action={publish} done="Published." />
           )}
         </div>

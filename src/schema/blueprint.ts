@@ -427,6 +427,11 @@ export const BusinessInfo = z.strictObject({
    * without asking — only deleting tables or fields still waits for the owner.
    */
   setupUntil: z.iso.datetime().optional(),
+  /**
+   * What the owner asked for at sign-up that the template's options didn't cover ("What should it
+   * handle?" › Other), still to build. The assistant builds it, then clears it.
+   */
+  asked: z.string().max(300).optional(),
   /** Shown on the booking page and website: where to find the business and how to reach it. */
   address: z.string().max(300).optional(),
   phone: z.string().max(40).optional(),
@@ -439,6 +444,11 @@ export const BusinessInfo = z.strictObject({
   taxNumber: z.string().max(60).optional(),
   /** Uploaded images (file paths in the business's storage) for the booking page and website. */
   logo: z.strictObject({ path: z.string().min(1).max(500), name: z.string().max(255) }).optional(),
+  /**
+   * How the logo is drawn: a mark in a square or a circle, or a wide (horizontal) logo that has the
+   * name in it, shown whole and in place of the name. Absent: the website template decides the corners.
+   */
+  logoShape: z.enum(["square", "round", "wide"]).optional(),
   cover: z.strictObject({ path: z.string().min(1).max(500), name: z.string().max(255) }).optional(),
   /** Sales tax the business charges (GST, HST, VAT), in percent; 0/absent = none. */
   taxRate: z.number().min(0).max(30).optional(),
@@ -838,6 +848,9 @@ const sectionBase = {
 };
 /** A lucide icon by its name ("leaf", "phone-call"). */
 const IconName = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(60);
+/** A team member's or service's record id whose own booking link a section's Book button opens. */
+const BookWith = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+
 /**
  * One part of the business's public website, top to bottom. Live sections (services, team,
  * hours, booking) read the business's own data, so a price changed in the app is changed on the
@@ -854,6 +867,8 @@ export const SiteSection = z.discriminatedUnion("type", [
     button: z.string().max(40).optional(),
     /** Facts under the opening the owner took off (town, open days, booking or quotes, phone). */
     hideFacts: z.array(z.enum(["place", "open", "book", "call"])).max(4).optional(),
+    /** A team member's or service's record id: the Book button opens their own booking link (business.bookingUrls), as on a practitioner's page. */
+    bookWith: BookWith.optional(),
   }),
   z.strictObject({
     ...sectionBase,
@@ -861,11 +876,28 @@ export const SiteSection = z.discriminatedUnion("type", [
     intro: z.string().max(500).optional(),
     /** A page with more about a service, by the service's id: its card links there. */
     pages: z.record(z.string().max(80), SitePageId).optional(),
+    /** A page with all of it: on other pages the section shows a few and links there ("See all"). */
+    page: SitePageId.optional(),
   }),
-  z.strictObject({ ...sectionBase, type: z.literal("team"), intro: z.string().max(500).optional() }),
-  z.strictObject({ ...sectionBase, type: z.literal("about"), text: z.string().max(3000), image: SiteImage.optional() }),
-  z.strictObject({ ...sectionBase, type: z.literal("gallery"), images: z.array(SiteImage).max(24) }),
-  z.strictObject({ ...sectionBase, type: z.literal("reviews"), quotes: z.array(z.strictObject({ text: z.string().max(600), name: z.string().max(80) })).max(12), link: z.boolean().optional() }),
+  z.strictObject({
+    ...sectionBase,
+    type: z.literal("team"),
+    intro: z.string().max(500).optional(),
+    /** A page about a team member, by their record id: their card links there. */
+    pages: z.record(z.string().max(80), SitePageId).optional(),
+  }),
+  /** `page`: a page with the whole story; elsewhere the section shows its first paragraph and links there. */
+  z.strictObject({
+    ...sectionBase,
+    type: z.literal("about"),
+    text: z.string().max(3000),
+    image: SiteImage.optional(),
+    /** How big the picture shows beside the words: small, medium (unset: half the width) or large. */
+    imageSize: z.enum(["small", "medium", "large"]).optional(),
+    page: SitePageId.optional(),
+  }),
+  z.strictObject({ ...sectionBase, type: z.literal("gallery"), images: z.array(SiteImage).max(24), page: SitePageId.optional() }),
+  z.strictObject({ ...sectionBase, type: z.literal("reviews"), quotes: z.array(z.strictObject({ text: z.string().max(600), name: z.string().max(80) })).max(12), link: z.boolean().optional(), page: SitePageId.optional() }),
   z.strictObject({ ...sectionBase, type: z.literal("banner"), text: z.string().max(300), tone: z.enum(["accent", "amber", "neutral"]).optional() }),
   /** Opening hours and how to find the business: `opening` (from their old website) when set, else the booking hours. */
   z.strictObject({ ...sectionBase, type: z.literal("hours"), opening: WeeklyHours.optional() }),
@@ -880,18 +912,30 @@ export const SiteSection = z.discriminatedUnion("type", [
       .array(
         z.strictObject({
           title: z.string().max(80),
-          text: z.string().max(300),
+          text: z.string().max(600),
           page: SitePageId.optional(),
           /** An icon of the owner's choice from the icon library (default: one picked from the words). */
           icon: IconName.optional(),
           /** A photo on top of the card instead of an icon. */
           image: SiteImage.optional(),
+          /** Short points under the words (what's included), shown as a numbered list in rows. */
+          points: z.array(z.string().max(160)).max(8).optional(),
+          /** A price or a time beside the title ("$225", "2:00 – 7:00 pm"), shown in the list layout. */
+          price: z.string().max(40).optional(),
         }),
       )
       .max(12),
     numbered: z.boolean().optional(),
+    /**
+     * `rows`: one item per row, its photo and words side by side, alternating (a services page).
+     * `list`: a tidy list, the title (and a small line under it) on the left and its price on the
+     * right (fees, a price list, opening hours). Default: cards.
+     */
+    layout: z.enum(["cards", "rows", "list"]).optional(),
     /** Questions and answers (title is the question, text the answer). */
     questions: z.boolean().optional(),
+    /** A page with all of it: on other pages the section shows a few and links there ("See all"). */
+    page: SitePageId.optional(),
   }),
   /**
    * Recent work: cards with a photo, a title and a short write-up. Visitors click a card to read
@@ -907,7 +951,7 @@ export const SiteSection = z.discriminatedUnion("type", [
     page: SitePageId.optional(),
   }),
   /** A closing band with one big button: book, get in touch or call. */
-  z.strictObject({ ...sectionBase, type: z.literal("cta"), text: z.string().max(300).optional(), cta: z.enum(["book", "contact", "call"]).optional(), button: z.string().max(40).optional(), image: SiteImage.optional() }),
+  z.strictObject({ ...sectionBase, type: z.literal("cta"), text: z.string().max(300).optional(), cta: z.enum(["book", "contact", "call"]).optional(), button: z.string().max(40).optional(), image: SiteImage.optional(), bookWith: BookWith.optional() }),
   /**
    * Anything the fixed sections can't do: a section (or, with `chrome: "none"`, the whole page) the
    * assistant wrote as a component, in any look — its own layout, colours and fonts. It runs in the
@@ -988,6 +1032,17 @@ export const SiteStyle = z.strictObject({
   /** Corner radius of cards and pictures, in px. */
   radius: z.int().min(0).max(32).optional(),
   buttons: z.enum(["square", "rounded", "pill"]).optional(),
+  /**
+   * How the logo looks on the website: its colour (original, or one colour: the brand colour, dark or
+   * light, for a logo on a see-through ground), whether a square/round logo sits in a framed tile, and its size.
+   */
+  logo: z
+    .strictObject({
+      color: z.enum(["original", "brand", "dark", "light"]).optional(),
+      frame: z.boolean().optional(),
+      size: z.enum(["small", "medium", "large"]).optional(),
+    })
+    .optional(),
 });
 export type SiteStyle = z.infer<typeof SiteStyle>;
 

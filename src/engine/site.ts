@@ -59,7 +59,7 @@ export function defaultSite(bp: Blueprint): Site {
 // ---------- editing words in place ----------
 
 /** Which words of a section can be typed over on the page: "title", "subtitle", "quote.2.name"… */
-export type SiteTextKey = "title" | "subtitle" | "intro" | "text" | "button" | `quote.${number}.text` | `quote.${number}.name` | `item.${number}.title` | `item.${number}.text` | `fact.${SiteFactId}`;
+export type SiteTextKey = "title" | "subtitle" | "intro" | "text" | "button" | `quote.${number}.text` | `quote.${number}.name` | `item.${number}.title` | `item.${number}.text` | `item.${number}.price` | `fact.${SiteFactId}`;
 
 const LIMITS: Record<string, number> = { button: 40, title: 120, subtitle: 300, intro: 500, text: 3000, banner: 300, quoteText: 600, quoteName: 80, itemTitle: 80, itemText: 300, workText: 2000 };
 
@@ -90,6 +90,14 @@ export function setSectionText(sections: SiteSection[], id: string, key: SiteTex
       if (!s.quotes[i]) return s;
       const value = raw.trim().slice(0, part === "text" ? LIMITS.quoteText : LIMITS.quoteName);
       return { ...s, quotes: s.quotes.map((q, n) => (n === i ? { ...q, [part]: value } : q)) };
+    }
+    const price = /^item\.(\d+)\.price$/.exec(key);
+    if (price) {
+      if (s.type !== "features") return s;
+      const i = Number(price[1]);
+      if (!s.items[i]) return s;
+      const value = raw.replace(/\s+/g, " ").trim().slice(0, 40);
+      return { ...s, items: s.items.map((x, n) => (n !== i ? x : value ? { ...x, price: value } : (({ price: _p, ...rest }) => (void _p, rest))(x))) };
     }
     const item = /^item\.(\d+)\.(title|text)$/.exec(key);
     if (item) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Maximize2, MessageSquarePlus, Minimize2, Monitor, MousePointerClick, Smartphone, Sparkles, X } from "lucide-react";
 import { shortPageName } from "@/engine/siteNames";
@@ -37,7 +38,13 @@ const noContact = async () => ({ message: "This is a preview — the form works 
  * (also inside custom sections) to pin a comment on it; the comments go to the assistant together. Links and the contact form don't
  * go anywhere here; Save publishes the words through the same change set as the section editor.
  */
-export function SiteLiveEditor({ bp, site, catalog, photos: saved, bookHref, currency, code, capture, page, inDraft, upload }: { /** A landing page instead of the home page. */ page?: SitePage; /** Edits go into a draft, not the live site. */ inDraft?: boolean; bp: Blueprint; site: Site; catalog: Catalog | null; photos: Record<string, string>; bookHref: string | null; currency: string; code?: SiteCode; capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> }; /** Where a new photo goes (without it, no uploading here). */ upload?: UploadTarget }) {
+export function SiteLiveEditor({ bp, site, catalog, photos: saved, bookHref, currency, code, capture, page, inDraft, upload, linkBase, commentsInto, fill }: {
+  /** The editor's own address (without ?page=): the website's menu and links to its pages open that page here. */
+  linkBase?: string;
+  /** The id of an element elsewhere on the screen (the assistant's column) where the comments are listed. */
+  commentsInto?: string;
+  /** Fills its box (the setup review): no full-screen button, no frame. */
+  fill?: boolean; /** A landing page instead of the home page. */ page?: SitePage; /** Edits go into a draft, not the live site. */ inDraft?: boolean; bp: Blueprint; site: Site; catalog: Catalog | null; photos: Record<string, string>; bookHref: string | null; currency: string; code?: SiteCode; capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> }; /** Where a new photo goes (without it, no uploading here). */ upload?: UploadTarget }) {
   const edit = useEditOptional();
   const original = page?.sections ?? site.sections;
   const [sections, setSections] = useState(original);
@@ -59,6 +66,12 @@ export function SiteLiveEditor({ bp, site, catalog, photos: saved, bookHref, cur
   const [fresh, setFresh] = useState<Record<string, string>>({});
   const photos = { ...saved, ...fresh };
   const page$ = useRef<HTMLDivElement>(null);
+  // The assistant's column, where the comments are listed (when the screen has one).
+  const [commentsHere, setCommentsHere] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the element is only there once the screen is drawn
+    if (commentsInto) setCommentsHere(document.getElementById(commentsInto));
+  }, [commentsInto]);
   const router = useRouter();
   useEffect(() => {
     if (!selected) return;
@@ -135,8 +148,33 @@ export function SiteLiveEditor({ bp, site, catalog, photos: saved, bookHref, cur
   const saveOp = (secs: typeof sections): Operation =>
     page ? { op: "putSitePage", page: { ...page, sections: publishableSections(secs) } } : { op: "setSite", site: { ...site, sections: publishableSections(secs) } };
   // The website's other pages a card can link to, and their stand-in addresses here (links don't go anywhere in the editor).
-  const others = (bp.site?.pages ?? []).filter((p) => p.id !== page?.id).map((p) => ({ id: p.id, name: shortPageName(p.title, p.slug) }));
-  const pageLinks = Object.fromEntries((bp.site?.pages ?? []).map((p) => [p.id, "#"]));
+  const others = (bp.site?.pages ?? []).filter((p) => p.id !== page?.id).map((p) => ({ id: p.id, name: p.menu || shortPageName(p.title, p.slug) }));
+  const hrefOf = (id: string) => {
+    if (!linkBase) return "#";
+    const u = new URL(linkBase, "https://x.invalid");
+    if (id) u.searchParams.set("page", id);
+    else u.searchParams.delete("page");
+    return `${u.pathname}${u.search}`;
+  };
+  const pageLinks = Object.fromEntries((bp.site?.pages ?? []).map((p) => [p.id, hrefOf(p.id)]));
+  /** A link clicked in the page: one of the website's pages opens here; any other says where it goes. */
+  const follow = (a: HTMLAnchorElement) => {
+    const raw = a.getAttribute("href") ?? "";
+    if (!raw || raw === "#" || raw.startsWith("#")) return;
+    if (linkBase && raw.startsWith(new URL(linkBase, "https://x.invalid").pathname)) {
+      if (dirty && !window.confirm("Leave this page without saving your changes?")) return;
+      router.push(raw);
+      return;
+    }
+    let where = raw;
+    try {
+      const u = new URL(raw, window.location.href);
+      where = u.protocol === "tel:" ? `a call to ${decodeURIComponent(u.pathname)}` : u.protocol === "mailto:" ? `an email to ${decodeURIComponent(u.pathname)}` : u.origin === window.location.origin ? (u.pathname.startsWith("/book") ? "your booking page" : u.pathname) : u.hostname.replace(/^www\./, "");
+    } catch {
+      // keep it as written
+    }
+    setMsg({ text: `On your live website this goes to ${where}.` });
+  };
   const setLink = async (ref: PageLinkRef, to: string | null) => {
     setMsg(null);
     if (to !== "new") {
@@ -219,7 +257,7 @@ export function SiteLiveEditor({ bp, site, catalog, photos: saved, bookHref, cur
       currency={currency}
       code={code}
       capture={capture}
-      {...(page ? { chrome: page.chrome ?? "standard", pageId: page.id, homeHref: "#" } : {})}
+      {...(page ? { chrome: page.chrome ?? "standard", pageId: page.id, homeHref: hrefOf("") } : {})}
       pageLinks={pageLinks}
       linking={commenting ? undefined : { pages: others, set: (ref, to) => void setLink(ref, to) }}
       editor={commenting ? undefined : editor}
@@ -241,7 +279,7 @@ export function SiteLiveEditor({ bp, site, catalog, photos: saved, bookHref, cur
   };
 
   return (
-    <div className={full ? "fixed inset-0 z-[35] flex flex-col bg-card" : "overflow-hidden rounded-card border border-line"} {...(full ? { role: "region", "aria-label": "Page editor, full screen" } : {})}>
+    <div className={full ? "fixed inset-0 z-[35] flex flex-col bg-card" : fill ? "flex h-full min-h-0 flex-col overflow-hidden bg-card" : "overflow-hidden rounded-card border border-line"} {...(full ? { role: "region", "aria-label": "Page editor, full screen" } : {})}>
       <div className="flex flex-wrap items-center gap-3 border-b border-line bg-card px-4 py-2.5">
         {full && <span className="max-w-[16rem] truncate text-sm font-semibold text-ink">{shortPageName(page?.title ?? "Home", "Home")}</span>}
         {commenting ? <MessageSquarePlus className="h-4 w-4 text-accent" /> : <MousePointerClick className="h-4 w-4 text-accent" />}
@@ -254,18 +292,26 @@ export function SiteLiveEditor({ bp, site, catalog, photos: saved, bookHref, cur
             Discard
           </button>
         )}
-        {device === "computer" && <button
-          type="button"
-          aria-pressed={commenting}
-          className={`btn-ghost px-3 py-1.5 text-sm ${commenting ? "border-accent bg-accent-tint text-ink" : ""}`}
-          onClick={() => {
-            setCommenting((c) => !c);
-            setDraft(null);
-            setHover(null);
-          }}
-        >
-          <MessageSquarePlus className="h-4 w-4" /> {commenting ? "Done commenting" : "Comment"}
-        </button>}
+        {device === "computer" && (
+          <div role="group" aria-label="What a click does" className="inline-flex gap-0.5 rounded-md border border-line bg-rail p-0.5">
+            {([false, true] as const).map((c) => (
+              <button
+                key={String(c)}
+                type="button"
+                aria-pressed={commenting === c}
+                onClick={() => {
+                  setCommenting(c);
+                  setDraft(null);
+                  setHover(null);
+                }}
+                title={c ? "Click a spot on the page to tell the assistant what to change there" : "Click words to type over them"}
+                className={`inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-xs font-medium ${commenting === c ? "bg-card text-ink shadow-[0_0_0_1px_var(--line)]" : "text-muted hover:text-ink"}`}
+              >
+                {c ? <MessageSquarePlus className="h-3.5 w-3.5" /> : <MousePointerClick className="h-3.5 w-3.5" />} {c ? "Comment" : "Edit"}
+              </button>
+            ))}
+          </div>
+        )}
         <div role="group" aria-label="Show the page on" className="inline-flex gap-0.5 rounded-md border border-line bg-rail p-0.5">
           {(["computer", "phone"] as const).map((d) => (
             <button key={d} type="button" aria-pressed={device === d} onClick={() => { setDevice(d); setSelected(null); setDraft(null); setHover(null); }} title={d === "computer" ? "As on a computer" : "As on a phone"} className={`inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-xs font-medium ${device === d ? "bg-card text-ink shadow-[0_0_0_1px_var(--line)]" : "text-muted hover:text-ink"}`}>
@@ -281,11 +327,11 @@ export function SiteLiveEditor({ bp, site, catalog, photos: saved, bookHref, cur
             <Sparkles className="h-4 w-4" /> Ask the assistant
           </button>
         )}
-        <button type="button" className="btn-ghost px-3 py-1.5 text-sm" onClick={toggleFull} title={full ? "Back to the normal view (Esc)" : "Edit the page using the whole window"} aria-pressed={full}>
+        {!fill && <button type="button" className="btn-ghost px-3 py-1.5 text-sm" onClick={toggleFull} title={full ? "Back to the normal view (Esc)" : "Edit the page using the whole window"} aria-pressed={full}>
           {full ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />} {full ? "Exit full screen" : "Full screen"}
-        </button>
+        </button>}
       </div>
-      {pins.length > 0 && (
+      {pins.length > 0 && !commentsHere && (
         <div className="border-b border-line bg-card px-4 py-3">
           <ol className="space-y-1.5" aria-label="Your comments">
             {pins.map((p, i) => (
@@ -310,13 +356,40 @@ export function SiteLiveEditor({ bp, site, catalog, photos: saved, bookHref, cur
           </div>
         </div>
       )}
+      {pins.length > 0 && commentsHere && createPortal(<div data-comment-ui><div className="border-b border-line bg-card px-4 py-3">
+          <ol className="space-y-1.5" aria-label="Your comments">
+            {pins.map((p, i) => (
+              <li key={p.id} className={`flex items-start gap-2.5 rounded-md px-1.5 py-1 text-[13px] ${lit === p.id ? "bg-accent-tint" : ""}`} onMouseEnter={() => setLit(p.id)} onMouseLeave={() => setLit(null)}>
+                <span className="num mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-semibold text-on-accent">{i + 1}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-muted">{commentLabel(p.target)}</span>
+                  <span className="block whitespace-pre-line text-ink">{p.text}</span>
+                </span>
+                <button type="button" className="rounded-md p-1 text-muted hover:bg-ink/[0.05] hover:text-ink" onClick={() => setPins((x) => x.filter((y) => y.id !== p.id))} aria-label={`Remove comment ${i + 1}`}>
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-2.5 flex flex-wrap items-center justify-end gap-2">
+            {dirty && <span className="text-[13px] text-muted">Save or discard your word changes first.</span>}
+            <button type="button" className="btn-ghost px-3 py-1.5 text-sm" onClick={() => setPins([])}>Clear</button>
+            <button type="button" className="btn-primary px-3 py-1.5 text-sm" disabled={dirty} onClick={sendComments}>
+              <Sparkles className="h-4 w-4" /> <span>Send {pins.length === 1 ? "comment" : `${pins.length} comments`} to the assistant</span>
+            </button>
+          </div>
+        </div></div>, commentsHere)}
       {/* A preview: links stay put, so a stray click doesn't leave the editor. */}
       <div
-        className={full ? "min-h-0 flex-1 overflow-y-auto" : "max-h-[calc(100dvh-6.5rem)] min-h-[520px] overflow-y-auto"}
+        className={full || fill ? "min-h-0 flex-1 overflow-y-auto" : "max-h-[calc(100dvh-6.5rem)] min-h-[520px] overflow-y-auto"}
         onClickCapture={(e) => {
           if (commenting) return pickHere(e);
           const t = elOf(e.target);
-          if (t?.closest("a")) e.preventDefault();
+          const a = t?.closest("a");
+          if (a) {
+            e.preventDefault();
+            if (!ui(e.target) && !t?.closest("[contenteditable=true]")) follow(a as HTMLAnchorElement);
+          }
           // A click outside the selected card or section's bar puts the bar away.
           if (selected && !ui(e.target) && !t?.closest("[data-edit-item]")) setSelected(null);
         }}

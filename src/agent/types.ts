@@ -24,6 +24,14 @@ export interface OwnerBackend {
   siteLinks?(): Promise<{ home: string; landing: (pageSlug: string) => string; edit?: (pageId: string) => string } | null>;
   /** Visits, leads and clicks per website page ("home" or a landing page id) over the last `days` days. */
   siteActivity?(days: number): Promise<{ stats: Record<string, { views: number; leads: number }>; clicks: PageClicks }>;
+  /**
+   * The business's own current (old) website: read one of its pages, and copy its pictures into the
+   * business's files (to use on the new website). Missing where it can't be reached (demo).
+   */
+  oldWebsite?: {
+    read(page?: string): Promise<unknown>;
+    copyPictures(urls: string[]): Promise<{ url: string; file: { path: string; name: string } | null }[]>;
+  };
   /** The owner's connected domain as Website › Domain sees it (fresh from the hosting); null when none. */
   siteDomain?(): Promise<DomainSnapshot | null>;
   /** Which outside services are connected, so the assistant asks for one exactly when it's needed. */

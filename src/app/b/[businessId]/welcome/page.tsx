@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { AskedCard } from "@/components/onboarding/AskedCard";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, CreditCard, Globe, PartyPopper } from "lucide-react";
+import { redirect } from "next/navigation";
 import { getBusinessContext } from "@/server/context";
 import { getAccount, stripeConfigured } from "@/server/payments";
 import { bookingPageUrl, ensureBookingPage } from "@/server/bookingPage";
@@ -11,7 +13,6 @@ import { tenantDb } from "@/lib/supabase/tenant";
 import { PaymentsSettings } from "@/components/payments/PaymentsSettings";
 import { CalendarSubscribe } from "@/components/setup/CalendarSubscribe";
 import { paymentsOnboardingSecret, refreshPaymentsStatus, saveDepositRule } from "../payment-actions";
-import { publishFromSetup } from "./actions";
 
 type StepId = "website" | "payments" | "calendar";
 
@@ -51,6 +52,9 @@ export default async function WelcomePage({ params, searchParams }: { params: Pr
   const href = (s: { id: StepId }) => `${base}/welcome?step=${s.id}`;
   const Icon = current.icon;
 
+  // The website step, before it's published: looked over in the website editor, the assistant beside it.
+  if (current.id === "website" && bp.site && !bp.site.enabled && canManage) redirect(`${base}/website?setup=1`);
+
   // The calendar step's private link for every booking (owners and admins only: it shows client names).
   const feed = current.id === "calendar" && sc && canManage ? await ensureFeed(tenantDb(businessId), businessId, null).then(feedUrl).catch(() => null) : null;
 
@@ -61,6 +65,8 @@ export default async function WelcomePage({ params, searchParams }: { params: Pr
         <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.02em]">{steps.length === 3 ? "Three steps" : "Two steps"} and you’re open for business</h1>
         <p className="mt-1 text-sm text-muted">One at a time. You can skip any of them; they wait under “Finish setting up” in the menu.</p>
       </div>
+
+      {bp.business.asked && canManage && <AskedCard asked={bp.business.asked} />}
 
       <nav aria-label="Setup steps" className="mb-4 flex gap-2">
         {steps.map((s, i) => {
@@ -96,18 +102,10 @@ export default async function WelcomePage({ params, searchParams }: { params: Pr
               </p>
               <p><Link className="font-medium text-accent hover:underline" href={`${base}/website`}>Edit your website</Link></p>
             </div>
+          ) : bp.site && !canManage ? (
+            <p className="text-sm text-muted">Your website is made and waiting to be published. The owner or an admin publishes it.</p>
           ) : bp.site ? (
-            <div className="space-y-4">
-              <p className="text-sm text-muted">Your website is built and hidden. Publish it so clients can find it. Stripe checks your website in the next step, so it needs to be live.</p>
-              <div className="flex flex-wrap items-center gap-2">
-                {canManage && (
-                  <form action={publishFromSetup.bind(null, businessId)}>
-                    <button className="btn-primary">Publish my website</button>
-                  </form>
-                )}
-                <Link className="btn-ghost" href={`${base}/website`}>Look it over first</Link>
-              </div>
-            </div>
+            <p><Link className="btn-primary" href={`${base}/website?setup=1`}>Look over your website</Link></p>
           ) : (
             <div className="space-y-4">
               <p className="text-sm text-muted">Pick a template, choose your colours, fonts and photos, and see it come together with your real details before it’s built. Stripe asks for a website when you set up payments next, so this comes first.</p>

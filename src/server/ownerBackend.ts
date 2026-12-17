@@ -59,6 +59,24 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
       const [stats, clicks] = await Promise.all([siteStats(supabase, businessId, days), siteClicks(supabase, businessId, days)]);
       return { stats, clicks };
     },
+    oldWebsite: {
+      read: async (page) => {
+        await manager();
+        const bp = await getCurrentBlueprint(supabase, businessId);
+        const { loadImport } = await import("./websiteImport");
+        const site = bp.business.website || (await loadImport(supabase, businessId).catch(() => null))?.imported.url;
+        if (!site) return { error: "No website address is saved for the business (Settings › Business, or the website setup)." };
+        const { readOldSitePage } = await import("./siteImport");
+        return readOldSitePage(site, page);
+      },
+      copyPictures: async (urls) => {
+        await manager();
+        const { copySitePhotos } = await import("./siteImport");
+        const list = [...new Set(urls.filter((u) => /^https?:\/\//i.test(u)))].slice(0, 12);
+        const copied = await copySitePhotos(supabase, businessId, list);
+        return list.map((url, i) => ({ url, file: copied[i] ? { path: copied[i]!.path, name: copied[i]!.name } : null }));
+      },
+    },
     siteDomain: async () => {
       await manager();
       const { siteDomainState } = await import("./siteDomain");

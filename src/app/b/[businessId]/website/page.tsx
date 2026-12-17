@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { revalidatePath } from "next/cache";
 import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
@@ -206,6 +207,182 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const liveUrl = urls ? (editing && site?.pages?.some((p) => p.id === editing.id) ? urls.landing(editing.slug) : urls.home) : null;
   const pageHref = (id: string) => `${base}?${new URLSearchParams(id ? { page: id } : {})}`.replace(/\?$/, "");
 
+  // Setup's look-over: the website as it will go live, edited where it is, with the assistant beside it.
+  if (sp.setup === "1" && page && site && vsite && !site.enabled) {
+    const { layoutOf } = await import("@/engine/siteOldPages");
+    const { loadImport } = await import("@/server/websiteImport");
+    const { publishFromSetup, setWebsiteLayout } = await import("../welcome/actions");
+    const { SetupAssistant } = await import("@/components/site/SetupAssistant");
+    const saved = await loadImport(supabase, businessId).catch(() => null);
+    const from = (saved?.imported.url ?? blueprint.business.website ?? "").replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+    const layout = layoutOf(vsite);
+    const setupHref = (id: string) => `${base}?${new URLSearchParams({ setup: "1", ...(id ? { page: id } : {}) })}`;
+    const shownPages = list.filter((p) => !p.campaign);
+    const names = shownPages.map((p) => p.name);
+    const intro = [
+      `I made your website${from ? ` from ${from}` : ""}: ${names.length === 1 ? "one page" : `${names.length} pages (${names.join(", ")})`}, with your words, photos and details.`,
+      "Ask me for any change: colours, fonts, words, photos or a new page. I can see every page.",
+      "For one spot, switch to Comment and click it.",
+    ].join("\n\n");
+    const suggestions = [
+      blueprint.business.logo ? "Use the colours from our logo" : "Make the colours warmer",
+      "Make the fonts feel more classic",
+      ...(vsite.pages?.some((p) => p.slug.includes("service")) ? ["Bigger photos on Services"] : ["Add a page for our services"]),
+      "Add a page for our service area",
+    ];
+    const editor = (
+      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} bp={forBrowser(view)} site={vsite} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} upload={siteImageTarget.bind(null, businessId)} linkBase={setupHref("")} commentsInto="setup-comments" fill />
+    );
+    const seg = (on: boolean) => `inline-flex items-center rounded-[4px] px-2.5 py-1 text-xs font-medium ${on ? "bg-card text-ink shadow-[0_0_0_1px_var(--line)]" : "text-muted hover:text-ink"}`;
+    return (
+      <div className="fixed inset-0 z-30 flex flex-col bg-ground" role="region" aria-label="Look over your website">
+        <header className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 border-b border-line bg-card px-4 py-2.5">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Setup · step 1 of 2</p>
+            <h1 className="truncate text-[15px] font-semibold">Your website{from ? <>, made from <span className="text-accent">{from}</span></> : ""}</h1>
+          </div>
+          <nav aria-label="Pages" className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+            {shownPages.map((p) => (
+              <Link key={p.id || "home"} href={setupHref(p.id)} aria-current={p.id === current.id ? "page" : undefined} className={`shrink-0 rounded-md px-2.5 py-1.5 text-[13px] ${p.id === current.id ? "bg-accent-tint font-medium text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"}`}>
+                {p.name}
+              </Link>
+            ))}
+          </nav>
+          <div role="group" aria-label="Pages or one page" className="inline-flex gap-0.5 rounded-md border border-line bg-rail p-0.5">
+            <form action={setWebsiteLayout.bind(null, businessId, "pages")}><button className={seg(layout === "pages")} aria-pressed={layout === "pages"} title="A home page with a few of each, and a page of its own for each part">Full website</button></form>
+            <form action={setWebsiteLayout.bind(null, businessId, "one")}><button className={seg(layout === "one")} aria-pressed={layout === "one"} title="Everything on one long page">One page</button></form>
+          </div>
+          <Link href={`${base}/setup?then=welcome`} className="btn-ghost px-3 py-1.5 text-sm">Try another template</Link>
+          <form action={publishFromSetup.bind(null, businessId)}>
+            <button className="btn-primary px-3 py-1.5 text-sm" title="Your website goes live, then you set up payments">Publish &amp; continue</button>
+          </form>
+        </header>
+        <div className="flex min-h-0 flex-1">
+          <div className="min-w-0 flex-1">
+            {draft ? <DraftEditProvider blueprint={forBrowser(view)} rev={draft.rev} save={saveSiteDraft.bind(null, businessId)}>{editor}</DraftEditProvider> : editor}
+          </div>
+          <div className="hidden w-[380px] shrink-0 border-l border-line bg-card md:block">
+            <SetupAssistant intro={intro} suggestions={suggestions} commentsId="setup-comments" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Pages: the same studio as setup's look-over — page tabs on top, the website at full width, the
+  // assistant docked on the right (never over the page). Links in the page and from the chat open here.
+  if (tab === "pages" && page && site && vsite) {
+    const { SetupAssistant } = await import("@/components/site/SetupAssistant");
+    const inDraft = (node: ReactNode) =>
+      draft ? <DraftEditProvider blueprint={forBrowser(view)} rev={draft.rev} save={saveSiteDraft.bind(null, businessId)}>{node}</DraftEditProvider> : node;
+    const pageName = current.name;
+    const intro = [
+      `You’re editing ${current.id ? `the “${pageName}” page` : "your home page"}. Click any words to change them, or use + between sections.`,
+      "Ask me for anything bigger: colours, fonts, photos, a new page or a page for each person or service. I can see every page and your old website.",
+      "For one spot, switch to Comment and click it.",
+    ].join("\n\n");
+    const suggestions = [
+      current.id ? `Make the ${pageName} page look more like the home page` : "Make the top of the home page stand out more",
+      "Add a page for each team member",
+      blueprint.business.logo ? "Use the colours from our logo" : "Make the colours warmer",
+      "Check every page for missing photos",
+    ];
+    const editor = (
+      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} bp={forBrowser(view)} site={vsite} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} upload={siteImageTarget.bind(null, businessId)} linkBase={pageHref("")} commentsInto="site-comments" fill />
+    );
+    const other = (to: string, label: string) => <Link href={`${base}?view=${to}`} className="shrink-0 rounded-md px-2 py-1.5 text-[13px] text-muted hover:bg-ink/[0.04] hover:text-ink">{label}</Link>;
+    return (
+      <div className="fixed inset-0 z-30 flex flex-col bg-ground" role="region" aria-label="Edit your website">
+        <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-card px-4 py-2.5">
+          <Link href={`/b/${businessId}`} className="btn-ghost px-2.5 py-1.5 text-sm" title="Back to your app">← App</Link>
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="text-[15px] font-semibold">Website</h1>
+            <span className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium ${site.enabled ? "bg-accent-tint text-accent" : "bg-ink/[0.06] text-muted"}`}>
+              <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${site.enabled ? "bg-accent" : "bg-faint"}`} />
+              {site.enabled ? "Live" : "Hidden"}
+            </span>
+            {draft && <span className="inline-flex items-center rounded-md bg-sand px-2 py-0.5 text-xs font-medium text-ink">Draft</span>}
+          </div>
+          <nav aria-label="Website" className="flex items-center gap-0.5">
+            {other("design", "Design")}
+            {draft && other("check", toLook > 0 ? `Check and publish (${toLook})` : "Check and publish")}
+            {other("search", "Search")}
+            {other("settings", "Settings")}
+          </nav>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {draft ? (
+              <DraftAction label="Drop the draft" question="Drop the draft? Visitors keep the live site, and undo brings the draft back." action={discardSiteDraft.bind(null, businessId)} />
+            ) : (
+              site.enabled && <DraftAction label="Start a draft" action={startSiteDraft.bind(null, businessId)} />
+            )}
+            {site.enabled ? liveUrl && <CopyButton key={liveUrl} text={liveUrl} label="Copy link" /> : previewUrl && <CopyButton key={previewUrl} text={previewUrl} label="Copy preview link" />}
+            <a className="btn-ghost px-3 py-1.5 text-sm" href={`/site-preview/${businessId}?v=${draft ? "draft" : "live"}&full=1${editing ? `&page=${editing.id}` : ""}`} target="_blank" rel="noopener noreferrer"><Eye className="h-4 w-4" /> Preview</a>
+            {draft ? (
+              <Link href={`${base}?view=check`} className="btn-primary px-3 py-1.5 text-sm">Check and publish</Link>
+            ) : (
+              <form action={save}>
+                {site.enabled ? (
+                  liveUrl && <a className="btn-ghost px-3 py-1.5 text-sm" href={liveUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" /> Open</a>
+                ) : (
+                  <button className="btn-primary px-3 py-1.5 text-sm" name="intent" value="publish">Publish</button>
+                )}
+              </form>
+            )}
+          </div>
+        </header>
+        <div className="flex shrink-0 items-center gap-2 border-b border-line bg-card px-4 py-1.5">
+          <nav aria-label="Pages" className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+            {list.map((p) => (
+              <Link key={p.id || "home"} href={pageHref(p.id)} aria-current={p.id === current.id ? "page" : undefined} title={p.slug ? `/${p.slug}` : p.title} className={`shrink-0 rounded-md px-2.5 py-1.5 text-[13px] ${p.id === current.id ? "bg-accent-tint font-medium text-ink" : p.campaign ? "text-faint hover:bg-ink/[0.04] hover:text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"}`}>
+                {p.name}
+              </Link>
+            ))}
+          </nav>
+          <div className="shrink-0 [&>button]:mt-0">{inDraft(<NewSitePage bp={forBrowser(view)} landingHref={`/b/${businessId}/landing-pages`} />)}</div>
+        </div>
+        <div className="flex min-h-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-col">
+            {inDraft(
+              <>
+                <div className="flex shrink-0 flex-wrap items-start gap-2 border-b border-line bg-card px-4 py-2">
+                  {/* What search engines and link previews show for this page; keyed so each page starts from its own. */}
+                  <details key={current.id || "home"} className="group min-w-0 flex-1">
+                    <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md px-2 py-1 text-[13px] hover:bg-ink/[0.03] [&::-webkit-details-marker]:hidden">
+                      <span className="min-w-0 flex-1 truncate">
+                        <span className="text-muted">In search: </span>
+                        <span className="text-ink">{current.title}</span>
+                      </span>
+                      <span className="shrink-0 text-xs font-medium text-accent group-open:hidden">Edit</span>
+                      <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
+                    </summary>
+                    <form action={savePageSearch.bind(null, businessId, current.id)} className="grid max-w-2xl gap-3 px-2 py-3">
+                      <div>
+                        <label className="label" htmlFor="page-title">Title</label>
+                        <input id="page-title" name="title" className="input" maxLength={80} defaultValue={current.id ? current.title : vsite.title ?? ""} />
+                        <p className="mt-1 text-xs text-muted">The app shows the part before “|” as the page’s name.</p>
+                      </div>
+                      <div>
+                        <label className="label" htmlFor="page-description">Description</label>
+                        <textarea id="page-description" name="description" className="input min-h-[64px]" maxLength={200} defaultValue={(editing ? editing.description : vsite.description) ?? ""} />
+                      </div>
+                      <div className="flex justify-end"><button className="btn-primary">Save</button></div>
+                    </form>
+                  </details>
+                  {editing && <div className="[&>div]:mb-0 [&>div]:border-0 [&>div]:py-1"><SitePageMenu key={`menu:${blueprint.version}:${editing.id}`} site={vsite} page={editing} /></div>}
+                </div>
+                <div className="min-h-0 flex-1">{editor}</div>
+              </>,
+            )}
+            {refresh.length > 0 && <SnapshotRefresher key={blueprint.version} sections={refresh} theme={blueprint.theme} style={site.style} photos={photos} save={saveSiteSnapshot.bind(null, businessId)} />}
+          </div>
+          <div className="hidden w-[380px] shrink-0 border-l border-line bg-card md:block">
+            <SetupAssistant intro={intro} suggestions={suggestions} commentsId="site-comments" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`mx-auto ${tab === "pages" || tab === "preview" ? "max-w-[1760px]" : "max-w-[1400px]"}`}>
       <div className="mb-5 flex flex-wrap items-start gap-x-6 gap-y-3">
@@ -308,83 +485,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
               </div>
             ))}
 
-          {tab === "pages" ? (
-            <div className="grid gap-5 lg:grid-cols-[190px_minmax(0,1fr)]">
-              {/* Every page by its short name; the full title is for search engines and link previews. */}
-              <nav aria-label="Pages" className="lg:sticky lg:top-4 lg:self-start">
-                <ul className="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:pb-0">
-                  {list.map((p, i) => {
-                    const on = p.id === current.id;
-                    const firstCampaign = p.campaign && !list[i - 1]?.campaign;
-                    return (
-                      <li key={p.id || "home"} className="shrink-0">
-                        {firstCampaign && <p className="mb-1 mt-3 hidden px-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-faint lg:block">Campaign pages</p>}
-                        <Link href={pageHref(p.id)} aria-current={on ? "page" : undefined} title={p.title} className={`block truncate rounded-md px-2.5 py-1.5 text-sm ${on ? "bg-accent-tint font-medium text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"}`}>
-                          {p.name}
-                          {p.slug && <span className="num ml-1.5 hidden text-[11px] text-faint lg:inline">/{p.slug}</span>}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {(() => {
-                  const add = <NewSitePage bp={forBrowser(view)} landingHref={`/b/${businessId}/landing-pages`} />;
-                  return draft ? <DraftEditProvider blueprint={forBrowser(view)} rev={draft.rev} save={saveSiteDraft.bind(null, businessId)}>{add}</DraftEditProvider> : add;
-                })()}
-              </nav>
-
-              <div className="min-w-0">
-                <div className="mb-3 flex flex-wrap items-center gap-3">
-                  <h2 className="min-w-0 flex-1 truncate text-[17px] font-semibold">{current.name}</h2>
-                </div>
-                {/* What search engines and link previews show for this page. */}
-                {/* Keyed on the page: switching pages starts from that page's own title and description. */}
-                <details key={current.id || "home"} className="group mb-4 rounded-md border border-line bg-card">
-                  <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md px-3 py-2 text-[13px] hover:bg-ink/[0.03] [&::-webkit-details-marker]:hidden">
-                    <span className="min-w-0 flex-1 truncate">
-                      <span className="text-muted">In search and link previews: </span>
-                      <span className="text-ink">{current.title}</span>
-                    </span>
-                    <span className="shrink-0 text-xs font-medium text-accent group-open:hidden">Edit</span>
-                    <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
-                  </summary>
-                  <form action={savePageSearch.bind(null, businessId, current.id)} className="grid gap-3 border-t border-line px-3 py-3">
-                    <div>
-                      <label className="label" htmlFor="page-title">Title</label>
-                      <input id="page-title" name="title" className="input" maxLength={80} defaultValue={current.id ? current.title : vsite?.title ?? ""} />
-                      <p className="mt-1 text-xs text-muted">The app shows the part before “|” as the page’s name.</p>
-                    </div>
-                    <div>
-                      <label className="label" htmlFor="page-description">Description</label>
-                      <textarea id="page-description" name="description" className="input min-h-[64px]" maxLength={200} defaultValue={(editing ? editing.description : vsite?.description) ?? ""} />
-                    </div>
-                    <div className="flex justify-end"><button className="btn-primary">Save</button></div>
-                  </form>
-                </details>
-                {(() => {
-                  // Keyed on the setup version and page: after a save elsewhere, the editor starts from what's saved.
-                  const editors = (
-                    <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} bp={forBrowser(view)} site={vsite!} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} upload={siteImageTarget.bind(null, businessId)} />
-                  );
-                  const all = (
-                    <>
-                      {editing && <SitePageMenu key={`menu:${blueprint.version}:${editing.id}`} site={vsite!} page={editing} />}
-                      {editors}
-                    </>
-                  );
-                  // While drafting, saving goes into the draft.
-                  return draft ? (
-                    <DraftEditProvider blueprint={forBrowser(view)} rev={draft.rev} save={saveSiteDraft.bind(null, businessId)}>
-                      {all}
-                    </DraftEditProvider>
-                  ) : (
-                    all
-                  );
-                })()}
-                {refresh.length > 0 && <SnapshotRefresher key={blueprint.version} sections={refresh} theme={blueprint.theme} style={site.style} photos={photos} save={saveSiteSnapshot.bind(null, businessId)} />}
-              </div>
-            </div>
-          ) : tab === "design" ? (
+          {tab === "design" ? (
             <>
             <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line px-4 py-3">
               <p className="min-w-0 flex-1 text-[13px]">

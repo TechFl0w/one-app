@@ -1,6 +1,6 @@
 import type { Automation, Page, Table } from "@/schema/blueprint";
 import { hours, list, multi, type Question, type Seed, type Template } from "./types";
-import { automation, block, COLORS, date, datetime, derived, email, finish, link, longText, money, num, optId, page, phone, status, text, check } from "./kit";
+import { automation, block, COLORS, date, datetime, derived, email, file, finish, link, longText, money, num, optId, page, phone, status, text, check } from "./kit";
 import { invoicingTables } from "./invoicing";
 
 /** What kind of appointments: words the questions and suggests services. Everything stays editable. */
@@ -81,7 +81,7 @@ export const appointments: Template = {
         id: "tbl_team",
         label: "Team",
         primaryField: "fld_name",
-        fields: [text("fld_name", "Name", true), phone("fld_phone"), { id: "fld_hours", label: "Working hours", type: "hours" }, check("fld_online", "Bookable online")],
+        fields: [text("fld_name", "Name", true), phone("fld_phone"), { id: "fld_hours", label: "Working hours", type: "hours" }, check("fld_online", "Bookable online"), file("fld_photo", "Photo")],
       },
       {
         id: "tbl_clients",
@@ -288,7 +288,7 @@ export const appointments: Template = {
             ...(want.has("deposits") ? { holdUntil: "fld_hold_until" } : {}),
           },
           services: { table: "tbl_services", duration: "fld_minutes", price: "fld_price", bufferAfter: "fld_cleanup", online: "fld_online" },
-          practitioners: { table: "tbl_team", hours: "fld_hours", online: "fld_online" },
+          practitioners: { table: "tbl_team", hours: "fld_hours", online: "fld_online", photo: "fld_photo" },
           ...(want.has("stations") ? { resources: { table: "tbl_stations" } } : {}),
           clients: { table: "tbl_clients", name: "fld_name", email: "fld_email", phone: "fld_whatsapp" },
           hours: hours(answers, opening),

@@ -750,6 +750,33 @@ export const OWNER_TOOLS: OwnerTool[] = [
   }),
 
   tool({
+    name: "read_old_website",
+    description:
+      "Read a page of the business's own current (old) website: its words (with each picture where it stands, as [picture: address]), its pictures, its menu (with the drop-down each link sits under) and its booking links (a practitioner's own Jane page). " +
+      "page: a path or address on their site (\"/dr-yen-cam-naturopathic-doctor/\"); leave it out for the home page and its menu. " +
+      "Use it before asking the owner for anything their site already has (a bio, fees, hours, a portrait, a booking link), and when they point you to a page of their old site or send a screenshot of it.",
+    input: z.strictObject({ page: z.string().max(500).optional() }),
+    risk: "safe",
+    run: async (b, i) => {
+      if (!b.oldWebsite) throw new Error("Their old website can't be read here.");
+      return b.oldWebsite.read(i.page);
+    },
+  }),
+
+  tool({
+    name: "copy_old_website_pictures",
+    description:
+      "Copy pictures from the business's own current website (addresses from read_old_website) into the business's files, to use on the new website (a portrait in an about section, a page's opening photo). " +
+      "Returns each picture's file { path, name } for setSite or put_site_page; null where one couldn't be copied. Up to 12 at a time.",
+    input: z.strictObject({ urls: z.array(z.string().max(1000)).min(1).max(12) }),
+    risk: "safe",
+    run: async (b, i) => {
+      if (!b.oldWebsite) throw new Error("Their old website's pictures can't be copied here.");
+      return { pictures: await b.oldWebsite.copyPictures(i.urls) };
+    },
+  }),
+
+  tool({
     name: "edit_site_list",
     description:
       "Change a list on the built website: its questions and answers, a section of cards, or its recent work (each piece a title, the story visitors read when they click it, and a photo the owner attached). " +
