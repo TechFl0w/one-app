@@ -221,12 +221,14 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
   const mainLabel = bookHref ? "Book online" : quote ? "Get a quote" : "Get in touch";
   const BTN = "sv-btn group h-12 px-6 text-[15px] font-semibold";
   /** tone: solid (the accent), light (white, on a coloured ground), glass (on a photo or dark ground). */
-  const cta = (kind: "book" | "contact" | "call" | undefined, tone: "solid" | "light" | "glass" = "solid", own?: { id: string; label?: string }) => {
+  const cta = (kind: "book" | "contact" | "call" | undefined, tone: "solid" | "light" | "glass" = "solid", own?: { id: string; label?: string; bookWith?: string }) => {
     const cls = tone === "solid" ? `btn-primary ${BTN}` : tone === "light" ? `btn ${BTN} bg-white text-[#141414] hover:bg-white/90` : `btn ${BTN} border border-white/30 bg-white/10 text-white backdrop-blur-md hover:bg-white/20`;
     const arrow = <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5" />;
     // The button's own words (opening and closing band), typed over on the page while editing.
     const label = (fallback: string) => (own && edit ? words(own.id, "button", own.label?.trim() || fallback, fallback) : own?.label?.trim() || fallback);
-    if (kind === "book" && bookHref) return <a href={bookHref} {...newTab(bookHref)} className={cls}>{label("Book online")} {arrow}</a>;
+    // A practitioner's (or service's) page books with them: their own booking link when they have one.
+    const bookTo = (own?.bookWith && ownBookingUrl(bp, own.bookWith)) || bookHref;
+    if (kind === "book" && bookTo) return <a href={bookTo} {...newTab(bookTo)} className={cls}>{label("Book online")} {arrow}</a>;
     if (kind === "call" && phoneHref) return <a href={phoneHref} className={cls}><Phone className="h-4 w-4" /> {label("Call us")}</a>;
     if (kind === "contact" && contact) return <a href="#contact" className={cls}>{label(quote ? "Get a quote" : "Get in touch")} {arrow}</a>;
     return null;
@@ -489,7 +491,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
                   {place && <div className="mb-6">{offPlace(<p className="text-[13px] font-semibold uppercase tracking-[0.2em] text-muted">{place}</p>)}</div>}
                   <h1 className="sv-h text-[44px] leading-[0.98] sm:text-[64px] lg:text-[78px]">{title}</h1>
                   {sub && <p className="mt-6 max-w-lg text-lg leading-relaxed text-muted sm:text-xl">{sub}</p>}
-                  <div className="mt-9 flex flex-wrap gap-3">{cta(main, "solid", { id: s.id, label: s.button })}{second(false, main)}</div>
+                  <div className="mt-9 flex flex-wrap gap-3">{cta(main, "solid", { id: s.id, label: s.button, bookWith: s.bookWith })}{second(false, main)}</div>
                   <div className="mt-12">{factsView("line")}</div>
                 </div>
                 <div className="sv-rise-2 relative">
@@ -528,7 +530,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
                     )}
                   <h1 className="sv-h mt-6 text-[44px] leading-[1.04] sm:text-[64px] lg:text-[76px]">{title}</h1>
                   {sub && <p className={`mt-6 max-w-xl text-lg leading-relaxed sm:text-xl ${pic ? "text-white/85" : "text-muted"}`}>{sub}</p>}
-                  <div className="mt-10 flex flex-wrap justify-center gap-3">{cta(main, "solid", { id: s.id, label: s.button })}{second(!!pic, main)}</div>
+                  <div className="mt-10 flex flex-wrap justify-center gap-3">{cta(main, "solid", { id: s.id, label: s.button, bookWith: s.bookWith })}{second(!!pic, main)}</div>
                 </div>
               </header>
               {factsView("strip")}
@@ -543,7 +545,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
                 <h1 className="sv-h mt-7 max-w-[16ch] text-[48px] leading-[0.98] sm:text-[80px] lg:text-[100px]">{title}</h1>
                 <div className="mt-10 grid items-end gap-8 md:grid-cols-[minmax(0,1fr)_auto]">
                   {sub ? <p className="max-w-xl text-lg leading-relaxed text-muted sm:text-xl">{sub}</p> : <span />}
-                  <div className="flex flex-wrap gap-3">{cta(main, "solid", { id: s.id, label: s.button })}{second(false, main)}</div>
+                  <div className="flex flex-wrap gap-3">{cta(main, "solid", { id: s.id, label: s.button, bookWith: s.bookWith })}{second(false, main)}</div>
                 </div>
               </div>
               {pic && <div className="sv-rise-2 mt-14 overflow-hidden rounded-card">{photo("aspect-[4/3] w-full object-cover sm:aspect-[21/9]")}</div>}
@@ -561,7 +563,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
                 <div>{chip(true)}</div>
                 <h1 className="sv-h mt-7 max-w-[14ch] text-[46px] leading-[0.98] sm:text-[68px] lg:text-[84px]">{title}</h1>
                 {sub && <p className="mt-6 max-w-lg text-lg leading-relaxed text-white/70 sm:text-xl">{sub}</p>}
-                <div className="mt-10 flex flex-wrap gap-3">{cta(main, "solid", { id: s.id, label: s.button })}{second(true, main)}</div>
+                <div className="mt-10 flex flex-wrap gap-3">{cta(main, "solid", { id: s.id, label: s.button, bookWith: s.bookWith })}{second(true, main)}</div>
               </div>
               {factsView("band")}
             </header>
@@ -578,7 +580,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
                 <div>{chip(true)}</div>
                 <h1 className="sv-h mt-6 max-w-[15ch] text-[44px] leading-[1.02] sm:text-[64px] lg:text-[76px]">{title}</h1>
                 {sub && <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/80 sm:text-xl">{sub}</p>}
-                <div className="mt-10 flex flex-wrap gap-3">{cta(main, "solid", { id: s.id, label: s.button })}{second(true, main)}</div>
+                <div className="mt-10 flex flex-wrap gap-3">{cta(main, "solid", { id: s.id, label: s.button, bookWith: s.bookWith })}{second(true, main)}</div>
               </div>
             </header>
             {factsView("card")}
@@ -722,6 +724,22 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
             </a>
           );
         };
+        /** A team member with a page of their own: "More about …" on their card. */
+        const memberPage = (p: { id: string; name: string }, cls = "") => {
+          const href = pageHref(s.pages?.[p.id]);
+          if (!href) return null;
+          return (
+            <a href={href} className={`group/more mt-1.5 inline-flex items-center gap-1 text-[14px] font-semibold text-ink/70 underline-offset-4 hover:text-ink hover:underline ${cls}`}>
+              More about {p.name.split(/\s+/).filter((w) => !/^(dr|mr|mrs|ms)\.?$/i.test(w))[0] ?? p.name} <ArrowRight className="h-4 w-4 transition-transform group-hover/more:translate-x-0.5" />
+            </a>
+          );
+        };
+        const memberLinks = (p: { id: string; name: string }, cls = "") => (
+          <span className={`flex flex-col ${cls.includes("justify-center") ? "items-center" : "items-start"}`}>
+            {memberPage(p, cls)}
+            {memberLinks(p, cls)}
+          </span>
+        );
         return frame(s, {
           eyebrow: "Team",
           title: titleOf(s, "Our team"),
@@ -738,7 +756,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
                       <div className="sv-hf mx-auto flex aspect-square w-full items-center justify-center rounded-full bg-accent-tint text-4xl text-accent ring-4 ring-card">{initials(p.name)}</div>
                     )}
                     <p className="sv-hf mt-4 text-[18px] font-medium">{p.name}</p>
-                    {memberBook(p, "justify-center")}
+                    {memberLinks(p, "justify-center")}
                   </div>
                 ))}
               </div>
@@ -755,7 +773,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
                     )}
                     <div className="min-w-0">
                       <p className="text-[17px] font-semibold tracking-[-0.01em]">{p.name}</p>
-                      {memberBook(p)}
+                      {memberLinks(p)}
                     </div>
                   </div>
                 ))}
@@ -773,7 +791,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
                       )}
                     </div>
                     <p className="mt-4 text-[17px] font-semibold tracking-[-0.01em]">{p.name}</p>
-                    {memberBook(p)}
+                    {memberLinks(p)}
                   </div>
                 ))}
               </div>
@@ -885,6 +903,29 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
                 </span>
               </span>
             ) : null,
+          });
+        if (s.layout === "list" && !s.questions)
+          // A price list (or hours): the title and a small line on the left, its price on the right.
+          return frame(s, {
+            eyebrow: EYEBROW[s.id] ?? "Prices",
+            title: titleOf(s, "Fees"),
+            intro: introOf(s),
+            children: (
+              <div className="mx-auto max-w-3xl">
+                <ul className="divide-y divide-line border-y border-line">
+                  {items.map((x, i) => (
+                    <li key={x.n} className="flex items-baseline justify-between gap-6 py-4">
+                      <span className="min-w-0">
+                        <span className="block text-[17px] font-semibold tracking-[-0.01em]">{t(i, x, "What it is")}</span>
+                        {(x.text.trim() || edit) && <span className="mt-0.5 block text-[15px] text-muted">{d(i, x, "A short line (optional)")}</span>}
+                      </span>
+                      {(x.price || edit) && <span className="num shrink-0 whitespace-nowrap text-[17px] font-semibold">{edit ? words(s.id, `item.${x.n}.price`, x.price, "Price") : x.price}</span>}
+                    </li>
+                  ))}
+                </ul>
+                {addItem(s, s.items.length, "Add a line", "mt-4")}
+              </div>
+            ),
           });
         if (s.questions)
           return frame(s, {
@@ -1098,7 +1139,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
         const inset = L.cards === "raised";
         // On a photo or a dark ground the main button keeps the accent; on the accent it turns white.
         const onAccent = !pic && inset;
-        const button = cta(s.cta, onAccent ? "light" : "solid", { id: s.id, label: s.button });
+        const button = cta(s.cta, onAccent ? "light" : "solid", { id: s.id, label: s.button, bookWith: s.bookWith });
         if (!button && !edit) return null;
         const title = edit ? words(s.id, "title", s.title ?? "Ready when you are", "Title") : (s.title ?? "Ready when you are");
         const text = s.text || edit ? words(s.id, "text", s.text, "A line under the title (optional)") : null;

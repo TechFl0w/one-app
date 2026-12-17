@@ -101,6 +101,12 @@ export function withoutLinksTo(sections: SiteSection[], pageId: string): SiteSec
       void _p;
       s = rest as SiteSection;
     }
+    if (s.type === "team" && s.pages && Object.values(s.pages).includes(pageId)) {
+      const pages = Object.fromEntries(Object.entries(s.pages).filter(([, v]) => v !== pageId));
+      const { pages: _old, ...rest } = s;
+      void _old;
+      return Object.keys(pages).length ? { ...rest, pages } : rest;
+    }
     if (s.type === "services" && s.pages && Object.values(s.pages).includes(pageId)) {
       const pages = Object.fromEntries(Object.entries(s.pages).filter(([, v]) => v !== pageId));
       const { pages: _old, ...rest } = s;

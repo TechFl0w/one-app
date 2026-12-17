@@ -1,5 +1,5 @@
 import type { Blueprint, Site, SitePage, SiteSection } from "@/schema/blueprint";
-import type { OldPage, OldPageKind } from "@/engine/siteImport";
+import { samePerson, type DetailPage, type OldPage, type OldPageKind } from "@/engine/siteImport";
 import { allSiteSections, landingId, landingSlug } from "@/engine/site";
 import { pageFor, withoutLinksTo } from "@/engine/sitePages";
 
@@ -173,7 +173,7 @@ export function asOnePage(site: Site): Site {
 }
 
 /** The website in the other layout: one page, or a full website with a page for each part (`old`: the old site's pages, if any). */
-export function withLayout(bp: Blueprint, site: Site, layout: SiteLayout, old: PlannedPage[] = [], o: { services?: ServiceRow[] } = {}): Site {
+export function withLayout(bp: Blueprint, site: Site, layout: SiteLayout, old: PlannedPage[] = [], o: { services?: ServiceRow[]; details?: PlannedDetail[]; refs?: DetailRefs } = {}): Site {
   const one = asOnePage(site);
   if (layout === "one") return one;
   const { draft: _d, ...plain } = one;
@@ -181,8 +181,74 @@ export function withLayout(bp: Blueprint, site: Site, layout: SiteLayout, old: P
   const made = withOldPages({ ...bp, site: plain }, one, plannedPages("pages", old), o);
   // Pages the owner made themselves stay, after the ones made here.
   const own = (one.pages ?? []).filter((p) => !made.pages?.some((m) => m.id === p.id));
-  return { ...made, ...(made.pages?.length || own.length ? { pages: [...(made.pages ?? []), ...own] } : {}) };
+  const full = { ...made, ...(made.pages?.length || own.length ? { pages: [...(made.pages ?? []), ...own] } : {}) };
+  return made.pages?.length && o.details?.length ? withDetailPages({ ...bp, site: plain }, full, o.details, o.refs) : full;
 }
 
 /** Which layout a website has now. */
 export const layoutOf = (site: Pick<Site, "pages"> | undefined): SiteLayout => ((site?.pages ?? []).some(isPartPage) ? "pages" : "one");
+
+/** A page about one person or treatment to make: what their old page had, its picture copied into the business's folder. */
+export type PlannedDetail = Omit<DetailPage, "photo" | "booking"> & { photo?: Photo };
+/** The people and services in the app (records), so a page books with them and their card links to it. */
+export type DetailRefs = { members?: { id: string; name: string }[]; services?: { id: string; name: string }[] };
+
+const sameWords = (a: string, b: string) => a.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() === b.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * The website with a page for each person and treatment their old site had a page for, made of the
+ * website's own sections (so it has the template's look): the name and role at the top, their own
+ * words beside their portrait, their fees and hours as tidy lists, and Book buttons that book with
+ * them (their own booking link, business.bookingUrls). Their card on the team (or services) section
+ * links to it. Not in the top menu: the Practitioners and Services pages lead there.
+ */
+export function withDetailPages(bp: Blueprint, site: Site, details: PlannedDetail[], refs: DetailRefs = {}): Site {
+  if (!details.length) return site;
+  const before = bp.site?.draft?.site ?? bp.site;
+  const existing = site.pages ?? [];
+  const taken = new Set(allSiteSections({ ...site, pages: existing }).map((s) => s.id));
+  const fresh = (base: string) => {
+    let id = base.slice(0, 44);
+    for (let n = 2; taken.has(id); n++) id = `${base.slice(0, 40)}_${n}`;
+    taken.add(id);
+    return id;
+  };
+  const made: SitePage[] = [];
+  const teamLinks: Record<string, string> = {};
+  const serviceLinks: Record<string, string> = {};
+  const itemLinks: { name: string; page: string }[] = [];
+  for (const [i, d] of details.entries()) {
+    const others = { ...bp, site: { ...(before ?? site), pages: [...existing, ...made] } } as Blueprint;
+    const slug = landingSlug(d.slug, others);
+    const id = landingId(slug, others);
+    const member = d.kind === "person" ? refs.members?.find((m) => samePerson(m.name, d.name)) : undefined;
+    const service = d.kind === "treatment" ? refs.services?.find((x) => sameWords(x.name, d.name)) : undefined;
+    const bookWith = member?.id ?? service?.id;
+    const first = d.name.split(/\s+/).filter((w) => !/^(dr|mr|mrs|ms)\.?$/i.test(w));
+    const short = d.kind === "person" ? (/^dr\.?\s/i.test(d.name) ? `Dr. ${first.at(-1) ?? d.name}` : (first[0] ?? d.name)) : d.name;
+    const n = `d${i}`;
+    const sections: SiteSection[] = [
+      { id: fresh(`sec_p_${n}_hero`), type: "hero", title: (d.kind === "person" ? d.name : d.heading || d.name).slice(0, 120), ...(d.kind === "person" && d.role ? { subtitle: d.role.slice(0, 300) } : {}), cta: "book", button: (d.kind === "person" ? `Book with ${short}` : `Book ${d.name}`).slice(0, 40), ...(bookWith ? { bookWith } : {}), hideFacts: ["place"] },
+    ];
+    if (d.text || d.photo)
+      sections.push({ id: fresh(`sec_p_${n}_about`), type: "about", title: (d.kind === "person" ? `About ${short}` : d.heading && d.heading !== d.name ? d.heading : `About ${d.name}`).slice(0, 120), text: (d.text ?? "").slice(0, 3000), ...(d.photo ? { image: d.photo, imageSize: d.kind === "person" ? "small" : "medium" } : {}) });
+    if (d.prices?.length)
+      sections.push({ id: fresh(`sec_p_${n}_fees`), type: "features", title: "Fees", layout: "list", items: d.prices.slice(0, 12).map((p) => ({ title: p.name.slice(0, 80), text: (p.detail ?? "").slice(0, 600), price: p.price.slice(0, 40) })) });
+    if (d.hours?.length)
+      sections.push({ id: fresh(`sec_p_${n}_hours`), type: "features", title: d.kind === "person" ? `${short}'s hours`.slice(0, 120) : "Hours", layout: "list", items: d.hours.slice(0, 7).map((h) => ({ title: h.day.slice(0, 80), text: "", price: h.time.slice(0, 40) })) });
+    sections.push({ id: fresh(`sec_p_${n}_cta`), type: "cta", text: (d.kind === "person" ? `Book a visit with ${d.name}.` : `Book ${d.name} online.`).slice(0, 300), cta: "book", button: (d.kind === "person" ? `Book with ${short}` : "Book now").slice(0, 40), ...(bookWith ? { bookWith } : {}) });
+    made.push({ id, slug, title: [d.name, d.role].filter(Boolean).join(", ").slice(0, 80), sections });
+    if (member) teamLinks[member.id] = id;
+    if (service) serviceLinks[service.id] = id;
+    if (d.kind === "treatment") itemLinks.push({ name: d.name, page: id });
+  }
+  // Their cards link to their pages, wherever the team or services show.
+  const link = (list: SiteSection[]): SiteSection[] =>
+    list.map((s) => {
+      if (s.type === "team" && Object.keys(teamLinks).length) return { ...s, pages: { ...(s.pages ?? {}), ...teamLinks } };
+      if (s.type === "services" && Object.keys(serviceLinks).length) return { ...s, pages: { ...(s.pages ?? {}), ...serviceLinks } };
+      if (s.type === "features" && !s.questions && itemLinks.length) return { ...s, items: s.items.map((x) => { const to = itemLinks.find((l) => sameWords(l.name, x.title)); return to && !x.page ? { ...x, page: to.page } : x; }) };
+      return s;
+    });
+  return { ...site, sections: link(site.sections), pages: [...existing.map((p) => ({ ...p, sections: link(p.sections) })), ...made] };
+}

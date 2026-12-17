@@ -13,6 +13,37 @@ export const WEEKDAY_IDS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as 
 type Day = (typeof WEEKDAY_IDS)[number];
 
 /** What was found on the owner's site. Every field is optional: a site may have none of it. */
+/**
+ * A page of their site about one person (a practitioner) or one treatment, from its menu's
+ * drop-downs: the words, picture, fees, hours and booking link it has, as written.
+ */
+export interface DetailPage {
+  kind: "person" | "treatment";
+  /** The person's or treatment's name. */
+  name: string;
+  /** Its address on their site ("dr-yen-cam-naturopathic-doctor"). */
+  slug: string;
+  /** Its main heading, and the person's role ("Naturopathic Doctor"). */
+  heading?: string;
+  role?: string;
+  /** Its words (a bio, what the treatment is), paragraphs kept. */
+  text?: string;
+  photo?: string;
+  /** Fees or prices it lists: "Initial Visit Adult" / "75 Minutes" / "$225". */
+  prices?: { name: string; detail?: string; price: string }[];
+  /** Hours it lists ("Monday" / "2:00 pm – 7:00 pm"). */
+  hours?: { day: string; time: string }[];
+  /** Booking with this person or for this treatment (their own Jane page). */
+  booking?: string;
+}
+/** The same person, whether or not a title is written ("Dr. Jane Doe" and "Jane Doe"). */
+export const samePerson = (a: string, b: string) => {
+  const n = (x: string) => x.toLowerCase().replace(/\b(dr|mr|mrs|ms|miss)\.?\s+/g, "").replace(/[^a-z0-9 ]+/g, "").replace(/\s+/g, " ").trim();
+  return !!n(a) && n(a) === n(b);
+};
+
+export const DETAIL_LIMITS = { pages: 10, prices: 12, hours: 7 } as const;
+
 export interface SiteImport {
   /** The home page that was read. */
   url: string;
@@ -36,6 +67,8 @@ export interface SiteImport {
   faq?: { question: string; answer: string }[];
   /** Where people book online now (their Jane, Calendly or Square page). */
   booking?: string;
+  /** Their pages about each person and each treatment. */
+  details?: DetailPage[];
   /** Image addresses on the owner's site (copied into the business's folder only once kept). */
   logo?: string;
   photos?: string[];
@@ -110,8 +143,8 @@ export interface PageRead {
   marked?: string;
   /** Links to other pages on the same site. */
   links: string[];
-  /** The site's own menu (links in its <nav> or <header>), in order, with their words. */
-  nav?: { href: string; label: string }[];
+  /** The site's own menu (links in its <nav> or <header>), in order, with their words and the heading they sit under (a drop-down's "Practitioners"). */
+  nav?: { href: string; label: string; group?: string }[];
   images: { src: string; alt: string }[];
   /** Icons and og:image, as logo candidates. */
   icons: string[];
@@ -121,6 +154,8 @@ export interface PageRead {
   socials: string[];
   /** Links to the business's online booking (Jane, Calendly, Square…). */
   bookings: string[];
+  /** Booking links to one person or service there, whole (Jane's …/#/staff_member/10). */
+  ownBookings?: string[];
   jsonLd: unknown[];
 }
 
@@ -142,6 +177,16 @@ export function bookingLink(href: string): string | null {
   const path = own ? "" : `${u.pathname.replace(/\/+$/, "")}${u.search}`;
   if (!own && !path) return null;
   return `https://${host}${path}`.slice(0, 300);
+}
+
+/** A booking link to one person or service (it has its own path or #part past the business's page), whole; else null. */
+export function personalBooking(href: string): string | null {
+  const general = bookingLink(href);
+  if (!general) return null;
+  const u = new URL(href);
+  const rest = `${u.pathname.replace(/\/+$/, "")}${u.search}${u.hash}`;
+  const whole = `https://${u.hostname.toLowerCase()}${u.pathname}${u.search}${u.hash}`;
+  return whole.length <= 300 && whole !== general && /[a-z]/i.test(rest) && rest.length > 1 ? whole : null;
 }
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", hellip: "…", copy: "©", reg: "®", eacute: "é", egrave: "è", agrave: "à", ccedil: "ç", ouml: "ö", uuml: "ü", auml: "ä" };
@@ -253,6 +298,7 @@ export function readPage(html: string, pageUrl: string): PageRead {
   const emails = new Set<string>();
   const socials = new Set<string>();
   const bookings = new Set<string>();
+  const ownBookings = new Set<string>();
   for (const m of html.matchAll(/<a\b[^>]*>/gi)) {
     const href = attr(m[0], "href");
     if (!href) continue;
@@ -269,7 +315,18 @@ export function readPage(html: string, pageUrl: string): PageRead {
     const abs = absolute(href, base);
     if (!abs) continue;
     const booking = bookingLink(abs);
-    if (booking) bookings.add(booking);
+    if (booking) {
+      bookings.add(booking);
+      // Jane's practitioner links live after the # ("…/#/staff_member/10"), so the whole link is read.
+      const own = personalBooking((() => {
+        try {
+          return new URL(href, base).href;
+        } catch {
+          return abs;
+        }
+      })());
+      if (own) ownBookings.add(own);
+    }
     else if (socialName(abs)) socials.add(cleanSocial(abs));
     else if (sameSite(new URL(abs), here)) links.add(abs.split("?")[0]);
   }
@@ -284,7 +341,21 @@ export function readPage(html: string, pageUrl: string): PageRead {
     return html.slice(at, at + (end > 0 ? end : 15_000));
   })();
   const navHtml = [...html.matchAll(/<nav\b[\s\S]*?<\/nav>/gi)].map((m) => m[0]).join("\n") || (html.match(/<header\b[\s\S]*?<\/header>/i)?.[0] ?? "") || menuList;
+  // Drop-downs: the menu heading each link sits under (the label of the link that opens its list).
+  const under: (string | null)[] = [];
+  let lastLabel: string | null = null;
+  const groupAt = new Map<number, string>();
+  for (const m of navHtml.matchAll(/<ul\b|<\/ul>|<a\b[^>]*>([\s\S]*?)<\/a>/gi)) {
+    if (/^<ul/i.test(m[0])) under.push(lastLabel);
+    else if (/^<\/ul/i.test(m[0])) under.pop();
+    else {
+      const g = [...under].reverse().find((x) => x && pageKind("", x)) ?? undefined;
+      if (g) groupAt.set(m.index!, g);
+      lastLabel = decodeEntities((m[1] ?? "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() || null;
+    }
+  }
   for (const m of navHtml.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
+    const group = groupAt.get(m.index!);
     const label = decodeEntities(m[2].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
     const to = attr(`<a ${m[1]}>`, "href");
     // A menu heading that only opens a list ("Services", "Practitioners") stands for its kind of page.
@@ -299,7 +370,7 @@ export function readPage(html: string, pageUrl: string): PageRead {
     }
     if (!sameSite(u, here)) continue;
     const href = `${u.origin}${u.pathname}`;
-    if (!nav.some((x) => x.href === href)) nav.push({ href, label });
+    if (!nav.some((x) => x.href === href)) nav.push({ href, label, ...(group && group !== label ? { group } : {}) });
   }
 
   const images: { src: string; alt: string }[] = [];
@@ -365,6 +436,7 @@ export function readPage(html: string, pageUrl: string): PageRead {
     emails: [...emails],
     socials: [...socials],
     bookings: [...bookings],
+    ...(ownBookings.size ? { ownBookings: [...ownBookings].slice(0, 12) } : {}),
     jsonLd,
   };
 }
@@ -462,6 +534,34 @@ export function oldSitePages(home: PageRead, read: PageRead[]): OldPage[] {
     const description = page?.description.replace(/\s+/g, " ").trim().slice(0, 200);
     out.push({ kind, label, slug, ...(title ? { title } : {}), ...(description ? { description } : {}) });
     if (out.length >= IMPORT_LIMITS.pages) break;
+  }
+  return out;
+}
+
+/**
+ * The pages in their menu's drop-downs about one person (under "Practitioners", "Our team") or
+ * one treatment (under "Services"), in menu order.
+ */
+export function detailLinks(home: PageRead, max: number = DETAIL_LIMITS.pages): { href: string; label: string; kind: DetailPage["kind"] }[] {
+  const out: { href: string; label: string; kind: DetailPage["kind"] }[] = [];
+  const h = new URL(home.url);
+  for (const it of home.nav ?? []) {
+    const group = it.group ? pageKind("", it.group) : null;
+    const kind = group === "team" ? "person" : group === "services" ? "treatment" : null;
+    if (!kind) continue;
+    let u: URL;
+    try {
+      u = new URL(it.href);
+    } catch {
+      continue;
+    }
+    const path = u.pathname.replace(/\/+$/, "");
+    if (!sameSite(u, h) || !path || BAD_PAGE.test(path) || path.split("/").filter(Boolean).length > 3 || !slugOfPath(path)) continue;
+    // A link to a list page of its own ("Fees", "Our team") isn't about one person or treatment.
+    const own = pageKind(path, it.label);
+    if (own && own !== group && own !== "services") continue;
+    if (!out.some((x) => x.href === it.href)) out.push({ href: it.href, label: it.label, kind });
+    if (out.length >= max) break;
   }
   return out;
 }
@@ -584,6 +684,8 @@ export interface ModelReading {
   reviews?: { text: string; name: string }[];
   /** What each page opens with (its heading, line and picture) and the words that introduce it. */
   pages?: { url: string; heading: string | null; line: string | null; picture: number | null; intro_heading: string | null; intro: string | null }[];
+  /** The pages about one person or one treatment. */
+  details?: { url: string; name: string; role: string | null; heading: string | null; text: string | null; picture: number | null; prices: { name: string; detail: string | null; price: string }[]; hours: { day: string; time: string }[] }[];
   logo: number | null;
   photos: number[];
 }
@@ -591,7 +693,7 @@ export interface ModelReading {
 export const READING_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["name", "tagline", "about", "industry", "phone", "email", "address", "hours", "services", "team", "faq", "reviews", "pages", "logo", "photos"],
+  required: ["name", "tagline", "about", "industry", "phone", "email", "address", "hours", "services", "team", "faq", "reviews", "pages", "details", "logo", "photos"],
   properties: {
     name: { type: ["string", "null"], description: "The business's name as the site writes it." },
     tagline: { type: ["string", "null"], description: "Its own one-line slogan or opening line, copied from the site (max ~15 words), else null." },
@@ -648,6 +750,25 @@ export const READING_SCHEMA = {
         },
       },
     },
+    details: {
+      type: "array",
+      description: "For each page marked '(about one person)' or '(about one treatment)': that page's own content, copied exactly. Empty if there are none.",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["url", "name", "role", "heading", "text", "picture", "prices", "hours"],
+        properties: {
+          url: { type: "string", description: "The page's address, as in its '## Page' line." },
+          name: { type: "string", description: "The person's name (e.g. 'Dr. Yen Cam') or the treatment's name (e.g. 'Acupuncture')." },
+          role: { type: ["string", "null"], description: "For a person: their role or profession (e.g. 'Naturopathic Doctor'), else null." },
+          heading: { type: ["string", "null"], description: "The page's main heading." },
+          text: { type: ["string", "null"], description: "The page's main words (the person's bio, what the treatment is and what to expect), copied exactly, paragraphs separated by a blank line, up to ~400 words. Not the menu, hours, fees, testimonials or footer." },
+          picture: { type: ["integer", "null"], description: "For a person: the number of their own portrait on this page. For a treatment: the page's main picture. Else null." },
+          prices: { type: "array", description: "The fees or prices this page lists (in a fee table or sidebar), each as written: name (e.g. 'Initial Visit Adult (ages 13-64)'), detail (e.g. '75 Minutes', else null) and price (e.g. '$225'). Empty if none.", items: { type: "object", additionalProperties: false, required: ["name", "detail", "price"], properties: { name: { type: "string" }, detail: { type: ["string", "null"] }, price: { type: "string" } } } },
+          hours: { type: "array", description: "The hours this page lists for this person (only days with times), each as written: day (e.g. 'Monday') and time (e.g. '2:00 pm - 7:00 pm'). Empty if none.", items: { type: "object", additionalProperties: false, required: ["day", "time"], properties: { day: { type: "string" }, time: { type: "string" } } } },
+        },
+      },
+    },
     faq: {
       type: "array",
       description: "Questions and answers the site itself lists.",
@@ -686,6 +807,8 @@ export interface Gathered {
   pages: PageRead[];
   /** The pictures offered to the reader, by number. */
   images: { src: string; alt: string }[];
+  /** Pages about one person or one treatment (see detailLinks). */
+  details?: { href: string; label: string; kind: DetailPage["kind"] }[];
 }
 
 /** One picture whatever its size: the address without its query or WordPress's "-300x200". */
@@ -831,9 +954,53 @@ export function cleanReading(g: Gathered, raw: Partial<ModelReading> | null): Si
   }
   if (pages.length) out.pages = pages;
 
+  // Pages about each person and treatment: only what that page itself says.
+  const details: DetailPage[] = [];
+  for (const d of g.details ?? []) {
+    const read = g.pages.find((p) => samePath(p.url, d.href));
+    if (!read) continue;
+    const x = (Array.isArray(r.details) ? r.details : []).find((y) => samePath(String(y?.url ?? ""), d.href));
+    if (!x) continue;
+    const said = norm(`${read.title}\n${read.text}`);
+    const saidDigits = digits(read.text);
+    const on = (v: string) => !!v && norm(v).length >= 2 && said.includes(norm(v.split(/(?<=[.!?])\s/)[0].slice(0, 120)));
+    const name = clip(x.name, 80);
+    if (!name || !(on(name) || norm(d.label).includes(norm(name)))) continue;
+    const role = clip(x.role, 80);
+    const heading = clip(x.heading, 160);
+    const text = clipText(x.text, 3000);
+    const photo = at(x.picture);
+    const prices = (Array.isArray(x.prices) ? x.prices : [])
+      .map((p) => ({ name: clip(p?.name, 80), detail: clip(p?.detail, 80), price: money(String(p?.price ?? "")) || clip(p?.price, 40) }))
+      .filter((p) => p.name && p.price && on(p.name) && saidDigits.includes(digits(p.price)))
+      .map((p) => ({ name: p.name, ...(p.detail ? { detail: p.detail } : {}), price: p.price }))
+      .slice(0, DETAIL_LIMITS.prices);
+    const hours = (Array.isArray(x.hours) ? x.hours : [])
+      .map((h) => ({ day: clip(h?.day, 20), time: clip(h?.time, 40) }))
+      .filter((h) => h.day && h.time && /\d/.test(h.time) && on(h.day))
+      .slice(0, DETAIL_LIMITS.hours);
+    // Their own booking link: one that only this page has (a practitioner's own Jane page).
+    // (Not one that another person's or treatment's page has too: that's a shared link.)
+    const own = (read.ownBookings ?? []).filter((b) => !g.pages.some((p) => p !== read && detailOf(g, p.url) && (p.ownBookings ?? []).includes(b)));
+    const booking = own.find((b) => /staff|practitioner|provider|team/i.test(b)) ?? own[0];
+    details.push({
+      kind: d.kind,
+      name,
+      slug: slugOfPath(new URL(read.url).pathname),
+      ...(heading && on(heading) ? { heading } : {}),
+      ...(role && (on(role) || d.label.toLowerCase().includes(role.toLowerCase())) ? { role } : {}),
+      ...(text && on(text) ? { text } : {}),
+      ...(photo && photo !== logo ? { photo } : {}),
+      ...(prices.length ? { prices } : {}),
+      ...(hours.length ? { hours } : {}),
+      ...(booking ? { booking } : {}),
+    });
+  }
+  if (details.length) out.details = details;
+
   if (logo) out.logo = logo;
   // Portraits go with their person, not in the photos.
-  const portraits = new Set(team.flatMap((t) => (t.photo ? [t.photo] : [])));
+  const portraits = new Set([...team.flatMap((t) => (t.photo ? [t.photo] : [])), ...details.flatMap((d) => (d.kind === "person" && d.photo ? [d.photo] : []))]);
   const photos = [...new Set((Array.isArray(r.photos) ? r.photos : []).map(at).filter((x): x is string => !!x && x !== logo && !portraits.has(x)))];
   // Without a reading, the larger pictures in page order (no logos).
   const fallback = raw ? [] : g.images.filter((im) => im.src !== logo && !/logo/i.test(im.src + im.alt)).map((im) => im.src);
@@ -842,13 +1009,15 @@ export function cleanReading(g: Gathered, raw: Partial<ModelReading> | null): Si
   return out;
 }
 
+const detailOf = (g: Gathered, url: string) => g.details?.find((d) => samePath(d.href, url));
+
 /** The pages as one compact text for the reader, with the pictures numbered. */
 export function readingInput(g: Gathered, maxChars = 24_000): string {
   const index = new Map(g.images.map((im, i) => [imageKey(im.src), i]));
   const number = (src: string) => index.get(imageKey(src));
   const per = Math.max(1500, Math.floor((maxChars - 3000) / Math.max(1, g.pages.length)));
   const pages = g.pages
-    .map((p) => [`## Page: ${p.url}`, p.title && `Title: ${p.title}`, p.description && `Description: ${p.description}`, p.phones.length ? `Phone links: ${p.phones.join(", ")}` : "", p.emails.length ? `Email links: ${p.emails.join(", ")}` : "", withPictures(p.marked ?? p.text, number).slice(0, per)].filter(Boolean).join("\n"))
+    .map((p) => [`## Page${detailOf(g, p.url) ? ` (about one ${detailOf(g, p.url)!.kind})` : ""}: ${p.url}`, p.title && `Title: ${p.title}`, p.description && `Description: ${p.description}`, p.phones.length ? `Phone links: ${p.phones.join(", ")}` : "", p.emails.length ? `Email links: ${p.emails.join(", ")}` : "", withPictures(p.marked ?? p.text, number).slice(0, per)].filter(Boolean).join("\n"))
     .join("\n\n");
   const pics = g.images.map((im, i) => `${i}: ${im.src.split("/").pop()?.split("?")[0].slice(0, 80)}${im.alt ? ` (alt: ${im.alt})` : ""}`).join("\n");
   return `<website>\n${pages}\n</website>\n\n<pictures>\n${pics || "(none)"}\n</pictures>`;
@@ -896,6 +1065,9 @@ export function importRows(imp: SiteImport): ImportRow[] {
   imp.faq?.forEach((f, i) => rows.push({ key: `faq.${i}`, label: "Question", value: f.question }));
   imp.reviews?.forEach((x, i) => rows.push({ key: `reviews.${i}`, label: "Review", value: `${x.text.slice(0, 90)}${x.text.length > 90 ? "…" : ""}${x.name ? ` (${x.name})` : ""}` }));
   imp.pages?.forEach((x, i) => rows.push({ key: `pages.${i}`, label: "Page", value: `${x.label} (/${x.slug})` }));
+  imp.details?.forEach((x, i) =>
+    rows.push({ key: `details.${i}`, label: x.kind === "person" ? "Person's page" : "Treatment page", value: [x.name, x.prices?.length ? `${x.prices.length} fees` : "", x.booking ? "own booking link" : ""].filter(Boolean).join(" · "), ...(x.photo ? { image: x.photo } : {}) }),
+  );
   imp.socials?.forEach((s, i) => rows.push({ key: `socials.${i}`, label: socialName(s) ?? "Link", value: s.replace(/^https:\/\/(www\.)?/, "") }));
   if (imp.logo) rows.push({ key: "logo", label: "Logo", value: "Logo", image: imp.logo });
   imp.photos?.forEach((p, i) => rows.push({ key: `photos.${i}`, label: "Photo", value: `Photo ${i + 1}`, image: p }));
@@ -909,7 +1081,7 @@ export function keptImport(imp: SiteImport, off: Iterable<string>): SiteImport {
   for (const k of ["name", "tagline", "about", "industry", "phone", "email", "address", "hours", "booking", "logo"] as const) {
     if (imp[k] !== undefined && !drop.has(k)) (out as unknown as Record<string, unknown>)[k] = imp[k];
   }
-  const list = <K extends "services" | "team" | "faq" | "socials" | "photos" | "reviews" | "pages">(k: K) => {
+  const list = <K extends "services" | "team" | "faq" | "socials" | "photos" | "reviews" | "pages" | "details">(k: K) => {
     const kept = (imp[k] as unknown[] | undefined)?.filter((_, i) => !drop.has(`${k}.${i}`));
     if (kept?.length) (out as unknown as Record<string, unknown>)[k] = kept;
   };
@@ -920,6 +1092,7 @@ export function keptImport(imp: SiteImport, off: Iterable<string>): SiteImport {
   list("photos");
   list("reviews");
   list("pages");
+  list("details");
   return out;
 }
 
@@ -927,6 +1100,9 @@ export function keptImport(imp: SiteImport, off: Iterable<string>): SiteImport {
  * A reading coming back from the browser (kept in the onboarding draft, or sent with Build),
  * checked again: only the shapes and sizes above, only web addresses.
  */
+/** A booking link kept in a saved reading: https on a booking service only. */
+const bookingHref = (v: unknown): string => (typeof v === "string" && v.length <= 300 && bookingLink(v) ? v : "");
+
 export function cleanImport(v: unknown): SiteImport | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
@@ -998,6 +1174,29 @@ export function cleanImport(v: unknown): SiteImport | null {
     .filter((x): x is OldPage => !!x && !kinds.has(x.kind) && !!kinds.add(x.kind))
     .slice(0, IMPORT_LIMITS.pages);
   if (pages.length) out.pages = pages;
+  const details = arr("details")
+    .map((x): DetailPage | null => {
+      const r = x as Record<string, unknown>;
+      const kind = r.kind === "person" || r.kind === "treatment" ? r.kind : null;
+      const name = clip(r.name, 80);
+      const slug = clip(r.slug, 50);
+      if (!kind || !name || !/^[a-z0-9][a-z0-9-]{0,49}$/.test(slug)) return null;
+      const heading = clip(r.heading, 160), role = clip(r.role, 80), text = clipText(r.text, 3000), photo = web(r.photo), booking = bookingHref(r.booking);
+      const prices = (Array.isArray(r.prices) ? r.prices : []).slice(0, DETAIL_LIMITS.prices).flatMap((p) => {
+        const o = (p ?? {}) as Record<string, unknown>;
+        const n = clip(o.name, 80), price = clip(o.price, 40), detail = clip(o.detail, 80);
+        return n && price ? [{ name: n, ...(detail ? { detail } : {}), price }] : [];
+      });
+      const hours = (Array.isArray(r.hours) ? r.hours : []).slice(0, DETAIL_LIMITS.hours).flatMap((h) => {
+        const o = (h ?? {}) as Record<string, unknown>;
+        const day = clip(o.day, 20), time = clip(o.time, 40);
+        return day && time ? [{ day, time }] : [];
+      });
+      return { kind, name, slug, ...(heading ? { heading } : {}), ...(role ? { role } : {}), ...(text ? { text } : {}), ...(photo ? { photo } : {}), ...(prices.length ? { prices } : {}), ...(hours.length ? { hours } : {}), ...(booking ? { booking } : {}) };
+    })
+    .filter((x): x is DetailPage => !!x)
+    .slice(0, DETAIL_LIMITS.pages);
+  if (details.length) out.details = details;
   return out;
 }
 
@@ -1042,7 +1241,7 @@ export function importSections(imp: SiteImport, file: (url: string | undefined) 
 
 /** Every picture a reading points to (logo, photos, services', people's and pages' own), each once. */
 export function importPictures(imp: SiteImport): string[] {
-  const all = [imp.logo, ...(imp.photos ?? []), ...(imp.services ?? []).map((s) => s.image), ...(imp.team ?? []).map((t) => t.photo), ...(imp.pages ?? []).map((p) => p.image)];
+  const all = [imp.logo, ...(imp.photos ?? []), ...(imp.services ?? []).map((s) => s.image), ...(imp.team ?? []).map((t) => t.photo), ...(imp.pages ?? []).map((p) => p.image), ...(imp.details ?? []).map((d) => d.photo)];
   return [...new Set(all.filter((x): x is string => !!x))];
 }
 

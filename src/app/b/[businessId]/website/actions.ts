@@ -300,8 +300,12 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
     ...(found?.website && !bp.business.website ? { website: found.website } : {}),
     ...(found?.socials?.length && !bp.business.socials?.length ? { socials: found.socials } : {}),
   };
+  // Their old site's pages about each person and treatment (a full website only), booking with each.
+  const { detailPlan } = await import("@/server/websiteImport");
+  const people = imported && c.layout !== "one" ? await detailPlan(db, businessId, bp, imported, file) : null;
+  if (people && Object.keys(people.bookingUrls).length) Object.assign(details, { bookingUrls: { ...(bp.business.bookingUrls ?? {}), ...people.bookingUrls } });
   const business = { ...bp.business, ...details };
-  const choice = { template, kind, parts, ...(hidden.length ? { hidden } : {}), words, design: { accent, background, fonts, corners, ...(textColour ? { text: textColour } : {}), ...(buttons ? { buttons } : {}) }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}), ...(lists ? { lists } : {}), ...(oldPages.length ? { pages: oldPages } : {}) };
+  const choice = { template, kind, parts, ...(hidden.length ? { hidden } : {}), words, design: { accent, background, fonts, corners, ...(textColour ? { text: textColour } : {}), ...(buttons ? { buttons } : {}) }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}), ...(lists ? { lists } : {}), ...(oldPages.length ? { pages: oldPages } : {}), ...(people?.details.length ? { details: people.details, refs: people.refs } : {}) };
   const built = buildSite({ ...bp, business }, choice);
   const theme = designTheme(choice.design, bp.theme);
   // A published website keeps going while the new one waits in a draft; one nobody sees yet (made at

@@ -33,11 +33,9 @@ export async function saveImport(db: SupabaseClient, businessId: string, s: Save
   if (error) throw new Error(`Couldn’t keep the website reading: ${error.message}`);
 }
 
-/** The same person, whether or not a title is written ("Dr. Jane Doe" and "Jane Doe"). */
-export const samePerson = (a: string, b: string) => {
-  const n = (x: string) => x.toLowerCase().replace(/\b(dr|mr|mrs|ms|miss)\.?\s+/g, "").replace(/[^a-z0-9 ]+/g, "").replace(/\s+/g, " ").trim();
-  return !!n(a) && n(a) === n(b);
-};
+export { samePerson } from "@/engine/siteImport";
+import { samePerson } from "@/engine/siteImport";
+import type { DetailRefs, PlannedDetail } from "@/engine/siteOldPages";
 
 /** Copies of pictures by their address on the owner's site, checked (only web addresses, only files `img` accepts). */
 export function cleanImages(v: unknown, img: (x: unknown) => Img | null): Record<string, Img> {
@@ -163,4 +161,32 @@ export async function startFromWebsite(db: SupabaseClient, businessId: string, r
   }
   if (!r.ok) fail("website", r.message);
   await saveImport(db, businessId, { ...saved, website: r.ok ? "made" : "failed", ...(r.ok ? {} : { problem: (r.message ?? "Couldn’t make the website.").slice(0, 300) }) }).catch((e) => fail("keeping the reading", e));
+}
+
+/**
+ * Pages about each person and treatment of their old site, ready to make again: their pictures
+ * (copies in the business's folder, by `file`), the people and services in the app to link them to,
+ * and the booking links of each (a practitioner's own Jane page) by record id, for business.bookingUrls.
+ */
+export async function detailPlan(db: SupabaseClient, businessId: string, bp: Blueprint, imported: SiteImport, file: (url: string | undefined) => Img | undefined): Promise<{ details: PlannedDetail[]; refs: DetailRefs; bookingUrls: Record<string, string> }> {
+  const list = imported.details ?? [];
+  if (!list.length) return { details: [], refs: {}, bookingUrls: {} };
+  const rowsOf = async (table: string | undefined) => {
+    const t = table ? bp.tables.find((x) => x.id === table) : undefined;
+    const nameField = t?.primaryField ?? t?.fields.find((f) => f.type === "text")?.id;
+    if (!t || !nameField) return [];
+    const { data } = await db.from("records").select("id, data").eq("business_id", businessId).eq("table_id", t.id).limit(300);
+    return (data ?? []).map((r) => ({ id: String(r.id), name: String((r.data as Record<string, unknown>)?.[nameField] ?? "") })).filter((r) => r.name);
+  };
+  const [members, services] = await Promise.all([rowsOf(bp.scheduling?.practitioners.table), rowsOf(bp.scheduling?.services.table)]);
+  const same = (a: string, b: string) => a.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() === b.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const bookingUrls: Record<string, string> = {};
+  const details = list.map((d): PlannedDetail => {
+    const { photo, booking, ...rest } = d;
+    const id = d.kind === "person" ? members.find((m) => samePerson(m.name, d.name))?.id : services.find((x) => same(x.name, d.name))?.id;
+    if (id && booking && !bp.business.bookingUrls?.[id]) bookingUrls[id] = booking;
+    const pic = file(photo);
+    return { ...rest, ...(pic ? { photo: pic } : {}) };
+  });
+  return { details, refs: { members, services }, bookingUrls };
 }

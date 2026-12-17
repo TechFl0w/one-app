@@ -3,7 +3,7 @@ import { availableParts, pageOrder, partSection, siteCta, SITE_PARTS, type SiteE
 import { stockImage, stockSetFor } from "@/engine/siteStock";
 import { SITE_TEMPLATE_IDS, type Blueprint, type Site, type SiteContent, type SiteDraft, type SiteSection, type Theme } from "@/schema/blueprint";
 import { liveContent } from "@/engine/siteDraft";
-import { withOldPages, type PlannedPage } from "@/engine/siteOldPages";
+import { withDetailPages, withOldPages, type DetailRefs, type PlannedDetail, type PlannedPage } from "@/engine/siteOldPages";
 import { accentSet, mixHex, readableOn } from "@/theme/theme";
 
 export type SiteTemplateId = (typeof SITE_TEMPLATE_IDS)[number];
@@ -305,6 +305,9 @@ export interface SiteSetupChoice {
   extra?: SiteExtra;
   /** Pages of their current website to make again as pages of their own (the home page shows a few of each and links there). */
   pages?: PlannedPage[];
+  /** Pages of their current website about one person or treatment, made again (a full website only), with the app's people and services to link them to. */
+  details?: PlannedDetail[];
+  refs?: DetailRefs;
 }
 
 /** The parts a website can have, counting what the owner's current website adds (its own services, questions or hours). */
@@ -361,7 +364,7 @@ export function buildSite(bp: Blueprint, c: SiteSetupChoice): Site {
     const own: SiteSection = { id: "sec_gallery", type: "gallery", title: c.kind === "creator" ? "My work" : "Our work", images: gallery };
     sections.splice(at >= 0 ? at + 1 : Math.min(2, sections.length), 0, own);
   }
-  return withOldPages(bp, {
+  const site = withOldPages(bp, {
     enabled: false,
     template: t.id,
     title: clip(bp.business.name, 80),
@@ -371,6 +374,7 @@ export function buildSite(bp: Blueprint, c: SiteSetupChoice): Site {
     ...(contact ? { contact } : {}),
     ...(c.design.buttons ? { style: { buttons: c.design.buttons } } : {}),
   }, c.pages ?? [], { ...(c.extra?.services?.length ? { services: c.extra.services } : {}) });
+  return c.pages?.length && c.details?.length ? withDetailPages(bp, site, c.details, c.refs) : site;
 }
 
 /**

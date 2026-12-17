@@ -848,6 +848,9 @@ const sectionBase = {
 };
 /** A lucide icon by its name ("leaf", "phone-call"). */
 const IconName = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(60);
+/** A team member's or service's record id whose own booking link a section's Book button opens. */
+const BookWith = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+
 /**
  * One part of the business's public website, top to bottom. Live sections (services, team,
  * hours, booking) read the business's own data, so a price changed in the app is changed on the
@@ -864,6 +867,8 @@ export const SiteSection = z.discriminatedUnion("type", [
     button: z.string().max(40).optional(),
     /** Facts under the opening the owner took off (town, open days, booking or quotes, phone). */
     hideFacts: z.array(z.enum(["place", "open", "book", "call"])).max(4).optional(),
+    /** A team member's or service's record id: the Book button opens their own booking link (business.bookingUrls), as on a practitioner's page. */
+    bookWith: BookWith.optional(),
   }),
   z.strictObject({
     ...sectionBase,
@@ -874,7 +879,13 @@ export const SiteSection = z.discriminatedUnion("type", [
     /** A page with all of it: on other pages the section shows a few and links there ("See all"). */
     page: SitePageId.optional(),
   }),
-  z.strictObject({ ...sectionBase, type: z.literal("team"), intro: z.string().max(500).optional() }),
+  z.strictObject({
+    ...sectionBase,
+    type: z.literal("team"),
+    intro: z.string().max(500).optional(),
+    /** A page about a team member, by their record id: their card links there. */
+    pages: z.record(z.string().max(80), SitePageId).optional(),
+  }),
   /** `page`: a page with the whole story; elsewhere the section shows its first paragraph and links there. */
   z.strictObject({
     ...sectionBase,
@@ -909,12 +920,18 @@ export const SiteSection = z.discriminatedUnion("type", [
           image: SiteImage.optional(),
           /** Short points under the words (what's included), shown as a numbered list in rows. */
           points: z.array(z.string().max(160)).max(8).optional(),
+          /** A price or a time beside the title ("$225", "2:00 – 7:00 pm"), shown in the list layout. */
+          price: z.string().max(40).optional(),
         }),
       )
       .max(12),
     numbered: z.boolean().optional(),
-    /** `rows`: one item per row, its photo and words side by side, alternating (a services page). Default: cards. */
-    layout: z.enum(["cards", "rows"]).optional(),
+    /**
+     * `rows`: one item per row, its photo and words side by side, alternating (a services page).
+     * `list`: a tidy list, the title (and a small line under it) on the left and its price on the
+     * right (fees, a price list, opening hours). Default: cards.
+     */
+    layout: z.enum(["cards", "rows", "list"]).optional(),
     /** Questions and answers (title is the question, text the answer). */
     questions: z.boolean().optional(),
     /** A page with all of it: on other pages the section shows a few and links there ("See all"). */
@@ -934,7 +951,7 @@ export const SiteSection = z.discriminatedUnion("type", [
     page: SitePageId.optional(),
   }),
   /** A closing band with one big button: book, get in touch or call. */
-  z.strictObject({ ...sectionBase, type: z.literal("cta"), text: z.string().max(300).optional(), cta: z.enum(["book", "contact", "call"]).optional(), button: z.string().max(40).optional(), image: SiteImage.optional() }),
+  z.strictObject({ ...sectionBase, type: z.literal("cta"), text: z.string().max(300).optional(), cta: z.enum(["book", "contact", "call"]).optional(), button: z.string().max(40).optional(), image: SiteImage.optional(), bookWith: BookWith.optional() }),
   /**
    * Anything the fixed sections can't do: a section (or, with `chrome: "none"`, the whole page) the
    * assistant wrote as a component, in any look — its own layout, colours and fonts. It runs in the

@@ -12,6 +12,7 @@ import {
   cleanReading,
   oldSitePages,
   pickSubpages,
+  detailLinks,
   readPage,
   readingInput,
   siteUrl,
@@ -149,12 +150,12 @@ async function readGathered(gathered: Gathered, budget: number): Promise<{ readi
   let why = !hasModelCredentials() ? "no model" : budget <= 0.002 ? `budget ${budget.toFixed(4)}` : "";
   if (why) return { reading: null, cost: 0, why };
   try {
-    const response = await new Anthropic({ maxRetries: 1, timeout: 45_000 }).messages.create({
+    const response = await new Anthropic({ maxRetries: 1, timeout: 90_000 }).messages.create({
       model: READ_MODEL,
-      max_tokens: 6000,
+      max_tokens: 12_000,
       output_config: { format: { type: "json_schema", schema: READING_SCHEMA as unknown as Record<string, unknown> } },
       system: READING_PROMPT,
-      messages: [{ role: "user", content: readingInput(gathered, 36_000) }],
+      messages: [{ role: "user", content: readingInput(gathered, gathered.details?.length ? 64_000 : 36_000) }],
     });
     const c = requestCost(READ_MODEL, response.usage);
     const usage: TurnUsage = { model: READ_MODEL, requests: 1, inputTokens: c.inputTokens, outputTokens: c.outputTokens, cacheReadTokens: c.cacheReadTokens, cacheWriteTokens: c.cacheWriteTokens, costUsd: c.costUsd };
@@ -184,14 +185,17 @@ export async function readWebsite(input: string, budget: number): Promise<ReadRe
   const { home, hosted } = got;
   const pages: PageRead[] = [home.page];
   const more = pickSubpages(home.page.links, home.finalUrl, MAX_SUBPAGES);
-  const subs = await Promise.all(more.map((u) => fetchPage(u, until, hosted)));
+  // Pages about each person and treatment in the menu's drop-downs (a practitioner's own page).
+  const details = detailLinks(home.page);
+  const extra = details.map((d) => d.href).filter((u) => !more.includes(u));
+  const subs = await Promise.all([...more, ...extra].map((u) => fetchPage(u, until, hosted)));
   for (const g of subs) if ("page" in g && !pages.some((p) => p.url === g.finalUrl)) pages.push(g.page);
 
   const words = pages.reduce((n, p) => n + p.text.length, 0);
   const structured = pages.some((p) => p.jsonLd.length);
   if (words < 200 && !structured) return fail("empty");
 
-  const gathered: Gathered = { home: home.finalUrl, pages, images: candidateImages(pages) };
+  const gathered: Gathered = { home: home.finalUrl, pages, images: candidateImages(pages, 80), ...(details.length ? { details } : {}) };
   const { reading, cost, usage, why } = await readGathered(gathered, budget);
   return { ok: true, import: cleanReading(gathered, reading), cost, ...(usage ? { usage } : {}), full: !!reading, ...(why ? { why } : {}) };
 }
