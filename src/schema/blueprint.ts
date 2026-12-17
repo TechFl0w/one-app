@@ -935,7 +935,22 @@ export const SiteContent = z.strictObject({
   tracking: SiteTracking.optional(),
   /** Where the contact form's messages go: a record in this table (a lead or client). */
   contact: z
-    .strictObject({ table: TableId, name: FieldId, email: FieldId.optional(), phone: FieldId.optional(), message: FieldId.optional() })
+    .strictObject({
+      table: TableId,
+      name: FieldId,
+      email: FieldId.optional(),
+      phone: FieldId.optional(),
+      message: FieldId.optional(),
+      /**
+       * Let the visitor pick who the message is for (a practitioner, a team member): people from
+       * `table` with an address in `email` (and `show` ticked, when set). The message is emailed to
+       * that person; with no pick it goes to the owner. `link` stores the pick on the new record.
+       * Addresses never leave the server: the form only gets names.
+       */
+      to: z
+        .strictObject({ table: TableId, email: FieldId, show: FieldId.optional(), link: FieldId.optional(), label: z.string().max(80).optional() })
+        .optional(),
+    })
     .optional(),
 });
 export type SiteContent = z.infer<typeof SiteContent>;
@@ -1153,6 +1168,19 @@ const CheckedBlueprint = BlueprintShape.superRefine((bp, ctx) => {
     const c = bp.site.contact;
     if (!tables.has(c.table)) issue(["site", "contact", "table"], `unknown table ${c.table}`);
     else for (const k of ["name", "email", "phone", "message"] as const) if (c[k] && !fieldsOf(c.table).has(c[k]!)) issue(["site", "contact", k], `unknown field ${c[k]} on ${c.table}`);
+    if (c.to) {
+      const people = tables.get(c.to.table);
+      const field = (id?: string) => (id ? people?.fields.find((f) => f.id === id) : undefined);
+      if (!people) issue(["site", "contact", "to", "table"], `unknown table ${c.to.table}`);
+      else {
+        if (field(c.to.email)?.type !== "email") issue(["site", "contact", "to", "email"], `must be an email field on ${c.to.table}`);
+        if (c.to.show && field(c.to.show)?.type !== "checkbox") issue(["site", "contact", "to", "show"], `must be a checkbox field on ${c.to.table}`);
+      }
+      if (c.to.link) {
+        const l = tables.get(c.table)?.fields.find((f) => f.id === c.to!.link);
+        if (!l || l.type !== "link" || l.to !== c.to.table) issue(["site", "contact", "to", "link"], `must be a field on ${c.table} linking to ${c.to.table}`);
+      }
+    }
   }
   if (bp.site) {
     // Section ids are unique across the whole site (a section's saved snapshot is found by its id).

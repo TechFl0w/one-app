@@ -23,13 +23,15 @@ const hm = (s: string) => {
  * hours come from the app's own data; booking links to the booking page; the contact form adds
  * a lead. Phones first.
  */
-export function SiteView({ bp, sections, catalog, photos, bookHref, contact, currency, edit, code, snapshots, capture, chrome, pageId, homeHref, pick }: {
+export function SiteView({ bp, sections, catalog, photos, bookHref, contact, contactPeople, currency, edit, code, snapshots, capture, chrome, pageId, homeHref, pick }: {
   bp: Blueprint;
   sections: SiteSection[];
   catalog: Catalog | null;
   photos: Record<string, string>;
   bookHref: string | null;
   contact: ((prev: { ok?: boolean; message?: string }, form: FormData) => Promise<{ ok?: boolean; message?: string }>) | null;
+  /** Who the contact form can be addressed to (site.contact.to), names only. */
+  contactPeople?: { id: string; name: string }[];
   currency: string;
   /** Editing in place (Settings › Website): the owner's words become click-to-type. */
   edit?: (sectionId: string, key: SiteTextKey, value: string) => void;
@@ -385,7 +387,7 @@ export function SiteView({ bp, sections, catalog, photos, bookHref, contact, cur
       case "contact":
         return contact ? (
           <SectionBlock key={s.id} heading={L.heading} tint={!!tones.get(s.id)} id="contact" title={edit ? words(s.id, "title", s.title ?? "Get in touch", "Title") : (s.title ?? "Get in touch")} intro={edit ? words(s.id, "intro", s.intro, "A line under the title (optional)") : s.intro}>
-            <ContactForm action={contact} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} pageId={pageId} />
+            <ContactForm action={contact} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} pageId={pageId} people={contactPeople} peopleLabel={bp.site?.contact?.to?.label} />
           </SectionBlock>
         ) : null;
       case "custom": {
