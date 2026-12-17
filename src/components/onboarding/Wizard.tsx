@@ -245,6 +245,18 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   /** Uses what the owner kept from their current website: its name, and a description from it when they haven't written one. */
   const keepWebsite = (kept: SiteImport) => {
     setImported(kept);
+    // What the website says (people, services, hours) replaces anything answered before, from an
+    // earlier try or the assistant's guess: those questions are asked again, filled in from the site.
+    const fromIt = Object.keys(websiteAnswers(template?.questions ?? [], kept));
+    if (fromIt.length) {
+      const drop = (a: Answers) => Object.fromEntries(Object.entries(a).filter(([k]) => !fromIt.includes(k)));
+      setAnswers((a) => drop(a));
+      setKnown((k) => k.filter((x) => !fromIt.includes(x)));
+      answersNow.current = drop(answersNow.current);
+      knownNow.current = knownNow.current.filter((x) => !fromIt.includes(x));
+    }
+    // And Continue reads the description again with the website in hand.
+    readFor.current = "";
     if (kept.name && !name.trim()) setName(kept.name.slice(0, 80));
     const desc = importDescription(kept);
     if (desc && about.trim().length < 15) describe(desc);

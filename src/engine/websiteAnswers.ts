@@ -2,7 +2,7 @@ import type { Answers, Question } from "@/templates/types";
 import { samePerson, type SiteImport } from "@/engine/siteImport";
 
 /** The people's question in each kind of business (the team, the crew, the technicians). */
-const PEOPLE = new Set(["team", "crew", "technicians", "staff", "stylists"]);
+export const PEOPLE = new Set(["team", "crew", "technicians", "staff", "stylists"]);
 const SERVICES = new Set(["services", "products"]);
 
 /** Answers from what their current website says: its opening hours, its people and its services. */
