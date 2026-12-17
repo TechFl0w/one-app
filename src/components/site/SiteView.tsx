@@ -175,18 +175,39 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
     else if (s.type === "hours") take(s.id, "visit", "Visit");
     else if (s.type === "contact" && contact) take(s.id, "contact", "Contact");
   }
-  // The website's own pages in the menu (pages the owner put there). A page of its own always gets a link home first.
-  const menu = menuPages(bp.site).flatMap((p) => { const href = pageHref(p.id); return href && p.id !== pageId ? [{ key: p.id, href, label: p.label }] : []; });
-  // Menu pages always show; the page's own jumps fill up the rest of the bar. A menu page
-  // takes the place of a jump with the same name (the "Our work" page over the #work jump).
+  // The website's own pages in the menu (pages the owner put there), the page being shown too.
+  const menu = menuPages(bp.site).flatMap((p) => { const href = pageHref(p.id); return href ? [{ key: p.id, href, label: p.label, current: p.id === pageId }] : []; });
+  // Every page has the same menu: the home page's jumps (on another page, back to that spot on the
+  // home page), then the pages. A menu page takes the place of a jump with the same name.
+  const homeJumps: [string, string][] = (() => {
+    if (!pageId) return links;
+    const home = bp.site?.sections ?? [];
+    const out: [string, string][] = [];
+    const add = (a: string, label: string) => !out.some(([x]) => x === a) && out.push([a, label]);
+    const booked = !!catalog?.services?.length && home.some((s) => s.type === "services");
+    for (const s of home) {
+      if (s.hidden) continue;
+      if (s.type === "services" && booked) add("services", "Services");
+      else if (s.type === "features" && s.id === "sec_offer" && !booked) add("services", "Services");
+      else if (s.type === "about") add("about", "About");
+      else if (s.type === "work" && s.items.length) add("work", "Our work");
+      else if (s.type === "gallery" && s.images.length) add("work", "Gallery");
+      else if (s.type === "reviews" && s.quotes.length) add("reviews", "Reviews");
+      else if (s.type === "features" && s.questions && s.items.length) add("faq", "FAQ");
+      else if (s.type === "hours") add("visit", "Visit");
+      else if (s.type === "contact" && contact) add("contact", "Contact");
+    }
+    return out;
+  })();
   const taken = new Set(menu.map((m) => m.label.trim().toLowerCase()));
-  const jumps = links.filter(([, label]) => !taken.has(label.trim().toLowerCase()));
-  const navItems = [
+  const jumps = homeJumps.filter(([, label]) => !taken.has(label.trim().toLowerCase()));
+  const jumpHref = (a: string) => (pageId ? (homeHref ? `${homeHref}#${a}` : `#${a}`) : `#${a}`);
+  const navItems: { key: string; href: string; label: string; current?: boolean }[] = [
     ...(homeHref && pageId ? [{ key: "home", href: homeHref, label: "Home" }] : []),
-    ...jumps.slice(0, Math.max(0, 5 - menu.length - (homeHref && pageId ? 1 : 0))).map(([a, label]) => ({ key: a, href: `#${a}`, label })),
+    ...jumps.slice(0, Math.max(0, 5 - menu.length - (homeHref && pageId ? 1 : 0))).map(([a, label]) => ({ key: a, href: jumpHref(a), label })),
     ...menu,
   ];
-  const footerItems = [...jumps.map(([a, label]) => ({ key: a, href: `#${a}`, label })), ...menu];
+  const footerItems = [...jumps.map(([a, label]) => ({ key: a, href: jumpHref(a), label })), ...menu];
 
   // ---- Buttons.
   const mainLabel = bookHref ? "Book online" : quote ? "Get a quote" : "Get in touch";
@@ -1242,7 +1263,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
           (navItems.length > 1 || menu.length > 0) && (
             <span className={`hidden items-center gap-1 lg:flex ${cls}`}>
               {navItems.map((x) => (
-                <a key={x.key} href={x.href} className="whitespace-nowrap rounded-full px-3.5 py-2 text-[14px] font-medium opacity-75 transition hover:bg-current/[0.06] hover:opacity-100">{x.label}</a>
+                <a key={x.key} href={x.href} aria-current={x.current ? "page" : undefined} className={`whitespace-nowrap rounded-full px-3.5 py-2 text-[14px] font-medium transition hover:bg-current/[0.06] hover:opacity-100 ${x.current ? "opacity-100 underline decoration-2 underline-offset-[6px]" : "opacity-75"}`}>{x.label}</a>
               ))}
             </span>
           );

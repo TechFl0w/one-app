@@ -276,10 +276,20 @@ export function readPage(html: string, pageUrl: string): PageRead {
 
   // The menu: links inside <nav> (else <header>), in order, with their words.
   const nav: { href: string; label: string }[] = [];
-  const navHtml = [...html.matchAll(/<nav\b[\s\S]*?<\/nav>/gi)].map((m) => m[0]).join("\n") || (html.match(/<header\b[\s\S]*?<\/header>/i)?.[0] ?? "");
+  // Builders without a <nav> or <header> (a list with "menu" or "nav" in its id or class) count too.
+  const menuList = (() => {
+    const at = html.search(/<ul\b[^>]*(id|class)\s*=\s*["'][^"']*\b(menu|nav)\b/i);
+    if (at < 0) return "";
+    const end = html.slice(at).search(/<\/ul>\s*<\/(div|nav|header)>/i);
+    return html.slice(at, at + (end > 0 ? end : 15_000));
+  })();
+  const navHtml = [...html.matchAll(/<nav\b[\s\S]*?<\/nav>/gi)].map((m) => m[0]).join("\n") || (html.match(/<header\b[\s\S]*?<\/header>/i)?.[0] ?? "") || menuList;
   for (const m of navHtml.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)) {
-    const abs = absolute(attr(`<a ${m[1]}>`, "href"), base);
     const label = decodeEntities(m[2].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+    const to = attr(`<a ${m[1]}>`, "href");
+    // A menu heading that only opens a list ("Services", "Practitioners") stands for its kind of page.
+    const heading = (!to || to === "#") && label && pageKind("", label) ? `${here.origin}/${label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}/` : null;
+    const abs = heading ?? absolute(to, base);
     if (!abs || !label || label.length > 40) continue;
     let u: URL;
     try {
@@ -395,10 +405,13 @@ const PAGE_KIND: [OldPageKind, RegExp][] = [
   ["work", /gallery|portfolio|projects?|our.?work|recent.?work|photos/i],
   ["faq", /\bfaqs?\b|questions/i],
   ["team", /\bteam\b|staff|our.?people|meet.?(the|us)|practitioners|providers/i],
-  ["services", /services?|what.?we.?do|pricing|prices|rates|treatments?|offerings/i],
+  ["services", /services?|what.?we.?do|pricing|prices|rates|\bfees?\b|fee.?schedule|treatments?|offerings/i],
   ["about", /about|our.?story|who.?we.?are/i],
   ["contact", /contact|get.?in.?touch|location|find.?us|visit.?us|free.?quote|get.?a.?quote/i],
 ];
+/** A page's name in the menu when theirs is too long for it. */
+const SHORT_LABEL: Record<OldPageKind, string> = { services: "Services", work: "Our work", reviews: "Reviews", about: "About", team: "Our team", faq: "Questions", contact: "Contact" };
+
 /** What a page of their site is for, from its address and its name in the menu (null: something else). */
 export function pageKind(path: string, label: string): OldPageKind | null {
   for (const [k, re] of PAGE_KIND) if (re.test(label)) return k;
@@ -441,7 +454,9 @@ export function oldSitePages(home: PageRead, read: PageRead[]): OldPage[] {
     if (!kind || out.some((x) => x.kind === kind)) continue;
     const slug = slugOfPath(path);
     if (!slug) continue;
-    const label = it.label.replace(/\s+/g, " ").trim().slice(0, 30) || slug.replace(/-/g, " ");
+    // A long menu entry ("Contact Denman Chiropractic Acupuncture") is named for what it is.
+    const own = it.label.replace(/\s+/g, " ").trim();
+    const label = own && own.length <= 18 ? own : SHORT_LABEL[kind];
     const page = byPath.get(path);
     const title = page?.title.replace(/\s+/g, " ").trim().slice(0, 80);
     const description = page?.description.replace(/\s+/g, " ").trim().slice(0, 200);

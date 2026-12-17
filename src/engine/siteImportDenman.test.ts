@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { candidateImages, cleanReading, readPage, readingInput, type Gathered, type ModelReading } from "./siteImport";
+import { candidateImages, cleanReading, oldSitePages, readPage, readingInput, type Gathered, type ModelReading } from "./siteImport";
 import { websiteAnswers } from "./websiteAnswers";
 import { templateById } from "@/templates";
 
@@ -18,6 +18,9 @@ const pic = (file: string) => g.images.findIndex((im) => im.src.includes(file));
 const PEOPLE: [string, string][] = [["Dr. Cara Barkham", "dr-barkham.jpg"], ["Jacob Larmour", "jacob-larmour.jpg"], ["Dr. Yen Cam", "dr-yen-cam.jpg"]];
 
 describe("Denman Chiropractic's own pages", () => {
+  it("reads its menu (a list, with headings that only open a list) and names pages short", () => {
+    expect(oldSitePages(pages[0], pages).map((p) => [p.kind, p.label])).toEqual([["team", "Practitioners"], ["services", "Services"], ["contact", "Contact Us"]]);
+  });
   it("shows each portrait right beside its person's name", () => {
     const text = readingInput(g, 36_000);
     for (const [name, file] of PEOPLE) {
