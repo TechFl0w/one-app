@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { Globe, Loader2 } from "lucide-react";
 import { importRows, keptImport, type SiteImport } from "@/engine/siteImport";
 import { readCurrentWebsite, readPastedDetails } from "@/app/site-import-actions";
@@ -10,7 +10,7 @@ import { readCurrentWebsite, readPastedDetails } from "@/app/site-import-actions
  * server, and they tick what to keep before anything is used. Nothing is saved here; `onUse` gets
  * only what they kept. Failing to read it never blocks them: they carry on as before.
  */
-export function WebsiteImport({ onUse, used, compact = false, businessId, onState, start }: { onUse: (kept: SiteImport) => void; used?: SiteImport | null; compact?: boolean; businessId?: string; onState?: (s: { url: string; waiting: boolean }) => void; start?: string }) {
+export function WebsiteImport({ onUse, used, compact = false, businessId, onState, start }: { onUse: (kept: SiteImport) => void; used?: SiteImport | null; compact?: boolean; businessId?: string; onState?: (s: { url: string; waiting: boolean; reading?: boolean }) => void; start?: string }) {
   const [url, setUrlState] = useState(used?.url ?? start ?? "");
   const [found, setFoundState] = useState<SiteImport | null>(null);
   // The parent knows the address typed and whether a reading waits to be kept or skipped.
@@ -28,6 +28,9 @@ export function WebsiteImport({ onUse, used, compact = false, businessId, onStat
   const [basic, setBasic] = useState<string | null>(null);
   const [pasted, setPasted] = useState("");
   const [pending, run] = useTransition();
+  // The parent also knows while a reading is under way, so it doesn't carry on without it.
+  const tell = useEffectEvent((reading: boolean) => onState?.({ url, waiting: !!found, reading }));
+  useEffect(() => tell(pending), [pending]);
 
   const read = (text?: string) => {
     setError(null);

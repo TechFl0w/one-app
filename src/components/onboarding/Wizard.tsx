@@ -107,6 +107,8 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   const [imported, setImported] = useState<SiteImport | null>(null);
   // The website address typed (kept as the business's website even when nothing was kept from it), and whether a reading waits.
   const siteState = useRef<{ url: string; waiting: boolean }>({ url: "", waiting: false });
+  // A reading of their website under way: Continue waits for it (it fills in the team, services and hours).
+  const [siteReading, setSiteReading] = useState(false);
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -398,7 +400,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
             ))}
           </div>
           <div className="border-t border-line pt-4">
-            <WebsiteImport compact used={imported} onUse={keepWebsite} onState={(x) => { siteState.current = x; if (!x.waiting) setError(null); }} />
+            <WebsiteImport compact used={imported} onUse={keepWebsite} onState={(x) => { siteState.current = x; setSiteReading(!!x.reading); if (!x.waiting && !x.reading) setError(null); }} />
           </div>
           <div>
             <label className="label" htmlFor="biz-name">Business name</label>
@@ -466,7 +468,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
 
       <div className="mt-6 flex justify-end">
         {step < lastStep ? (
-          <button type="button" className="btn-primary" onClick={() => void next()} disabled={reading}>{reading ? "Reading what you wrote…" : "Continue"}</button>
+          <button type="button" className="btn-primary" onClick={() => void next()} disabled={reading || (step === 0 && siteReading)}>{reading ? "Reading what you wrote…" : step === 0 && siteReading ? "Reading your website…" : "Continue"}</button>
         ) : build ? (
           <button type="button" className="btn-primary" onClick={submit} disabled={pending}>
             <Sparkles className="h-4 w-4" /> {pending ? "Building…" : "Build it"}
