@@ -685,7 +685,7 @@ export interface ModelReading {
   /** What each page opens with (its heading, line and picture) and the words that introduce it. */
   pages?: { url: string; heading: string | null; line: string | null; picture: number | null; intro_heading: string | null; intro: string | null }[];
   /** The pages about one person or one treatment. */
-  details?: { url: string; name: string; role: string | null; heading: string | null; text: string | null; picture: number | null; prices: { name: string; detail: string | null; price: string }[]; hours: { day: string; time: string }[] }[];
+  details?: { url: string; name: string; role: string; heading: string; text: string; picture: number; prices: { name: string; detail: string; price: string }[]; hours: { day: string; time: string }[] }[];
   logo: number | null;
   photos: number[];
 }
@@ -760,11 +760,11 @@ export const READING_SCHEMA = {
         properties: {
           url: { type: "string", description: "The page's address, as in its '## Page' line." },
           name: { type: "string", description: "The person's name (e.g. 'Dr. Yen Cam') or the treatment's name (e.g. 'Acupuncture')." },
-          role: { type: ["string", "null"], description: "For a person: their role or profession (e.g. 'Naturopathic Doctor'), else null." },
-          heading: { type: ["string", "null"], description: "The page's main heading." },
-          text: { type: ["string", "null"], description: "The page's main words (the person's bio, what the treatment is and what to expect), copied exactly, paragraphs separated by a blank line, up to ~400 words. Not the menu, hours, fees, testimonials or footer." },
-          picture: { type: ["integer", "null"], description: "For a person: the number of their own portrait on this page. For a treatment: the page's main picture. Else null." },
-          prices: { type: "array", description: "The fees or prices this page lists (in a fee table or sidebar), each as written: name (e.g. 'Initial Visit Adult (ages 13-64)'), detail (e.g. '75 Minutes', else null) and price (e.g. '$225'). Empty if none.", items: { type: "object", additionalProperties: false, required: ["name", "detail", "price"], properties: { name: { type: "string" }, detail: { type: ["string", "null"] }, price: { type: "string" } } } },
+          role: { type: "string", description: "For a person: their role or profession (e.g. 'Naturopathic Doctor'), else \"\"." },
+          heading: { type: "string", description: "The page's main heading, else \"\"." },
+          text: { type: "string", description: "The page's main words (the person's bio, what the treatment is and what to expect), copied exactly, paragraphs separated by a blank line, up to ~400 words. Not the menu, hours, fees, testimonials or footer. \"\" if none." },
+          picture: { type: "integer", description: "For a person: the number of their own portrait on this page. For a treatment: the page's main picture. Else -1." },
+          prices: { type: "array", description: "The fees or prices this page lists (in a fee table or sidebar), each as written: name (e.g. 'Initial Visit Adult (ages 13-64)'), detail (e.g. '75 Minutes', else \"\") and price (e.g. '$225'). Empty if none.", items: { type: "object", additionalProperties: false, required: ["name", "detail", "price"], properties: { name: { type: "string" }, detail: { type: "string" }, price: { type: "string" } } } },
           hours: { type: "array", description: "The hours this page lists for this person (only days with times), each as written: day (e.g. 'Monday') and time (e.g. '2:00 pm - 7:00 pm'). Empty if none.", items: { type: "object", additionalProperties: false, required: ["day", "time"], properties: { day: { type: "string" }, time: { type: "string" } } } },
         },
       },

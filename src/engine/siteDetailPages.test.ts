@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { candidateImages, cleanImport, cleanReading, detailLinks, readPage, readingInput, type Gathered, type ModelReading } from "./siteImport";
+import { candidateImages, cleanImport, cleanReading, detailLinks, READING_SCHEMA, readPage, readingInput, type Gathered, type ModelReading } from "./siteImport";
 import { buildSite, startWords } from "./siteTemplates";
 import { withLayout } from "./siteOldPages";
 import { templateById } from "@/templates";
@@ -51,7 +51,7 @@ describe("a page for each practitioner and treatment", () => {
         prices: [
           { name: "Initial Visit Adult (ages 13-64)", detail: "75 Minutes", price: "$225" },
           // Not on the page: dropped.
-          { name: "Free massage", detail: null, price: "$5" },
+          { name: "Free massage", detail: "", price: "$5" },
         ],
         hours: [{ day: "Monday", time: "2:00 pm - 7:00 pm" }],
       },
@@ -118,5 +118,22 @@ describe("a page for each practitioner and treatment", () => {
     expect(one.pages ?? []).toHaveLength(0);
     const again = withLayout(bp, one, "pages", [{ kind: "team", label: "Practitioners", slug: "practitioners" }], { details, refs });
     expect(again.pages?.some((p) => p.slug === "dr-yen-cam-naturopathic-doctor")).toBe(true);
+  });
+});
+
+describe("the reading schema", () => {
+  // The API refuses a strict schema with more than 16 nullable (union-typed) fields, and then every
+  // website is read without the model: no team, no services. Keep the count at the limit or under.
+  it("stays within the structured-output limit on union types", () => {
+    let unions = 0;
+    const walk = (s: unknown) => {
+      if (!s || typeof s !== "object") return;
+      const o = s as { type?: unknown; anyOf?: unknown; properties?: Record<string, unknown>; items?: unknown };
+      if ((Array.isArray(o.type) && o.type.length > 1) || o.anyOf) unions++;
+      for (const v of Object.values(o.properties ?? {})) walk(v);
+      walk(o.items);
+    };
+    walk(READING_SCHEMA);
+    expect(unions).toBeLessThanOrEqual(16);
   });
 });
