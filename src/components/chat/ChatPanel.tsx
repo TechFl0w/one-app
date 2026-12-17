@@ -21,7 +21,7 @@ import { chatTitle } from "@/agent/transcript";
 import { imageTiles } from "@/lib/imageTiles";
 import { confirmDemoActions, sendDemoMessage } from "@/app/demo/chat-actions";
 import { openSiteSetup, setupEditedByAssistant } from "./siteSetupBridge";
-import { ASK_ASSISTANT, DOCK_ASSISTANT, type AskAssistant, type AssistantDock } from "./askAssistant";
+import { ASK_ASSISTANT, DOCK_ASSISTANT, askedMessage, type AskAssistant, type AssistantDock } from "./askAssistant";
 import { createPortal } from "react-dom";
 import { useDictation } from "./dictation";
 
@@ -348,6 +348,15 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     if (mode.kind !== "server") return;
     const url = new URL(window.location.href);
     const about = url.searchParams.get("build")?.trim();
+    // Or: what they asked for under "Other" when they signed up (?also=), built into the template's app.
+    const also = url.searchParams.get("also")?.trim();
+    if (!about && also) {
+      url.searchParams.delete("also");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      setOpen(true);
+      deliver(askedMessage(also), [], `Add what I asked for: ${also.slice(0, 300)}`);
+      return;
+    }
     if (!about) return;
     url.searchParams.delete("build");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AskedCard } from "@/components/onboarding/AskedCard";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, CreditCard, Globe, PartyPopper } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getBusinessContext } from "@/server/context";
@@ -64,6 +65,8 @@ export default async function WelcomePage({ params, searchParams }: { params: Pr
         <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.02em]">{steps.length === 3 ? "Three steps" : "Two steps"} and you’re open for business</h1>
         <p className="mt-1 text-sm text-muted">One at a time. You can skip any of them; they wait under “Finish setting up” in the menu.</p>
       </div>
+
+      {bp.business.asked && canManage && <AskedCard asked={bp.business.asked} />}
 
       <nav aria-label="Setup steps" className="mb-4 flex gap-2">
         {steps.map((s, i) => {

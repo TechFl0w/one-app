@@ -13,7 +13,8 @@ import { LayoutSketch } from "@/components/control/LayoutSketch";
  * for this business, in a frame), what it keeps track of, what it starts with. Without a `plan`
  * link (no preview yet) a page shows as a small sketch.
  */
-type Switch = { question: Question & { kind: "multi" }; label: string; value: string[]; onChange: (v: string[]) => void };
+/** `other`: what the owner typed under "Other" (null: Other is off); the assistant builds it after sign-up. */
+type Switch = { question: Question & { kind: "multi" }; label: string; value: string[]; onChange: (v: string[]) => void; other?: string | null; onOther?: (v: string | null) => void };
 
 export function BuildPreview({ built, plan, shaping = false, switches = [], hidden = [], onHiddenChange }: { built: Built; plan?: string; shaping?: boolean; switches?: Switch[]; hidden?: string[]; onHiddenChange?: (ids: string[]) => void }) {
   const bp = built.blueprint;
@@ -106,7 +107,29 @@ export function BuildPreview({ built, plan, shaping = false, switches = [], hidd
                 </label>
               );
             })}
+            {sw.onOther && (
+              <label className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm ${sw.other != null ? "border-accent bg-accent-tint text-accent" : "border-line text-muted hover:bg-ground"}`}>
+                <input type="checkbox" className="sr-only" checked={sw.other != null} onChange={() => sw.onOther!(sw.other != null ? null : "")} />
+                {sw.other != null && <Check className="h-3.5 w-3.5" />}
+                Other
+              </label>
+            )}
           </div>
+          {sw.onOther && sw.other != null && (
+            <div className="mt-2">
+              <input
+                type="text"
+                autoFocus
+                maxLength={300}
+                value={sw.other}
+                onChange={(e) => sw.onOther!(e.target.value)}
+                placeholder="What else should it handle? E.g. gift cards, a waiting list"
+                aria-label="What else should it handle?"
+                className="input w-full"
+              />
+              <p className="mt-1 text-[13px] text-muted">Your assistant adds this right after you sign up.</p>
+            </div>
+          )}
         </fieldset>
       ))}
 

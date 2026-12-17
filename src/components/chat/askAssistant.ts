@@ -40,3 +40,8 @@ export function dockAssistant(dock: AssistantDock | null): boolean {
   if (typeof window === "undefined") return false;
   return !window.dispatchEvent(new CustomEvent<AssistantDock | null>(DOCK_ASSISTANT, { detail: dock, cancelable: true }));
 }
+
+/** The assistant's task for what the owner asked for at sign-up beyond the template ("Other"). */
+export function askedMessage(asked: string): string {
+  return `When I signed up I also asked for this, which the setup didn't cover:\n\n"${asked.slice(0, 300)}"\n\nAdd it to my app with the standard building blocks (tables, fields, pages, views, automations) — no custom components unless something can't be done with blocks — fitting it into what's already there. Then clear it from my setup with updateBusiness clear ["asked"], and tell me briefly what you added.`;
+}

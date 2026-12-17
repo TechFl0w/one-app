@@ -114,7 +114,7 @@ export function siteOutline(bp: Blueprint, sections: SiteSection[], template: st
     parts,
     notes: [
       "Dashed boxes such as \"A line under the title\" or \"+ Add\" only show to the owner while editing; visitors never see them.",
-      "Facts under the opening come from the business itself: Based in (address), Open (booking or opening hours), Booking or Quotes (online booking, or a contact form for a business that quotes), Call (phone). Hide one with setSite, hero hideFacts [\"place\" | \"open\" | \"book\" | \"call\"]; fill a missing one with updateBusiness (address, phone) or the hours.",
+      "Facts under the opening come from the business itself: Based in (address), Open (booking or opening hours), Booking or Quotes (online booking, or a contact form for a business that quotes), Call (phone). Hide one with setSite, hero hideFacts [\"place\" | \"open\" | \"book\" | \"call\"] (\"place\" also hides the town shown at the top of the opening); fill a missing one with updateBusiness (address, phone) or the hours.",
     ],
   };
 }

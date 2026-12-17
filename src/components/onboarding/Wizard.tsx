@@ -449,6 +449,13 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
                 label: resolve(sq.label, effective),
                 value: Array.isArray(effective[sq.id]) ? (effective[sq.id] as string[]) : sq.default,
                 onChange: (v: string[]) => setAnswers((a) => ({ ...a, [sq.id]: v })),
+                other: typeof effective[`${sq.id}:other`] === "string" ? (effective[`${sq.id}:other`] as string) : null,
+                onOther: (v: string | null) =>
+                  setAnswers((a) => {
+                    const rest = { ...a };
+                    delete rest[`${sq.id}:other`];
+                    return v === null ? rest : { ...rest, [`${sq.id}:other`]: v };
+                  }),
               }))}
             />
           )}

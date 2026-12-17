@@ -43,6 +43,13 @@ const HEADING: Record<string, [number, string]> = {
 /** The little label over a section's title, by what the section is. */
 const EYEBROW: Record<string, string> = { sec_offer: "Services", sec_reasons: "How we help", sec_points: "Why us", sec_steps: "The process", sec_area: "Service area", sec_faq: "FAQ" };
 
+/** The about section's columns (words, picture; flipped when the picture comes first) by the picture's size. */
+function aboutCols(size: "small" | "medium" | "large" | undefined, pictureFirst: boolean): string {
+  if (size === "small") return pictureFirst ? "md:grid-cols-[2fr_3fr]" : "md:grid-cols-[3fr_2fr]";
+  if (size === "large") return pictureFirst ? "md:grid-cols-[3fr_2fr]" : "md:grid-cols-[2fr_3fr]";
+  return "md:grid-cols-2";
+}
+
 /**
  * A business's public website: its sections top to bottom, in its theme and template. Services,
  * team and hours come from the app's own data; booking links to the booking page; the contact
@@ -235,15 +242,28 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
   /** A wide (horizontal) logo has the name in it: shown whole, in place of the name. */
   const wide = !!logoSrc && b.logoShape === "wide";
   const corner = (b.logoShape ?? (L.team === "round" ? "round" : "square")) === "round" ? "rounded-full" : "rounded-[calc(var(--card-radius)*0.6)]";
-  // A logo is shown whole (never cut to fit the square), on a plain ground with a thin border.
+  const look = bp.site?.style?.logo ?? {};
+  const tint = look.color === "brand" ? "bg-accent" : look.color === "dark" ? "bg-ink" : look.color === "light" ? "bg-white" : null;
+  const framed = look.frame !== false;
+  /** The logo picture: as uploaded, or in one colour (the picture's shape cut out of a coloured ground). */
+  const logoPic = (cls: string, alt: string) =>
+    tint ? (
+      <span role="img" aria-label={alt || undefined} className="relative inline-flex max-h-full max-w-full">
+        {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL; sizes the tinted shape */}
+        <img src={logoSrc} alt="" aria-hidden className={`invisible ${cls}`} />
+        <span aria-hidden className={`absolute inset-0 ${tint}`} style={{ maskImage: `url("${logoSrc}")`, WebkitMaskImage: `url("${logoSrc}")`, maskSize: "contain", WebkitMaskSize: "contain", maskRepeat: "no-repeat", WebkitMaskRepeat: "no-repeat", maskPosition: "center", WebkitMaskPosition: "center" }} />
+      </span>
+    ) : (
+      // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+      <img src={logoSrc} alt={alt} className={cls} />
+    );
+  /** Logo sizes by the style's size: [top bar mark, footer mark, top bar wide logo, footer wide logo]. */
+  const LOGO_SIZE = { small: ["h-8 w-8", "h-9 w-9", "h-8", "h-10"], medium: ["h-9 w-9", "h-10 w-10", "h-10", "h-12"], large: ["h-12 w-12", "h-14 w-14", "h-14", "h-16"] } as const;
+  const logoSize = LOGO_SIZE[look.size ?? "medium"];
+  // A logo is shown whole (never cut to fit the square), on a plain ground with a thin border (unless the style takes the frame off).
   const logo = (cls: string) => (
-    <span className={`flex shrink-0 items-center justify-center overflow-hidden font-semibold ${logoSrc ? "border border-line bg-card" : "bg-accent text-on-accent"} ${corner} ${cls}`}>
-      {logoSrc ? (
-        // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-        <img src={logoSrc} alt="" className={`h-full w-full object-contain ${b.logoShape === "round" ? "p-[12%]" : ""}`} />
-      ) : (
-        initials(b.name)
-      )}
+    <span className={`flex shrink-0 items-center justify-center overflow-hidden font-semibold ${logoSrc ? (framed ? "border border-line bg-card" : "") : "bg-accent text-on-accent"} ${corner} ${cls}`}>
+      {logoSrc ? logoPic(`h-full w-full object-contain ${b.logoShape === "round" && framed ? "p-[12%]" : ""}`, "") : initials(b.name)}
     </span>
   );
   /** A service's lowest price ("from" when its options differ). */
@@ -439,19 +459,33 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
         const photo = (cls: string) => <img src={pic} alt="" className={cls} />;
         const dots = { backgroundImage: "radial-gradient(color-mix(in srgb, var(--on-accent) 16%, transparent) 1px, transparent 1.5px)", backgroundSize: "18px 18px" };
         const main = s.cta;
-        const chip = (onDark: boolean) =>
-          city ? (
-            <span className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[13px] font-medium ${onDark ? "border border-white/20 bg-white/10 text-white backdrop-blur-md" : "border border-line bg-card text-ink"}`}>
-              <span className="h-1.5 w-1.5 rounded-full bg-accent" /> {city}
+        // The town at the top of the opening is the "Based in" fact too: hiding that hides it here.
+        const place = (s.hideFacts ?? []).includes("place") ? undefined : city;
+        /** While editing, the town has a button that takes it off (with the "Based in" fact). */
+        const offPlace = (node: React.ReactNode) =>
+          edit && node ? (
+            <span className="group/place relative inline-flex">
+              {node}
+              <button type="button" data-comment-ui onClick={() => edit(s.id, "fact.place", "hide")} aria-label="Take the town off the website" title="Take this off the website" className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[#141414]/80 text-white opacity-0 shadow-sm transition-opacity hover:opacity-100 focus-visible:opacity-100 group-hover/place:opacity-100 [@media(hover:none)]:opacity-100">
+                <X className="h-3 w-3" />
+              </button>
             </span>
-          ) : null;
+          ) : (
+            node
+          );
+        const chip = (onDark: boolean) =>
+          offPlace(place ? (
+            <span className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-[13px] font-medium ${onDark ? "border border-white/20 bg-white/10 text-white backdrop-blur-md" : "border border-line bg-card text-ink"}`}>
+              <span className="h-1.5 w-1.5 rounded-full bg-accent" /> {place}
+            </span>
+          ) : null);
 
         if (L.hero === "split")
           return (
             <header key={s.id} className="relative overflow-hidden">
               <div className={`${wrap} grid items-center gap-12 py-14 md:grid-cols-[1.08fr_1fr] md:py-20 lg:gap-20`}>
                 <div className="sv-rise">
-                  {city && <p className="mb-6 text-[13px] font-semibold uppercase tracking-[0.2em] text-muted">{city}</p>}
+                  {place && <div className="mb-6">{offPlace(<p className="text-[13px] font-semibold uppercase tracking-[0.2em] text-muted">{place}</p>)}</div>}
                   <h1 className="sv-h text-[44px] leading-[0.98] sm:text-[64px] lg:text-[78px]">{title}</h1>
                   {sub && <p className="mt-6 max-w-lg text-lg leading-relaxed text-muted sm:text-xl">{sub}</p>}
                   <div className="mt-9 flex flex-wrap gap-3">{cta(main, "solid", { id: s.id, label: s.button })}{second(false, main)}</div>
@@ -485,11 +519,12 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
                 {pic && photo("absolute inset-0 -z-10 h-full w-full object-cover")}
                 {pic && <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_center,rgb(0_0_0/0.38),rgb(0_0_0/0.68))]" />}
                 <div className="sv-rise mx-auto flex min-h-[580px] max-w-4xl flex-col items-center justify-center px-5 py-28 text-center md:min-h-[min(80vh,760px)]">
-                  {city && (
-                    <span className={`flex items-center gap-3 text-[13px] font-medium uppercase tracking-[0.24em] ${pic ? "text-white/85" : "text-muted"}`}>
-                      <span className={`h-px w-8 ${pic ? "bg-white/60" : "bg-accent"}`} />{city}<span className={`h-px w-8 ${pic ? "bg-white/60" : "bg-accent"}`} />
-                    </span>
-                  )}
+                  {place &&
+                    offPlace(
+                      <span className={`flex items-center gap-3 text-[13px] font-medium uppercase tracking-[0.24em] ${pic ? "text-white/85" : "text-muted"}`}>
+                        <span className={`h-px w-8 ${pic ? "bg-white/60" : "bg-accent"}`} />{place}<span className={`h-px w-8 ${pic ? "bg-white/60" : "bg-accent"}`} />
+                      </span>,
+                    )}
                   <h1 className="sv-h mt-6 text-[44px] leading-[1.04] sm:text-[64px] lg:text-[76px]">{title}</h1>
                   {sub && <p className={`mt-6 max-w-xl text-lg leading-relaxed sm:text-xl ${pic ? "text-white/85" : "text-muted"}`}>{sub}</p>}
                   <div className="mt-10 flex flex-wrap justify-center gap-3">{cta(main, "solid", { id: s.id, label: s.button })}{second(!!pic, main)}</div>
@@ -503,7 +538,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
           return (
             <header key={s.id} className={`${wrap} pt-14 sm:pt-20`}>
               <div className="sv-rise">
-                <p className="flex items-center gap-3 text-[13px] font-medium uppercase tracking-[0.22em] text-muted"><span className="h-px w-10 bg-ink/40" />{city ?? b.name}</p>
+                <p className="flex items-center gap-3 text-[13px] font-medium uppercase tracking-[0.22em] text-muted"><span className="h-px w-10 bg-ink/40" />{place ?? b.name}</p>
                 <h1 className="sv-h mt-7 max-w-[16ch] text-[48px] leading-[0.98] sm:text-[80px] lg:text-[100px]">{title}</h1>
                 <div className="mt-10 grid items-end gap-8 md:grid-cols-[minmax(0,1fr)_auto]">
                   {sub ? <p className="max-w-xl text-lg leading-relaxed text-muted sm:text-xl">{sub}</p> : <span />}
@@ -755,7 +790,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
           title: titleOf(s, "About us"),
           head: "none",
           children: (
-            <div className="grid items-center gap-12 md:grid-cols-2 lg:gap-20">
+            <div className={`grid items-center gap-12 lg:gap-20 ${aboutCols(s.imageSize, !!L.alternate)}`}>
               <div className={L.alternate ? "md:order-2" : ""}>
                 <Head eyebrow={ey("About")} title={titleOf(s, "About us")} heading={L.heading === "center" || L.heading === "split" ? "left" : L.heading} />
                 <div className="mt-6">{text}</div>
@@ -764,7 +799,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
               <div className="relative">
                 {L.cards === "raised" && <div aria-hidden className={`absolute -bottom-5 h-full w-full rounded-card bg-accent-tint ${L.alternate ? "-left-5" : "-right-5"}`} />}
                 {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
-                <img src={pic} alt={photoAlt(s.image?.name, `${s.title ?? "About"} ${b.name}`)} className="relative aspect-[4/5] w-full rounded-card object-cover sm:aspect-[5/4]" />
+                <img src={pic} alt={photoAlt(s.image?.name, `${s.title ?? "About"} ${b.name}`)} className={`relative w-full rounded-card object-cover ${s.imageSize === "small" ? "mx-auto aspect-square max-w-sm" : "aspect-[4/5] sm:aspect-[5/4]"}`} />
               </div>
             </div>
           ),
@@ -1250,12 +1285,11 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
         const brand = (onDark: boolean, cls = "") =>
           wide ? (
             <span className={`flex min-w-0 items-center ${cls}`}>
-              {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
-              {homeHref ? <a href={homeHref} className="min-w-0"><img src={logoSrc} alt={b.name} className="h-10 w-auto max-w-[200px] object-contain sm:max-w-[240px]" /></a> : <img src={logoSrc} alt={b.name} className="h-10 w-auto max-w-[200px] object-contain sm:max-w-[240px]" />}
+              {homeHref ? <a href={homeHref} className="flex min-w-0">{logoPic(`${logoSize[2]} w-auto max-w-[200px] object-contain sm:max-w-[240px]`, b.name)}</a> : logoPic(`${logoSize[2]} w-auto max-w-[200px] object-contain sm:max-w-[240px]`, b.name)}
             </span>
           ) : (
             <span className={`flex min-w-0 items-center gap-3 ${cls}`}>
-              {(b.logo || L.hero !== "type") && logo("h-9 w-9 text-[13px]")}
+              {(b.logo || L.hero !== "type") && logo(`${logoSize[0]} text-[13px]`)}
               {name(`sv-hf text-[17px] font-semibold tracking-[-0.01em] ${onDark ? "text-white" : ""}`)}
             </span>
           );
@@ -1368,11 +1402,10 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
                 <div className="grid gap-12 py-16 sm:py-20 md:grid-cols-[1.5fr_repeat(3,minmax(0,1fr))]">
                   <div>
                     {wide ? (
-                      // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-                      <img src={logoSrc} alt={b.name} className="h-12 w-auto max-w-[260px] object-contain" />
+                      logoPic(`${logoSize[3]} w-auto max-w-[260px] object-contain`, b.name)
                     ) : (
                       <span className="flex items-center gap-3">
-                        {logo("h-10 w-10 text-[13px]")}
+                        {logo(`${logoSize[1]} text-[13px]`)}
                         <span className="sv-h text-[22px]">{b.name}</span>
                       </span>
                     )}

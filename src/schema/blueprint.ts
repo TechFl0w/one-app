@@ -427,6 +427,11 @@ export const BusinessInfo = z.strictObject({
    * without asking — only deleting tables or fields still waits for the owner.
    */
   setupUntil: z.iso.datetime().optional(),
+  /**
+   * What the owner asked for at sign-up that the template's options didn't cover ("What should it
+   * handle?" › Other), still to build. The assistant builds it, then clears it.
+   */
+  asked: z.string().max(300).optional(),
   /** Shown on the booking page and website: where to find the business and how to reach it. */
   address: z.string().max(300).optional(),
   phone: z.string().max(40).optional(),
@@ -871,7 +876,15 @@ export const SiteSection = z.discriminatedUnion("type", [
   }),
   z.strictObject({ ...sectionBase, type: z.literal("team"), intro: z.string().max(500).optional() }),
   /** `page`: a page with the whole story; elsewhere the section shows its first paragraph and links there. */
-  z.strictObject({ ...sectionBase, type: z.literal("about"), text: z.string().max(3000), image: SiteImage.optional(), page: SitePageId.optional() }),
+  z.strictObject({
+    ...sectionBase,
+    type: z.literal("about"),
+    text: z.string().max(3000),
+    image: SiteImage.optional(),
+    /** How big the picture shows beside the words: small, medium (unset: half the width) or large. */
+    imageSize: z.enum(["small", "medium", "large"]).optional(),
+    page: SitePageId.optional(),
+  }),
   z.strictObject({ ...sectionBase, type: z.literal("gallery"), images: z.array(SiteImage).max(24), page: SitePageId.optional() }),
   z.strictObject({ ...sectionBase, type: z.literal("reviews"), quotes: z.array(z.strictObject({ text: z.string().max(600), name: z.string().max(80) })).max(12), link: z.boolean().optional(), page: SitePageId.optional() }),
   z.strictObject({ ...sectionBase, type: z.literal("banner"), text: z.string().max(300), tone: z.enum(["accent", "amber", "neutral"]).optional() }),
@@ -1002,6 +1015,17 @@ export const SiteStyle = z.strictObject({
   /** Corner radius of cards and pictures, in px. */
   radius: z.int().min(0).max(32).optional(),
   buttons: z.enum(["square", "rounded", "pill"]).optional(),
+  /**
+   * How the logo looks on the website: its colour (original, or one colour: the brand colour, dark or
+   * light, for a logo on a see-through ground), whether a square/round logo sits in a framed tile, and its size.
+   */
+  logo: z
+    .strictObject({
+      color: z.enum(["original", "brand", "dark", "light"]).optional(),
+      frame: z.boolean().optional(),
+      size: z.enum(["small", "medium", "large"]).optional(),
+    })
+    .optional(),
 });
 export type SiteStyle = z.infer<typeof SiteStyle>;
 

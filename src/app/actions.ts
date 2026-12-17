@@ -46,7 +46,9 @@ export async function buildBusiness(input: { templateId: string; name: string; t
     // Their website's address, typed in onboarding, is kept even when they kept nothing from it.
     const { siteUrl } = await import("@/engine/siteImport");
     const site = siteUrl(String((input.imported as { url?: unknown } | undefined)?.url ?? input.website ?? ""));
-    const blueprint = { ...learned, business: { ...learned.business, ...(site ? { website: site.replace(/\/$/, "").slice(0, 200) } : {}), setupUntil: new Date(Date.now() + 48 * 3_600_000).toISOString() } };
+    // "Other" on a tick-box question: what they typed is for the assistant to build (see ChatPanel's ?also=).
+    const asked = otherAnswers(input.answers ?? {});
+    const blueprint = { ...learned, business: { ...learned.business, ...(site ? { website: site.replace(/\/$/, "").slice(0, 200) } : {}), ...(asked ? { asked } : {}), setupUntil: new Date(Date.now() + 48 * 3_600_000).toISOString() } };
     const { seed } = built;
     id = await createBusiness(supabase, { name, blueprint });
     // Seeds may link to earlier seeds ("@ref:<name>"): a sample car belongs to a sample customer.
@@ -67,6 +69,7 @@ export async function buildBusiness(input: { templateId: string; name: string; t
     next =
       template.id === "blank" ? `/b/${id}/p/${first.id}?build=${encodeURIComponent(about)}`
       : takesMoney ? `/b/${id}/welcome`
+      : asked ? `/b/${id}/p/${first.id}?also=${encodeURIComponent(asked)}`
       : `/b/${id}`;
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Something went wrong" };
@@ -86,4 +89,12 @@ async function websiteFromImport(supabase: Awaited<ReturnType<typeof createClien
   const kind = likelyKind(bp);
   const template = recommendedTemplate(kind);
   await startFromWebsite(supabase, businessId, imported, (input) => buildWebsite(businessId, { template, kind, design: templateFor(template).design, parts: DEFAULT_PARTS[kind], ...input }));
+}
+
+/** What the owner typed under "Other" on tick-box questions (answers "<question>:other"), joined. */
+function otherAnswers(a: Answers): string | undefined {
+  const said = Object.entries(a)
+    .filter(([k, v]) => k.endsWith(":other") && typeof v === "string" && v.trim())
+    .map(([, v]) => String(v).trim().replace(/\s+/g, " "));
+  return said.length ? said.join("; ").slice(0, 300) : undefined;
 }
