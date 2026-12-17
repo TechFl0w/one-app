@@ -888,16 +888,20 @@ export const SiteSection = z.discriminatedUnion("type", [
       .array(
         z.strictObject({
           title: z.string().max(80),
-          text: z.string().max(300),
+          text: z.string().max(600),
           page: SitePageId.optional(),
           /** An icon of the owner's choice from the icon library (default: one picked from the words). */
           icon: IconName.optional(),
           /** A photo on top of the card instead of an icon. */
           image: SiteImage.optional(),
+          /** Short points under the words (what's included), shown as a numbered list in rows. */
+          points: z.array(z.string().max(160)).max(8).optional(),
         }),
       )
       .max(12),
     numbered: z.boolean().optional(),
+    /** `rows`: one item per row, its photo and words side by side, alternating (a services page). Default: cards. */
+    layout: z.enum(["cards", "rows"]).optional(),
     /** Questions and answers (title is the question, text the answer). */
     questions: z.boolean().optional(),
     /** A page with all of it: on other pages the section shows a few and links there ("See all"). */

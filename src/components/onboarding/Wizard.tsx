@@ -22,6 +22,7 @@ import { encodePlan } from "@/engine/planCode";
 import { SignUpToBuild } from "@/components/auth/SignUpToBuild";
 import { WebsiteImport } from "@/components/site/WebsiteImport";
 import { importDescription, type SiteImport } from "@/engine/siteImport";
+import { websiteAnswers } from "@/engine/websiteAnswers";
 
 /** The interview's answers, kept in this browser while the owner signs up (so nothing is asked twice). */
 const DRAFT_KEY = "one-onboarding-draft";
@@ -84,7 +85,7 @@ const clearDraft = () => {
 };
 const shapeKey = (templateId: string, words: string) => `${templateId}\n${words.trim()}`;
 
-type BuildAction = (input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: Tailoring; imported?: SiteImport }) => Promise<{ error?: string }>;
+type BuildAction = (input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: Tailoring; imported?: SiteImport; website?: string }) => Promise<{ error?: string }>;
 
 /**
  * Onboarding interview: kind of business + name → 3 short questions → "Here's what I'll build"
@@ -104,6 +105,8 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   // What the owner kept from their current website: it fills the name, the description and, once
   // built, the website and the shop's details.
   const [imported, setImported] = useState<SiteImport | null>(null);
+  // The website address typed (kept as the business's website even when nothing was kept from it), and whether a reading waits.
+  const siteState = useRef<{ url: string; waiting: boolean }>({ url: "", waiting: false });
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -120,7 +123,9 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   const shapedNow = template && shaped && shaped.for === shapeKey(template.id, about) ? shaped : null;
   // Starting items and switches the assistant suggested fill in what the owner hasn't answered;
   // the questions are still asked, already filled in.
-  const effective = useMemo<Answers>(() => ({ ...(shapedNow?.suggested ?? {}), ...answers }), [shapedNow, answers]);
+  // What their current website says (opening hours, the people, the services) answers those questions first.
+  const fromSite = useMemo<Answers>(() => (template && imported ? websiteAnswers(template.questions ?? [], imported) : {}), [template, imported]);
+  const effective = useMemo<Answers>(() => ({ ...(shapedNow?.suggested ?? {}), ...fromSite, ...answers }), [shapedNow, fromSite, answers]);
   // At most three follow-up questions; anything after that starts from its default (changeable later).
   // Tick-boxes (extras like reminders) aren't a step of their own: they're switches on the preview,
   // next to what they change.
@@ -170,6 +175,10 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   const knownNow = useRef<string[]>([]);
   const next = async () => {
     setError(null);
+    if (step === 0 && siteState.current.waiting) {
+      setError("Keep what I found on your website first: tick “This is my own business’s website” and press “Use what’s ticked”, or press Skip.");
+      return;
+    }
     if (step === 0) {
       answersNow.current = answers;
       knownNow.current = known;
@@ -187,7 +196,9 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
           // What the words plainly say (their list of projects, "hair salon") stays, and the
           // model's reading adds to it: an answer it leaves out never undoes one we already had.
           const kw = guessTemplate(words);
-          const merged = { ...(kw?.templateId === pick.templateId ? kw.answers : {}), ...pick.answers };
+          const merged: Answers = { ...(kw?.templateId === pick.templateId ? kw.answers : {}), ...pick.answers };
+          // What their website says (hours, people, services) is asked for again, filled in from the site, to confirm.
+          if (imported) for (const k of Object.keys(websiteAnswers(templateById(pick.templateId)?.questions ?? [], imported))) delete merged[k];
           setTemplateId(pick.templateId);
           setAnswers(merged);
           setKnown(Object.keys(merged));
@@ -220,7 +231,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
       // again, so nothing is lost.
       leaving.current = true;
       clearDraft();
-      const r = await build({ templateId: d.templateId, name: d.name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers: d.answers, about: d.about, hidePages: d.hidePages, tailoring: d.tailoring, ...(d.imported ? { imported: d.imported } : {}) });
+      const r = await build({ templateId: d.templateId, name: d.name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers: d.answers, about: d.about, hidePages: d.hidePages, tailoring: d.tailoring, ...(d.imported ? { imported: d.imported } : siteState.current.url.trim() ? { website: siteState.current.url.trim() } : {}) });
       if (r?.error) {
         leaving.current = false;
         setSaveAgain((n) => n + 1);
@@ -387,7 +398,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
             ))}
           </div>
           <div className="border-t border-line pt-4">
-            <WebsiteImport compact used={imported} onUse={keepWebsite} />
+            <WebsiteImport compact used={imported} onUse={keepWebsite} onState={(x) => { siteState.current = x; if (!x.waiting) setError(null); }} />
           </div>
           <div>
             <label className="label" htmlFor="biz-name">Business name</label>
@@ -415,7 +426,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
         </div>
       )}
 
-      {q && <QuestionStep key={q.id} question={q} answers={effective} value={effective[q.id] ?? initialValue(q, effective)} onChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))} />}
+      {q && <QuestionStep key={q.id} question={q} answers={effective} value={effective[q.id] ?? initialValue(q, effective)} fromSite={q.id in fromSite && !(q.id in answers) && imported ? hostOf(imported.url) : undefined} onChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))} />}
 
       {step === lastStep && template && (
         <div className="space-y-5">
@@ -464,7 +475,15 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   );
 }
 
-function QuestionStep({ question: q, answers, value, onChange }: { question: Question; answers: Answers; value: string | string[]; onChange: (v: string | string[]) => void }) {
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "your website";
+  }
+};
+
+function QuestionStep({ question: q, answers, value, onChange, fromSite }: { question: Question; answers: Answers; value: string | string[]; onChange: (v: string | string[]) => void; fromSite?: string }) {
   const [entry, setEntry] = useState("");
   const add = () => {
     const v = entry.trim();
@@ -474,6 +493,11 @@ function QuestionStep({ question: q, answers, value, onChange }: { question: Que
   return (
     <fieldset className="space-y-4">
       <legend className="text-lg font-semibold tracking-[-0.015em]">{resolve(q.label, answers)}</legend>
+      {fromSite && (
+        <p className="inline-flex items-center gap-1.5 rounded-md bg-accent-tint px-2.5 py-1 text-xs font-medium text-accent">
+          <Check className="h-3.5 w-3.5" /> From your website ({fromSite}). Check it and change anything that’s off.
+        </p>
+      )}
       {(q.kind === "list" || q.kind === "hours") && q.hint && <p className="text-sm text-muted">{q.hint}</p>}
       {q.kind === "hours" && typeof value === "string" && <HoursEditor value={value} onChange={onChange} />}
       {q.kind === "choice" && (

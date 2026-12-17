@@ -46,11 +46,15 @@ export async function setWebsiteLayout(businessId: string, layout: string) {
   if (!bp.site || bp.site.enabled) return;
   const { withLayout } = await import("@/engine/siteOldPages");
   const { draftBlueprint } = await import("@/engine/siteDraft");
-  let old: import("@/engine/siteImport").OldPage[] = [];
+  let old: import("@/engine/siteOldPages").PlannedPage[] = [];
+  let services: import("@/engine/siteOldPages").ServiceRow[] = [];
   if (layout === "pages") {
     const { loadImport, saveImport } = await import("@/server/websiteImport");
     const saved = await loadImport(supabase, businessId).catch(() => null);
-    old = saved?.imported.pages ?? [];
+    const images = saved?.images ?? {};
+    const file = (u: string | undefined) => (u ? images[u] : undefined);
+    old = (saved?.imported.pages ?? []).map((p) => (file(p.image) ? { ...p, photo: file(p.image) } : p));
+    if (saved) services = (await import("@/engine/siteImport")).importSections(saved.imported, file).services ?? [];
     // A reading kept from before pages were read: the menu, read again once.
     if (saved && !old.length) {
       const { readSiteMenu } = await import("@/server/siteImport");
@@ -62,7 +66,7 @@ export async function setWebsiteLayout(businessId: string, layout: string) {
   const now = draftBlueprint(bp);
   const { draft: _d, ...plain } = now.site!;
   void _d;
-  const next = withLayout(now, plain, layout, old);
+  const next = withLayout(now, plain, layout, old, { services });
   const ops = bp.site.draft
     ? [{ op: "setSiteDraft" as const, draft: { ...bp.site.draft, site: next, rev: bp.site.draft.rev + 1 } }]
     : [{ op: "setSite" as const, site: { ...next, enabled: false } }];

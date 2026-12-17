@@ -869,6 +869,45 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
               </div>
             ),
           });
+        // A services page: one per row, the photo and the words side by side, alternating, with the points numbered.
+        if (s.layout === "rows" && !previewOf(s))
+          return frame(s, {
+            eyebrow,
+            title: titleOf(s, "Our services"),
+            intro: introOf(s),
+            children: (
+              <div className="space-y-16 md:space-y-24">
+                {items.map((x, i) => {
+                  const url = img(x.image);
+                  return itemBox(s, x.n, items.length, "card", (
+                    <div key={i} className={`grid items-center gap-8 md:gap-14 ${url ? "md:grid-cols-2" : ""}`}>
+                      {url && (
+                        // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+                        <img src={url} alt={photoAlt(x.image?.name, x.title)} className={`aspect-[4/3] w-full rounded-card object-cover ${i % 2 ? "md:order-2" : ""}`} />
+                      )}
+                      <div className="min-w-0">
+                        <p className="sv-h text-[26px] leading-tight tracking-[-0.02em] sm:text-[32px]">{t(i, x, "A service")}</p>
+                        <div className="mt-4 text-[16px] leading-relaxed text-muted">{d(i, x, "What it is and who it's for")}</div>
+                        {!!x.points?.length && (
+                          <ol className="mt-6 space-y-3">
+                            {x.points.map((p, k) => (
+                              <li key={k} className="flex gap-3 text-[15px] leading-snug">
+                                <span className="num flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-tint text-[12px] font-semibold text-accent">{k + 1}</span>
+                                <span className="pt-0.5">{p}</span>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                        {more(x, "mt-6")}
+                        {linkPick({ section: s.id, item: x.n }, x.page)}
+                      </div>
+                    </div>
+                  ), { media: true, link: { section: s.id, item: x.n, current: x.page } });
+                })}
+                {addItem(s, s.items.length, "Add a service")}
+              </div>
+            ),
+          });
         if (s.numbered)
           return frame(s, {
             eyebrow,

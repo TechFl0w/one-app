@@ -8,7 +8,7 @@ import type { Blueprint } from "@/schema/blueprint";
 import { askAssistant } from "@/components/chat/askAssistant";
 import { logoShapeFor } from "@/engine/imageSize";
 import { DEFAULT_PARTS, SITE_PARTS, startLists, type SiteExtra, type SiteKind, type SiteLists, type SitePart } from "@/engine/siteStart";
-import { importDetails, importSections, type SiteImport } from "@/engine/siteImport";
+import { importDetails, importPictures, importSections, type SiteImport } from "@/engine/siteImport";
 import { STANDARD_PAGES, layoutOf, type SiteLayout } from "@/engine/siteOldPages";
 import type { SiteSetupState } from "@/engine/siteSetupState";
 import { onSetupEditedByAssistant, registerSiteSetup } from "@/components/chat/siteSetupBridge";
@@ -87,7 +87,9 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const kind: SiteKind = likely;
   // What the owner kept from their current website: its services, people, questions and hours.
   const [imported, setImported] = useState<SiteImport | null>(null);
-  const extra = useMemo<SiteExtra | undefined>(() => (imported ? { ...importSections(imported), ...(imported.hours ? { hours: imported.hours } : {}) } : undefined), [imported]);
+  // Copies of their site's pictures in the website folder, by their address on the old site.
+  const [images, setImages] = useState<Record<string, { path: string; name: string }>>({});
+  const extra = useMemo<SiteExtra | undefined>(() => (imported ? { ...importSections(imported, (u) => (u ? images[u] : undefined)), ...(imported.hours && !bp.scheduling ? { hours: imported.hours } : {}) } : undefined), [imported, images, bp.scheduling]);
   const parts = useMemo(() => (extra ? partsWith(bp, extra) : baseParts), [bp, extra, baseParts]);
   const startParts = (k: SiteKind): SitePart[] => DEFAULT_PARTS[k].filter((p) => parts[p]);
   // The stock photos that fit the business, shown until the owner adds their own.
@@ -127,7 +129,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const [layout, setLayout] = useState<SiteLayout>(existing ? layoutOf(bp.site?.draft?.site ?? bp.site) : saved ? "pages" : "one");
   const oldPages = imported?.pages ?? [];
   const keptPages = layout === "one" ? [] : oldPages.length ? oldPages.filter((p) => !ownPages || ownPages.includes(p.kind)) : STANDARD_PAGES;
-  const choice: SiteSetupChoice = { template, design, kind, parts: picked, ...(offParts.length ? { hidden: offParts } : {}), words, lists: liveServices ? { faq: lists.faq, work: lists.work } : lists, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra ? { extra } : {}), ...(keptPages.length ? { pages: keptPages } : {}) };
+  const choice: SiteSetupChoice = { template, design, kind, parts: picked, ...(offParts.length ? { hidden: offParts } : {}), words, lists: liveServices ? { faq: lists.faq, work: lists.work } : lists, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra ? { extra } : {}), ...(keptPages.length ? { pages: keptPages.map((p) => ("image" in p && p.image && images[p.image] ? { ...p, photo: images[p.image] } : p)) } : {}) };
   // The assistant sees this setup while it's open, and can change it (it shows here at once).
   const latest = useRef<SiteSetupState | null>(null);
   useEffect(() => {
@@ -195,15 +197,16 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   };
 
   /** Uses what the owner kept from their current website: words, details and lists (photos below). */
-  const takeImport = (kept: SiteImport) => {
+  const takeImport = (kept: SiteImport, files: Record<string, { path: string; name: string }> = {}) => {
     setImported(kept);
+    setImages(files);
     setWords((w) => ({ headline: kept.name || w.headline, line: kept.tagline || w.line, about: kept.about || w.about }));
-    // Their questions and service cards become the lists they edit here.
-    const sec = importSections(kept);
+    // Their questions and service cards (with each service's own photo and points) become the lists they edit here.
+    const sec = importSections(kept, (u) => (u ? files[u] : undefined));
     setLists((l) => ({
       ...l,
       ...(sec.faq?.length ? { faq: sec.faq.slice(0, MAX_ITEMS).map((i) => ({ title: i.title, text: i.text })) } : {}),
-      ...(sec.services?.length && !liveServices ? { services: sec.services.slice(0, MAX_ITEMS).map((i) => ({ title: i.title, text: i.text })) } : {}),
+      ...(sec.services?.length && !liveServices ? { services: sec.services.slice(0, MAX_ITEMS).map((i) => ({ ...i })) } : {}),
     }));
     if (kept.address) setAddress(kept.address);
     if (kept.phone) setPhone(kept.phone);
@@ -215,16 +218,21 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const applyImport = async (kept: SiteImport) => {
     setMsg(null);
     takeImport(kept);
-    const urls = [...(kept.logo ? [kept.logo] : []), ...(kept.photos ?? [])];
+    const urls = importPictures(kept);
     if (!urls.length || !copyPhotos) return;
     setBusy("import");
     try {
       const got = await copyPhotos(urls);
       if ("error" in got) throw new Error(got.error);
-      const rest = [...got];
-      const logoCopy = kept.logo ? rest.shift() : null;
-      const pics = rest.filter((x): x is { path: string; name: string; url: string } => !!x);
-      setLocal((m) => ({ ...m, ...Object.fromEntries([logoCopy, ...pics].filter((x): x is { path: string; name: string; url: string } => !!x?.url).map((x) => [x.path, x.url])) }));
+      const files: Record<string, { path: string; name: string }> = {};
+      urls.forEach((u, i) => {
+        const c = got[i];
+        if (c) files[u] = { path: c.path, name: c.name };
+      });
+      takeImport(kept, files);
+      const logoCopy = kept.logo ? got[urls.indexOf(kept.logo)] : null;
+      const pics = (kept.photos ?? []).map((u) => got[urls.indexOf(u)]).filter((x): x is { path: string; name: string; url: string } => !!x);
+      setLocal((m) => ({ ...m, ...Object.fromEntries(got.filter((x): x is { path: string; name: string; url: string } => !!x?.url).map((x) => [x.path, x.url])) }));
       if (logoCopy) takeLogo({ path: logoCopy.path, name: logoCopy.name }, logoCopy.url);
       if (pics[0]) setCover({ path: pics[0].path, name: pics[0].name });
       if (pics.length > 1) setGallery(pics.slice(1, 25).map((x) => ({ path: x.path, name: x.name })));
@@ -243,7 +251,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
     // Starting again from a template too: their own photos and words, not stock ones.
     if (!saved || fromSaved.current) return;
     fromSaved.current = true;
-    takeImport(saved.imported);
+    takeImport(saved.imported, saved.images ?? {});
     if (saved.logo) takeLogo(saved.logo, photos[saved.logo.path]);
     if (saved.photos[0]) setCover(saved.photos[0]);
     if (saved.photos.length > 1) setGallery(saved.photos.slice(1, 25));
@@ -254,7 +262,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const make = () =>
     run(async () => {
       setMsg(null);
-      const r = await build({ ...choice, layout, pages: keptPages.map((p) => p.kind), ...(logo ? { logo } : {}), ...(logoShape ? { logoShape } : {}), address, phone, bookingUrl, ...(imported ? { imported } : {}) });
+      const r = await build({ ...choice, layout, pages: keptPages.map((p) => p.kind), ...(logo ? { logo } : {}), ...(logoShape ? { logoShape } : {}), address, phone, bookingUrl, ...(imported ? { imported, images } : {}) });
       if (!r.ok) {
         setMsg(r.message ?? "Couldn’t make the website.");
         return;
@@ -356,7 +364,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
               </p>
             </div>
           )}
-          <WebsiteImport businessId={businessId} used={imported} onUse={(k) => void applyImport(k)} />
+          <WebsiteImport businessId={businessId} used={imported} onUse={(k) => void applyImport(k)} start={!saved && bp.business.website ? bp.business.website : undefined} />
           {busy === "import" && <p className="flex items-center gap-2 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> Copying your photos…</p>}
           <div>
             <h2 className="text-[17px] font-semibold">Pick a template</h2>

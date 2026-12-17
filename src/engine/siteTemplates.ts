@@ -3,8 +3,7 @@ import { availableParts, pageOrder, partSection, siteCta, SITE_PARTS, type SiteE
 import { stockImage, stockSetFor } from "@/engine/siteStock";
 import { SITE_TEMPLATE_IDS, type Blueprint, type Site, type SiteContent, type SiteDraft, type SiteSection, type Theme } from "@/schema/blueprint";
 import { liveContent } from "@/engine/siteDraft";
-import { withOldPages } from "@/engine/siteOldPages";
-import type { OldPage } from "@/engine/siteImport";
+import { withOldPages, type PlannedPage } from "@/engine/siteOldPages";
 import { accentSet, mixHex, readableOn } from "@/theme/theme";
 
 export type SiteTemplateId = (typeof SITE_TEMPLATE_IDS)[number];
@@ -305,7 +304,7 @@ export interface SiteSetupChoice {
   /** What their current website listed: services, people, questions, reviews and opening hours. */
   extra?: SiteExtra;
   /** Pages of their current website to make again as pages of their own (the home page shows a few of each and links there). */
-  pages?: OldPage[];
+  pages?: PlannedPage[];
 }
 
 /** The parts a website can have, counting what the owner's current website adds (its own services, questions or hours). */
@@ -371,7 +370,7 @@ export function buildSite(bp: Blueprint, c: SiteSetupChoice): Site {
     ...(c.cover ? { image: c.cover } : {}),
     ...(contact ? { contact } : {}),
     ...(c.design.buttons ? { style: { buttons: c.design.buttons } } : {}),
-  }, c.pages ?? []);
+  }, c.pages ?? [], { ...(c.extra?.services?.length ? { services: c.extra.services } : {}) });
 }
 
 /**

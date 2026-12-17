@@ -14,7 +14,7 @@ import { cleanImport } from "@/engine/siteImport";
  * Onboarding "Build it": builds the template on the server from the answers, then seeds it.
  * "Something else" (blank) starts empty and the assistant builds it from the owner's own words.
  */
-export async function buildBusiness(input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: unknown; imported?: unknown }): Promise<{ error?: string }> {
+export async function buildBusiness(input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: unknown; imported?: unknown; website?: string }): Promise<{ error?: string }> {
   const name = input.name.trim();
   if (!name || name.length > 80) return { error: "Give your business a name (up to 80 characters)." };
   const template = templateById(input.templateId);
@@ -43,7 +43,10 @@ export async function buildBusiness(input: { templateId: string; name: string; t
     const learned = await withLearnings(built.blueprint);
     // The first two days are "setting up": the owner (and their assistant) can reshape the app
     // without approving each change; deleting tables or fields still asks.
-    const blueprint = { ...learned, business: { ...learned.business, setupUntil: new Date(Date.now() + 48 * 3_600_000).toISOString() } };
+    // Their website's address, typed in onboarding, is kept even when they kept nothing from it.
+    const { siteUrl } = await import("@/engine/siteImport");
+    const site = siteUrl(String((input.imported as { url?: unknown } | undefined)?.url ?? input.website ?? ""));
+    const blueprint = { ...learned, business: { ...learned.business, ...(site ? { website: site.replace(/\/$/, "").slice(0, 200) } : {}), setupUntil: new Date(Date.now() + 48 * 3_600_000).toISOString() } };
     const { seed } = built;
     id = await createBusiness(supabase, { name, blueprint });
     // Seeds may link to earlier seeds ("@ref:<name>"): a sample car belongs to a sample customer.

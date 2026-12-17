@@ -51,13 +51,44 @@ function bare(s: SiteSection, id: string): SiteSection {
 
 const LINKS: OldPageKind[] = ["services", "work", "reviews", "about", "faq"];
 
+type Photo = { path: string; name: string };
+/** A page to make: one of their old site's (or a standard one), with its top picture copied into the business's folder. */
+export type PlannedPage = OldPage & { photo?: Photo };
+/** A service as a row on the services page: its photo, its words and its points. */
+export type ServiceRow = { title: string; text: string; image?: Photo; points?: string[] };
+
+/** Photos of the business to open pages that have none of their own: the gallery's, then the cover. */
+function spareImages(site: Site, sections: SiteSection[]): Photo[] {
+  const hero = sections.find((s) => s.type === "hero");
+  const used = new Set([hero?.type === "hero" ? hero.image?.path : undefined].filter(Boolean));
+  const out: Photo[] = [];
+  for (const s of sections) if (s.type === "gallery") for (const im of s.images) if (!used.has(im.path) && !out.some((x) => x.path === im.path)) out.push(im);
+  if (!out.length && site.image) out.push(site.image);
+  return out;
+}
+
+/** What opens a page: the old page's own heading, line and picture (else its menu name, search words and a photo of the business). */
+function pageHero(shell: SiteSection, old: PlannedPage, photo: Photo | undefined): SiteSection {
+  if (shell.type !== "hero") return shell;
+  const line = old.line || old.description;
+  const image = old.photo ?? photo;
+  return { ...shell, title: (old.heading || old.label).slice(0, 120), ...(line ? { subtitle: line.slice(0, 300) } : {}), ...(image ? { image } : {}) };
+}
+
+/** The old page's introduction (a heading and a paragraph), before its list. */
+function introSection(old: PlannedPage, id: string): SiteSection[] {
+  return old.intro ? [{ id, type: "about", title: (old.introTitle || old.heading || old.label).slice(0, 120), text: old.intro.slice(0, 3000) }] : [];
+}
+
 /**
  * The website with a page for each of `pages` (the owner's choice of their old site's pages), in
  * their menu's order. A page the site already has at that address (made by an earlier setup) is
  * replaced, keeping its id, so links to it keep working.
  */
-export function withOldPages(bp: Blueprint, site: Site, pages: OldPage[]): Site {
+export function withOldPages(bp: Blueprint, site: Site, pages: PlannedPage[], o: { services?: ServiceRow[] } = {}): Site {
   if (!pages.length) return site;
+  const spare = spareImages(site, site.sections);
+  let nextSpare = 0;
   const before = bp.site?.draft?.site ?? bp.site;
   const existing = before?.pages ?? [];
   const made: SitePage[] = [];
@@ -84,15 +115,22 @@ export function withOldPages(bp: Blueprint, site: Site, pages: OldPage[]): Site 
     const shell = pageFor(others, { kind: "card", title: old.label, text: "" }, { menu: old.label });
     const [hero, ...closing] = shell.sections;
     const n = old.kind;
-    const body = [src, ...companions(sections, src, old.kind, kinds)].map((s, i) => bare(s, fresh(`sec_p_${n}_${i ? s.type : "main"}`)));
-    // The contact page's own form is the one on it; the closing contact form isn't needed twice.
-    const tail = closing.filter((s) => !(s.type === "contact" && body.some((b) => b.type === "contact"))).map((s) => ({ ...s, id: fresh(`sec_p_${n}_${s.type}`) }));
+    let body = [src, ...companions(sections, src, old.kind, kinds)].map((s, i) => bare(s, fresh(`sec_p_${n}_${i ? s.type : "main"}`)));
+    if (n === "services") {
+      // Each service as a row with its photo, words and points; booked services' prices and buttons after.
+      const rows = src.type === "features" ? src.items : (o.services ?? []).filter((x) => x.image || x.points?.length).length ? o.services! : [];
+      const rowSection: SiteSection | null = rows.length ? { id: src.type === "features" ? body[0].id : fresh("sec_p_services_rows"), type: "features", title: src.title ?? "Our services", items: rows.slice(0, 12).map((x) => ({ ...x })), layout: "rows" } : null;
+      body = rowSection ? (src.type === "features" ? [rowSection, ...body.slice(1)] : [rowSection, ...body.map((s) => (s.type === "services" ? { ...s, title: "Book a service" } : s))]) : body;
+    }
+    // The contact page's own form is the one on it: no closing band or second form.
+    const tail = n === "contact" ? [] : closing.filter((s) => !(s.type === "contact" && body.some((b) => b.type === "contact"))).map((s) => ({ ...s, id: fresh(`sec_p_${n}_${s.type}`) }));
+    const photo = old.photo ? undefined : spare.length ? spare[nextSpare++ % spare.length] : undefined;
     made.push({
       id,
       slug,
       title: (old.title || old.label).slice(0, 80),
       ...(old.description ? { description: old.description } : {}),
-      sections: [{ ...hero, id: fresh(`sec_p_${n}_hero`) }, ...body, ...tail] as SiteSection[],
+      sections: [{ ...pageHero(hero, old, photo), id: fresh(`sec_p_${n}_hero`) }, ...introSection(old, fresh(`sec_p_${n}_intro`)), ...body, ...tail] as SiteSection[],
       menu: old.label.slice(0, 30),
     });
     // The home page shows a few and links to the page with all of it.
@@ -116,7 +154,7 @@ export const STANDARD_PAGES: OldPage[] = [
 ];
 
 /** The pages a layout makes: none for one page; the old site's own (as the owner ticked them), else the standard ones. */
-export function plannedPages(layout: SiteLayout, old: OldPage[]): OldPage[] {
+export function plannedPages<T extends OldPage>(layout: SiteLayout, old: T[]): (T | OldPage)[] {
   return layout === "one" ? [] : old.length ? old : STANDARD_PAGES;
 }
 
@@ -135,12 +173,12 @@ export function asOnePage(site: Site): Site {
 }
 
 /** The website in the other layout: one page, or a full website with a page for each part (`old`: the old site's pages, if any). */
-export function withLayout(bp: Blueprint, site: Site, layout: SiteLayout, old: OldPage[] = []): Site {
+export function withLayout(bp: Blueprint, site: Site, layout: SiteLayout, old: PlannedPage[] = [], o: { services?: ServiceRow[] } = {}): Site {
   const one = asOnePage(site);
   if (layout === "one") return one;
   const { draft: _d, ...plain } = one;
   void _d;
-  const made = withOldPages({ ...bp, site: plain }, one, plannedPages("pages", old));
+  const made = withOldPages({ ...bp, site: plain }, one, plannedPages("pages", old), o);
   // Pages the owner made themselves stay, after the ones made here.
   const own = (one.pages ?? []).filter((p) => !made.pages?.some((m) => m.id === p.id));
   return { ...made, ...(made.pages?.length || own.length ? { pages: [...(made.pages ?? []), ...own] } : {}) };

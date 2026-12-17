@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FILES_BUCKET, isBusinessFilePath } from "@/lib/files";
-import { cleanImport, importBusinessDetails, importedServiceRows, type SiteImport } from "@/engine/siteImport";
+import { cleanImport, importBusinessDetails, importedServiceRows, importPictures, type SiteImport } from "@/engine/siteImport";
 import type { Blueprint } from "@/schema/blueprint";
 import type { CopiedPhoto } from "@/server/siteImport";
 
@@ -16,6 +16,8 @@ export interface SavedImport {
   imported: SiteImport;
   logo?: Img;
   photos: Img[];
+  /** Every picture of the reading that was copied (services', people's and pages' own too), by its address on their site. */
+  images?: Record<string, Img>;
   /** Whether the first website was made from it at onboarding; why not, when it wasn't. */
   website?: "made" | "failed";
   problem?: string;
@@ -31,6 +33,23 @@ export async function saveImport(db: SupabaseClient, businessId: string, s: Save
   if (error) throw new Error(`Couldn’t keep the website reading: ${error.message}`);
 }
 
+/** The same person, whether or not a title is written ("Dr. Jane Doe" and "Jane Doe"). */
+export const samePerson = (a: string, b: string) => {
+  const n = (x: string) => x.toLowerCase().replace(/\b(dr|mr|mrs|ms|miss)\.?\s+/g, "").replace(/[^a-z0-9 ]+/g, "").replace(/\s+/g, " ").trim();
+  return !!n(a) && n(a) === n(b);
+};
+
+/** Copies of pictures by their address on the owner's site, checked (only web addresses, only files `img` accepts). */
+export function cleanImages(v: unknown, img: (x: unknown) => Img | null): Record<string, Img> {
+  const out: Record<string, Img> = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  for (const [url, file] of Object.entries(v as Record<string, unknown>).slice(0, 60)) {
+    const ok = /^https?:\/\//i.test(url) && url.length <= 1000 ? img(file) : null;
+    if (ok) out[url] = ok;
+  }
+  return out;
+}
+
 /** The kept reading, checked again (only this business's own files). Null when there's none. */
 export async function loadImport(db: SupabaseClient, businessId: string): Promise<SavedImport | null> {
   const { data } = await db.storage.from(FILES_BUCKET).download(pathFor(businessId));
@@ -44,10 +63,12 @@ export async function loadImport(db: SupabaseClient, businessId: string): Promis
       return typeof p?.path === "string" && isBusinessFilePath(businessId, p.path) ? { path: p.path, name: typeof p.name === "string" ? p.name.slice(0, 255) : "photo" } : null;
     };
     const logo = img(raw.logo);
+    const images = cleanImages(raw.images, img);
     return {
       imported,
       ...(logo ? { logo } : {}),
       photos: (Array.isArray(raw.photos) ? raw.photos : []).slice(0, 24).map(img).filter((x): x is Img => !!x),
+      ...(Object.keys(images).length ? { images } : {}),
       ...(raw.website === "made" || raw.website === "failed" ? { website: raw.website } : {}),
       ...(typeof raw.problem === "string" ? { problem: raw.problem.slice(0, 300) } : {}),
       at: typeof raw.at === "string" ? raw.at : "",
@@ -68,19 +89,23 @@ export async function startFromWebsite(db: SupabaseClient, businessId: string, r
   const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
   const fail = (what: string, e: unknown) => console.error(`start from website (${businessId}): ${what}:`, e instanceof Error ? e.message : e);
 
-  // 1. The pictures, into the business's own folder; and the site's menu, when the reading has none
-  // (one kept from before pages were read, or a menu that didn't come through).
-  const urls = [...(read.logo ? [read.logo] : []), ...(read.photos ?? [])];
+  // 1. The pictures (the logo, photos, and each service's, person's and page's own), into the business's
+  // own folder; and the site's menu, when the reading has none (one kept from before pages were read).
+  const urls = importPictures(read);
   const [copied, menu] = await Promise.all([
     urls.length ? copySitePhotos(db, businessId, urls).catch((e) => (fail("copying photos", e), [] as (CopiedPhoto | null)[])) : [],
     read.pages?.length ? [] : readSiteMenu(read.url).catch((e) => (fail("reading the menu", e), [])),
   ]);
   const imported: SiteImport = menu.length ? { ...read, pages: menu } : read;
-  const rest = [...copied];
-  const logoCopy = imported.logo ? rest.shift() ?? null : null;
+  const images: Record<string, Img> = {};
+  urls.forEach((u, i) => {
+    const c = copied[i];
+    if (c) images[u] = { path: c.path, name: c.name };
+  });
+  const logoCopy = imported.logo ? (copied[urls.indexOf(imported.logo)] ?? null) : null;
   const logo = logoCopy ? { path: logoCopy.path, name: logoCopy.name } : null;
-  const photos = rest.filter((x): x is CopiedPhoto => !!x).map((x) => ({ path: x.path, name: x.name }));
-  const saved: SavedImport = { imported, ...(logo ? { logo } : {}), photos, at: new Date().toISOString() };
+  const photos = (imported.photos ?? []).flatMap((u) => (images[u] ? [images[u]] : []));
+  const saved: SavedImport = { imported, ...(logo ? { logo } : {}), photos, ...(Object.keys(images).length ? { images } : {}), at: new Date().toISOString() };
   await saveImport(db, businessId, saved).catch((e) => fail("keeping the reading", e));
 
   // 2. The shop's details and logo (nothing already filled in is replaced).
@@ -109,11 +134,30 @@ export async function startFromWebsite(db: SupabaseClient, businessId: string, r
     fail("services", e);
   }
 
+  // 3b. The people, with their own portraits from the site (the team list's photo, where it has one).
+  try {
+    const bp: Blueprint = await getCurrentBlueprint(db, businessId);
+    const p = bp.scheduling?.practitioners;
+    const t = p && bp.tables.find((x) => x.id === p.table);
+    const nameField = t?.primaryField ?? t?.fields.find((f) => f.type === "text")?.id;
+    const withPhoto = (imported.team ?? []).filter((m) => m.photo && images[m.photo]);
+    if (p?.photo && t && nameField && withPhoto.length) {
+      const { data: rows } = await db.from("records").select("id, data").eq("business_id", businessId).eq("table_id", t.id).limit(200);
+      const { updateRecord } = await import("@/server/records");
+      for (const m of withPhoto) {
+        const row = (rows ?? []).find((r) => samePerson(String((r.data as Record<string, unknown>)?.[nameField] ?? ""), m.name));
+        if (row && !(row.data as Record<string, unknown>)?.[p.photo]) await updateRecord(db, businessId, t.id, row.id, { [p.photo]: images[m.photo!] }).catch((e) => fail(`photo of ${m.name}`, e));
+      }
+    }
+  } catch (e) {
+    fail("team photos", e);
+  }
+
   // 4. The first website, from all of it.
   let r: { ok?: boolean; message?: string };
   try {
     // A full website, with a page for each part, as their current one has (they can change it to one page).
-    r = await makeWebsite({ imported, layout: "pages", ...(logo ? { logo, ...(logoCopy?.shape ? { logoShape: logoCopy.shape } : {}) } : {}), ...(photos[0] ? { cover: photos[0] } : {}), ...(photos.length > 1 ? { gallery: photos.slice(1, 25) } : {}) });
+    r = await makeWebsite({ imported, images, layout: "pages", ...(logo ? { logo, ...(logoCopy?.shape ? { logoShape: logoCopy.shape } : {}) } : {}), ...(photos[0] ? { cover: photos[0] } : {}), ...(photos.length > 1 ? { gallery: photos.slice(1, 25) } : {}) });
   } catch (e) {
     r = { message: e instanceof Error ? e.message : "Couldn’t make the website." };
   }

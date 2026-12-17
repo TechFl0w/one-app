@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Globe, Loader2 } from "lucide-react";
 import { importRows, keptImport, type SiteImport } from "@/engine/siteImport";
 import { readCurrentWebsite, readPastedDetails } from "@/app/site-import-actions";
@@ -10,9 +10,18 @@ import { readCurrentWebsite, readPastedDetails } from "@/app/site-import-actions
  * server, and they tick what to keep before anything is used. Nothing is saved here; `onUse` gets
  * only what they kept. Failing to read it never blocks them: they carry on as before.
  */
-export function WebsiteImport({ onUse, used, compact = false, businessId }: { onUse: (kept: SiteImport) => void; used?: SiteImport | null; compact?: boolean; businessId?: string }) {
-  const [url, setUrl] = useState(used?.url ?? "");
-  const [found, setFound] = useState<SiteImport | null>(null);
+export function WebsiteImport({ onUse, used, compact = false, businessId, onState, start }: { onUse: (kept: SiteImport) => void; used?: SiteImport | null; compact?: boolean; businessId?: string; onState?: (s: { url: string; waiting: boolean }) => void; start?: string }) {
+  const [url, setUrlState] = useState(used?.url ?? start ?? "");
+  const [found, setFoundState] = useState<SiteImport | null>(null);
+  // The parent knows the address typed and whether a reading waits to be kept or skipped.
+  const setUrl = (v: string) => {
+    setUrlState(v);
+    onState?.({ url: v, waiting: !!found });
+  };
+  const setFound = (v: SiteImport | null) => {
+    setFoundState(v);
+    onState?.({ url, waiting: !!v });
+  };
   const [off, setOff] = useState<Set<string>>(new Set());
   const [own, setOwn] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +42,15 @@ export function WebsiteImport({ onUse, used, compact = false, businessId }: { on
       setBasic(r.full ? null : (r.why ?? "basic"));
     });
   };
+
+  // The business's website, already known: read it straight away (the owner still chooses what to keep).
+  const started = useRef(false);
+  useEffect(() => {
+    if (!start || used || started.current) return;
+    started.current = true;
+    read();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
 
   if (used && !found)
     return (

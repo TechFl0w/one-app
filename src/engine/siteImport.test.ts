@@ -219,7 +219,7 @@ describe("the owner's review", () => {
     expect(c?.logo).toBeUndefined();
     expect(c?.photos).toEqual(["https://x.ca/a.jpg"]);
     expect(c?.services).toHaveLength(12);
-    expect(c?.services?.[0].text.length).toBeLessThanOrEqual(300);
+    expect(c?.services?.[0].text.length).toBeLessThanOrEqual(600);
     expect(c?.hours).toEqual({ mon: [["08:00", "17:00"]] });
     expect(c).not.toHaveProperty("extra");
   });

@@ -196,7 +196,7 @@ export async function startWebsite(businessId: string, choice: { kind: string; p
 export async function copyImportedPhotos(businessId: string, urls: unknown): Promise<({ path: string; name: string; url: string } | null)[] | { error: string }> {
   const db = await ownerDb(businessId);
   if (!db) return { error: "Only owners and admins can change the website." };
-  const list = (Array.isArray(urls) ? urls : []).slice(0, 25).map((u) => (typeof u === "string" && /^https?:\/\//i.test(u) ? u.slice(0, 1000) : ""));
+  const list = (Array.isArray(urls) ? urls : []).slice(0, 40).map((u) => (typeof u === "string" && /^https?:\/\//i.test(u) ? u.slice(0, 1000) : ""));
   const { copySitePhotos } = await import("@/server/siteImport");
   const valid = list.filter(Boolean);
   const got = await copySitePhotos(db, businessId, valid);
@@ -267,12 +267,17 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   // questions and opening hours fill the page, its contact details and social pages the shop.
   const { cleanImport, importDetails, importSections } = await import("@/engine/siteImport");
   const imported = c.imported ? cleanImport(c.imported) : null;
-  const extra = imported ? { ...importSections(imported), ...(imported.hours ? { hours: imported.hours } : {}) } : undefined;
+  // Copies of their site's pictures (services', people's and pages' own), only files in the website folder.
+  const { cleanImages } = await import("@/server/websiteImport");
+  const images = cleanImages(c.images, photo);
+  const file = (u: string | undefined) => (u ? images[u] : undefined);
+  // With booking, the opening hours are the app's own (what the owner confirmed), so the site and booking agree.
+  const extra = imported ? { ...importSections(imported, file), ...(imported.hours && !bp.scheduling ? { hours: imported.hours } : {}) } : undefined;
   // Pages of their current site to make again (only ones that site has): all of them unless the owner chose.
   const wanted = Array.isArray(c.pages) ? new Set(c.pages.filter((x): x is string => typeof x === "string")) : null;
   // One page, or a full website: the old site's pages (as ticked), else a page for each main part.
   const { plannedPages } = await import("@/engine/siteOldPages");
-  const kept = (imported?.pages ?? []).filter((p) => !wanted || wanted.has(p.kind));
+  const kept = (imported?.pages ?? []).filter((p) => !wanted || wanted.has(p.kind)).map((p) => ({ ...p, ...(file(p.image) ? { photo: file(p.image) } : {}) }));
   const oldPages = c.layout === "one" ? [] : c.layout === "pages" && !imported?.pages?.length ? plannedPages("pages", []) : kept;
   if (imported && !c.words) {
     const { startWords } = await import("@/engine/siteTemplates");

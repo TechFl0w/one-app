@@ -125,7 +125,7 @@ export const PART_TITLES: Record<LivePart, (kind: SiteKind, bp: Pick<Blueprint, 
 };
 
 /** A question and answer, a service card or a point: a title and a sentence. */
-export type SiteListItem = { title: string; text: string };
+export type SiteListItem = { title: string; text: string; image?: { path: string; name: string }; points?: string[] };
 /** A piece of recent work: a title, the story visitors read when they click it, and a photo. */
 export type SiteWorkItem = { title: string; text: string; image?: { path: string; name: string } };
 /** The lists the owner edits before building: questions, service cards (when not booked) and recent work. */
@@ -137,7 +137,13 @@ export interface SiteLists {
 
 const MAX_LIST = 12;
 const cleanList = (xs: SiteListItem[]) =>
-  xs.map((x) => ({ title: x.title.replace(/\s+/g, " ").trim().slice(0, 80), text: x.text.replace(/\s+/g, " ").trim().slice(0, 300) })).filter((x) => x.title || x.text).slice(0, MAX_LIST);
+  xs
+    .map((x) => {
+      const points = (x.points ?? []).map((p) => p.replace(/\s+/g, " ").trim().slice(0, 160)).filter(Boolean).slice(0, 8);
+      return { title: x.title.replace(/\s+/g, " ").trim().slice(0, 80), text: x.text.replace(/\s+/g, " ").trim().slice(0, 600), ...(x.image ? { image: x.image } : {}), ...(points.length ? { points } : {}) };
+    })
+    .filter((x) => x.title || x.text)
+    .slice(0, MAX_LIST);
 const cleanWork = (xs: SiteWorkItem[]) =>
   xs
     .map((x) => ({ title: x.title.replace(/\s+/g, " ").trim().slice(0, 80), text: x.text.replace(/\r/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 2000), ...(x.image ? { image: x.image } : {}) }))
@@ -153,7 +159,17 @@ export function readLists(raw: unknown, photo: (v: unknown) => { path: string; n
   if (!raw || typeof raw !== "object") return undefined;
   const r = raw as Record<string, unknown>;
   const str = (v: unknown, n: number) => (typeof v === "string" ? v : "").slice(0, n);
-  const list = (v: unknown) => (Array.isArray(v) ? cleanList(v.slice(0, MAX_LIST).map((x) => ({ title: str((x as SiteListItem)?.title, 200), text: str((x as SiteListItem)?.text, 600) }))) : undefined);
+  const list = (v: unknown) =>
+    Array.isArray(v)
+      ? cleanList(
+          v.slice(0, MAX_LIST).map((x) => {
+            const i = (x ?? {}) as SiteListItem;
+            const image = photo(i.image);
+            const points = Array.isArray(i.points) ? i.points.slice(0, 8).map((p) => str(p, 300)) : [];
+            return { title: str(i.title, 200), text: str(i.text, 1200), ...(image ? { image } : {}), ...(points.length ? { points } : {}) };
+          }),
+        )
+      : undefined;
   const work = Array.isArray(r.work)
     ? cleanWork(
         r.work.slice(0, MAX_LIST).map((x) => {
@@ -191,7 +207,7 @@ export function startLists(bp: Blueprint): Required<SiteLists> {
  * `lists` the questions, service cards and recent work the owner wrote (stock ones when not given).
  */
 /** Cards and hours from the owner's current website, used in place of the starter ones. */
-export type SiteExtra = { services?: { title: string; text: string }[]; team?: { title: string; text: string }[]; faq?: { title: string; text: string }[]; reviews?: { text: string; name: string }[]; hours?: WeeklyHours };
+export type SiteExtra = { services?: { title: string; text: string; image?: { path: string; name: string }; points?: string[] }[]; team?: { title: string; text: string; image?: { path: string; name: string } }[]; faq?: { title: string; text: string }[]; reviews?: { text: string; name: string }[]; hours?: WeeklyHours };
 
 export function partSection(bp: Blueprint, kind: SiteKind, part: SitePart, o: { about: string; cta: "book" | "contact" | "call" | undefined; photos?: { path: string; name: string }[]; extra?: SiteExtra; lists?: SiteLists }): SiteSection | null {
   const set = stockSetFor(bp);

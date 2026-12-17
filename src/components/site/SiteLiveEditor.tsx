@@ -135,7 +135,7 @@ export function SiteLiveEditor({ bp, site, catalog, photos: saved, bookHref, cur
   const saveOp = (secs: typeof sections): Operation =>
     page ? { op: "putSitePage", page: { ...page, sections: publishableSections(secs) } } : { op: "setSite", site: { ...site, sections: publishableSections(secs) } };
   // The website's other pages a card can link to, and their stand-in addresses here (links don't go anywhere in the editor).
-  const others = (bp.site?.pages ?? []).filter((p) => p.id !== page?.id).map((p) => ({ id: p.id, name: shortPageName(p.title, p.slug) }));
+  const others = (bp.site?.pages ?? []).filter((p) => p.id !== page?.id).map((p) => ({ id: p.id, name: p.menu || shortPageName(p.title, p.slug) }));
   const pageLinks = Object.fromEntries((bp.site?.pages ?? []).map((p) => [p.id, "#"]));
   const setLink = async (ref: PageLinkRef, to: string | null) => {
     setMsg(null);

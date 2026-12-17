@@ -263,8 +263,8 @@ async function fetchImage(src: string) {
 export type CopiedPhoto = { path: string; name: string; shape?: "wide" | "square" };
 
 export async function copySitePhotos(db: SupabaseClient, businessId: string, urls: string[]): Promise<(CopiedPhoto | null)[]> {
-  // A few at a time: small sites' hosts turn away a burst of 25 at once.
-  const list = urls.slice(0, 25);
+  // A few at a time: small sites' hosts turn away a burst of 40 at once.
+  const list = urls.slice(0, 40);
   const out: (CopiedPhoto | null)[] = new Array(list.length).fill(null);
   let next = 0;
   const one = async (src: string, i: number): Promise<CopiedPhoto | null> => {
