@@ -136,15 +136,21 @@ export function opsIntoDraft(bp: Blueprint, ops: Operation[]): Operation[] | nul
 export function siteForAssistant(bp: Blueprint) {
   if (!bp.site) return { website: "none yet" };
   const full = draftBlueprint(bp).site as Site;
-  const site = liveContent(full);
+  const whole = liveContent(full);
+  // A big website (many pages) doesn't fit in one reply: then the pages come as an index, read one with page.
+  const long = JSON.stringify(whole).length > 30_000;
+  const site = long
+    ? { ...whole, pages: (whole.pages ?? []).map((p) => ({ id: p.id, title: p.title, slug: p.slug, ...(p.menu ? { menu: p.menu } : {}), sections: p.sections.map((s) => `${s.id} (${s.type}${"title" in s && s.title ? `: ${s.title}` : ""})`) })) }
+    : whole;
   return {
     in_draft: !!bp.site.draft,
     published: !!bp.site.enabled,
     // What a visitor sees, top to bottom, with the empty or half-empty parts, to match the owner's own words to.
     page_outline: siteOutline(bp, full.sections, full.template, { booking: !!bp.scheduling, contact: !!full.contact }),
     site,
+    ...(long ? { pages_in_short: "The pages are listed in short here: read_site with page (its lp_ id) gives one page's sections in full." } : {}),
     how_to_change:
-      "Lists (questions, cards, recent work): edit_site_list, which keeps the other items. Anything else: change_setup setSite with this WHOLE site, every section and its words kept, changing only what the owner asked." +
+      "One section (its words, photo, items, layout), adding, removing or moving a section on the home page or any page: edit_site_section, which keeps everything else exactly as it is. Lists (questions, cards, recent work): edit_site_list. Only for the site's style or many sections at once: change_setup setSite with the WHOLE site as read here, every section and its words kept." +
       (bp.site.draft ? " The draft is open, so the change goes in the draft." : ""),
   };
 }

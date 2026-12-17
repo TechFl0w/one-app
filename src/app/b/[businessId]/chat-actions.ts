@@ -75,7 +75,7 @@ async function saveChatImages(supabase: SupabaseClient, businessId: string, imag
 export async function sendOwnerMessage(businessId: string, chatId: string | null, pageId: string | undefined, text: string, rawImages?: unknown, shown?: string, rawSetup?: unknown): Promise<ChatResult> {
   const images = cleanImages(rawImages);
   const siteSetup = readSiteSetup(rawSetup);
-  const message = text.trim().slice(0, 4000) || (images.length ? "Here’s a design — make the app look like this." : "");
+  const message = text.trim().slice(0, 20_000) || (images.length ? "Here’s a design — make the app look like this." : "");
   if (!message) return { ok: false, error: "Type a message first." };
   try {
     const { supabase, userId, backend } = await session(businessId);

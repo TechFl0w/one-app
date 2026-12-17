@@ -33,6 +33,7 @@ import { allSiteSections, defaultSite, withLandingSection, withSiteSection } fro
 import { applyChangeSet } from "@/engine/changeSet";
 import { applySiteSetupEdit, SiteSetupEdit, type SiteSetupState } from "@/engine/siteSetupState";
 import { opsIntoDraft, siteForAssistant, SiteListEdit, siteListOps } from "@/engine/siteListEdit";
+import { SiteSectionEdit, siteSectionOps, sitePageForAssistant } from "@/engine/siteSectionEdit";
 import { LinkSitePage, linkSitePageOps, MakeSitePage, makeSitePageOps } from "@/engine/sitePageEdit";
 import { compileComponent, compileFunction } from "@/codegen/compile";
 import { checkDataRules } from "@/engine/dataRules";
@@ -742,11 +743,35 @@ export const OWNER_TOOLS: OwnerTool[] = [
   tool({
     name: "read_site",
     description:
-      "Read the whole built website: every section with its words, questions, cards, recent work and photos, and the landing pages. " +
-      "The open draft's version when one is open. Read it before any change_setup setSite, so nothing the owner wrote is lost.",
-    input: z.strictObject({}),
+      "Read the built website: every section with its words, questions, cards, recent work and photos, and its pages. " +
+      "page (\"home\" or a page's lp_ id) reads just that page's sections in full: do that before changing a page. " +
+      "The open draft's version when one is open.",
+    input: z.strictObject({ page: z.union([z.literal("home"), z.string().regex(/^lp_[a-z0-9_]{1,40}$/)]).optional() }),
     risk: "safe",
-    run: async (b) => siteForAssistant(await b.blueprint()),
+    run: async (b, i) => (i.page ? sitePageForAssistant(await b.blueprint(), i.page) : siteForAssistant(await b.blueprint())),
+  }),
+
+  tool({
+    name: "edit_site_section",
+    description:
+      "Change one section of the built website, on the home page or any page, keeping everything else exactly as it is (photos, links, the other sections): " +
+      "set only the fields that change (new words, a photo, its items, layout); null takes a field away. Also adds a section (add, after), removes one (remove) or moves one (move). " +
+      "Use it for every website change it can do, instead of resending the whole site or page. Read the page first (read_site with page). " +
+      "Goes in the website draft when one is open, else live (the owner can undo it).",
+    input: SiteSectionEdit,
+    risk: "safe",
+    run: async (b, i, fx) => {
+      if (fx.siteSetup) throw new Error("The website setup is open: change it with edit_site_setup.");
+      const bp = await b.blueprint();
+      const { ops, inDraft, did } = siteSectionOps(bp, i);
+      const summary = `${inDraft ? "Draft: w" : "W"}ebsite ${i.page && i.page !== "home" ? (bp.site?.pages?.find((p) => p.id === i.page)?.title ?? "page") : "home page"}: ${did}`.slice(0, 300);
+      const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary, ops }, false);
+      if (!r.ok) throw new Error(r.error);
+      fx.changed = true;
+      const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops });
+      fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
+      return { ok: true, in_draft: inDraft, tell_owner: inDraft ? "It's in the website draft; visitors see it once they publish." : "It's on the live website now." };
+    },
   }),
 
   tool({

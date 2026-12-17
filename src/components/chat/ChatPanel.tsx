@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toWebImage } from "@/lib/heic";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, ArrowUp, Check, History, ImagePlus, Mic, Scissors, Square, X } from "lucide-react";
-import { BrandMark, StitchLoader } from "@/components/brand/Brand";
+import { BrandMark } from "@/components/brand/Brand";
 import { Needle, StitchedTick } from "@/components/brand/SewingIcons";
 import type { ChatImage } from "@/agent/ownerAgent";
 import type { BuildPlan } from "@/agent/types";
@@ -557,9 +557,13 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
           <ChatBubble key={m.id} item={m} busy={busy} onAction={(a) => act(m, a)} settingsHref={mode.kind === "server" ? `${basePath}/settings` : undefined} />
         ))}
         {busy && (
-          <div role="status" className="max-w-[220px] text-[13px] text-faint">
-            <StitchLoader className="mb-1 h-6 rounded-sm" />
-            Stitching that in…
+          <div role="status" className="flex items-center gap-2 text-[13px] text-muted">
+            <span aria-hidden className="flex gap-1">
+              {[0, 150, 300].map((d) => (
+                <span key={d} className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" style={{ animationDelay: `${d}ms` }} />
+              ))}
+            </span>
+            Working on it…
           </div>
         )}
         {error && retry ? (
@@ -615,7 +619,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
             }
           }}
           aria-label="Message"
-          maxLength={4000}
+          maxLength={20_000}
         />
         <button
           type="button"
