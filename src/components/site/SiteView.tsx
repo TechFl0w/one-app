@@ -210,8 +210,9 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
   const jumps = homeJumps.filter(([, label]) => !taken.has(label.trim().toLowerCase()));
   const jumpHref = (a: string) => (pageId ? (homeHref ? `${homeHref}#${a}` : `#${a}`) : `#${a}`);
   const navItems: { key: string; href: string; label: string; current?: boolean }[] = [
+    // "Home" on a page is extra: the rest of the menu is the home page's, item for item.
     ...(homeHref && pageId ? [{ key: "home", href: homeHref, label: "Home" }] : []),
-    ...jumps.slice(0, Math.max(0, 5 - menu.length - (homeHref && pageId ? 1 : 0))).map(([a, label]) => ({ key: a, href: jumpHref(a), label })),
+    ...jumps.slice(0, Math.max(0, 5 - menu.length)).map(([a, label]) => ({ key: a, href: jumpHref(a), label })),
     ...menu,
   ];
   const footerItems = [...jumps.map(([a, label]) => ({ key: a, href: jumpHref(a), label })), ...menu];
