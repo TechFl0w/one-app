@@ -32,6 +32,7 @@ import { overlapFixOps } from "@/engine/editing";
 import { allSiteSections, defaultSite, withLandingSection, withSiteSection } from "@/engine/site";
 import { applyChangeSet } from "@/engine/changeSet";
 import { applySiteSetupEdit, SiteSetupEdit, type SiteSetupState } from "@/engine/siteSetupState";
+import { draftBlueprint } from "@/engine/siteDraft";
 import { opsIntoDraft, siteForAssistant, SiteListEdit, siteListOps } from "@/engine/siteListEdit";
 import { SiteSectionEdit, siteSectionOps, sitePageForAssistant } from "@/engine/siteSectionEdit";
 import { LinkSitePage, linkSitePageOps, MakeSitePage, makeSitePageOps } from "@/engine/sitePageEdit";
@@ -302,7 +303,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const bp = await b.blueprint();
       // A landing page needs the website it hangs off: make a first version when there's none.
       if (!bp.site && i.ops.some((o) => o.op === "putSitePage") && !i.ops.some((o) => o.op === "setSite")) i = { ...i, ops: [{ op: "setSite", site: defaultSite(bp) }, ...i.ops] };
-      i = { ...i, ops: withoutOverlaps(bp, keepSiteStyle(bp, i.ops)) };
+      i = { ...i, ops: withoutOverlaps(bp, keepSitePages(bp, keepSiteStyle(bp, i.ops))) };
       // An open website draft takes website changes, like the owner's own edits in Website.
       const drafted = opsIntoDraft(bp, i.ops);
       if (drafted) i = { summary: `Draft: ${i.summary}`.slice(0, 300), ops: drafted };
@@ -1189,6 +1190,25 @@ export async function executeOwnerTool(name: string, rawInput: unknown, backend:
   } catch (e) {
     return { kind: "error", message: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/**
+ * setSite sends the whole site, and the assistant has sent it without the pages it didn't mean to
+ * touch, which deleted every page at once. A page leaves only by removeSitePage: any page the
+ * site has (the open draft's when there is one) that a setSite leaves out is kept, at the end.
+ */
+export function keepSitePages<O extends { op: string }>(bp: Blueprint, ops: O[]): O[] {
+  const have = (bp.site?.draft ? draftBlueprint(bp).site : bp.site)?.pages ?? [];
+  if (!have.length) return ops;
+  const removed = new Set(ops.filter((o) => o.op === "removeSitePage").map((o) => (o as unknown as { pageId: string }).pageId));
+  return ops.map((o) => {
+    if (o.op !== "setSite") return o;
+    const site = (o as unknown as { site?: NonNullable<Blueprint["site"]> }).site;
+    if (!site) return o;
+    const sent = site.pages ?? [];
+    const missing = have.filter((p) => !removed.has(p.id) && !sent.some((x) => x.id === p.id));
+    return missing.length ? ({ ...o, site: { ...site, pages: [...sent, ...missing] } } as O) : o;
+  });
 }
 
 /**

@@ -98,3 +98,18 @@ describe("read_site on a big website", () => {
     expect(JSON.stringify(read).length).toBeLessThan(20_000);
   });
 });
+
+describe("a whole-site change from the assistant", () => {
+  it("never drops pages it left out; only removeSitePage takes one away", async () => {
+    const { keepSitePages } = await import("@/agent/ownerTools");
+    const bp = built();
+    const { pages: _p, ...withoutPages } = bp.site!;
+    void _p;
+    const [kept] = keepSitePages(bp, [{ op: "setSite", site: { ...withoutPages, title: "New" } }]);
+    const after = Blueprint.parse(applyChangeSet(bp, { baseVersion: bp.version, source: "ai", ops: [kept] }).blueprint);
+    expect(after.site!.pages!.map((p) => p.id)).toEqual(["lp_acupuncture"]);
+    expect(acu(after).sections[0]).toMatchObject({ image: photo });
+    const ops = keepSitePages(bp, [{ op: "setSite", site: { ...withoutPages } }, { op: "removeSitePage", pageId: "lp_acupuncture" }]);
+    expect((ops[0] as { site: { pages?: unknown[] } }).site.pages ?? []).toEqual([]);
+  });
+});
