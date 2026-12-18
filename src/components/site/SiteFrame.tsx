@@ -8,6 +8,7 @@ import { sandboxSrcdoc } from "@/components/sandbox/srcdoc";
 import { registerCapture } from "@/components/sandbox/captureRegistry";
 import { tokenizePhotos } from "@/engine/siteSnapshot";
 import { track, utmFromLocation } from "./visit";
+import { useHumanCheck } from "./useHumanCheck";
 
 type ContactAction = (prev: { ok?: boolean; message?: string }, form: FormData) => Promise<{ ok?: boolean; message?: string }>;
 const noop = () => () => {};
@@ -62,6 +63,12 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
   // Full screen only on the live site; the editor shows a full page in a scrolling box of its own.
   const screen = fullPage && !preview;
   const scrollsItself = !!fullPage;
+  // Contact forms in a custom section are checked here, by the page around it: the section can't run Turnstile itself.
+  const human = useHumanCheck("contact", { off: !contact || preview, lazy: true });
+  const humanToken = useRef(human.token);
+  useEffect(() => {
+    humanToken.current = human.token;
+  }, [human.token]);
   const [live, setLive] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const origin = useSyncExternalStore(noop, () => window.location.origin, () => null);
@@ -151,6 +158,7 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
           form.set("email", email);
           form.set("phone", phone);
           form.set("message", text(f.message, 2000));
+          form.set("human", await humanToken.current());
           if (pageId) form.set("page", pageId);
           for (const [k, v] of Object.entries(utmFromLocation())) if (v) form.set(k, v);
           const r = await contact({}, form);
@@ -237,6 +245,8 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
           }}
         />
       )}
+      {/* A challenge box, only if Cloudflare asks this visitor to tick one. */}
+      {human.slot && <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2">{human.slot}</div>}
     </div>
   );
 }

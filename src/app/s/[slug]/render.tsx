@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { siteIconUrl } from "@/engine/siteIcon";
-import { publicSite, signPhotos } from "@/server/site";
+import { loadContactPeople, publicSite, signPhotos } from "@/server/site";
 import { catalog as loadCatalog } from "@/booking/service";
 import { SiteView } from "@/components/site/SiteView";
 import { VisitCounter } from "@/components/site/VisitCounter";
@@ -95,6 +95,8 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
   ];
   const sections = ended ? endedSections : page ? page.sections : site.sections;
   const cat = bp.scheduling ? await loadCatalog(bp, s.backend).catch(() => null) : null;
+  // Who the contact form can be addressed to: names only reach the page, never addresses.
+  const people = site.contact?.to ? (await loadContactPeople(bp, s.backend).catch(() => [])).map(({ id, name }) => ({ id, name })) : [];
   const photos = s.demo ? {} : await signPhotos(s.businessId, sitePhotoPaths(bp, cat));
   const currency = siteCurrency(bp);
   // Custom sections as real HTML (search engines, first paint); the live sections load over them.
@@ -127,6 +129,7 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
         photos={photos}
         bookHref={s.bookingOn ? `/book/${slug}` : null}
         contact={site.contact ? submitContact.bind(null, slug) : null}
+        contactPeople={people}
         currency={currency}
         code={siteCode(bp, sections)}
         snapshots={snapshots}
