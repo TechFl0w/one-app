@@ -1,6 +1,7 @@
 "use server";
 
 import { loadContactPeople, publicSite } from "@/server/site";
+import { HUMAN_CHECK_FAILED, humanCheck } from "@/server/humanCheck";
 import { ensureEmailSettings, sendEmail } from "@/server/email";
 import { RecordError } from "@/engine/records";
 import { getEntitlements } from "@/server/billing";
@@ -18,6 +19,7 @@ export async function submitContact(slug: string, _prev: { ok?: boolean; message
   const c = s?.blueprint.site?.contact;
   if (!s || !c) return { message: "This form isn’t available right now." };
   if ((await getEntitlements(s.businessId)).readOnly) return { message: "This form isn’t available right now." };
+  if ((await humanCheck(String(form.get("human") ?? ""), "contact")) !== "ok") return { message: HUMAN_CHECK_FAILED };
   if (!(await publicAllowed(s.businessId, "contact", LIMITS.contactPerVisitor, LIMITS.contactPerBusiness))) return { message: "Too many messages from here just now. Please wait a few minutes and try again." };
   const name = String(form.get("name") ?? "").trim().slice(0, 100);
   const email = String(form.get("email") ?? "").trim().slice(0, 200);

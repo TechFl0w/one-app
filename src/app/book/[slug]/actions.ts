@@ -1,5 +1,6 @@
 "use server";
 
+import { HUMAN_CHECK_FAILED, humanCheck } from "@/server/humanCheck";
 import { availableSlots, bookSlot, catalog, daysWithSlots } from "@/booking/service";
 import { memoryBackend } from "@/agent/memoryBackend";
 import { demoBlueprint, demoRecords } from "@/demo/salon";
@@ -84,6 +85,8 @@ export async function submitBooking(
     email: string;
     phone: string;
     website?: string;
+    /** Cloudflare Turnstile token (src/server/humanCheck.ts). */
+    human?: string;
     kind?: string | null;
     forName?: string;
     forValues?: Record<string, string | boolean | { path: string; name: string }>;
@@ -95,6 +98,7 @@ export async function submitBooking(
   try {
     const r = await resolve(slug);
     if (!r) return fail(new RecordError("not_found", "Not found"));
+    if ("page" in r && (await humanCheck(req.human, "booking")) !== "ok") return { error: HUMAN_CHECK_FAILED };
     if ("page" in r && !(await publicAllowed(r.page.businessId, "booking", LIMITS.bookingPerVisitor, LIMITS.bookingPerBusiness))) {
       return { error: "Too many bookings from here just now. Please wait a few minutes and try again." };
     }

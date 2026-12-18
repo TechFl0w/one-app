@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { track, utmFromLocation } from "./visit";
 import { Send } from "lucide-react";
+import { useHumanCheck } from "./useHumanCheck";
 
 type State = { ok?: boolean; message?: string };
 
@@ -19,7 +20,9 @@ export function ContactForm({ action, optIn, pageId, people, peopleLabel }: {
   peopleLabel?: string;
 }) {
   // The landing page and the ad or post's tags (from the address) go along with the message.
+  const human = useHumanCheck("contact");
   const [state, submit, pending] = useActionState(async (prev: State, form: FormData) => {
+    form.set("human", await human.token()); // Cloudflare's "sent by a person" check
     if (pageId) form.set("page", pageId);
     for (const [k, v] of Object.entries(utmFromLocation())) if (v) form.set(k, v);
     const r = await action(prev, form);
@@ -61,6 +64,7 @@ export function ContactForm({ action, optIn, pageId, people, peopleLabel }: {
         </label>
       )}
       <input name="website" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden />
+      {human.slot && <div className="sm:col-span-2">{human.slot}</div>}
       {state.message && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800 sm:col-span-2" role="alert">{state.message}</p>}
       <button className="btn-primary sm:col-span-2 sm:justify-self-start" disabled={pending}><Send className="h-4 w-4" /> {pending ? "Sending…" : "Send"}</button>
     </form>

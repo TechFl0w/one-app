@@ -83,6 +83,21 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 - [ ] API key (sending access) → `RESEND_API_KEY`.
 - [ ] Per-business daily cap: `ONE_MAX_EMAILS_PER_DAY` (default 500).
 
+## 4b. Spam protection (Cloudflare Turnstile)
+One widget covers every public form of every business (website contact forms, custom website
+sections, booking pages). Without the keys the check is off and forms rely on the hidden trap
+field and rate limits. Code: `src/server/humanCheck.ts`, `src/components/site/useHumanCheck.tsx`.
+- [ ] Cloudflare dashboard → **Turnstile** → **Add widget**. Name `Tailor Waves forms`, mode **Managed**.
+- [ ] Hostnames: `tailorwaves.com` (covers `app.`), `tailorwaves.site` (covers every `<slug>.tailorwaves.site`).
+      Each owner's own website domain must be added here too (free plan: 10 hostnames per widget).
+- [ ] Copy the **site key** → `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and the **secret key** → `TURNSTILE_SECRET_KEY`
+      (Vercel, **Production** only).
+- [ ] **Preview** (staging): Cloudflare's test keys, which always pass and work on any address —
+      `NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA`, `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA`.
+      (A test key in production stops the deploy check.)
+- [ ] Redeploy (the site key is built into the page). Check: send the contact form on a business site and
+      the booking page; in Turnstile → Analytics the widget shows solved checks.
+
 ## 5. Stripe
 - [ ] Staging uses test mode; production uses live mode (activate the account, Connect platform profile).
 - [ ] Connect → settings: platform name, icon, branding colour; country `STRIPE_DEFAULT_COUNTRY`.
