@@ -74,6 +74,18 @@ describe("website lists", () => {
     expect(cara).not.toHaveProperty("fld_on_website");
   });
 
+  it("gives an empty field as null, and hours with no times as null (not closed all week)", () => {
+    const withBlankHours = new Map(rows);
+    withBlankHours.set("tbl_team", [...team, row("p_blank", { fld_name: "Dr. Blank", fld_on_website: true, fld_hours: { mon: [], tue: [] } })]);
+    const lists = buildSiteLists(clinic([PRACTITIONERS]), withBlankHours);
+    const naoum = lists.practitioners.find((p) => p.id === "p_naoum")!;
+    expect(naoum.fld_hours).toBeNull();
+    expect(naoum.fld_bio).toBeNull();
+    expect(lists.practitioners.find((p) => p.id === "p_blank")!.fld_hours).toBeNull();
+    // Days without times are left out, so a missing day reads as closed.
+    expect(buildSiteLists(clinic([PRACTITIONERS]), new Map([["tbl_team", [row("p_x", { fld_name: "X", fld_on_website: true, fld_hours: { mon: [["09:00", "17:00"]], tue: [] } })]]])).practitioners[0].fld_hours).toEqual({ mon: [{ start: "09:00", end: "17:00" }] });
+  });
+
   it("orders by the sort field, and drops links to records the linked list hides", () => {
     const { fees: out } = buildSiteLists(clinic([PRACTITIONERS, FEES]), rows);
     expect(out.map((f) => [f.name, f.fld_fee_price])).toEqual([["Initial visit", 140], ["Initial visit", 150], ["Subsequent visit", 80]]);

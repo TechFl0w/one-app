@@ -136,8 +136,9 @@ declare module "@one/kit" {
      * Tables the owner shows on the website (Website › Settings › Lists), live from the app, by
      * list key: lists.practitioners, lists.fees. Each row has id, name (its label) and each listed
      * field by field id: money/number as numbers, choices as their label, links as record ids (only
-     * ids the linked list shows), files as photo URLs, hours by day like hours. Only published
-     * records are there. A missing key is an empty list: always write (lists.fees ?? []).
+     * ids the linked list shows), files as photo URLs, hours by day like hours (only days with times;
+     * a missing day is closed). A field with nothing in it is null: leave its line out (no hours set
+     * means show no hours, never Closed). Only published records are there. A missing key is an empty list: always write (lists.fees ?? []).
      */
     lists: Record<string, ({ id: string; name: string } & Record<string, any>)[]>;
   };
