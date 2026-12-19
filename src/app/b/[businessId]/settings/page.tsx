@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, Download, FileSpreadsheet } from "lucide-react";
+import { ChevronRight, Download, FileSpreadsheet, KeyRound, ShieldCheck } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { aiAllowanceLeft, usageThisMonth } from "@/server/ownerChat";
 import { AI_MODELS, aiModelInfo, modelForTurn } from "@/agent/models";
@@ -12,6 +12,8 @@ import { buyAiCredit, deleteBusiness, saveAiModel, saveBusiness } from "../setti
 import { CREDIT_PACKS, creditFromReturn, creditPrice, creditsForSale } from "@/server/aiCredit";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { getEntitlements } from "@/server/billing";
+import { isSuperAdmin } from "@/server/superAdmin";
+import { SuperAdminMark } from "@/components/settings/SuperAdminMark";
 
 /** Settings: your account, the business, and everything it's connected to. */
 export default async function SettingsPage({ params, searchParams }: PageProps<"/b/[businessId]/settings">) {
@@ -20,7 +22,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   const returned = (await searchParams).credit;
   const bought = typeof returned === "string" && creditsForSale() ? await creditFromReturn(tenantDb(businessId, "public"), businessId, returned).catch((e) => (console.error("ai credit return", e), null)) : null;
   // Fetched side by side, not one after another, so the page opens quickly.
-  const [{ supabase, blueprint }, { data }, plan] = await Promise.all([getBusinessContext(businessId), getClaims(), getEntitlements(businessId)]);
+  const [{ supabase, blueprint }, { data }, plan, superAdmin] = await Promise.all([getBusinessContext(businessId), getClaims(), getEntitlements(businessId), isSuperAdmin()]);
   const { data: role } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", data?.claims.sub ?? "").maybeSingle();
   const manager = role && ["owner", "admin"].includes(role.role);
   const [usage, allowance, { data: biz }] = manager
@@ -61,7 +63,9 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
             <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
               <p><span className="num text-[26px] font-medium tracking-[-0.03em]">${usage.cost.toFixed(2)}</span> <span className="text-[13px] text-muted">used this month (estimate)</span></p>
               <p className="text-[13px] text-muted"><span className="num">{usage.turns}</span> assistant {usage.turns === 1 ? "reply" : "replies"} · {aiModelInfo(model).label}</p>
-              <Link href={`${base}/settings/ai-usage`} className="text-[13px] text-accent hover:underline">See details</Link>
+              {superAdmin && (
+                <Link href={`${base}/settings/ai-usage`} className="text-[13px] text-accent hover:underline">See details<SuperAdminMark /></Link>
+              )}
             </div>
             {usage.customerTurns > 0 && (
               <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line text-[13px]">
@@ -103,11 +107,31 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
                 )}
               </div>
             )}
-            <div>
-              <p className="mb-3 text-[13px] font-medium">Model — a smarter model costs more per message</p>
-              <AiModelForm current={model} models={AI_MODELS.map((m, i) => ({ id: m.id, label: m.label, hint: m.hint, cost: "$".repeat(i + 1) }))} save={saveAiModel.bind(null, businessId)} />
-            </div>
+            {/* Which model the assistant runs on is a platform setting: super admins only. */}
+            {superAdmin && (
+              <div>
+                <p className="mb-3 text-[13px] font-medium">Model — a smarter model costs more per message<SuperAdminMark /></p>
+                <AiModelForm current={model} models={AI_MODELS.map((m, i) => ({ id: m.id, label: m.label, hint: m.hint, cost: "$".repeat(i + 1) }))} save={saveAiModel.bind(null, businessId)} />
+              </div>
+            )}
           </div>
+        </section>
+      )}
+
+      {superAdmin && (
+        <section className="card">
+          <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Tailor Waves<SuperAdminMark /></h2>
+          <Link href="/control" className="flex items-center gap-3 px-4 py-3 hover:bg-ink/[0.025]">
+            <ShieldCheck className="h-4 w-4 text-muted" />
+            <span className="flex-1"><span className="block text-sm font-medium">Control center</span><span className="block text-[13px] text-muted">Every shop, invites, pricing and AI spend</span></span>
+            <ChevronRight className="h-4 w-4 text-faint" />
+          </Link>
+          <Link href={`${base}/settings/code`} className="flex items-center gap-3 border-t border-line px-4 py-3 hover:bg-ink/[0.025]">
+            <KeyRound className="h-4 w-4 text-muted" />
+            <span className="flex-1"><span className="block text-sm font-medium">API & code</span><span className="block text-[13px] text-muted">API keys and server code for this shop</span></span>
+            <ChevronRight className="h-4 w-4 text-faint" />
+          </Link>
+          <p className="border-t border-line px-4 py-2.5 text-[13px] text-muted">Shop owners don’t see anything marked Super admin.</p>
         </section>
       )}
 

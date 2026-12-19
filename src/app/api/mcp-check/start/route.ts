@@ -3,6 +3,7 @@ import { AI_APPS_OFF, aiAppsAllowed } from "@/server/billing";
 import { createOAuthClient, removeOAuthClientsLabelled } from "@/server/oauthClients";
 import { CHECK_COOKIE, CHECK_LABEL, CheckError, authorizeUrl, checkCallback, checkClientId, discover, pkce, type CheckMode } from "@/server/mcpCheck";
 import { UUID, back, managerId } from "../shared";
+import { isSuperAdmin } from "@/server/superAdmin";
 
 /**
  * Starts the connection check (see src/server/mcpCheck.ts): ?business=<id>&mode=app|details.
@@ -15,6 +16,8 @@ export async function GET(req: Request) {
   const businessId = url.searchParams.get("business") ?? "";
   const mode: CheckMode = url.searchParams.get("mode") === "details" ? "details" : "app";
   if (!UUID.test(businessId)) return new NextResponse("Not found", { status: 404 });
+  // The connection test is a platform tool (Settings › AI apps shows it to super admins only).
+  if (!(await isSuperAdmin())) return new NextResponse("Not found", { status: 404 });
   const uid = await managerId(businessId);
   if (!uid) return new NextResponse("Only owners and admins of this business can run the check.", { status: 403 });
   if (!(await aiAppsAllowed(businessId))) return back(origin, businessId, { check: "fail", mode, step: "plan", why: AI_APPS_OFF });

@@ -1,5 +1,6 @@
 "use server";
 
+import { isSuperAdmin } from "@/server/superAdmin";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { commitChangeSet, getCurrentBlueprint } from "@/server/blueprints";
@@ -90,6 +91,8 @@ export async function saveAiModel(businessId: string, _prev: FormResult, form: F
   try {
     const model = String(form.get("model") ?? "");
     if (!isAiModel(model)) return { ok: false, message: "Pick a model." };
+    // Which model the assistant uses is a platform setting: super admins only.
+    if (!(await isSuperAdmin())) return { ok: false, message: "Only Tailor Waves super admins can change the model." };
     const supabase = await createClient();
     const { data, error } = await supabase.from("businesses").update({ ai_model: model }).eq("id", businessId).select("id");
     if (error) throw new Error(error.message);

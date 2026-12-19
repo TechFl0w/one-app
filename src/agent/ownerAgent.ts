@@ -165,7 +165,7 @@ ${KIT_DTS}
 
 Server code (write_function):
 - For outside services and webhooks: \`export default async function run(ctx: RunContext) { … }\` importing only from "@one/server"; use fetch for HTTP. List every host it calls in hosts.
-- API keys: use secret("NAME") as the header value (list_api_keys shows what's saved; ask the owner to add missing ones). Never ask the owner to paste a key into the chat.
+- API keys: use secret("NAME") as the header value (list_api_keys shows what's saved; missing ones are added under Settings › API & code, which only Tailor Waves super admins see: a shop owner asks Tailor Waves to add it). Never ask anyone to paste a key into the chat.
 - Run it from automations with an action {"type": "run_function", "function": "<id>"}; ctx.record is the record. Webhooks get ctx.request and return { status?, json? | text? }.
 - Saving and test runs wait for the owner's confirmation.
 

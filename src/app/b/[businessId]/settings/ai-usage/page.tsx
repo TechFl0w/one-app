@@ -1,3 +1,4 @@
+import { requireSuperAdmin } from "@/server/superAdmin";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
@@ -16,6 +17,8 @@ export default async function AiUsagePage({ params, searchParams }: PageProps<"/
   const me = (claims?.claims.sub as string | undefined) ?? "";
   const { data: role } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", me).maybeSingle();
   if (!role || !["owner", "admin"].includes(role.role)) notFound();
+  // The detailed breakdown (tokens, models) is for super admins; owners see the monthly total on Settings.
+  await requireSuperAdmin();
   const { range, usage } = await loadBusinessAiUsage(supabase, businessId, me, (await searchParams).month);
   const base = `/b/${businessId}/settings`;
   const top = Math.max(...usage.byDay.map((d) => d.cost), 0.0001);
