@@ -13,6 +13,7 @@ import { listingProgress } from "@/integrations/listings";
 import { listOAuthClients } from "@/server/oauthClients";
 import { youtubeConfigured } from "@/integrations/youtube";
 import { youtubeStatus } from "@/server/youtube";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 type Health = "on" | "off" | "attention" | "soon";
 const PILL: Record<Health, [string, string]> = {
@@ -33,6 +34,7 @@ type Row = { icon: typeof Plug; title: string; health: Health; text: string; hre
  */
 export default async function IntegrationsPage({ params }: PageProps<"/b/[businessId]/settings/integrations">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const { supabase, blueprint: bp } = await getBusinessContext(businessId);
   const base = `/b/${businessId}`;
   const s = `${base}/settings/integrations`;

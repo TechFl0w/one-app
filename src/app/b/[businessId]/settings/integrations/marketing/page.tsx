@@ -9,10 +9,12 @@ import { ListingGuides } from "@/components/settings/ListingGuides";
 import { listingProgress } from "@/integrations/listings";
 import { bookingPageUrl, ensureBookingPage } from "@/server/bookingPage";
 import { addMarketingConsentField, chooseMailchimpAudience, disconnectMailchimp, saveReviewLink, setListingDone, setMailchimpMode, syncMailchimpNow } from "../../../marketing-actions";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 /** Getting found and staying in touch: Google Business Profile, Instagram & Facebook, Mailchimp. */
 export default async function MarketingIntegrationsPage({ params, searchParams }: PageProps<"/b/[businessId]/settings/integrations/marketing">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const sp = await searchParams;
   const mailchimpMsg = typeof sp.mailchimp === "string" ? sp.mailchimp : undefined;
   const { supabase, blueprint: bp, userId } = await getBusinessContext(businessId);

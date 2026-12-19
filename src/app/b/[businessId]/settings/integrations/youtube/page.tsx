@@ -6,10 +6,12 @@ import { youtubeConfigured } from "@/integrations/youtube";
 import { youtubeStatus } from "@/server/youtube";
 import { YoutubeCard } from "@/components/settings/YoutubeCard";
 import { disconnectYoutubeChannel, syncYoutube } from "../../../youtube-actions";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 /** Connect the business's YouTube channel, see how the connection is doing, sync or disconnect. */
 export default async function YoutubeIntegrationPage({ params, searchParams }: PageProps<"/b/[businessId]/settings/integrations/youtube">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const sp = await searchParams;
   const msg = typeof sp.youtube === "string" ? sp.youtube : undefined;
   const { supabase, blueprint: bp, userId } = await getBusinessContext(businessId);

@@ -8,9 +8,11 @@ import { ConnectionCheck, type CheckResult } from "@/components/mcp/ConnectionCh
 import { listOAuthClients } from "@/server/oauthClients";
 import { CHECK_LABEL } from "@/server/mcpCheck";
 import { createOAuthClientAction, createTokenAction, removeOAuthClientAction, revokeTokenAction } from "../../mcp-actions";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 export default async function ConnectionsPage({ params, searchParams }: PageProps<"/b/[businessId]/settings/connections">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const sp = await searchParams;
   // After a check with sign-in details, open the Muse tab again (its details list shows the check cleaned up).
   const app = sp.app ?? (sp.mode === "details" ? "muse" : undefined);
