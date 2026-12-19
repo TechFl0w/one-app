@@ -2,6 +2,7 @@ import type { Blueprint, SiteList, Table } from "@/schema/blueprint";
 import type { RecordRow } from "@/schema/records";
 import type { OwnerBackend } from "@/agent/types";
 import { recordLabel } from "./blockData";
+import { ENQUIRY_TABLE } from "./enquiries";
 
 /**
  * Website lists: tables the website reads live (Website › Settings › Lists). The owner keeps
@@ -94,7 +95,8 @@ function value(bp: Blueprint, table: Table, fieldId: string, v: unknown, publish
 
 /** Builds the lists from each listed table's records (pure: the records are loaded by the caller). */
 export function buildSiteLists(bp: Blueprint, rowsByTable: Map<string, RecordRow[]>): SiteLists {
-  const lists = listsOf(bp).filter((l) => bp.tables.some((t) => t.id === l.table));
+  const hidden = privateTables(bp);
+  const lists = listsOf(bp).filter((l) => bp.tables.some((t) => t.id === l.table) && !hidden.has(l.table));
   // Which records each listed table shows (for links between lists). A table listed twice shows the union.
   const published = new Map<string, Set<string>>();
   for (const l of lists) {
@@ -126,7 +128,8 @@ export function buildSiteLists(bp: Blueprint, rowsByTable: Map<string, RecordRow
 
 /** Loads every listed table and builds the lists. A table that fails to load shows as an empty list. */
 export async function loadSiteLists(bp: Blueprint, b: Pick<OwnerBackend, "query">): Promise<SiteLists> {
-  const tables = [...new Set(listsOf(bp).map((l) => l.table))].filter((t) => bp.tables.some((x) => x.id === t));
+  const hidden = privateTables(bp);
+  const tables = [...new Set(listsOf(bp).map((l) => l.table))].filter((t) => bp.tables.some((x) => x.id === t) && !hidden.has(t));
   if (!tables.length) return {};
   const loaded = await Promise.all(tables.map(async (t) => [t, await b.query({ table: t, filters: [], limit: 500 }).then((r) => r.records).catch(() => [] as RecordRow[])] as const));
   return buildSiteLists(bp, new Map(loaded));
@@ -193,4 +196,21 @@ export function siteListsKey(lists: SiteLists | null | undefined): string {
     h2 = Math.imul(h2 ^ c, 0x5bd1e995) >>> 0;
   }
   return `${h1.toString(16)}${h2.toString(16)}:${text.length}`;
+}
+
+/**
+ * Tables that hold the business's customers or their messages (clients, bookings, leads, enquiries):
+ * never shown on the website, whoever asks.
+ */
+export function privateTables(bp: Blueprint): Set<string> {
+  const out = new Set<string>([ENQUIRY_TABLE]);
+  const sc = bp.scheduling;
+  if (sc) {
+    out.add(sc.clients.table);
+    out.add(sc.bookings.table);
+    if (sc.for) out.add(sc.for.table);
+  }
+  if (bp.site?.contact) out.add(bp.site.contact.table);
+  if (bp.site?.draft?.site.contact) out.add(bp.site.draft.site.contact.table);
+  return out;
 }

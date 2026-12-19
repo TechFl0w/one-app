@@ -3,7 +3,7 @@ import { describeStep, planStep } from "@/automations/engine";
 import { brokenByChange, describeId } from "@/codegen/references";
 import type { z } from "zod";
 import { Blueprint, isComputedField, type Automation, type Block, type Field, type LayoutKey, type Page, type SiteList } from "@/schema/blueprint";
-import { isShowable } from "./siteLists";
+import { isShowable, privateTables } from "./siteLists";
 import { ChangeSet, OP_RISK, type Operation } from "@/schema/changeSet";
 import { layoutName } from "./layout";
 
@@ -64,6 +64,7 @@ export interface ApplyOptions {
 function checkSiteList(bp: Blueprint, l: SiteList) {
   const t = bp.tables.find((x) => x.id === l.table);
   if (!t) throw new ChangeSetError("not_found", `Table ${l.table} not found`);
+  if (privateTables(bp).has(t.id)) throw new ChangeSetError("invalid", `${t.label} holds your customers or their messages, so it can't show on the website`);
   for (const id of l.fields) {
     const f = t.fields.find((x) => x.id === id);
     if (!f) throw new ChangeSetError("not_found", `Field ${id} not found on ${t.label}`);

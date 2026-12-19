@@ -13,7 +13,7 @@ import { SnapshotRefresher, type StaleSection } from "@/components/site/Snapshot
 import { templateFor } from "@/engine/siteTemplates";
 import { redirect } from "next/navigation";
 import { catalog as loadCatalog } from "@/booking/service";
-import { loadSiteLists, siteListsKey } from "@/engine/siteLists";
+import { loadSiteLists, privateTables, siteListsKey } from "@/engine/siteLists";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { forBrowser } from "@/server/clientBlueprint";
 import { SiteLiveEditor } from "@/components/site/SiteLiveEditor";
@@ -577,7 +577,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                     key={blueprint.version}
                     lists={site.lists ?? []}
                     shown={listCounts}
-                    tables={blueprint.tables.map((t) => ({ id: t.id, label: t.label, fields: t.fields.map((f) => ({ id: f.id, label: f.label, type: f.type, ...("options" in f && Array.isArray(f.options) ? { options: f.options.map((o) => ({ id: o.id, label: o.label })) } : {}) })) }))}
+                    tables={blueprint.tables.filter((t) => !privateTables(blueprint).has(t.id)).map((t) => ({ id: t.id, label: t.label, ...(t.primaryField ? { primary: t.primaryField } : {}), fields: t.fields.map((f) => ({ id: f.id, label: f.label, type: f.type, ...("options" in f && Array.isArray(f.options) ? { options: f.options.map((o) => ({ id: o.id, label: o.label })) } : {}) })) }))}
                     save={saveSiteList.bind(null, businessId)}
                   />
                 ) : sub === "tracking" ? (

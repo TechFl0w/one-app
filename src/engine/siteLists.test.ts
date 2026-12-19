@@ -163,6 +163,15 @@ describe("setSiteList", () => {
     expect(() => apply(bp, [{ op: "setSiteList", key: "x", list: { key: "x", table: "tbl_team", fields: [], show: { field: "fld_type" } } }])).toThrow(/options/);
   });
 
+  it("never shows a table of customers or their messages", () => {
+    const bp = clinic();
+    bp.site!.contact = { table: "tbl_team", name: "fld_name" };
+    expect(() => apply(bp, [{ op: "setSiteList", key: "x", list: { key: "x", table: "tbl_team", fields: [] } }])).toThrow(/customers/);
+    // A list that got there some other way still shows nothing.
+    bp.site!.lists = [PRACTITIONERS];
+    expect(buildSiteLists(bp, rows)).toEqual({});
+  });
+
   it("changes an open draft too, so publishing keeps the list", () => {
     const bp = clinic();
     bp.site!.draft = { site: structuredClone({ ...bp.site!, draft: undefined }), from: 1, rev: 1, started: "2026-12-18" };

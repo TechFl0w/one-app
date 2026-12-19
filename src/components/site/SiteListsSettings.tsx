@@ -6,7 +6,7 @@ import { Plus } from "lucide-react";
 import { Dialog } from "@/components/edit/Dialog";
 import type { SiteList } from "@/schema/blueprint";
 
-export type ListTable = { id: string; label: string; fields: { id: string; label: string; type: string; options?: { id: string; label: string }[] }[] };
+export type ListTable = { id: string; label: string; /** The record's name field: always shown, as `name`. */ primary?: string; fields: { id: string; label: string; type: string; options?: { id: string; label: string }[] }[] };
 type Save = (prevKey: string | null, list: SiteList | null) => Promise<{ ok?: boolean; message?: string }>;
 
 /** Field types a list can show (engine/siteLists isShowable): people, formulas and rollups stay in the app. */
@@ -112,6 +112,9 @@ export function SiteListsSettings({ lists, tables, shown, save }: { lists: SiteL
   );
 }
 
+/** The field that names a record (shown as its name): the table's own, else its first text field. */
+const nameOf = (t: ListTable) => t.primary ?? t.fields.find((f) => f.type === "text")?.id;
+
 /** A new list for a table: its first few showable fields, and a "Show on website" tick box when it has one. */
 function defaultsFor(t: ListTable | undefined, lists: SiteList[]): SiteList {
   if (!t) return { key: "list", table: "tbl_x", fields: [] };
@@ -119,7 +122,7 @@ function defaultsFor(t: ListTable | undefined, lists: SiteList[]): SiteList {
   let key = keyFrom(t.label);
   for (let i = 2; taken.has(key); i++) key = `${keyFrom(t.label).slice(0, 27)}_${i}`;
   const onSite = t.fields.find((f) => f.type === "checkbox" && /web|site|publish|public/i.test(f.label));
-  const fields = t.fields.filter((f) => SHOWABLE.has(f.type) && !PRIVATE.has(f.type) && f.id !== onSite?.id).slice(0, 12).map((f) => f.id);
+  const fields = t.fields.filter((f) => SHOWABLE.has(f.type) && !PRIVATE.has(f.type) && f.id !== onSite?.id && f.id !== nameOf(t)).slice(0, 12).map((f) => f.id);
   return { key, table: t.id, fields, ...(onSite ? { show: { field: onSite.id } } : {}) };
 }
 
@@ -135,7 +138,8 @@ function ListForm({ list: start, isNew, tables, taken, pending, error, onSave, o
 }) {
   const [list, setList] = useState<SiteList>(start);
   const t = tables.find((x) => x.id === list.table);
-  const fields = useMemo(() => (t?.fields ?? []).filter((f) => SHOWABLE.has(f.type)), [t]);
+  // The name always shows (as the record's name), so it isn't a choice here.
+  const fields = useMemo(() => (t ? t.fields.filter((f) => SHOWABLE.has(f.type) && f.id !== nameOf(t)) : []), [t]);
   const showFields = (t?.fields ?? []).filter((f) => f.type === "checkbox" || f.type === "choice" || f.type === "status");
   const showField = t?.fields.find((f) => f.id === list.show?.field);
   const keyTaken = taken.includes(list.key);
