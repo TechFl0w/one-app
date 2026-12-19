@@ -33,7 +33,7 @@ begin
   if lower(btrim(coalesce(p_email, ''))) <> inv.email then raise exception 'invite: wrong email'; end if;
 
   if inv.role <> 'owner' then
-    insert into public.memberships (business_id, user_id, role) values (inv.business_id, p_user_id, inv.role)
+    insert into public.memberships (business_id, user_id, role) values (inv.business_id, p_user_id, inv.role::public.member_role)
     on conflict (business_id, user_id) do update set role = excluded.role
       where public.memberships.role <> 'owner';
     update public.owner_invites set accepted_at = now(), accepted_by = p_user_id where id = inv.id;
