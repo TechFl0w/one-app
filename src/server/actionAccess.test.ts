@@ -62,6 +62,12 @@ vi.mock("@/lib/supabase/tenant", () => ({
 // Super admins (Tailor Waves' own people): platform-level actions also need this.
 vi.mock("@/server/superAdmin", () => ({
   isSuperAdmin: async () => S.superAdmin,
+  superAdmin: async () => (S.superAdmin ? { userId: "user_1", email: "person@example.com" } : null),
+  requireSuperAdmin: async () => {
+    if (!S.superAdmin) throw new Error("NEXT_NOT_FOUND");
+    return { userId: "user_1", email: "person@example.com" };
+  },
+  platformAdmins: () => [],
   assertSuperAdmin: async () => {
     if (!S.superAdmin) throw new Error("Only Tailor Waves super admins can change this.");
   },
