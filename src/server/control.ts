@@ -1,34 +1,22 @@
 import "server-only";
-import { cache } from "react";
-import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Blueprint, type Field } from "@/schema/blueprint";
 import { insightsFrom, learnedAdvice, withLearnedFields, type HistoryEntry, type Insight } from "@/engine/learning";
-import { getClaims, verifiedEmail } from "@/lib/auth";
+import { notFound } from "next/navigation";
+import { requireSuperAdmin } from "./superAdmin";
 import { monthRange, spendByBusiness, spendByModel, type SpendRow } from "@/billing/aiSpend";
 import { creditPrice } from "./aiCredit";
 
 /**
  * The control center: Tailor Waves' own people see every app their users built (setup only — never
  * a business's records), what owners change after setup, and approve what the system learns.
- * Access: signed-in users whose email is in PLATFORM_ADMIN_EMAILS.
+ * Access: super admins (a verified email in PLATFORM_ADMIN_EMAILS, or a row in platform_admins).
  */
 
-export const platformAdmins = () =>
-  (process.env.PLATFORM_ADMIN_EMAILS ?? "")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
+export { platformAdmins } from "./superAdminRule";
 
-/** The signed-in platform admin, or a 404 for everyone else (the page doesn't exist for them). */
-export const requirePlatformAdmin = cache(async (): Promise<{ userId: string; email: string }> => {
-  // Only a *verified* email counts: anyone can add an unverified address to their account.
-  const [{ data }, verified] = await Promise.all([getClaims(), verifiedEmail()]);
-  const email = String(verified ?? "").toLowerCase();
-  const userId = data?.claims.sub as string | undefined;
-  if (!userId || !email || !platformAdmins().includes(email)) notFound();
-  return { userId, email };
-});
+/** The signed-in super admin (see ./superAdmin), or a 404 for everyone else (the page doesn't exist for them). */
+export const requirePlatformAdmin = requireSuperAdmin;
 
 export interface AppSummary {
   id: string;

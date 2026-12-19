@@ -9,7 +9,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const S = vi.hoisted(() => ({ role: null as null | "owner" | "admin" | "staff", tenantDb: [] as string[] }));
+const S = vi.hoisted(() => ({ role: null as null | "owner" | "admin" | "staff", tenantDb: [] as string[], superAdmin: false }));
 const BIZ = "11111111-1111-4111-8111-111111111111";
 
 vi.mock("server-only", () => ({}));
@@ -57,6 +57,19 @@ vi.mock("@/lib/supabase/tenant", () => ({
   tenantDb: (businessId: string) => {
     S.tenantDb.push(businessId);
     return fakeDb();
+  },
+}));
+// Super admins (Tailor Waves' own people): platform-level actions also need this.
+vi.mock("@/server/superAdmin", () => ({
+  isSuperAdmin: async () => S.superAdmin,
+  superAdmin: async () => (S.superAdmin ? { userId: "user_1", email: "person@example.com" } : null),
+  requireSuperAdmin: async () => {
+    if (!S.superAdmin) throw new Error("NEXT_NOT_FOUND");
+    return { userId: "user_1", email: "person@example.com" };
+  },
+  platformAdmins: () => [],
+  assertSuperAdmin: async () => {
+    if (!S.superAdmin) throw new Error("Only Tailor Waves super admins can change this.");
   },
 }));
 vi.mock("@/lib/supabase/admin", () => ({
@@ -143,8 +156,9 @@ const docTable = BP.tables.find((t) => documentFor(BP, t.id))!.id;
 
 /** Actions that do service-role work or reach an outside service, keyed "module.export". */
 const GUARDED: Record<string, Guarded> = {
-  "code.saveApiKey": viaTenant(() => code.saveApiKey(BIZ, {}, form({ name: "SHIPPO", host: "api.goshippo.com", value: "k" }))),
-  "code.removeApiKey": viaTenant(() => code.removeApiKey(BIZ, "SHIPPO")),
+  // API keys are platform-level: run here as a super admin who also manages the business.
+  "code.saveApiKey": viaTenant(() => ((S.superAdmin = true), code.saveApiKey(BIZ, {}, form({ name: "SHIPPO", host: "api.goshippo.com", value: "k" })))),
+  "code.removeApiKey": viaTenant(() => ((S.superAdmin = true), code.removeApiKey(BIZ, "SHIPPO"))),
   "email.sendTestEmailAction": viaTenant(() => emailActions.sendTestEmailAction(BIZ)),
   "email.addDomainAction": viaSpy(emailDomain.addDomain, () => emailActions.addDomainAction(BIZ, "example.com", "hello")),
   "email.checkDomainAction": viaSpy(emailDomain.checkDomain, () => emailActions.checkDomainAction(BIZ)),
@@ -215,6 +229,20 @@ describe("owner server actions", () => {
     vi.clearAllMocks();
     S.tenantDb = [];
     S.role = null;
+    S.superAdmin = false;
+  });
+
+  it("API keys stop a shop owner who isn't a super admin", async () => {
+    S.role = "owner";
+    await code.saveApiKey(BIZ, {}, form({ name: "SHIPPO", host: "api.goshippo.com", value: "k" }));
+    await code.removeApiKey(BIZ, "SHIPPO").catch(() => undefined);
+    expect(S.tenantDb).toEqual([]);
+  });
+
+  it("the assistant's model can't be changed by a shop owner who isn't a super admin", async () => {
+    S.role = "owner";
+    const r = await settings.saveAiModel(BIZ, {} as never, form({ model: "claude-sonnet-5-5" }));
+    expect(r).toMatchObject({ ok: false, message: expect.stringContaining("super admins") });
   });
 
   it("are all classified (a new action must say how it is guarded)", () => {

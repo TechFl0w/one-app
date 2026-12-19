@@ -20,3 +20,20 @@ everyone else gets a 404).
   - **Ignore** hides it. Decisions live in `platform_learnings` (server only).
 
 Over time, patterns that keep coming up should also be built into the template code itself.
+
+## Super admins
+
+Super admins are the control center's people. Either is enough: a verified email in
+`PLATFORM_ADMIN_EMAILS`, or a row in `public.platform_admins` (Clerk user id; server-only table, add
+rows in Supabase; the app asks `is_platform_admin()`). Code: `src/server/superAdmin.ts` (`isSuperAdmin`, `requireSuperAdmin`).
+
+What shop owners don't see, and super admins do (marked "Super admin" in the app):
+- Settings › API & code (API keys, server code, recent runs), and its server actions.
+- The assistant's model picker and the Assistant use details page (owners keep the monthly total and AI credit).
+- Settings › AI apps › Test the connection (and `/api/mcp-check/start`).
+- "API & webhooks" in Integrations › All apps.
+- A Tailor Waves card on Settings › General with links to the control center and API & code.
+
+Owners' settings tabs: General, Appearance, Documents, Online booking, Payments, Billing, Integrations.
+Email, WhatsApp & texts and AI apps open from Integrations.
+

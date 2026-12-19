@@ -59,6 +59,7 @@ const TABLES: Record<string, "members" | "server"> = {
   integrity_checks: "server",
   rate_limits: "server",
   deletion_log: "server",
+  platform_admins: "server",
   social_comments: "server",
   social_connections: "server",
   social_posts: "server",
@@ -77,7 +78,7 @@ const TABLES: Record<string, "members" | "server"> = {
 };
 
 /** Tables with no business_id: who may see them. */
-const PLATFORM_TABLES = new Set(["businesses", "platform_learnings", "public_ai_usage", "system_heartbeats", "deletion_log"]);
+const PLATFORM_TABLES = new Set(["businesses", "platform_learnings", "public_ai_usage", "system_heartbeats", "deletion_log", "platform_admins"]);
 
 /**
  * SECURITY DEFINER functions (they bypass RLS) that signed-in users or visitors may call, and why
@@ -91,6 +92,7 @@ const CALLABLE_DEFINERS: Record<string, { anon?: true; why: string }> = {
   create_business: { why: "creates a new business owned by the caller; touches no existing business" },
   has_role: { why: "membership check used by policies; answers only for the caller" },
   is_member: { why: "membership check used by policies; answers only for the caller" },
+  is_platform_admin: { why: "says only whether the caller is a super admin; the table itself stays unreadable" },
   next_document_number: { why: "checks membership of the business before numbering" },
   site_for_host: { anon: true, why: "public site routing; returns only a verified host's public slug" },
 };

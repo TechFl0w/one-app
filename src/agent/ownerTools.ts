@@ -535,12 +535,12 @@ export const OWNER_TOOLS: OwnerTool[] = [
 
   tool({
     name: "list_api_keys",
-    description: "Names and hosts of the API keys the owner saved (Settings → API keys). Use the name with secret(NAME) in server code. Values are never visible.",
+    description: "Names and hosts of the API keys saved for this business (Settings › API & code, super admins only). Use the name with secret(NAME) in server code. Values are never visible.",
     input: z.strictObject({}),
     risk: "read",
     run: async (b) => {
       if (!b.functions) return { keys: [], note: "Server code isn’t available here." };
-      return { keys: await b.functions.apiKeys(), note: "Missing a key? Ask the owner to add it under Settings → API keys (name, host, header)." };
+      return { keys: await b.functions.apiKeys(), note: "Missing a key? It is added under Settings › API & code (name, host, header), which only Tailor Waves super admins see; a shop owner asks Tailor Waves to add it." };
     },
   }),
 
