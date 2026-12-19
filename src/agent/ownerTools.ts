@@ -32,7 +32,9 @@ import { overlapFixOps } from "@/engine/editing";
 import { allSiteSections, defaultSite, withLandingSection, withSiteSection } from "@/engine/site";
 import { applyChangeSet } from "@/engine/changeSet";
 import { applySiteSetupEdit, SiteSetupEdit, type SiteSetupState } from "@/engine/siteSetupState";
+import { draftBlueprint } from "@/engine/siteDraft";
 import { opsIntoDraft, siteForAssistant, SiteListEdit, siteListOps } from "@/engine/siteListEdit";
+import { SiteSectionEdit, siteSectionOps, sitePageForAssistant } from "@/engine/siteSectionEdit";
 import { LinkSitePage, linkSitePageOps, MakeSitePage, makeSitePageOps } from "@/engine/sitePageEdit";
 import { compileComponent, compileFunction } from "@/codegen/compile";
 import { checkDataRules } from "@/engine/dataRules";
@@ -301,7 +303,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const bp = await b.blueprint();
       // A landing page needs the website it hangs off: make a first version when there's none.
       if (!bp.site && i.ops.some((o) => o.op === "putSitePage") && !i.ops.some((o) => o.op === "setSite")) i = { ...i, ops: [{ op: "setSite", site: defaultSite(bp) }, ...i.ops] };
-      i = { ...i, ops: withoutOverlaps(bp, keepSiteStyle(bp, i.ops)) };
+      i = { ...i, ops: withoutOverlaps(bp, keepSitePages(bp, keepSiteStyle(bp, i.ops))) };
       // An open website draft takes website changes, like the owner's own edits in Website.
       const drafted = opsIntoDraft(bp, i.ops);
       if (drafted) i = { summary: `Draft: ${i.summary}`.slice(0, 300), ops: drafted };
@@ -742,11 +744,35 @@ export const OWNER_TOOLS: OwnerTool[] = [
   tool({
     name: "read_site",
     description:
-      "Read the whole built website: every section with its words, questions, cards, recent work and photos, and the landing pages. " +
-      "The open draft's version when one is open. Read it before any change_setup setSite, so nothing the owner wrote is lost.",
-    input: z.strictObject({}),
+      "Read the built website: every section with its words, questions, cards, recent work and photos, and its pages. " +
+      "page (\"home\" or a page's lp_ id) reads just that page's sections in full: do that before changing a page. " +
+      "The open draft's version when one is open.",
+    input: z.strictObject({ page: z.union([z.literal("home"), z.string().regex(/^lp_[a-z0-9_]{1,40}$/)]).optional() }),
     risk: "safe",
-    run: async (b) => siteForAssistant(await b.blueprint()),
+    run: async (b, i) => (i.page ? sitePageForAssistant(await b.blueprint(), i.page) : siteForAssistant(await b.blueprint())),
+  }),
+
+  tool({
+    name: "edit_site_section",
+    description:
+      "Change one section of the built website, on the home page or any page, keeping everything else exactly as it is (photos, links, the other sections): " +
+      "set only the fields that change (new words, a photo, its items, layout); null takes a field away. Also adds a section (add, after), removes one (remove) or moves one (move). " +
+      "Use it for every website change it can do, instead of resending the whole site or page. Read the page first (read_site with page). " +
+      "Goes in the website draft when one is open, else live (the owner can undo it).",
+    input: SiteSectionEdit,
+    risk: "safe",
+    run: async (b, i, fx) => {
+      if (fx.siteSetup) throw new Error("The website setup is open: change it with edit_site_setup.");
+      const bp = await b.blueprint();
+      const { ops, inDraft, did } = siteSectionOps(bp, i);
+      const summary = `${inDraft ? "Draft: w" : "W"}ebsite ${i.page && i.page !== "home" ? (bp.site?.pages?.find((p) => p.id === i.page)?.title ?? "page") : "home page"}: ${did}`.slice(0, 300);
+      const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary, ops }, false);
+      if (!r.ok) throw new Error(r.error);
+      fx.changed = true;
+      const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops });
+      fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
+      return { ok: true, in_draft: inDraft, tell_owner: inDraft ? "It's in the website draft; visitors see it once they publish." : "It's on the live website now." };
+    },
   }),
 
   tool({
@@ -1164,6 +1190,25 @@ export async function executeOwnerTool(name: string, rawInput: unknown, backend:
   } catch (e) {
     return { kind: "error", message: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/**
+ * setSite sends the whole site, and the assistant has sent it without the pages it didn't mean to
+ * touch, which deleted every page at once. A page leaves only by removeSitePage: any page the
+ * site has (the open draft's when there is one) that a setSite leaves out is kept, at the end.
+ */
+export function keepSitePages<O extends { op: string }>(bp: Blueprint, ops: O[]): O[] {
+  const have = (bp.site?.draft ? draftBlueprint(bp).site : bp.site)?.pages ?? [];
+  if (!have.length) return ops;
+  const removed = new Set(ops.filter((o) => o.op === "removeSitePage").map((o) => (o as unknown as { pageId: string }).pageId));
+  return ops.map((o) => {
+    if (o.op !== "setSite") return o;
+    const site = (o as unknown as { site?: NonNullable<Blueprint["site"]> }).site;
+    if (!site) return o;
+    const sent = site.pages ?? [];
+    const missing = have.filter((p) => !removed.has(p.id) && !sent.some((x) => x.id === p.id));
+    return missing.length ? ({ ...o, site: { ...site, pages: [...sent, ...missing] } } as O) : o;
+  });
 }
 
 /**
