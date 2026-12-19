@@ -32,7 +32,7 @@ export function SettingsTabs({ tabs }: { tabs: SettingsTab[] }) {
             className={`shrink-0 whitespace-nowrap border-b-2 py-2.5 text-sm font-medium transition-colors ${on ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink"}`}
           >
             {t.label}
-            {t.superAdmin && <SuperAdminMark />}
+            {t.superAdmin && <SuperAdminMark compact />}
           </Link>
         );
       })}
