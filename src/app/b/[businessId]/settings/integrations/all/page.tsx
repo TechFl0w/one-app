@@ -40,7 +40,8 @@ export default async function AllIntegrationsPage({ params }: PageProps<"/b/[bus
     { id: "instagram", name: "Instagram & Facebook", category: "Marketing", text: "Book from your profile and page. Messages in your inbox are coming.", href: `${s}/marketing#instagram`, action: "Set up" },
     { id: "youtube", name: "YouTube", category: "Marketing", text: "Post videos, answer comments and see your channel’s stats.", ...(youtubeConfigured() ? { href: `${s}/youtube` } : {}) },
     { id: "mailchimp", name: "Mailchimp", category: "Marketing", text: "Keep your mailing list in step with your clients.", ...(mailchimpConfigured() ? { href: `${s}/marketing#mailchimp` } : {}) },
-    { id: "zapier", name: "Zapier / Make", category: "Automation", text: "Connect thousands of other apps with no code." },
+    { id: "zapier", name: "Zapier", category: "Automation", text: "Connect thousands of other apps with no code.", href: `${s}/zapier` },
+    { id: "make", name: "Make", category: "Automation", text: "Connect other apps with visual scenarios." },
     // Platform-level (API keys, server code): super admins only.
     ...(admin ? [{ id: "webhooks", name: "API & webhooks", category: "Automation", text: "Your own code and services, with API keys.", href: `${base}/settings/code` }] : []),
     { id: "ai_apps", name: "ChatGPT, Claude, Muse…", category: "Automation", text: "Run your business from your AI app, on your computer or phone.", href: `${base}/settings/connections` },

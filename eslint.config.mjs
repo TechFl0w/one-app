@@ -36,6 +36,7 @@ const RAW_ADMIN_CLIENT = [
   "src/server/preview.ts",
   "src/server/publicAi.ts",
   "src/server/site.ts",
+  "src/server/zapier.ts",
 ];
 
 const eslintConfig = defineConfig([
@@ -59,6 +60,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Built sandbox runtime (scripts/build-sandbox.mjs).
     "public/sandbox/**",
+    // The Zapier app (CommonJS, its own package; Zapier runs it, not Next).
+    "integrations/zapier-app/**",
   ]),
 ]);
 

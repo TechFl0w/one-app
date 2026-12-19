@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Bot, CalendarDays, ChevronRight, CreditCard, FileSpreadsheet, Globe, Mail, Megaphone, MessageCircle, Video, type Plug } from "lucide-react";
+import { Bot, CalendarDays, ChevronRight, CreditCard, FileSpreadsheet, Globe, Mail, Megaphone, MessageCircle, Video, Zap, type Plug } from "lucide-react";
+import { ZAPIER_KEY_NAME } from "@/integrations/zapier";
 import { getBusinessContext } from "@/server/context";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { getAccount, stripeConfigured } from "@/server/payments";
@@ -39,7 +40,7 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
   const admin = tenantDb(businessId);
   const sc = bp.scheduling;
   const youtube = youtubeConfigured();
-  const [account, line, tokens, clients, googleConns, mcStatus, ytStatus] = await Promise.all([
+  const [account, line, tokens, clients, googleConns, mcStatus, ytStatus, zapier] = await Promise.all([
     getAccount(supabase, businessId).catch(() => null),
     getLine(supabase, businessId).catch(() => null),
     supabase.from("api_tokens").select("id", { count: "exact", head: true }).eq("business_id", businessId).is("revoked_at", null),
@@ -47,11 +48,14 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
     googleConfigured() && sc ? listConnections(admin, businessId).catch(() => []) : Promise.resolve([]),
     mailchimpConfigured() ? mailchimpStatus(admin, businessId).catch(() => null) : Promise.resolve(null),
     youtube ? youtubeStatus(admin, businessId).catch(() => null) : Promise.resolve(null),
+    supabase.from("api_tokens").select("last_used_at").eq("business_id", businessId).is("revoked_at", null).like("name", `${ZAPIER_KEY_NAME}%`),
   ]);
   const invoices = bp.documents?.some((d) => d.kind === "invoice");
   const listings = listingProgress(bp);
   const listed = [listings.google.bookingLink, listings.social.instagram, listings.social.facebook].filter(Boolean).length;
-  const aiApps = (tokens.count ?? 0) + clients.length;
+  const zapierKeys = zapier.data ?? [];
+  const zapierUsed = zapierKeys.some((k) => k.last_used_at);
+  const aiApps = Math.max(0, (tokens.count ?? 0) - zapierKeys.length) + clients.length;
   const googleOk = googleConns.filter((c) => c.ok);
   const googleBroken = googleConns.find((c) => !c.ok);
 
@@ -120,6 +124,13 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
       health: aiApps > 0 ? "on" : "off",
       text: aiApps > 0 ? `${aiApps} app${aiApps === 1 ? "" : "s"} can use your business.` : "Use your business from ChatGPT, Claude or Muse.",
       href: `${base}/settings/connections`,
+    },
+    {
+      icon: Zap,
+      title: "Zapier",
+      health: zapierUsed ? "on" : "off",
+      text: zapierUsed ? "Your Zaps are linked to this business." : zapierKeys.length ? "Key made. Finish connecting in Zapier." : "Send enquiries, bookings and records to thousands of other apps.",
+      href: `${s}/zapier`,
     },
     ...(invoices
       ? [{

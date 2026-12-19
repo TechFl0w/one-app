@@ -46,3 +46,7 @@ next-env.d.ts
 /ai-test-report.txt
 /ai-explore-report.md
 .claude/worktrees/
+
+# Zapier app (integrations/zapier-app): its own installs and build output.
+/integrations/zapier-app/node_modules
+/integrations/zapier-app/build
