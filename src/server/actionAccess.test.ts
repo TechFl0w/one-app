@@ -169,6 +169,7 @@ const GUARDED: Record<string, Guarded> = {
   "marketing.disconnectMailchimp": viaTenant(() => marketing.disconnectMailchimp(BIZ)),
   "mcp.createTokenAction": viaSpy(mcp.createToken, () => mcpActions.createTokenAction(BIZ, "Claude")),
   "mcp.revokeTokenAction": viaSpy(mcp.revokeToken, () => mcpActions.revokeTokenAction(BIZ, "tok_1")),
+  "mcp.createZapierKeyAction": viaSpy(mcp.createToken, () => mcpActions.createZapierKeyAction(BIZ)),
   "mcp.createOAuthClientAction": viaSpy(oauthClients.createOAuthClient, () => mcpActions.createOAuthClientAction(BIZ, "Muse", "https://agent.meta.ai/api/hatch/oauth/callback")),
   "mcp.removeOAuthClientAction": viaSpy(oauthClients.removeOAuthClient, () => mcpActions.removeOAuthClientAction(BIZ, "oa_1")),
   "payment.paymentsOnboardingSecret": viaTenant(() => payment.paymentsOnboardingSecret(BIZ)),

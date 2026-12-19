@@ -94,6 +94,18 @@ Integration service (Nango / Composio / Pipedream Connect) for Etsy, Shopify, Qu
 plus generic webhook in/out. Every connector is described once (auth, triggers, actions, fields) and used by the
 automation builder, the agents and the MCP server alike.
 
+## Zapier
+Owners make a key under Settings › Integrations › Zapier (an ordinary business token named "Zapier key";
+owners and admins only, not part of the AI apps add-on). The Zapier app (`integrations/zapier-app`,
+README there has the publishing steps) calls `/api/zapier/*` with it: `me` (connection test), `tables`,
+`fields?table=&mode=create|update|output|status`, `records?table=&event=new|changed|status` (polling
+triggers, newest first), `POST records`, `GET|PATCH records/<id>`, `search?table=&field=&value=`.
+`table` takes an id or `@enquiries`, `@bookings`, `@clients`, `@quotes`, `@invoices`. Logic is pure in
+`src/integrations/zapier.ts`. Sensitive fields never go out or in; price changes are refused (they need
+the owner's confirmation in the app). Writes are source "mcp" ("A connected app" in the activity log) and
+start automations. `ZAPIER_INVITE_URL` (optional) links the private Zapier app from the settings page.
+Next: REST hooks (instant triggers) using `record_events`.
+
 ## Competitor imports
 Square has a real Bookings API (two-way possible; seller-level writes need a paid Square plan). Vagaro API is
 gated (card processing + approval). Fresha has no public API (reporting-only data connector). Strategy: CSV/API
