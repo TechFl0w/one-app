@@ -53,6 +53,8 @@ const TENANT_TABLES: Record<string, string> = {
   memberships: "business_id",
   notifications: "business_id",
   outbound_messages: "business_id",
+  // Team invites (Settings › Team); the shop-owner handover uses the raw client in the control center.
+  owner_invites: "business_id",
   owner_conversations: "business_id",
   payments: "business_id",
   record_events: "business_id",

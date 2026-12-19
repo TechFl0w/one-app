@@ -37,3 +37,14 @@ What shop owners don't see, and super admins do (marked "Super admin" in the app
 Owners' settings tabs: General, Appearance, Documents, Online booking, Payments, Billing, Integrations.
 Email, WhatsApp & texts and AI apps open from Integrations.
 
+
+## Setting access
+
+- **Super admins:** Control center › Super admins. Add by email (they need an account with that
+  email, verified), remove anyone but yourself. Emails in `PLATFORM_ADMIN_EMAILS` show as "Set on
+  the server" and are changed in Vercel.
+- **A shop's team:** Settings › Team. Everyone sees who's on the shop; the owner invites people by
+  email as Admin or Staff, changes their role or removes them. Team invites are `owner_invites` rows
+  with `role` admin or staff and use the same `/invite/<token>` page ("Join the team"). The owner
+  can't change themselves or another owner here; ownership moves only by the control center's owner
+  invite. Code: `src/server/team.ts`, rules in `src/engine/teamAccess.ts`.

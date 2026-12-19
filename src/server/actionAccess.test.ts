@@ -72,6 +72,11 @@ vi.mock("@/server/superAdmin", () => ({
     if (!S.superAdmin) throw new Error("Only Tailor Waves super admins can change this.");
   },
 }));
+vi.mock("@clerk/nextjs/server", () => ({
+  clerkClient: async () => ({ users: { getUserList: async () => ({ data: [] }) } }),
+  currentUser: async () => null,
+  auth: async () => ({ userId: "user_1", getToken: async () => null }),
+}));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
     throw new Error("owner actions must not use the raw service-role client");
@@ -140,6 +145,7 @@ import * as documentActions from "@/app/b/[businessId]/document-actions";
 import * as importActions from "@/app/b/[businessId]/import-actions";
 import * as notification from "@/app/b/[businessId]/notification-actions";
 import * as billing from "@/app/b/[businessId]/billing-actions";
+import * as teamActions from "@/app/b/[businessId]/team-actions";
 
 const form = (o: Record<string, string>) => {
   const f = new FormData();
@@ -158,6 +164,9 @@ const docTable = BP.tables.find((t) => documentFor(BP, t.id))!.id;
 const GUARDED: Record<string, Guarded> = {
   // API keys are platform-level: run here as a super admin who also manages the business.
   "code.saveApiKey": viaTenant(() => ((S.superAdmin = true), code.saveApiKey(BIZ, {}, form({ name: "SHIPPO", host: "api.goshippo.com", value: "k" })))),
+  // Team invites: the owner only (admins and staff see the team, they don't change it).
+  "team.inviteToTeam": viaTenant(() => teamActions.inviteToTeam(BIZ, { email: "sam@shop.com", role: "staff" }), ["owner"]),
+  "team.cancelTeamInviteAction": viaTenant(() => teamActions.cancelTeamInviteAction(BIZ, "inv_1"), ["owner"]),
   "code.removeApiKey": viaTenant(() => ((S.superAdmin = true), code.removeApiKey(BIZ, "SHIPPO"))),
   "email.sendTestEmailAction": viaTenant(() => emailActions.sendTestEmailAction(BIZ)),
   "email.addDomainAction": viaSpy(emailDomain.addDomain, () => emailActions.addDomainAction(BIZ, "example.com", "hello")),
@@ -212,6 +221,9 @@ const USER_CLIENT_ONLY = new Set([
   "settings.saveBusiness",
   "settings.saveBookingLinks",
   "settings.saveAiModel",
+  // Memberships: the owner's own client (RLS "owners manage memberships") after the owner check.
+  "team.changeRoleAction",
+  "team.removeMemberAction",
   "whatsapp.setConversationMode",
   "whatsapp.markConversationRead",
   "whatsapp.conversationMessages",
@@ -222,7 +234,7 @@ const USER_CLIENT_ONLY = new Set([
   ...Object.keys(sandbox).filter((k) => k !== "sandboxDocumentLink").map((k) => `sandbox.${k}`),
 ]);
 
-const MODULES = { billing, code, email: emailActions, marketing, mcp: mcpActions, payment, settings, whatsapp: wa, chat, sandbox, appearance, documents: documentActions, import: importActions, notification };
+const MODULES = { team: teamActions, billing, code, email: emailActions, marketing, mcp: mcpActions, payment, settings, whatsapp: wa, chat, sandbox, appearance, documents: documentActions, import: importActions, notification };
 
 describe("owner server actions", () => {
   beforeEach(() => {

@@ -19,6 +19,7 @@ export default async function SettingsLayout({ children, params }: { children: R
     { href: `${base}/booking`, label: "Online booking" },
     { href: `${base}/payments`, label: "Payments" },
     { href: `${base}/billing`, label: "Billing" },
+    { href: `${base}/team`, label: "Team" },
     { href: `${base}/integrations`, label: "Integrations", also: [`${base}/email`, `${base}/whatsapp`, `${base}/connections`] },
     ...(admin ? [{ href: `${base}/code`, label: "API & code", superAdmin: true }] : []),
   ];
