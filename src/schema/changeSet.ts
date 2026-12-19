@@ -13,6 +13,7 @@ import {
   RecurringCharge,
   Site,
   SiteDraft,
+  SiteList,
   SitePage,
   SitePageId,
   FunctionId,
@@ -74,6 +75,11 @@ export const Operation = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("setSite"), site: Site.nullable() }),
   /** Website › draft: changes worked out before they go live; null drops the draft. setSite keeps it. */
   z.strictObject({ op: z.literal("setSiteDraft"), draft: SiteDraft.nullable() }),
+  /**
+   * Shows a table on the website (Website › Settings › Shown on the website): adds or replaces the
+   * list with this key, or removes it (list null). Applies to the live site and to an open draft.
+   */
+  z.strictObject({ op: z.literal("setSiteList"), key: SiteList.shape.key, list: SiteList.nullable() }),
   /** Adds or replaces one landing page (matched by id); the website must exist. */
   z.strictObject({ op: z.literal("putSitePage"), page: SitePage }),
   z.strictObject({ op: z.literal("removeSitePage"), pageId: SitePageId }),
@@ -156,6 +162,7 @@ export const OP_RISK: Record<OpName, "safe" | "risky"> = {
   setPageBadge: "safe",
   setSite: "safe",
   setSiteDraft: "safe",
+  setSiteList: "safe",
   putSitePage: "safe",
   removeSitePage: "safe",
   setDocument: "safe",

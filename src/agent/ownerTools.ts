@@ -379,7 +379,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
       // (also when only the code of a section already on the site changes).
       const onSite = !!i.site || allSiteSections(bp.site).some((x) => x.type === "custom" && x.component === i.id);
       if (onSite && /\b(useRecords|useRecord|records\.|openRecordForm|openRecord|RecordForm|useFreeTimes|bookTime)\b/.test(i.source))
-        throw new Error("Website sections can't read or change records (visitors aren't signed in). Use useSite() for services, team, hours and photos, sendContact for forms and <a href=\"#book\"> for booking — then call write_component again.");
+        throw new Error("Website sections can't read or change records (visitors aren't signed in). Use useSite() for services, team, hours, photos and lists (tables the owner shows on the website: change_setup setSiteList adds one), sendContact for forms and <a href=\"#book\"> for booking — then call write_component again.");
       const rules = onSite ? { errors: [] as string[], warnings: [] as string[] } : checkStandards(i.source, bp, { inlineForm: i.inlineForm });
       if (rules.errors.length) throw new Error(`The component breaks the app rules — fix these and call write_component again:\n${rules.errors.join("\n")}`);
       const css = await compileStyles(i.source);

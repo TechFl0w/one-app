@@ -31,7 +31,12 @@ export async function saveSiteSnapshot(businessId: string, sectionId: string, ke
   const { snapshotKeys } = await import("@/server/siteSnapshots");
   const { sanitizeSnapshot } = await import("@/engine/siteSanitize");
   const bp = await getCurrentBlueprint(supabase, businessId).catch(() => null);
-  if (!bp || snapshotKeys(bp)[sectionId] !== key) return { ok: false };
+  if (!bp) return { ok: false };
+  // The key covers what the site's lists show now (a fee changed since makes the copy old).
+  const { loadSiteLists, siteListsKey } = await import("@/engine/siteLists");
+  const { supabaseOwnerBackend } = await import("@/server/ownerBackend");
+  const lists = bp.site?.lists?.length ? await loadSiteLists(bp, supabaseOwnerBackend(supabase, businessId)).catch(() => ({})) : {};
+  if (snapshotKeys(bp, siteListsKey(lists))[sectionId] !== key) return { ok: false };
   const clean = sanitizeSnapshot(html);
   if (!clean) return { ok: false };
   const { error } = await supabase.from("site_snapshots").upsert({ business_id: businessId, section_id: sectionId, key, html: clean, updated_at: new Date().toISOString() });
@@ -497,6 +502,40 @@ export async function restoreSiteVersion(businessId: string, version: number): P
     await restoreSite(db, businessId, Number(version));
   } catch (e) {
     return { message: e instanceof Error ? e.message : "Couldn’t restore that version." };
+  }
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+  return { ok: true };
+}
+
+/**
+ * Website › Settings › Shown on the website: shows a table on the website (or stops, list null).
+ * prevKey: the list being edited (null for a new one). Live site and an open draft both get it.
+ */
+export async function saveSiteList(businessId: string, prevKey: string | null, list: unknown): Promise<{ ok?: boolean; message?: string }> {
+  const { SiteList } = await import("@/schema/blueprint");
+  const parsed = list === null ? null : SiteList.safeParse(list);
+  if (parsed && !parsed.success) return { message: "That list isn’t complete. Check the table and fields." };
+  const key = prevKey ?? (parsed ? parsed.data.key : null);
+  if (!key || !/^[a-z][a-z0-9_]{0,30}$/.test(key)) return { message: "That list isn’t complete." };
+  const supabase = await createClient();
+  const { data: claims } = await getClaims();
+  const { data: m } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
+  if (!m || !["owner", "admin"].includes(m.role)) return { message: "Only owners and admins can change the website." };
+  const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
+  const bp = await getCurrentBlueprint(supabase, businessId);
+  if (!bp.site) return { message: "Make the website first." };
+  if (parsed && (bp.site.lists ?? []).some((l) => l.key === parsed.data.key && l.key !== prevKey)) return { message: `Another table already uses the name ${parsed.data.key}.` };
+  const table = bp.tables.find((t) => t.id === (parsed ? parsed.data.table : bp.site!.lists?.find((l) => l.key === key)?.table));
+  try {
+    await commitChangeSet(supabase, businessId, {
+      baseVersion: bp.version,
+      source: "ui",
+      summary: parsed ? `Show ${table?.label ?? "a table"} on the website` : `Stop showing ${table?.label ?? "a table"} on the website`,
+      ops: [{ op: "setSiteList", key, list: parsed ? parsed.data : null }],
+    });
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t save." };
   }
   const { revalidatePath } = await import("next/cache");
   revalidatePath(`/b/${businessId}`, "layout");

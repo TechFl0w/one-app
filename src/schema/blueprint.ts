@@ -1046,6 +1046,24 @@ export const SiteStyle = z.strictObject({
 });
 export type SiteStyle = z.infer<typeof SiteStyle>;
 
+/**
+ * A table the website shows (Website › Settings › Lists): the owner keeps the records in the app
+ * (practitioners, fees, a menu, products) and website sections read them live with
+ * useSite().lists[key]. Only the fields named here go public, and only the records `show` lets through.
+ */
+export const SiteList = z.strictObject({
+  /** How website code names it: useSite().lists.fees. */
+  key: z.string().regex(/^[a-z][a-z0-9_]{0,30}$/),
+  table: TableId,
+  /** The fields visitors may see (the record's label is always there as `name`). */
+  fields: z.array(FieldId).max(30),
+  /** Only records where this checkbox is ticked (or this choice/status has one of these options). Unset: every record. */
+  show: z.strictObject({ field: FieldId, options: z.array(z.string().max(80)).max(20).optional() }).optional(),
+  /** Order: by this field (else by name). */
+  sort: z.strictObject({ field: FieldId, dir: z.enum(["asc", "desc"]).optional() }).optional(),
+});
+export type SiteList = z.infer<typeof SiteList>;
+
 /** Website templates (see engine/siteTemplates): the layouts the built-in parts can take. */
 export const SITE_TEMPLATE_IDS = ["fresh", "studio", "classic", "editorial", "bold"] as const;
 
@@ -1070,6 +1088,8 @@ export const SiteContent = z.strictObject({
   style: SiteStyle.optional(),
   /** Ad pixels and analytics (Meta, Google, TikTok): page views, leads and bookings. */
   tracking: SiteTracking.optional(),
+  /** Tables the website reads live (practitioners, fees…): edits in the app show on the site. */
+  lists: z.array(SiteList).max(12).optional(),
   /** Where the contact form's messages go: a record in this table (a lead or client). */
   contact: z
     .strictObject({ table: TableId, name: FieldId, email: FieldId.optional(), phone: FieldId.optional(), message: FieldId.optional() })

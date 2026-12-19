@@ -48,6 +48,8 @@ export interface SiteData {
   booking: boolean;
   /** The contact form works: sendContact({ name, email, phone, message, service?, address?, details? }) adds a lead and an enquiry. */
   contact: boolean;
+  /** Tables the owner lists for the website (site.lists), by key: published records with the listed fields (files as photo URLs). */
+  lists?: Record<string, Record<string, unknown>[]>;
 }
 
 /** What a file field holds (schema/records FileValue). */

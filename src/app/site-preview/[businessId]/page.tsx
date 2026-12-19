@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
 import { catalog as loadCatalog } from "@/booking/service";
+import { loadSiteLists } from "@/engine/siteLists";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { forBrowser } from "@/server/clientBlueprint";
 import { signPhotos } from "@/server/site";
@@ -76,8 +77,9 @@ export default async function SitePreviewPage({ params, searchParams }: { params
         </PreviewLinks>
       </>
     );
-  const cat = bp.scheduling ? await loadCatalog(bp, supabaseOwnerBackend(supabase, businessId)).catch(() => null) : null;
-  const photos = await signPhotos(businessId, sitePhotoPaths(bp, cat));
+  const backend = supabaseOwnerBackend(supabase, businessId);
+  const [cat, lists] = await Promise.all([bp.scheduling ? loadCatalog(bp, backend).catch(() => null) : null, loadSiteLists(bp, backend).catch(() => ({}))]);
+  const photos = await signPhotos(businessId, sitePhotoPaths(bp, cat, lists));
   const sections = lp ? lp.sections : site.sections;
   return (
     <>
@@ -87,6 +89,7 @@ export default async function SitePreviewPage({ params, searchParams }: { params
         bp={forBrowser(bp)}
         sections={sections}
         catalog={cat}
+        lists={lists}
         photos={photos}
         bookHref={bp.scheduling && booking?.enabled ? `/book/${booking.slug}` : null}
         // The contact form shows as visitors see it; sending it here only says that it's a preview.
