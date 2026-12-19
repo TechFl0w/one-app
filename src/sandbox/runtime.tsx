@@ -177,9 +177,12 @@ const toast = (message: string) => void call("toast", message);
 
 // ---------- kit: websites ----------
 
-const NO_SITE: SiteData = { business: { name: "" }, services: [], team: [], hours: null, currency: "CAD", images: [], booking: false, contact: false };
-/** Website sections: what the public site shows (services, team, hours, photos), live from the app. */
-const useSite = () => useContext(KitContext).site ?? NO_SITE;
+const NO_SITE: SiteData = { business: { name: "" }, services: [], team: [], hours: null, currency: "CAD", images: [], booking: false, contact: false, lists: {} };
+/** Website sections: what the public site shows (services, team, hours, photos, listed tables), live from the app. */
+const useSite = () => {
+  const site = useContext(KitContext).site ?? NO_SITE;
+  return site.lists ? site : { ...site, lists: {} };
+};
 /** Website contact form: adds the visitor as a lead. Resolves the thank-you text; rejects with a message to show. */
 const sendContact = (fields: { name?: string; email?: string; phone?: string; message?: string; service?: string; address?: string; details?: Record<string, string | number | boolean> | string }) => call<string>("site.contact", fields);
 /** Website: open the booking page. */

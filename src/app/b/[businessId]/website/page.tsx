@@ -13,12 +13,13 @@ import { SnapshotRefresher, type StaleSection } from "@/components/site/Snapshot
 import { templateFor } from "@/engine/siteTemplates";
 import { redirect } from "next/navigation";
 import { catalog as loadCatalog } from "@/booking/service";
+import { loadSiteLists, siteListsKey } from "@/engine/siteLists";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { forBrowser } from "@/server/clientBlueprint";
 import { SiteLiveEditor } from "@/components/site/SiteLiveEditor";
 import { signPhotos } from "@/server/site";
 import { SearchPanel } from "./search/SearchPanel";
-import { saveSiteSnapshot, saveSiteStyle, saveTracking, siteImageTarget, savePageSearch } from "./actions";
+import { saveSiteSnapshot, saveSiteStyle, saveTracking, saveSiteList, siteImageTarget, savePageSearch } from "./actions";
 import { checkDraftPage, discardSiteDraft, publishPreviewedDraft, publishSiteDraft, restoreSiteVersion, saveDraftStyle, saveSiteDraft, startSiteDraft } from "./actions";
 import { draftBlueprint, draftOtherChanges, draftPages, liveSiteChanged, readyToPublish } from "@/engine/siteDraft";
 import { DraftAction, DraftEditProvider, PreviewToggle } from "@/components/site/SiteDraft";
@@ -26,6 +27,7 @@ import { NewSitePage, SitePageMenu } from "@/components/site/SitePageSettings";
 import { SitePreview } from "@/components/site/SitePreview";
 import { SiteView } from "@/components/site/SiteView";
 import { blueprintAt, siteVersions } from "@/server/blueprints";
+import { SiteListsSettings } from "@/components/site/SiteListsSettings";
 import { TrackingSettings } from "@/components/site/TrackingSettings";
 import { staleSnapshots } from "@/server/siteSnapshots";
 import { oneAppUrls, siteDomainState, siteUrlsFor } from "@/server/siteDomain";
@@ -39,6 +41,7 @@ const SETTINGS = [
   { id: "domain", label: "Domain" },
   { id: "icon", label: "Site icon" },
   { id: "contact", label: "Contact and address" },
+  { id: "lists", label: "Shown on the website" },
   { id: "tracking", label: "Ads and tracking" },
   { id: "versions", label: "Versions" },
 ] as const;
@@ -65,10 +68,14 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const vsite = view.site;
   // Settings needs none of the page data, so it opens fast.
   const needsPages = !!site && tab !== "settings" && tab !== "search" && tab !== "preview";
-  const cat = needsPages && blueprint.scheduling ? await loadCatalog(blueprint, supabaseOwnerBackend(supabase, businessId)).catch(() => null) : null;
-  const photos = needsPages ? await signPhotos(businessId, [...sitePhotoPaths(view, cat), ...(draft ? sitePhotoPaths(blueprint, cat) : [])]) : {};
+  const backend = supabaseOwnerBackend(supabase, businessId);
+  const cat = needsPages && blueprint.scheduling ? await loadCatalog(blueprint, backend).catch(() => null) : null;
+  // Tables the website reads live (practitioners, fees…): the draft's lists in the editors, the live ones for search copies.
+  const lists = needsPages ? await loadSiteLists(view, backend).catch(() => ({})) : {};
+  const liveLists = needsPages && draft ? await loadSiteLists(blueprint, backend).catch(() => ({})) : lists;
+  const photos = needsPages ? await signPhotos(businessId, [...sitePhotoPaths(view, cat, lists), ...(draft ? sitePhotoPaths(blueprint, cat, liveLists) : [])]) : {};
   // Custom sections whose static copy (for search engines) is missing or old: the preview saves a new one (live site only).
-  const stale = page && site && !draft && tab === "pages" ? await staleSnapshots(supabase, businessId, blueprint) : {};
+  const stale = page && site && !draft && tab === "pages" ? await staleSnapshots(supabase, businessId, blueprint, siteListsKey(liveLists)) : {};
   const base = `/b/${businessId}/website`;
   // No website yet: the guided setup (template, design, words) makes it.
   if (page && !site) redirect(`${base}/setup`);
@@ -85,6 +92,8 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   // Check and publish: every page the draft changes, next to the live one.
   const checkPages = draft ? draftPages(blueprint) : [];
   const toLook = checkPages.filter((p) => !p.checked).length;
+  // Settings › Shown on the website: how many records each list shows right now.
+  const listCounts = page && site && tab === "settings" && sub === "lists" ? Object.fromEntries(Object.entries(await loadSiteLists(blueprint, backend).catch(() => ({}))).map(([k, rows]) => [k, rows.length])) : {};
   const versions = page && site && tab === "settings" && sub === "versions" ? await siteVersions(supabase, businessId).catch(() => []) : [];
   const when = new Intl.DateTimeFormat("en-CA", { dateStyle: "medium", timeStyle: "short", timeZone: blueprint.business.timezone || "UTC" });
   // Search copies left old by a change elsewhere (a library part, the style, another page): brought
@@ -108,7 +117,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
           ...(code.library ? { library: code.library } : {}),
           props: s.props ?? {},
           ...(s.fonts ? { fonts: s.fonts } : {}),
-          site: siteData(blueprint, cat, photos, { booking: !!(blueprint.scheduling && page.enabled) || !!blueprint.business.bookingUrl, contact: !!site.contact, currency: siteCurrency(blueprint), images: s.images }),
+          site: siteData(blueprint, cat, photos, { booking: !!(blueprint.scheduling && page.enabled) || !!blueprint.business.bookingUrl, contact: !!site.contact, currency: siteCurrency(blueprint), images: s.images, lists: liveLists }),
         });
       }
   }
@@ -148,7 +157,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
     };
     const bookHref = blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null;
     const preview = (b: typeof blueprint, place: ReturnType<typeof placeIn>) =>
-      place && <SiteView bp={forBrowser(b)} sections={place.sections} catalog={cat} photos={photos} bookHref={bookHref} contact={null} currency={siteCurrency(b)} code={siteCode(b, place.sections)} pageLinks={Object.fromEntries((b.site?.pages ?? []).map((p) => [p.id, `${base}?view=check&page=${p.id}`]))} {...(place.page ? { chrome: place.page.chrome ?? "standard", pageId: place.page.id, homeHref: `${base}?view=check&page=home` } : {})} />;
+      place && <SiteView bp={forBrowser(b)} sections={place.sections} catalog={cat} lists={b === blueprint ? liveLists : lists} photos={photos} bookHref={bookHref} contact={null} currency={siteCurrency(b)} code={siteCode(b, place.sections)} pageLinks={Object.fromEntries((b.site?.pages ?? []).map((p) => [p.id, `${base}?view=check&page=${p.id}`]))} {...(place.page ? { chrome: place.page.chrome ?? "standard", pageId: place.page.id, homeHref: `${base}?view=check&page=home` } : {})} />;
     const then = await blueprintAt(supabase, businessId, draft.from).catch(() => null);
     const liveMoved = then ? liveSiteChanged(then, blueprint) : false;
     const other = draftOtherChanges(blueprint);
@@ -231,7 +240,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
       "Add a page for our service area",
     ];
     const editor = (
-      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} bp={forBrowser(view)} site={vsite} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} upload={siteImageTarget.bind(null, businessId)} linkBase={setupHref("")} commentsInto="setup-comments" fill />
+      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} bp={forBrowser(view)} site={vsite} catalog={cat} lists={lists} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} upload={siteImageTarget.bind(null, businessId)} linkBase={setupHref("")} commentsInto="setup-comments" fill />
     );
     const seg = (on: boolean) => `inline-flex items-center rounded-[4px] px-2.5 py-1 text-xs font-medium ${on ? "bg-card text-ink shadow-[0_0_0_1px_var(--line)]" : "text-muted hover:text-ink"}`;
     return (
@@ -288,7 +297,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
       "Check every page for missing photos",
     ];
     const editor = (
-      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} bp={forBrowser(view)} site={vsite} catalog={cat} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} upload={siteImageTarget.bind(null, businessId)} linkBase={pageHref("")} commentsInto="site-comments" fill />
+      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} bp={forBrowser(view)} site={vsite} catalog={cat} lists={lists} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} upload={siteImageTarget.bind(null, businessId)} linkBase={pageHref("")} commentsInto="site-comments" fill />
     );
     const other = (to: string, label: string) => <Link href={`${base}?view=${to}`} className="shrink-0 rounded-md px-2 py-1.5 text-[13px] text-muted hover:bg-ink/[0.04] hover:text-ink">{label}</Link>;
     return (
@@ -504,7 +513,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
               }))}
               style={vsite?.style}
               theme={view.theme}
-              site={siteData(view, cat, photos, { booking: !!(blueprint.scheduling && page.enabled) || !!blueprint.business.bookingUrl, contact: true, currency: siteCurrency(view) })}
+              site={siteData(view, cat, photos, { booking: !!(blueprint.scheduling && page.enabled) || !!blueprint.business.bookingUrl, contact: true, currency: siteCurrency(view), lists })}
               base={base}
               selected={typeof sp.part === "string" ? sp.part : undefined}
               pageCount={list.length}
@@ -563,6 +572,14 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                   <SiteDomainSettings state={domain} pages={(site.pages ?? []).map((p) => ({ id: p.id, slug: p.slug, title: p.title }))} oneAppUrl={oneAppUrls(page.slug).home} connect={connectDomain.bind(null, businessId)} disconnect={disconnectDomain.bind(null, businessId)} stopForwarding={stopForwarding.bind(null, businessId)} />
                 ) : sub === "icon" ? (
                   <SiteIconSettings key={blueprint.version} icon={site.favicon} preview={`/s/${page.slug}/icon?v=${blueprint.version}`} hasLogo={!!blueprint.business.logo} upload={siteImageTarget.bind(null, businessId)} save={saveSiteIcon.bind(null, businessId)} />
+                ) : sub === "lists" ? (
+                  <SiteListsSettings
+                    key={blueprint.version}
+                    lists={site.lists ?? []}
+                    shown={listCounts}
+                    tables={blueprint.tables.map((t) => ({ id: t.id, label: t.label, fields: t.fields.map((f) => ({ id: f.id, label: f.label, type: f.type, ...("options" in f && Array.isArray(f.options) ? { options: f.options.map((o) => ({ id: o.id, label: o.label })) } : {}) })) }))}
+                    save={saveSiteList.bind(null, businessId)}
+                  />
                 ) : sub === "tracking" ? (
                   <TrackingSettings key={blueprint.version} tracking={site.tracking} action={saveTracking.bind(null, businessId)} />
                 ) : sub === "versions" ? (

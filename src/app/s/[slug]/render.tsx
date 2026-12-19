@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { siteIconUrl } from "@/engine/siteIcon";
 import { publicSite, signPhotos } from "@/server/site";
 import { catalog as loadCatalog } from "@/booking/service";
+import { loadSiteLists, siteListsKey } from "@/engine/siteLists";
 import { SiteView } from "@/components/site/SiteView";
 import { VisitCounter } from "@/components/site/VisitCounter";
 import { ClickTracker } from "@/components/site/ClickTracker";
@@ -113,11 +114,11 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
   // Every page's address, for cards, recent work and the menu that link to them.
   const onHost = await onSiteHost();
   const pageLinks = Object.fromEntries((site.pages ?? []).map((p) => [p.id, onHost ? s.urls.landing(p.slug) : `/s/${slug}/${p.slug}`]));
-  const cat = bp.scheduling ? await loadCatalog(bp, s.backend).catch(() => null) : null;
-  const photos = s.demo ? stockPhotoUrls(sitePhotoPaths(bp, cat)) : await signPhotos(s.businessId, sitePhotoPaths(bp, cat));
+  const [cat, lists] = await Promise.all([bp.scheduling ? loadCatalog(bp, s.backend).catch(() => null) : null, loadSiteLists(bp, s.backend).catch(() => ({}))]);
+  const photos = s.demo ? stockPhotoUrls(sitePhotoPaths(bp, cat, lists)) : await signPhotos(s.businessId, sitePhotoPaths(bp, cat, lists));
   const currency = siteCurrency(bp);
   // Custom sections as real HTML (search engines, first paint); the live sections load over them.
-  const snapshots = s.demo ? {} : await siteSnapshots(tenantDb(s.businessId, "public"), s.businessId, bp, photos);
+  const snapshots = s.demo ? {} : await siteSnapshots(tenantDb(s.businessId, "public"), s.businessId, bp, photos, siteListsKey(lists));
   // Fonts a custom section's design uses, for its snapshot (shadow roots use the page's fonts).
   const sectionFonts = [...new Set(sections.flatMap((x) => (x.type === "custom" ? (x.fonts ?? []) : [])))].filter((f) => /^[A-Za-z0-9 ]{2,40}$/.test(f));
   const theme = bp.theme;
@@ -144,6 +145,7 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
         bp={bp}
         sections={sections}
         catalog={cat}
+        lists={lists}
         photos={photos}
         bookHref={s.bookingOn ? `/book/${slug}` : null}
         contact={site.contact ? (s.preview ? previewContact : submitContact.bind(null, slug)) : null}

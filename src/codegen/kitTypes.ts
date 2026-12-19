@@ -116,7 +116,8 @@ declare module "@one/kit" {
   /**
    * What the public website shows, live from the app: services and prices, team, opening hours,
    * the business's details and the photos the owner gave this section (images[i] is a URL for <img>).
-   * Website sections can't read records (visitors aren't signed in).
+   * Website sections can't read records (visitors aren't signed in), except the tables the owner
+   * lists for the website (lists).
    */
   export function useSite(): {
     business: { name: string; phone?: string; address?: string; logo?: string; cover?: string };
@@ -131,6 +132,14 @@ declare module "@one/kit" {
     booking: boolean;
     /** The contact form works (sendContact). */
     contact: boolean;
+    /**
+     * Tables the owner shows on the website (Website › Settings › Lists), live from the app, by
+     * list key: lists.practitioners, lists.fees. Each row has id, name (its label) and each listed
+     * field by field id: money/number as numbers, choices as their label, links as record ids (only
+     * ids the linked list shows), files as photo URLs, hours by day like hours. Only published
+     * records are there. A missing key is an empty list: always write (lists.fees ?? []).
+     */
+    lists: Record<string, ({ id: string; name: string } & Record<string, any>)[]>;
   };
   /**
    * Website contact or quote form: adds the visitor as a lead in the owner's app and to their

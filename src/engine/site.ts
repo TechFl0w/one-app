@@ -6,6 +6,7 @@ import { stockSetFor } from "@/engine/siteStock";
 import { ENQUIRY_TABLE } from "@/engine/enquiries";
 import type { SiteData } from "@/sandbox/protocol";
 import { bookingHref, takesBookings } from "@/engine/bookingLinks";
+import { siteListPaths, siteListsForSite, type SiteLists } from "@/engine/siteLists";
 
 /**
  * The opening line under the business's name, in its own field: a clinic gets clinic words, an
@@ -149,7 +150,7 @@ export function siteCurrency(bp: Blueprint): string {
 }
 
 /** Every photo the site shows (signed for the browser by the page that renders it). */
-export function sitePhotoPaths(bp: Blueprint, cat: { services: { photo?: string }[]; practitioners: { photo?: string }[] } | null): (string | undefined)[] {
+export function sitePhotoPaths(bp: Blueprint, cat: { services: { photo?: string }[]; practitioners: { photo?: string }[] } | null, lists?: SiteLists | null): (string | undefined)[] {
   return [
     bp.business.logo?.path,
     bp.business.cover?.path,
@@ -158,6 +159,7 @@ export function sitePhotoPaths(bp: Blueprint, cat: { services: { photo?: string 
     ...allSiteSections(bp.site).flatMap((x) => ("image" in x && x.image ? [x.image.path] : "images" in x && x.images ? x.images.map((i) => i.path) : x.type === "work" || x.type === "features" ? x.items.flatMap((w) => (w.image ? [w.image.path] : [])) : [])),
     ...(cat?.services.map((x) => x.photo) ?? []),
     ...(cat?.practitioners.map((p) => p.photo) ?? []),
+    ...siteListPaths(lists),
   ];
 }
 
@@ -203,7 +205,7 @@ export function siteData(
   bp: Blueprint,
   cat: { services: { id: string; name: string; description?: string; category?: string; price: number | null; durationMin: number; photo?: string }[]; practitioners: { id: string; name: string; photo?: string }[] } | null,
   photos: Record<string, string>,
-  o: { booking: boolean; contact: boolean; currency: string; images?: { path: string }[] },
+  o: { booking: boolean; contact: boolean; currency: string; images?: { path: string }[]; lists?: SiteLists | null },
 ): SiteData {
   const b = bp.business;
   const url = (p?: string) => (p ? photos[p] : undefined);
@@ -220,6 +222,7 @@ export function siteData(
     images: (o.images ?? []).map((i) => photos[i.path]).filter((u): u is string => !!u),
     booking: o.booking,
     contact: o.contact,
+    lists: siteListsForSite(o.lists, photos),
   };
 }
 

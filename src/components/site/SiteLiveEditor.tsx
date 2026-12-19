@@ -19,6 +19,7 @@ import { addSection, editSection, newSectionId, sectionLabel, SITE_SECTION_KINDS
 import type { SiteEditor } from "./SiteEditChrome";
 import { SiteMediaPicker, type UploadTarget } from "./SiteMediaPicker";
 import { SitePreviewFrame } from "./SitePreviewFrame";
+import type { SiteLists } from "@/engine/siteLists";
 
 /** A comment pinned where the owner clicked (x, y within the page preview). */
 interface Pin {
@@ -38,13 +39,13 @@ const noContact = async () => ({ message: "This is a preview — the form works 
  * (also inside custom sections) to pin a comment on it; the comments go to the assistant together. Links and the contact form don't
  * go anywhere here; Save publishes the words through the same change set as the section editor.
  */
-export function SiteLiveEditor({ bp, site, catalog, photos: saved, bookHref, currency, code, capture, page, inDraft, upload, linkBase, commentsInto, fill }: {
+export function SiteLiveEditor({ bp, site, catalog, lists, photos: saved, bookHref, currency, code, capture, page, inDraft, upload, linkBase, commentsInto, fill }: {
   /** The editor's own address (without ?page=): the website's menu and links to its pages open that page here. */
   linkBase?: string;
   /** The id of an element elsewhere on the screen (the assistant's column) where the comments are listed. */
   commentsInto?: string;
   /** Fills its box (the setup review): no full-screen button, no frame. */
-  fill?: boolean; /** A landing page instead of the home page. */ page?: SitePage; /** Edits go into a draft, not the live site. */ inDraft?: boolean; bp: Blueprint; site: Site; catalog: Catalog | null; photos: Record<string, string>; bookHref: string | null; currency: string; code?: SiteCode; capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> }; /** Where a new photo goes (without it, no uploading here). */ upload?: UploadTarget }) {
+  fill?: boolean; /** A landing page instead of the home page. */ page?: SitePage; /** Edits go into a draft, not the live site. */ inDraft?: boolean; bp: Blueprint; site: Site; catalog: Catalog | null; /** Tables the website reads live (site.lists). */ lists?: SiteLists | null; photos: Record<string, string>; bookHref: string | null; currency: string; code?: SiteCode; capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> }; /** Where a new photo goes (without it, no uploading here). */ upload?: UploadTarget }) {
   const edit = useEditOptional();
   const original = page?.sections ?? site.sections;
   const [sections, setSections] = useState(original);
@@ -251,6 +252,7 @@ export function SiteLiveEditor({ bp, site, catalog, photos: saved, bookHref, cur
       bp={bp}
       sections={sections}
       catalog={catalog}
+      lists={lists}
       photos={photos}
       bookHref={bookHref}
       contact={site.contact ? noContact : null}

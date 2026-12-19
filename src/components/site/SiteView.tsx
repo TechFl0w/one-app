@@ -23,6 +23,7 @@ import { marketingConsentField } from "@/integrations/consent";
 import { siteThemeVars, themeFontsHref } from "@/theme/theme";
 import { siteStyleFonts } from "@/engine/siteLibrary";
 import { bookingHref, newTab, ownBookingUrl } from "@/engine/bookingLinks";
+import type { SiteLists } from "@/engine/siteLists";
 
 const DAYS: [keyof WeeklyHours, string][] = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
 const short = (d: string) => d[0].toUpperCase() + d.slice(1);
@@ -56,10 +57,12 @@ function aboutCols(size: "small" | "medium" | "large" | undefined, pictureFirst:
  * form adds a lead. Phones first. The facts near the top (town, open days, booking, phone) come
  * only from what the owner has entered: nothing is made up.
  */
-export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBooking, contact, currency, edit, code, snapshots, capture, chrome, pageId, homeHref, pick, pageLinks, linking, editor }: {
+export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: ownBooking, contact, currency, edit, code, snapshots, capture, chrome, pageId, homeHref, pick, pageLinks, linking, editor }: {
   bp: Blueprint;
   sections: SiteSection[];
   catalog: Catalog | null;
+  /** Tables the website reads live (site.lists), for custom sections' useSite().lists. */
+  lists?: SiteLists | null;
   photos: Record<string, string>;
   /** Tailor Waves' own booking page when online booking is on; the business's booking site (Jane App…) takes its place when set. */
   bookHref: string | null;
@@ -1282,7 +1285,7 @@ export function SiteView({ bp, sections: all, catalog, photos, bookHref: ownBook
               css={c.css}
               library={c.library}
               props={s.props ?? {}}
-              site={siteData(bp, catalog, photos, { booking: !!bookHref, contact: !!contact, currency, images: s.images })}
+              site={siteData(bp, catalog, photos, { booking: !!bookHref, contact: !!contact, currency, images: s.images, lists })}
               theme={bp.theme}
               style={bp.site?.style}
               fonts={s.fonts}

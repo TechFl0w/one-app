@@ -2,7 +2,8 @@ import { automationIssues } from "@/automations/check";
 import { describeStep, planStep } from "@/automations/engine";
 import { brokenByChange, describeId } from "@/codegen/references";
 import type { z } from "zod";
-import { Blueprint, isComputedField, type Automation, type Block, type Field, type LayoutKey, type Page } from "@/schema/blueprint";
+import { Blueprint, isComputedField, type Automation, type Block, type Field, type LayoutKey, type Page, type SiteList } from "@/schema/blueprint";
+import { isShowable } from "./siteLists";
 import { ChangeSet, OP_RISK, type Operation } from "@/schema/changeSet";
 import { layoutName } from "./layout";
 
@@ -57,6 +58,25 @@ export interface ApplyOptions {
   allowRebase?: boolean;
   /** For the setup window check (tests). */
   now?: Date;
+}
+
+/** A website list must point at real fields the website can show. */
+function checkSiteList(bp: Blueprint, l: SiteList) {
+  const t = bp.tables.find((x) => x.id === l.table);
+  if (!t) throw new ChangeSetError("not_found", `Table ${l.table} not found`);
+  for (const id of l.fields) {
+    const f = t.fields.find((x) => x.id === id);
+    if (!f) throw new ChangeSetError("not_found", `Field ${id} not found on ${t.label}`);
+    if (!isShowable(f.type)) throw new ChangeSetError("invalid", `${f.label} can't show on the website (${f.type} fields stay in the app)`);
+  }
+  if (l.show) {
+    const f = t.fields.find((x) => x.id === l.show!.field);
+    if (!f) throw new ChangeSetError("not_found", `Field ${l.show.field} not found on ${t.label}`);
+    if (f.type !== "checkbox" && f.type !== "choice" && f.type !== "status") throw new ChangeSetError("invalid", `Show only records by a tick box, choice or status, not ${f.label}`);
+    if (f.type !== "checkbox" && !l.show.options?.length) throw new ChangeSetError("invalid", `Pick which ${f.label} options show`);
+    if (l.show.options?.some((o) => !("options" in f) || !f.options.some((x) => x.id === o))) throw new ChangeSetError("not_found", `Unknown option for ${f.label}`);
+  }
+  if (l.sort && !t.fields.some((x) => x.id === l.sort!.field)) throw new ChangeSetError("not_found", `Field ${l.sort.field} not found on ${t.label}`);
 }
 
 /** Deleting what holds data always asks, even while setting up. */
@@ -528,6 +548,30 @@ function applyOp(bp: Blueprint, op: Operation): Operation[] {
       else delete bp.site.draft;
       return [{ op: "setSiteDraft", draft: old }];
     }
+    case "setSiteList": {
+      if (!bp.site) throw new ChangeSetError("invalid", "Make the website first");
+      if (op.list) checkSiteList(bp, op.list);
+      const put = (lists: SiteList[] | undefined): SiteList[] | undefined => {
+        const rest = (lists ?? []).filter((l) => l.key !== op.key && (!op.list || l.key !== op.list.key));
+        const i = (lists ?? []).findIndex((l) => l.key === op.key);
+        const next = op.list ? [...rest.slice(0, Math.max(0, i)), structuredClone(op.list), ...rest.slice(Math.max(0, i))] : rest;
+        return next.length ? next : undefined;
+      };
+      const old = bp.site.lists?.find((l) => l.key === op.key) ?? null;
+      const live = put(bp.site.lists);
+      if (live) bp.site.lists = live;
+      else delete bp.site.lists;
+      // An open draft gets the same change, so publishing it keeps the list.
+      const d = bp.site.draft;
+      if (d) {
+        const inDraft = put(d.site.lists);
+        if (inDraft) d.site.lists = inDraft;
+        else delete d.site.lists;
+        d.rev += 1;
+      }
+      const newKey = op.list?.key ?? op.key;
+      return [old ? { op: "setSiteList", key: newKey, list: old } : { op: "setSiteList", key: newKey, list: null }];
+    }
     case "putSitePage": {
       if (!bp.site) throw new ChangeSetError("invalid", "Make the website first");
       const pages = (bp.site.pages ??= []);
@@ -700,6 +744,10 @@ function describe(bp: Blueprint, op: Operation): string {
       return op.site ? (op.site.enabled ? "Update the website" : "Update the website (not published)") : "Remove the website";
     case "setSiteDraft":
       return op.draft ? (bp.site?.draft ? "Change the website draft" : "Start a website draft") : "Drop the website draft";
+    case "setSiteList": {
+      const table = op.list ? bp.tables.find((t) => t.id === op.list!.table) : undefined;
+      return op.list ? `Show ${q(table?.label ?? op.list.table)} on the website (as ${op.list.key})` : `Stop showing ${q(bp.site?.lists?.find((l) => l.key === op.key) ? (bp.tables.find((t) => t.id === bp.site!.lists!.find((l) => l.key === op.key)!.table)?.label ?? op.key) : op.key)} on the website`;
+    }
     case "putSitePage":
       return (bp.site?.pages ?? []).some((x) => x.id === op.page.id) ? `Update landing page ${q(op.page.title)}` : `Add landing page ${q(op.page.title)} (/${op.page.slug})`;
     case "removeSitePage":
