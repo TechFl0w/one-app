@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { getClaims, verifiedEmail } from "@/lib/auth";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { isSuperAdminWith, platformAdmins } from "./superAdminRule";
 
 export { platformAdmins } from "./superAdminRule";
@@ -23,19 +23,20 @@ export const superAdmin = cache(async (): Promise<{ userId: string; email: strin
   // Side by side so settings pages don't wait twice: the table (fast) and, only when there's a list
   // to match, the verified email (a call to the sign-in service).
   const [listed, verified] = await Promise.all([
-    listedInTable(userId),
+    listedInTable(),
     envEmails.length ? verifiedEmail().catch(() => null) : Promise.resolve(null),
   ]);
   const email = String(verified ?? "").toLowerCase();
   return isSuperAdminWith({ userId, email, envEmails, listed }) ? { userId, email } : null;
 });
 
-async function listedInTable(userId: string): Promise<boolean> {
+async function listedInTable(): Promise<boolean> {
   try {
-    const { data } = await createAdminClient("public").from("platform_admins").select("user_id").eq("user_id", userId).maybeSingle();
-    return !!data;
+    // The signed-in person's own client: the function only says whether *they* are listed.
+    const { data, error } = await (await createClient()).rpc("is_platform_admin");
+    return !error && data === true;
   } catch {
-    // No table yet (a server before the migration) or no service key: the email list still works.
+    // No table yet (a server before the migration): the email list still works.
     return false;
   }
 }

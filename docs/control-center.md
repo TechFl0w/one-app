@@ -25,7 +25,7 @@ Over time, patterns that keep coming up should also be built into the template c
 
 Super admins are the control center's people. Either is enough: a verified email in
 `PLATFORM_ADMIN_EMAILS`, or a row in `public.platform_admins` (Clerk user id; server-only table, add
-rows in Supabase). Code: `src/server/superAdmin.ts` (`isSuperAdmin`, `requireSuperAdmin`).
+rows in Supabase; the app asks `is_platform_admin()`). Code: `src/server/superAdmin.ts` (`isSuperAdmin`, `requireSuperAdmin`).
 
 What shop owners don't see, and super admins do (marked "Super admin" in the app):
 - Settings › API & code (API keys, server code, recent runs), and its server actions.
