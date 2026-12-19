@@ -6,10 +6,12 @@ import { BookingLinksForm } from "@/components/settings/BookingLinksForm";
 import { saveBookingLinks } from "@/app/b/[businessId]/settings-actions";
 import { catalog as loadCatalog } from "@/booking/service";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 /** Owner settings for the public booking page: the link, on/off, a short intro; or booking on another site (Jane App…). */
 export default async function BookingSettingsPage({ params }: PageProps<"/b/[businessId]/settings/booking">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const { supabase, blueprint } = await getBusinessContext(businessId);
   // Only owners and admins get the booking page back (the website's Book buttons need it too, even without bookings here).
   const page = await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null);

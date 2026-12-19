@@ -6,10 +6,12 @@ import { googleConfigured } from "@/integrations/googleCalendar";
 import { mailchimpConfigured } from "@/integrations/mailchimp";
 import { youtubeConfigured } from "@/integrations/youtube";
 import { IntegrationCatalog, type CatalogItem } from "@/components/settings/IntegrationCatalog";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 /** Everything Tailor Waves can connect to, ready or not; owners ask for the ones that aren't. */
 export default async function AllIntegrationsPage({ params }: PageProps<"/b/[businessId]/settings/integrations/all">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const [{ supabase, blueprint: bp }, admin] = await Promise.all([getBusinessContext(businessId), isSuperAdmin()]);
   const base = `/b/${businessId}`;
   const s = `${base}/settings/integrations`;

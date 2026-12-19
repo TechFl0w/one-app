@@ -6,6 +6,7 @@ import { getBusinessContext } from "@/server/context";
 import { getClaims } from "@/lib/auth";
 import { loadBusinessAiUsage } from "@/server/aiSpend";
 import { modelLabel, tokensText, usd, WHO_LABEL } from "@/billing/aiSpend";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 /**
  * Settings › Assistant use: what the assistant cost this business in a month, by day, by who ran
@@ -13,6 +14,7 @@ import { modelLabel, tokensText, usd, WHO_LABEL } from "@/billing/aiSpend";
  */
 export default async function AiUsagePage({ params, searchParams }: PageProps<"/b/[businessId]/settings/ai-usage">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const [{ supabase }, { data: claims }] = await Promise.all([getBusinessContext(businessId), getClaims()]);
   const me = (claims?.claims.sub as string | undefined) ?? "";
   const { data: role } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", me).maybeSingle();
