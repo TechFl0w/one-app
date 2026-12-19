@@ -84,9 +84,11 @@ function value(bp: Blueprint, table: Table, fieldId: string, v: unknown, publish
       const out: Record<string, { start: string; end: string }[]> = {};
       for (const [d, ranges] of Object.entries(v as Record<string, unknown>)) {
         if (!Array.isArray(ranges)) continue;
-        out[d] = ranges.filter((r): r is [string, string] => Array.isArray(r) && typeof r[0] === "string" && typeof r[1] === "string").map(([start, end]) => ({ start, end }));
+        const spans = ranges.filter((r): r is [string, string] => Array.isArray(r) && typeof r[0] === "string" && typeof r[1] === "string").map(([start, end]) => ({ start, end }));
+        if (spans.length) out[d] = spans;
       }
-      return out;
+      // No times on any day means none were set (not "closed all week"): leave it empty so the site hides it.
+      return Object.keys(out).length ? out : undefined;
     }
     default:
       return typeof v === "string" ? v.slice(0, 8000) : typeof v === "number" || typeof v === "boolean" ? String(v) : undefined;
@@ -117,8 +119,8 @@ export function buildSiteLists(bp: Blueprint, rowsByTable: Map<string, RecordRow
     out[l.key] = sorted.map((r) => {
       const row: SiteListRow = { id: r.id, name: recordLabel(table, r) };
       for (const fid of l.fields) {
-        const v = value(bp, table, fid, r.data[fid], published);
-        if (v !== undefined) row[fid] = v;
+        // An empty field is null, so website code can leave its line out.
+        row[fid] = value(bp, table, fid, r.data[fid], published) ?? null;
       }
       return row;
     });
