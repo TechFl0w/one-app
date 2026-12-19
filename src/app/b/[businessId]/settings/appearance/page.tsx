@@ -1,10 +1,12 @@
 import { getBusinessContext } from "@/server/context";
 import { AppearanceForm } from "@/components/settings/AppearanceForm";
 import { saveAppearance } from "../../appearance-actions";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 /** Settings › Appearance: light or dark and the menu for the app; the booking page and website look. */
 export default async function AppearancePage({ params }: PageProps<"/b/[businessId]/settings/appearance">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const { blueprint } = await getBusinessContext(businessId);
   return (
     <div className="mx-auto max-w-3xl space-y-5">

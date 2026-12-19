@@ -4,6 +4,7 @@ import { supabaseStore } from "@/server/store";
 import { PageView } from "@/components/page/PageView";
 import { EditablePage } from "@/components/page/EditablePage";
 import { submitRecordForm } from "../../actions";
+import { NewEnquiries } from "@/components/enquiries/NewEnquiries";
 import { sandboxCreate, sandboxGet, sandboxList, sandboxFileUrl, sandboxSendDocument, sandboxDocumentLink, sandboxInvoiceFromQuote, sandboxInvoiceWork, sandboxFreeTimes, sandboxBookTime, sandboxRemove, sandboxUpdate, sandboxUploadTarget } from "../../sandbox-actions";
 
 export default async function BusinessPage({ params, searchParams }: PageProps<"/b/[businessId]/p/[pageId]">) {
@@ -12,7 +13,11 @@ export default async function BusinessPage({ params, searchParams }: PageProps<"
   const page = blueprint.pages.find((p) => p.id === pageId);
   // A page only in the unsaved Edit-mode draft (or removed) is resolved on the client.
   if (!page) return <EditablePage pageId={pageId} device={device} userId={userId} rendered={{}} />;
+  // Today starts with website enquiries nobody has answered yet.
+  const today = pageId === "pg_today" ? <NewEnquiries supabase={supabase} businessId={businessId} blueprint={blueprint} /> : null;
   return (
+    <>
+    {today}
     <PageView
       page={page}
       device={device}
@@ -43,5 +48,6 @@ export default async function BusinessPage({ params, searchParams }: PageProps<"
         },
       }}
     />
+    </>
   );
 }

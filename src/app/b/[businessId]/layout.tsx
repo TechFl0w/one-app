@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { Bell, Globe, History, Inbox, Megaphone, Plug, ShieldCheck, Zap } from "lucide-react";
+import { Bell, Globe, History, Inbox, MailOpen, Megaphone, ShieldCheck, Zap } from "lucide-react";
+import { ENQUIRY_TABLE, EQ, NEW_ENQUIRY } from "@/engine/enquiries";
 import { Spool, TapeMeasure } from "@/components/brand/SewingIcons";
 import { getAccount } from "@/server/payments";
 import QRCode from "qrcode";
 import { AppShell } from "@/components/shell/AppShell";
 import { ShareBooking } from "@/components/booking/ShareBooking";
+import { SetupCard, SideGroup, SideLink } from "@/components/shell/SideLinks";
 import { ensureBookingPage } from "@/server/bookingPage";
 import { forBrowser } from "@/server/clientBlueprint";
 import { getBusinessContext } from "@/server/context";
@@ -18,6 +20,9 @@ import { sandboxComponent, sandboxCreate, sandboxGet, sandboxList, sandboxFileUr
 // The assistant's server actions run here: rebuilding pages from a design can take a few minutes.
 export const maxDuration = 300;
 
+/** An unread count on a menu link. */
+const BADGE = (n: number) => <span className="ml-auto num rounded bg-accent px-1.5 text-[11px] font-medium leading-[18px] text-on-accent">{n}</span>;
+
 export default async function BusinessLayout({ children, params }: LayoutProps<"/b/[businessId]">) {
   const { businessId } = await params;
   const { blueprint, businesses, supabase, userId } = await getBusinessContext(businessId);
@@ -28,11 +33,13 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
   // Things a new business still needs (shown as "Finish setting up" until done).
   const takesMoney = blueprint.documents?.some((d) => d.kind === "invoice") || !!blueprint.scheduling?.deposit;
   // Everything the menu shows loads side by side: one wait instead of one per count.
-  const [inboxUnread, waUnread, alerts, approvals, counts, booking, account, conversation, plan] = await Promise.all([
+  const [inboxUnread, waUnread, alerts, approvals, newEnquiries, counts, booking, account, conversation, plan] = await Promise.all([
     unreadOf("inbox_messages", (q) => q.is("read_at", null)),
     unreadOf("conversations", (q) => q.gt("unread", 0)),
     unreadOf("notifications", (q) => q.is("read_at", null)),
     unreadOf("agent_pending_actions", (q) => q.eq("origin", "mcp").eq("status", "pending")),
+    // Website enquiries nobody has answered yet.
+    unreadOf("records", (q) => q.eq("table_id", ENQUIRY_TABLE).filter(`data->>${EQ.status}`, "eq", NEW_ENQUIRY)),
     // A broken count never takes the app down.
     menuCounts(blueprint, withComputed(supabaseStore(supabase, businessId), blueprint)).catch(() => ({})),
     // Every business that takes online bookings has a public booking page (made on first visit).
@@ -50,6 +57,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
   const todo = [takesMoney && account !== undefined && !account?.chargesEnabled, !blueprint.site && !blueprint.scheduling].filter(Boolean).length;
   const { id: chatId, transcript } = conversation;
   const planNotice = plan.notice;
+  const base = `/b/${businessId}`;
   return (
     <AppShell
       sandbox={{
@@ -76,50 +84,34 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
       businesses={businesses}
       transcript={transcript}
       chatId={chatId}
+      sideBottom={<SideLink href={`${base}/settings`} icon={<Spool className="h-4 w-4 shrink-0" />}>Settings</SideLink>}
+      sideTop={<SetupCard href={`${base}/welcome`} left={todo} />}
       footer={
-        <div className="space-y-px">
-          <Link href={`/b/${businessId}/inbox`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-            <Inbox className="h-4 w-4" /> Inbox
-            {unread > 0 && <span className="ml-auto num rounded bg-accent px-1.5 text-[11px] font-medium leading-[18px] text-on-accent">{unread}</span>}
-          </Link>
-          <Link href={`/b/${businessId}/notifications`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-            <Bell className="h-4 w-4" /> Notifications
-            {(alerts ?? 0) > 0 && <span className="ml-auto num rounded bg-accent px-1.5 text-[11px] font-medium leading-[18px] text-on-accent">{alerts}</span>}
-          </Link>
-          {(approvals ?? 0) > 0 && (
-            <Link href={`/b/${businessId}/approvals`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-              <ShieldCheck className="h-4 w-4" /> Approvals
-              <span className="ml-auto num rounded bg-accent px-1.5 text-[11px] font-medium leading-[18px] text-on-accent">{approvals}</span>
-            </Link>
-          )}
-          {todo > 0 && (
-            <Link href={`/b/${businessId}/welcome`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-              <Plug className="h-4 w-4" /> Finish setting up
-              <span className="ml-auto num rounded bg-amber-100 px-1.5 text-[11px] font-medium leading-[18px] text-amber-900">{todo}</span>
-            </Link>
-          )}
-          {bookingUrl && <ShareBooking url={bookingUrl} qrSvg={qrSvg} business={blueprint.business.name} accent={blueprint.theme?.colors?.accent} />}
-          <Link href={`/b/${businessId}/website`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-            <Globe className="h-4 w-4" /> Website
-          </Link>
-          <Link href={`/b/${businessId}/landing-pages`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-            <Megaphone className="h-4 w-4" /> Landing pages
-            {(blueprint.site?.pages?.length ?? 0) > 0 && <span className="ml-auto num text-[11px] text-faint">{blueprint.site!.pages!.length}</span>}
-          </Link>
-          {blueprint.site && (
-            <Link href={`/b/${businessId}/analytics`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-              <TapeMeasure className="h-4 w-4" /> Analytics
-            </Link>
-          )}
-          <Link href={`/b/${businessId}/automations`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-            <Zap className="h-4 w-4" /> Automations
-          </Link>
-          <Link href={`/b/${businessId}/activity`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-            <History className="h-4 w-4" /> Activity
-          </Link>
-          <Link href={`/b/${businessId}/settings`} className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-ink/[0.04] hover:text-ink">
-            <Spool className="h-4 w-4" /> Settings
-          </Link>
+        <div className="space-y-2">
+          <SideGroup label="Messages">
+            <SideLink href={`${base}/inbox`} icon={<Inbox className="h-4 w-4 shrink-0" />} badge={unread > 0 && BADGE(unread)}>Inbox</SideLink>
+            <SideLink href={`${base}/enquiries`} icon={<MailOpen className="h-4 w-4 shrink-0" />} badge={newEnquiries > 0 && BADGE(newEnquiries)}>Enquiries</SideLink>
+            <SideLink href={`${base}/notifications`} icon={<Bell className="h-4 w-4 shrink-0" />} badge={(alerts ?? 0) > 0 && BADGE(alerts)}>Notifications</SideLink>
+            {(approvals ?? 0) > 0 && (
+              <SideLink href={`${base}/approvals`} icon={<ShieldCheck className="h-4 w-4 shrink-0" />} badge={BADGE(approvals)}>Approvals</SideLink>
+            )}
+          </SideGroup>
+          <SideGroup label="Online">
+            <SideLink href={`${base}/website`} icon={<Globe className="h-4 w-4 shrink-0" />}>Website</SideLink>
+            <SideLink
+              href={`${base}/landing-pages`}
+              icon={<Megaphone className="h-4 w-4 shrink-0" />}
+              badge={(blueprint.site?.pages?.length ?? 0) > 0 && <span className="ml-auto num text-[11px] text-faint">{blueprint.site!.pages!.length}</span>}
+            >
+              Landing pages
+            </SideLink>
+            {bookingUrl && <ShareBooking url={bookingUrl} qrSvg={qrSvg} business={blueprint.business.name} accent={blueprint.theme?.colors?.accent} />}
+            {blueprint.site && <SideLink href={`${base}/analytics`} icon={<TapeMeasure className="h-4 w-4 shrink-0" />}>Analytics</SideLink>}
+          </SideGroup>
+          <SideGroup label="Tools">
+            <SideLink href={`${base}/automations`} icon={<Zap className="h-4 w-4 shrink-0" />}>Automations</SideLink>
+            <SideLink href={`${base}/activity`} icon={<History className="h-4 w-4 shrink-0" />}>Activity</SideLink>
+          </SideGroup>
         </div>
       }
     >

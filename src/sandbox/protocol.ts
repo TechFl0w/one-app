@@ -36,17 +36,20 @@ export type CallMethod = "records.list" | "records.get" | "records.create" | "re
  */
 export interface SiteData {
   business: { name: string; phone?: string; address?: string; logo?: string; cover?: string };
-  services: { id: string; name: string; description?: string; category?: string; price: number | null; durationMin: number; photo?: string }[];
-  team: { id: string; name: string; photo?: string }[];
+  /** `bookUrl`: where to book it when the business books on another site (Jane App…): its own link, else the main one. Absent: use "#book". */
+  services: { id: string; name: string; description?: string; category?: string; price: number | null; durationMin: number; photo?: string; bookUrl?: string }[];
+  team: { id: string; name: string; photo?: string; bookUrl?: string }[];
   /** Opening hours by day ("mon"…"sun"): [{ start: "09:00", end: "17:00" }], empty when closed. */
   hours: Record<string, { start: string; end: string }[]> | null;
   currency: string;
   /** Photo URLs the owner gave this section, in order. */
   images: string[];
-  /** Online booking is on: links to "#book" (or openBooking()) open the booking page. */
+  /** Online booking is on: links to "#book" (or openBooking()) open the booking page (the business's own booking site, like Jane App, when it has one). */
   booking: boolean;
-  /** The contact form works: sendContact({ name, email, phone, message }) adds a lead. */
+  /** The contact form works: sendContact({ name, email, phone, message, service?, address?, details? }) adds a lead and an enquiry. */
   contact: boolean;
+  /** Tables the owner lists for the website (site.lists), by key: published records with the listed fields (files as photo URLs). */
+  lists?: Record<string, Record<string, unknown>[]>;
 }
 
 /** What a file field holds (schema/records FileValue). */

@@ -20,3 +20,31 @@ everyone else gets a 404).
   - **Ignore** hides it. Decisions live in `platform_learnings` (server only).
 
 Over time, patterns that keep coming up should also be built into the template code itself.
+
+## Super admins
+
+Super admins are the control center's people. Either is enough: a verified email in
+`PLATFORM_ADMIN_EMAILS`, or a row in `public.platform_admins` (Clerk user id; server-only table, add
+rows in Supabase; the app asks `is_platform_admin()`). Code: `src/server/superAdmin.ts` (`isSuperAdmin`, `requireSuperAdmin`).
+
+What shop owners don't see, and super admins do (marked "Super admin" in the app):
+- Settings › API & code (API keys, server code, recent runs), and its server actions.
+- The assistant's model picker and the Assistant use details page (owners keep the monthly total and AI credit).
+- Settings › AI apps › Test the connection (and `/api/mcp-check/start`).
+- "API & webhooks" in Integrations › All apps.
+- A Tailor Waves card on Settings › General with links to the control center and API & code.
+
+Owners' settings tabs: General, Appearance, Documents, Online booking, Payments, Billing, Integrations.
+Email, WhatsApp & texts and AI apps open from Integrations.
+
+
+## Setting access
+
+- **Super admins:** Control center › Super admins. Add by email (they need an account with that
+  email, verified), remove anyone but yourself. Emails in `PLATFORM_ADMIN_EMAILS` show as "Set on
+  the server" and are changed in Vercel.
+- **A shop's team:** Settings › Team. Everyone sees who's on the shop; the owner invites people by
+  email as Admin or Staff, changes their role or removes them. Team invites are `owner_invites` rows
+  with `role` admin or staff and use the same `/invite/<token>` page ("Join the team"). The owner
+  can't change themselves or another owner here; ownership moves only by the control center's owner
+  invite. Code: `src/server/team.ts`, rules in `src/engine/teamAccess.ts`.

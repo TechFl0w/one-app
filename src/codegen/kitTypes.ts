@@ -116,12 +116,14 @@ declare module "@one/kit" {
   /**
    * What the public website shows, live from the app: services and prices, team, opening hours,
    * the business's details and the photos the owner gave this section (images[i] is a URL for <img>).
-   * Website sections can't read records (visitors aren't signed in).
+   * Website sections can't read records (visitors aren't signed in), except the tables the owner
+   * lists for the website (lists).
    */
   export function useSite(): {
     business: { name: string; phone?: string; address?: string; logo?: string; cover?: string };
-    services: { id: string; name: string; description?: string; category?: string; price: number | null; durationMin: number; photo?: string }[];
-    team: { id: string; name: string; photo?: string }[];
+    /** bookUrl: the service's or person's own booking page when the business books on another site (Jane App…); link it with <a href={bookUrl}>, else use "#book". */
+    services: { id: string; name: string; description?: string; category?: string; price: number | null; durationMin: number; photo?: string; bookUrl?: string }[];
+    team: { id: string; name: string; photo?: string; bookUrl?: string }[];
     /** By day ("mon"…"sun"): [{ start: "09:00", end: "17:00" }]; null without opening hours. */
     hours: Record<string, { start: string; end: string }[]> | null;
     currency: string;
@@ -130,9 +132,23 @@ declare module "@one/kit" {
     booking: boolean;
     /** The contact form works (sendContact). */
     contact: boolean;
+    /**
+     * Tables the owner shows on the website (Website › Settings › Lists), live from the app, by
+     * list key: lists.practitioners, lists.fees. Each row has id, name (its label) and each listed
+     * field by field id: money/number as numbers, choices as their label, links as record ids (only
+     * ids the linked list shows), files as photo URLs, hours by day like hours (only days with times;
+     * a missing day is closed). A field with nothing in it is null: leave its line out (no hours set
+     * means show no hours, never Closed). Only published records are there. A missing key is an empty list: always write (lists.fees ?? []).
+     */
+    lists: Record<string, ({ id: string; name: string } & Record<string, any>)[]>;
   };
-  /** Website contact form: adds the visitor as a lead in the owner's app. Needs an email or phone. Resolves a thank-you text to show; throws with a message to show. */
-  export function sendContact(fields: { name?: string; email?: string; phone?: string; message?: string }): Promise<string>;
+  /**
+   * Website contact or quote form: adds the visitor as a lead in the owner's app and to their
+   * Enquiries inbox. Needs an email or phone. service is what they need, address where, and
+   * details any other answers ({ "Budget": "5000", "Start": "June" }). Resolves a thank-you text
+   * to show; throws with a message to show.
+   */
+  export function sendContact(fields: { name?: string; email?: string; phone?: string; message?: string; service?: string; address?: string; details?: Record<string, string | number | boolean> | string }): Promise<string>;
   /** Website: opens the booking page. */
   export function openBooking(): void;
   /**

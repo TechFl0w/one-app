@@ -411,6 +411,9 @@ export const Module = z.enum(MODULES);
 
 // ---------- blueprint ----------
 
+/** A booking page on another site (Jane App, Calendly, Acuity…): https, on a real host name. */
+export const BookingUrl = z.url({ protocol: /^https$/, hostname: /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i }).max(500);
+
 export const BusinessInfo = z.strictObject({
   name: Label,
   type: z.string().regex(/^[a-z0-9_]{1,40}$/),
@@ -424,16 +427,28 @@ export const BusinessInfo = z.strictObject({
    * without asking — only deleting tables or fields still waits for the owner.
    */
   setupUntil: z.iso.datetime().optional(),
+  /**
+   * What the owner asked for at sign-up that the template's options didn't cover ("What should it
+   * handle?" › Other), still to build. The assistant builds it, then clears it.
+   */
+  asked: z.string().max(300).optional(),
   /** Shown on the booking page and website: where to find the business and how to reach it. */
   address: z.string().max(300).optional(),
   phone: z.string().max(40).optional(),
   /** How clients reach the business (on quotes and invoices). */
   email: z.email().max(254).optional(),
   website: z.string().max(200).optional(),
+  /** The business's own pages on Instagram, Facebook, TikTok and the like (shown at the foot of the website). */
+  socials: z.array(z.url({ protocol: /^https$/ }).max(300)).max(8).optional(),
   /** Sales-tax registration shown on invoices, e.g. "GST/HST 123456789 RT0001". */
   taxNumber: z.string().max(60).optional(),
   /** Uploaded images (file paths in the business's storage) for the booking page and website. */
   logo: z.strictObject({ path: z.string().min(1).max(500), name: z.string().max(255) }).optional(),
+  /**
+   * How the logo is drawn: a mark in a square or a circle, or a wide (horizontal) logo that has the
+   * name in it, shown whole and in place of the name. Absent: the website template decides the corners.
+   */
+  logoShape: z.enum(["square", "round", "wide"]).optional(),
   cover: z.strictObject({ path: z.string().min(1).max(500), name: z.string().max(255) }).optional(),
   /** Sales tax the business charges (GST, HST, VAT), in percent; 0/absent = none. */
   taxRate: z.number().min(0).max(30).optional(),
@@ -443,6 +458,16 @@ export const BusinessInfo = z.strictObject({
    * the Book button on their Google Business Profile, their Instagram profile, their Facebook page.
    */
   listings: z.strictObject({ google: z.boolean().optional(), instagram: z.boolean().optional(), facebook: z.boolean().optional() }).optional(),
+  /**
+   * The business books on another site (Jane App, Calendly…): every Book button on the website and
+   * landing pages opens it in a new tab, instead of Tailor Waves' booking page (engine/bookingLinks).
+   */
+  bookingUrl: BookingUrl.optional(),
+  /** Booking links of single services or team members, by their record id (a practitioner's own Jane App page). Their cards open these. */
+  bookingUrls: z
+    .record(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), BookingUrl)
+    .refine((m) => Object.keys(m).length <= 200, "At most 200 booking links")
+    .optional(),
 });
 
 // ---------- scheduling (bookings) ----------
@@ -811,22 +836,122 @@ export type RecurringCharge = z.infer<typeof RecurringCharge>;
 // ---------- public website ----------
 
 const SiteImage = z.strictObject({ path: z.string().min(1).max(500), name: z.string().max(255) });
-const sectionBase = { id: z.string().regex(/^sec_[a-z0-9_]{1,40}$/), title: z.string().max(120).optional() };
+/** A page of the website besides the home page (lp_…). */
+export const SitePageId = z.string().regex(/^lp_[a-z0-9_]{1,40}$/);
+const sectionBase = {
+  id: z.string().regex(/^sec_[a-z0-9_]{1,40}$/),
+  title: z.string().max(120).optional(),
+  /** Kept on the page but not shown to visitors (the owner sees it as a thin strip to bring back). */
+  hidden: z.boolean().optional(),
+  /** The section's ground: white, a soft tint of the brand colour, or the brand colour itself. Unset: the template's own. */
+  ground: z.enum(["white", "soft", "brand"]).optional(),
+};
+/** A lucide icon by its name ("leaf", "phone-call"). */
+const IconName = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).max(60);
+/** A team member's or service's record id whose own booking link a section's Book button opens. */
+const BookWith = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+
 /**
  * One part of the business's public website, top to bottom. Live sections (services, team,
  * hours, booking) read the business's own data, so a price changed in the app is changed on the
  * site; the rest is the owner's words and photos.
  */
 export const SiteSection = z.discriminatedUnion("type", [
-  z.strictObject({ ...sectionBase, type: z.literal("hero"), subtitle: z.string().max(300).optional(), image: SiteImage.optional(), cta: z.enum(["book", "contact", "call"]).optional() }),
-  z.strictObject({ ...sectionBase, type: z.literal("services"), intro: z.string().max(500).optional() }),
-  z.strictObject({ ...sectionBase, type: z.literal("team"), intro: z.string().max(500).optional() }),
-  z.strictObject({ ...sectionBase, type: z.literal("about"), text: z.string().max(3000), image: SiteImage.optional() }),
-  z.strictObject({ ...sectionBase, type: z.literal("gallery"), images: z.array(SiteImage).max(24) }),
-  z.strictObject({ ...sectionBase, type: z.literal("reviews"), quotes: z.array(z.strictObject({ text: z.string().max(600), name: z.string().max(80) })).max(12), link: z.boolean().optional() }),
+  z.strictObject({
+    ...sectionBase,
+    type: z.literal("hero"),
+    subtitle: z.string().max(300).optional(),
+    image: SiteImage.optional(),
+    cta: z.enum(["book", "contact", "call"]).optional(),
+    /** The main button's own words (default: "Book online", "Get a quote"…). */
+    button: z.string().max(40).optional(),
+    /** Facts under the opening the owner took off (town, open days, booking or quotes, phone). */
+    hideFacts: z.array(z.enum(["place", "open", "book", "call"])).max(4).optional(),
+    /** A team member's or service's record id: the Book button opens their own booking link (business.bookingUrls), as on a practitioner's page. */
+    bookWith: BookWith.optional(),
+  }),
+  z.strictObject({
+    ...sectionBase,
+    type: z.literal("services"),
+    intro: z.string().max(500).optional(),
+    /** A page with more about a service, by the service's id: its card links there. */
+    pages: z.record(z.string().max(80), SitePageId).optional(),
+    /** A page with all of it: on other pages the section shows a few and links there ("See all"). */
+    page: SitePageId.optional(),
+  }),
+  z.strictObject({
+    ...sectionBase,
+    type: z.literal("team"),
+    intro: z.string().max(500).optional(),
+    /** A page about a team member, by their record id: their card links there. */
+    pages: z.record(z.string().max(80), SitePageId).optional(),
+  }),
+  /** `page`: a page with the whole story; elsewhere the section shows its first paragraph and links there. */
+  z.strictObject({
+    ...sectionBase,
+    type: z.literal("about"),
+    text: z.string().max(3000),
+    image: SiteImage.optional(),
+    /** How big the picture shows beside the words: small, medium (unset: half the width) or large. */
+    imageSize: z.enum(["small", "medium", "large"]).optional(),
+    page: SitePageId.optional(),
+  }),
+  z.strictObject({ ...sectionBase, type: z.literal("gallery"), images: z.array(SiteImage).max(24), page: SitePageId.optional() }),
+  z.strictObject({ ...sectionBase, type: z.literal("reviews"), quotes: z.array(z.strictObject({ text: z.string().max(600), name: z.string().max(80) })).max(12), link: z.boolean().optional(), page: SitePageId.optional() }),
   z.strictObject({ ...sectionBase, type: z.literal("banner"), text: z.string().max(300), tone: z.enum(["accent", "amber", "neutral"]).optional() }),
-  z.strictObject({ ...sectionBase, type: z.literal("hours") }),
+  /** Opening hours and how to find the business: `opening` (from their old website) when set, else the booking hours. */
+  z.strictObject({ ...sectionBase, type: z.literal("hours"), opening: WeeklyHours.optional() }),
   z.strictObject({ ...sectionBase, type: z.literal("contact"), intro: z.string().max(500).optional() }),
+  /** A few short points side by side ("What to expect"), or numbered steps ("How it works"). */
+  z.strictObject({
+    ...sectionBase,
+    type: z.literal("features"),
+    intro: z.string().max(500).optional(),
+    /** `page`: a page with more about this card (its "Read more" link). */
+    items: z
+      .array(
+        z.strictObject({
+          title: z.string().max(80),
+          text: z.string().max(600),
+          page: SitePageId.optional(),
+          /** An icon of the owner's choice from the icon library (default: one picked from the words). */
+          icon: IconName.optional(),
+          /** A photo on top of the card instead of an icon. */
+          image: SiteImage.optional(),
+          /** Short points under the words (what's included), shown as a numbered list in rows. */
+          points: z.array(z.string().max(160)).max(8).optional(),
+          /** A price or a time beside the title ("$225", "2:00 – 7:00 pm"), shown in the list layout. */
+          price: z.string().max(40).optional(),
+        }),
+      )
+      .max(12),
+    numbered: z.boolean().optional(),
+    /**
+     * `rows`: one item per row, its photo and words side by side, alternating (a services page).
+     * `list`: a tidy list, the title (and a small line under it) on the left and its price on the
+     * right (fees, a price list, opening hours). Default: cards.
+     */
+    layout: z.enum(["cards", "rows", "list"]).optional(),
+    /** Questions and answers (title is the question, text the answer). */
+    questions: z.boolean().optional(),
+    /** A page with all of it: on other pages the section shows a few and links there ("See all"). */
+    page: SitePageId.optional(),
+  }),
+  /**
+   * Recent work: cards with a photo, a title and a short write-up. Visitors click a card to read
+   * the whole story with the big photo.
+   */
+  z.strictObject({
+    ...sectionBase,
+    type: z.literal("work"),
+    intro: z.string().max(500).optional(),
+    /** `page`: the piece's own page; a click opens it instead of the story popup. */
+    items: z.array(z.strictObject({ title: z.string().max(80), text: z.string().max(2000), image: SiteImage.optional(), page: SitePageId.optional() })).max(12),
+    /** A page with all the work: the section links to it ("See all our work"). */
+    page: SitePageId.optional(),
+  }),
+  /** A closing band with one big button: book, get in touch or call. */
+  z.strictObject({ ...sectionBase, type: z.literal("cta"), text: z.string().max(300).optional(), cta: z.enum(["book", "contact", "call"]).optional(), button: z.string().max(40).optional(), image: SiteImage.optional(), bookWith: BookWith.optional() }),
   /**
    * Anything the fixed sections can't do: a section (or, with `chrome: "none"`, the whole page) the
    * assistant wrote as a component, in any look — its own layout, colours and fonts. It runs in the
@@ -847,7 +972,6 @@ export type SiteSection = z.infer<typeof SiteSection>;
 
 /** Addresses a landing page can't take (they're the site's own routes). */
 export const RESERVED_PAGE_SLUGS = ["og", "book", "api", "s", "demo", "admin", "login", "sitemap", "robots"];
-export const SitePageId = z.string().regex(/^lp_[a-z0-9_]{1,40}$/);
 
 /**
  * A landing page: its own address on the website (/s/<site>/<slug>) for one offer, campaign or
@@ -868,6 +992,8 @@ export const SitePage = z.strictObject({
   noindex: z.boolean().optional(),
   /** Last day of the offer (business's date). After it, visitors see that it has ended, not the offer. */
   endsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  /** Its label in the website's top menu (and footer); unset: not in the menu. */
+  menu: z.string().min(1).max(30).optional(),
 });
 export type SitePage = z.infer<typeof SitePage>;
 
@@ -906,8 +1032,37 @@ export const SiteStyle = z.strictObject({
   /** Corner radius of cards and pictures, in px. */
   radius: z.int().min(0).max(32).optional(),
   buttons: z.enum(["square", "rounded", "pill"]).optional(),
+  /**
+   * How the logo looks on the website: its colour (original, or one colour: the brand colour, dark or
+   * light, for a logo on a see-through ground), whether a square/round logo sits in a framed tile, and its size.
+   */
+  logo: z
+    .strictObject({
+      color: z.enum(["original", "brand", "dark", "light"]).optional(),
+      frame: z.boolean().optional(),
+      size: z.enum(["small", "medium", "large"]).optional(),
+    })
+    .optional(),
 });
 export type SiteStyle = z.infer<typeof SiteStyle>;
+
+/**
+ * A table the website shows (Website › Settings › Lists): the owner keeps the records in the app
+ * (practitioners, fees, a menu, products) and website sections read them live with
+ * useSite().lists[key]. Only the fields named here go public, and only the records `show` lets through.
+ */
+export const SiteList = z.strictObject({
+  /** How website code names it: useSite().lists.fees. */
+  key: z.string().regex(/^[a-z][a-z0-9_]{0,30}$/),
+  table: TableId,
+  /** The fields visitors may see (the record's label is always there as `name`). */
+  fields: z.array(FieldId).max(30),
+  /** Only records where this checkbox is ticked (or this choice/status has one of these options). Unset: every record. */
+  show: z.strictObject({ field: FieldId, options: z.array(z.string().max(80)).max(20).optional() }).optional(),
+  /** Order: by this field (else by name). */
+  sort: z.strictObject({ field: FieldId, dir: z.enum(["asc", "desc"]).optional() }).optional(),
+});
+export type SiteList = z.infer<typeof SiteList>;
 
 /** Website templates (see engine/siteTemplates): the layouts the built-in parts can take. */
 export const SITE_TEMPLATE_IDS = ["fresh", "studio", "classic", "editorial", "bold"] as const;
@@ -933,6 +1088,8 @@ export const SiteContent = z.strictObject({
   style: SiteStyle.optional(),
   /** Ad pixels and analytics (Meta, Google, TikTok): page views, leads and bookings. */
   tracking: SiteTracking.optional(),
+  /** Tables the website reads live (practitioners, fees…): edits in the app show on the site. */
+  lists: z.array(SiteList).max(12).optional(),
   /** Where the contact form's messages go: a record in this table (a lead or client). */
   contact: z
     .strictObject({ table: TableId, name: FieldId, email: FieldId.optional(), phone: FieldId.optional(), message: FieldId.optional() })

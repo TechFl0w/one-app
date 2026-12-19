@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Bot, CalendarDays, ChevronRight, CreditCard, FileSpreadsheet, Globe, Mail, Megaphone, MessageCircle, type Plug } from "lucide-react";
+import { Bot, CalendarDays, ChevronRight, CreditCard, FileSpreadsheet, Globe, Mail, Megaphone, MessageCircle, Video, Zap, type Plug } from "lucide-react";
+import { ZAPIER_KEY_NAME } from "@/integrations/zapier";
 import { getBusinessContext } from "@/server/context";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { getAccount, stripeConfigured } from "@/server/payments";
@@ -11,6 +12,9 @@ import { mailchimpConfigured } from "@/integrations/mailchimp";
 import { getStatus as mailchimpStatus } from "@/server/mailchimp";
 import { listingProgress } from "@/integrations/listings";
 import { listOAuthClients } from "@/server/oauthClients";
+import { youtubeConfigured } from "@/integrations/youtube";
+import { youtubeStatus } from "@/server/youtube";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 type Health = "on" | "off" | "attention" | "soon";
 const PILL: Record<Health, [string, string]> = {
@@ -31,23 +35,29 @@ type Row = { icon: typeof Plug; title: string; health: Health; text: string; hre
  */
 export default async function IntegrationsPage({ params }: PageProps<"/b/[businessId]/settings/integrations">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const { supabase, blueprint: bp } = await getBusinessContext(businessId);
   const base = `/b/${businessId}`;
   const s = `${base}/settings/integrations`;
   const admin = tenantDb(businessId);
   const sc = bp.scheduling;
-  const [account, line, tokens, clients, googleConns, mcStatus] = await Promise.all([
+  const youtube = youtubeConfigured();
+  const [account, line, tokens, clients, googleConns, mcStatus, ytStatus, zapier] = await Promise.all([
     getAccount(supabase, businessId).catch(() => null),
     getLine(supabase, businessId).catch(() => null),
     supabase.from("api_tokens").select("id", { count: "exact", head: true }).eq("business_id", businessId).is("revoked_at", null),
     listOAuthClients(businessId).catch(() => []),
     googleConfigured() && sc ? listConnections(admin, businessId).catch(() => []) : Promise.resolve([]),
     mailchimpConfigured() ? mailchimpStatus(admin, businessId).catch(() => null) : Promise.resolve(null),
+    youtube ? youtubeStatus(admin, businessId).catch(() => null) : Promise.resolve(null),
+    supabase.from("api_tokens").select("last_used_at").eq("business_id", businessId).is("revoked_at", null).like("name", `${ZAPIER_KEY_NAME}%`),
   ]);
   const invoices = bp.documents?.some((d) => d.kind === "invoice");
   const listings = listingProgress(bp);
   const listed = [listings.google.bookingLink, listings.social.instagram, listings.social.facebook].filter(Boolean).length;
-  const aiApps = (tokens.count ?? 0) + clients.length;
+  const zapierKeys = zapier.data ?? [];
+  const zapierUsed = zapierKeys.some((k) => k.last_used_at);
+  const aiApps = Math.max(0, (tokens.count ?? 0) - zapierKeys.length) + clients.length;
   const googleOk = googleConns.filter((c) => c.ok);
   const googleBroken = googleConns.find((c) => !c.ok);
 
@@ -101,12 +111,28 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
       text: mcStatus && !mcStatus.ok ? "Mailchimp needs connecting again." : "Google Business Profile, Instagram, Facebook and Mailchimp.",
       href: `${s}/marketing`,
     },
+    ...(youtube
+      ? [{
+          icon: Video,
+          title: "YouTube",
+          health: (ytStatus && (!ytStatus.ok || ytStatus.syncError) ? "attention" : ytStatus ? "on" : "off") as Health,
+          text: ytStatus && !ytStatus.ok ? "Your channel needs connecting again." : ytStatus ? `${ytStatus.channel ?? "Your channel"}${ytStatus.newComments ? ` · ${ytStatus.newComments} new ${ytStatus.newComments === 1 ? "comment" : "comments"}` : ""}` : "Post videos, answer comments and see your stats.",
+          href: `${s}/youtube`,
+        }]
+      : []),
     {
       icon: Bot,
       title: "AI apps",
       health: aiApps > 0 ? "on" : "off",
       text: aiApps > 0 ? `${aiApps} app${aiApps === 1 ? "" : "s"} can use your business.` : "Use your business from ChatGPT, Claude or Muse.",
       href: `${base}/settings/connections`,
+    },
+    {
+      icon: Zap,
+      title: "Zapier",
+      health: zapierUsed ? "on" : "off",
+      text: zapierUsed ? "Your Zaps are linked to this business." : zapierKeys.length ? "Key made. Finish connecting in Zapier." : "Send enquiries, bookings and records to thousands of other apps.",
+      href: `${s}/zapier`,
     },
     ...(invoices
       ? [{

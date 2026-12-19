@@ -1,34 +1,29 @@
 import { isoDate, localToday } from "@/engine/dates";
+import { SITE_FACT_IDS, type SiteFactId } from "./siteFacts";
 import { RESERVED_PAGE_SLUGS, type Blueprint, type Component, type Site, type SitePage, type SiteSection } from "@/schema/blueprint";
 import { partsFor } from "@/engine/siteLibrary";
+import { stockSetFor } from "@/engine/siteStock";
+import { ENQUIRY_TABLE } from "@/engine/enquiries";
 import type { SiteData } from "@/sandbox/protocol";
+import { bookingHref, takesBookings } from "@/engine/bookingLinks";
+import { siteListPaths, siteListsForSite, type SiteLists } from "@/engine/siteLists";
 
 /**
- * The first version of a business's website, made from its own setup: a hero with its name, its
- * services and team (live), opening hours and where to find it, and a contact form that adds a
- * lead or client. The owner (or the assistant) changes it from there.
+ * The opening line under the business's name, in its own field: a clinic gets clinic words, an
+ * electrician gets trade words (whole words only, so "Spark" isn't a spa). A business that doesn't
+ * take bookings gets the line without its "book online" part.
  */
-const TAGLINES: [RegExp, string][] = [
-  [/nail|beauty|spa|lash|brow/, "Treat yourself — book online any time."],
-  [/salon|hair|barber/, "Cuts, colour and care — book in a minute."],
-  [/groom|pet|dog/, "Happy, clean pets — book their next groom online."],
-  [/clean/, "A spotless home, every time."],
-  [/mechanic|auto|garage/, "Honest repairs, done right the first time."],
-  [/landscap|garden/, "Beautiful outdoor spaces, built to last."],
-  [/electric/, "Safe, certified electrical work."],
-  [/plumb/, "Fast, reliable plumbing."],
-  [/contractor|build|reno/, "Quality work, clear quotes."],
-  [/rent/, "Space that works for you."],
-];
-
-export function tagline(bp: Blueprint): string {
-  const t = `${bp.business.type} ${bp.business.name}`.toLowerCase();
-  return TAGLINES.find(([re]) => re.test(t))?.[1] ?? "Get in touch — we’d love to help.";
+export function tagline(bp: Pick<Blueprint, "business" | "scheduling">): string {
+  const line = stockSetFor(bp).line;
+  const [first, ...rest] = line.split(/(?<=\.) /);
+  return !bp.scheduling && /\bbook\b/i.test(rest.join(" ")) ? first : line;
 }
 
 /** The table a contact form can add people to: leads first, else clients or customers. */
 export function contactTarget(bp: Blueprint): Site["contact"] {
-  const pick = bp.tables.find((t) => /lead|enquir|inquir/i.test(t.label)) ?? (bp.scheduling ? bp.tables.find((t) => t.id === bp.scheduling!.clients.table) : undefined) ?? bp.tables.find((t) => /client|customer/i.test(t.label));
+  // Never the Enquiries inbox itself: every message lands there anyway, next to this record.
+  const tables = bp.tables.filter((t) => t.id !== ENQUIRY_TABLE);
+  const pick = tables.find((t) => /lead|enquir|inquir/i.test(t.label)) ?? (bp.scheduling ? tables.find((t) => t.id === bp.scheduling!.clients.table) : undefined) ?? tables.find((t) => /client|customer/i.test(t.label));
   if (!pick) return undefined;
   const name = pick.fields.find((f) => f.id === pick.primaryField && f.type === "text") ?? pick.fields.find((f) => f.type === "text");
   if (!name) return undefined;
@@ -38,11 +33,16 @@ export function contactTarget(bp: Blueprint): Site["contact"] {
   return { table: pick.id, name: name.id, ...(email ? { email: email.id } : {}), ...(phone ? { phone: phone.id } : {}), ...(message ? { message: message.id } : {}) };
 }
 
+/**
+ * The first version of a business's website, made from its own setup: a hero with its name, its
+ * services and team (live), opening hours and where to find it, and a contact form that adds a
+ * lead or client. The owner (or the assistant) changes it from there.
+ */
 export function defaultSite(bp: Blueprint): Site {
   const sc = bp.scheduling;
   const contact = contactTarget(bp);
   const sections: SiteSection[] = [
-    { id: "sec_hero", type: "hero", title: bp.business.name, subtitle: tagline(bp), cta: sc ? "book" : contact ? "contact" : bp.business.phone ? "call" : undefined },
+    { id: "sec_hero", type: "hero", title: bp.business.name, subtitle: tagline(bp), cta: takesBookings(bp) ? "book" : contact ? "contact" : bp.business.phone ? "call" : undefined },
     ...(sc ? [{ id: "sec_services", type: "services" as const, title: "Services & prices" }] : []),
     ...(sc ? [{ id: "sec_team", type: "team" as const, title: "Meet the team" }] : []),
     ...(sc || bp.business.address ? [{ id: "sec_hours", type: "hours" as const, title: sc ? "Opening hours" : "Find us" }] : []),
@@ -60,9 +60,9 @@ export function defaultSite(bp: Blueprint): Site {
 // ---------- editing words in place ----------
 
 /** Which words of a section can be typed over on the page: "title", "subtitle", "quote.2.name"… */
-export type SiteTextKey = "title" | "subtitle" | "intro" | "text" | `quote.${number}.text` | `quote.${number}.name`;
+export type SiteTextKey = "title" | "subtitle" | "intro" | "text" | "button" | `quote.${number}.text` | `quote.${number}.name` | `item.${number}.title` | `item.${number}.text` | `item.${number}.price` | `fact.${SiteFactId}`;
 
-const LIMITS: Record<string, number> = { title: 120, subtitle: 300, intro: 500, text: 3000, banner: 300, quoteText: 600, quoteName: 80 };
+const LIMITS: Record<string, number> = { button: 40, title: 120, subtitle: 300, intro: 500, text: 3000, banner: 300, quoteText: 600, quoteName: 80, itemTitle: 80, itemText: 300, workText: 2000 };
 
 /**
  * One text edit made on the page itself. Trimmed and clipped to what the site allows; clearing an
@@ -72,6 +72,17 @@ const LIMITS: Record<string, number> = { title: 120, subtitle: 300, intro: 500, 
 export function setSectionText(sections: SiteSection[], id: string, key: SiteTextKey, raw: string): SiteSection[] {
   return sections.map((s) => {
     if (s.id !== id) return s;
+    // A fact under the opening: "hide" takes it off, anything else puts it back.
+    const fact = /^fact\.(place|open|book|call)$/.exec(key);
+    if (fact) {
+      if (s.type !== "hero") return s;
+      const id = fact[1] as SiteFactId;
+      const rest = (s.hideFacts ?? []).filter((x) => x !== id);
+      const hideFacts = raw === "hide" ? SITE_FACT_IDS.filter((x) => x === id || rest.includes(x)) : rest;
+      const { hideFacts: _old, ...base } = s;
+      void _old;
+      return hideFacts.length ? { ...base, hideFacts } : base;
+    }
     const quote = /^quote\.(\d+)\.(text|name)$/.exec(key);
     if (quote) {
       if (s.type !== "reviews") return s;
@@ -81,12 +92,40 @@ export function setSectionText(sections: SiteSection[], id: string, key: SiteTex
       const value = raw.trim().slice(0, part === "text" ? LIMITS.quoteText : LIMITS.quoteName);
       return { ...s, quotes: s.quotes.map((q, n) => (n === i ? { ...q, [part]: value } : q)) };
     }
+    const price = /^item\.(\d+)\.price$/.exec(key);
+    if (price) {
+      if (s.type !== "features") return s;
+      const i = Number(price[1]);
+      if (!s.items[i]) return s;
+      const value = raw.replace(/\s+/g, " ").trim().slice(0, 40);
+      return { ...s, items: s.items.map((x, n) => (n !== i ? x : value ? { ...x, price: value } : (({ price: _p, ...rest }) => (void _p, rest))(x))) };
+    }
+    const item = /^item\.(\d+)\.(title|text)$/.exec(key);
+    if (item) {
+      if (s.type !== "features" && s.type !== "work") return s;
+      const i = Number(item[1]);
+      const part = item[2] as "title" | "text";
+      if (!s.items[i]) return s;
+      // A work write-up keeps its paragraphs; every other item line is one line.
+      const value =
+        part === "text" && s.type === "work"
+          ? raw.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, LIMITS.workText)
+          : raw.replace(/\s+/g, " ").trim().slice(0, part === "title" ? LIMITS.itemTitle : LIMITS.itemText);
+      if (s.type === "work") return { ...s, items: s.items.map((x, n) => (n === i ? { ...x, [part]: value } : x)) };
+      return { ...s, items: s.items.map((x, n) => (n === i ? { ...x, [part]: value } : x)) } as SiteSection;
+    }
+    if (key === "text" && s.type === "cta") {
+      const value = raw.replace(/\s+/g, " ").trim().slice(0, LIMITS.banner);
+      const { text: _old, ...rest } = s;
+      void _old;
+      return value ? { ...rest, text: value } : rest;
+    }
     if (key === "text") {
       if (s.type !== "about" && s.type !== "banner") return s;
       // Required: an emptied text stays empty here; saving leaves blank sections out (as the form does).
       return { ...s, text: raw.trim().slice(0, s.type === "banner" ? LIMITS.banner : LIMITS.text) };
     }
-    const allowed = key === "title" || (key === "subtitle" && s.type === "hero") || (key === "intro" && (s.type === "services" || s.type === "team" || s.type === "contact"));
+    const allowed = key === "title" || (key === "button" && (s.type === "hero" || s.type === "cta")) || (key === "subtitle" && s.type === "hero") || (key === "intro" && (s.type === "services" || s.type === "team" || s.type === "contact" || s.type === "features" || s.type === "work"));
     if (!allowed) return s;
     const value = raw.replace(/\s+/g, " ").trim().slice(0, LIMITS[key]);
     const next = { ...s } as Record<string, unknown>;
@@ -99,8 +138,8 @@ export function setSectionText(sections: SiteSection[], id: string, key: SiteTex
 /** What's published: blank reviews, banners and about texts are left out rather than shown empty. */
 export function publishableSections(sections: SiteSection[]): SiteSection[] {
   return sections
-    .map((s) => (s.type === "reviews" ? { ...s, quotes: s.quotes.filter((q) => q.text.trim()) } : s))
-    .filter((s) => !(s.type === "banner" && !s.text.trim()) && !(s.type === "about" && !s.text.trim()));
+    .map((s) => (s.type === "reviews" ? { ...s, quotes: s.quotes.filter((q) => q.text.trim()) } : s.type === "features" ? { ...s, items: s.items.filter((x) => x.title.trim() || x.text.trim() || x.image || x.icon) } : s.type === "work" ? { ...s, items: s.items.filter((x) => x.title.trim() || x.text.trim() || x.image) } : s))
+    .filter((s) => !(s.type === "banner" && !s.text.trim()) && !(s.type === "about" && !s.text.trim()) && !(s.type === "features" && !s.items.length && !s.intro?.trim()) && !(s.type === "work" && !s.items.length));
 }
 
 /** The currency prices show in: the services' money field, else the business's, else CAD. */
@@ -111,15 +150,16 @@ export function siteCurrency(bp: Blueprint): string {
 }
 
 /** Every photo the site shows (signed for the browser by the page that renders it). */
-export function sitePhotoPaths(bp: Blueprint, cat: { services: { photo?: string }[]; practitioners: { photo?: string }[] } | null): (string | undefined)[] {
+export function sitePhotoPaths(bp: Blueprint, cat: { services: { photo?: string }[]; practitioners: { photo?: string }[] } | null, lists?: SiteLists | null): (string | undefined)[] {
   return [
     bp.business.logo?.path,
     bp.business.cover?.path,
     bp.site?.image?.path,
     ...(bp.site?.pages ?? []).map((p) => p.image?.path),
-    ...allSiteSections(bp.site).flatMap((x) => ("image" in x && x.image ? [x.image.path] : "images" in x && x.images ? x.images.map((i) => i.path) : [])),
+    ...allSiteSections(bp.site).flatMap((x) => ("image" in x && x.image ? [x.image.path] : "images" in x && x.images ? x.images.map((i) => i.path) : x.type === "work" || x.type === "features" ? x.items.flatMap((w) => (w.image ? [w.image.path] : [])) : [])),
     ...(cat?.services.map((x) => x.photo) ?? []),
     ...(cat?.practitioners.map((p) => p.photo) ?? []),
+    ...siteListPaths(lists),
   ];
 }
 
@@ -165,21 +205,24 @@ export function siteData(
   bp: Blueprint,
   cat: { services: { id: string; name: string; description?: string; category?: string; price: number | null; durationMin: number; photo?: string }[]; practitioners: { id: string; name: string; photo?: string }[] } | null,
   photos: Record<string, string>,
-  o: { booking: boolean; contact: boolean; currency: string; images?: { path: string }[] },
+  o: { booking: boolean; contact: boolean; currency: string; images?: { path: string }[]; lists?: SiteLists | null },
 ): SiteData {
   const b = bp.business;
   const url = (p?: string) => (p ? photos[p] : undefined);
   const opt = <K extends string>(k: K, v: string | undefined) => (v ? { [k]: v } : {}) as Partial<Record<K, string>>;
   const hours = bp.scheduling?.hours;
+  // A booking site of the business's own (Jane App…): each service and team member carries its link (their own, else the main one).
+  const bookUrl = (o: { serviceId?: string; memberId?: string }) => opt("bookUrl", bookingHref(bp, o) ?? undefined);
   return {
     business: { name: b.name, ...opt("phone", b.phone), ...opt("address", b.address), ...opt("logo", url(b.logo?.path)), ...opt("cover", url(b.cover?.path)) },
-    services: (cat?.services ?? []).map((x) => ({ id: x.id, name: x.name, price: x.price, durationMin: x.durationMin, ...opt("description", x.description), ...opt("category", x.category), ...opt("photo", url(x.photo)) })),
-    team: (cat?.practitioners ?? []).map((p) => ({ id: p.id, name: p.name, ...opt("photo", url(p.photo)) })),
+    services: (cat?.services ?? []).map((x) => ({ id: x.id, name: x.name, price: x.price, durationMin: x.durationMin, ...opt("description", x.description), ...opt("category", x.category), ...opt("photo", url(x.photo)), ...bookUrl({ serviceId: x.id }) })),
+    team: (cat?.practitioners ?? []).map((p) => ({ id: p.id, name: p.name, ...opt("photo", url(p.photo)), ...bookUrl({ memberId: p.id }) })),
     hours: hours ? Object.fromEntries(Object.entries(hours).map(([d, r]) => [d, (r ?? []).map(([start, end]) => ({ start, end }))])) : null,
     currency: o.currency,
     images: (o.images ?? []).map((i) => photos[i.path]).filter((u): u is string => !!u),
     booking: o.booking,
     contact: o.contact,
+    lists: siteListsForSite(o.lists, photos),
   };
 }
 
@@ -277,7 +320,7 @@ export function newLandingPage(bp: Blueprint, o: { title: string; offer?: string
   const booking = !!bp.scheduling;
   const contact = !!(bp.site?.contact ?? contactTarget(bp));
   const sections: SiteSection[] = [
-    { id: `sec_${n}_hero`.slice(0, 44), type: "hero", title: o.title.slice(0, 120), ...(o.offer ? { subtitle: o.offer.slice(0, 300) } : {}), ...(booking ? { cta: "book" as const } : contact ? { cta: "contact" as const } : {}) },
+    { id: `sec_${n}_hero`.slice(0, 44), type: "hero", title: o.title.slice(0, 120), ...(o.offer ? { subtitle: o.offer.slice(0, 300) } : {}), ...(takesBookings(bp) ? { cta: "book" as const } : contact ? { cta: "contact" as const } : {}) },
     ...(booking ? [{ id: `sec_${n}_services`.slice(0, 44), type: "services" as const, title: "Book now" }] : []),
     ...(contact ? [{ id: `sec_${n}_contact`.slice(0, 44), type: "contact" as const, title: booking ? "Questions? Get in touch" : "Claim this offer", intro: booking ? undefined : "Leave your details and we’ll get back to you." }] : []),
   ];

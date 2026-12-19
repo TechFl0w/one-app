@@ -6,6 +6,7 @@ import { ADDON_IDS, ADDONS, billingEnabled, limitLines, PLAN_IDS, PLANS, TRIAL_D
 import type { Standing } from "@/billing/entitlements";
 import type { PlanPrice } from "@/server/billingStripe";
 import { choosePlan, openBillingPortal, toggleAddon } from "../../billing-actions";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 const STANDING: Record<Standing, { label: string; tone: string }> = {
   off: { label: "Included", tone: "text-ok" },
@@ -20,6 +21,7 @@ const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en"
 /** Settings › Billing: the plan, the trial, and the way to Stripe's checkout and billing portal. */
 export default async function BillingPage({ params, searchParams }: PageProps<"/b/[businessId]/settings/billing">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const { supabase } = await getBusinessContext(businessId);
   const { data: claims } = await getClaims();
   const { data: me } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", claims?.claims.sub ?? "").maybeSingle();

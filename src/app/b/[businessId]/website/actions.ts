@@ -31,7 +31,12 @@ export async function saveSiteSnapshot(businessId: string, sectionId: string, ke
   const { snapshotKeys } = await import("@/server/siteSnapshots");
   const { sanitizeSnapshot } = await import("@/engine/siteSanitize");
   const bp = await getCurrentBlueprint(supabase, businessId).catch(() => null);
-  if (!bp || snapshotKeys(bp)[sectionId] !== key) return { ok: false };
+  if (!bp) return { ok: false };
+  // The key covers what the site's lists show now (a fee changed since makes the copy old).
+  const { loadSiteLists, siteListsKey } = await import("@/engine/siteLists");
+  const { supabaseOwnerBackend } = await import("@/server/ownerBackend");
+  const lists = bp.site?.lists?.length ? await loadSiteLists(bp, supabaseOwnerBackend(supabase, businessId)).catch(() => ({})) : {};
+  if (snapshotKeys(bp, siteListsKey(lists))[sectionId] !== key) return { ok: false };
   const clean = sanitizeSnapshot(html);
   if (!clean) return { ok: false };
   const { error } = await supabase.from("site_snapshots").upsert({ business_id: businessId, section_id: sectionId, key, html: clean, updated_at: new Date().toISOString() });
@@ -189,6 +194,25 @@ export async function startWebsite(businessId: string, choice: { kind: string; p
 }
 
 /**
+ * Pictures the owner kept from their current website, copied into the website's own folder (so the
+ * new site never depends on the old one), with a preview address for each. Lines up with `urls`;
+ * null where one couldn't be copied.
+ */
+export async function copyImportedPhotos(businessId: string, urls: unknown): Promise<({ path: string; name: string; url: string } | null)[] | { error: string }> {
+  const db = await ownerDb(businessId);
+  if (!db) return { error: "Only owners and admins can change the website." };
+  const list = (Array.isArray(urls) ? urls : []).slice(0, 40).map((u) => (typeof u === "string" && /^https?:\/\//i.test(u) ? u.slice(0, 1000) : ""));
+  const { copySitePhotos } = await import("@/server/siteImport");
+  const valid = list.filter(Boolean);
+  const got = await copySitePhotos(db, businessId, valid);
+  let n = 0;
+  const copied = list.map((u) => (u ? got[n++] : null));
+  const { signPhotos } = await import("@/server/site");
+  const signed = await signPhotos(businessId, copied.map((x) => x?.path)).catch(() => ({}) as Record<string, string>);
+  return copied.map((x) => (x ? { ...x, url: signed[x.path] ?? "" } : null));
+}
+
+/**
  * Website › guided setup: builds a whole website from a template, a design and the owner's words,
  * with their real details (services, team, hours, contact) read from the app. A first website is
  * made hidden, ready to look over and publish; for a business that has one, it goes into a draft so
@@ -198,7 +222,7 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   const db = await ownerDb(businessId);
   if (!db) return { message: "Only owners and admins can make the website." };
   const { SITE_TEMPLATES, SITE_BACKGROUNDS, SITE_FONT_PAIRS, SITE_CORNERS, buildSite, designTheme, setupDraft } = await import("@/engine/siteTemplates");
-  const { SITE_KINDS, SITE_PARTS } = await import("@/engine/siteStart");
+  const { SITE_KINDS, SITE_PARTS, readLists } = await import("@/engine/siteStart");
   const { isBusinessFilePath } = await import("@/lib/files");
   const c = (input ?? {}) as Record<string, unknown>;
   const str = (v: unknown, n: number) => (typeof v === "string" ? v : "").slice(0, n);
@@ -212,7 +236,10 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   const fonts = SITE_FONT_PAIRS.find((x) => x.id === d.fonts)?.id;
   const corners = SITE_CORNERS.find((x) => x.id === d.corners)?.id;
   if (!accent || !background || !fonts || !corners) return { message: "Check the design: pick a colour, background, fonts and corners." };
+  const textColour = /^#[0-9a-fA-F]{6}$/.test(String(d.text)) ? String(d.text).toUpperCase() : undefined;
+  const buttons = (["square", "rounded", "pill"] as const).find((b) => b === d.buttons);
   const parts = SITE_PARTS.map((p) => p.id).filter((p) => Array.isArray(c.parts) && c.parts.includes(p));
+  const hidden = SITE_PARTS.map((p) => p.id).filter((p) => Array.isArray(c.hidden) && c.hidden.includes(p) && !parts.includes(p));
   const w = (c.words ?? {}) as Record<string, unknown>;
   const words = { headline: str(w.headline, 120), line: str(w.line, 300), about: str(w.about, 3000) };
   // Photos: only files uploaded to this business's website folder.
@@ -223,29 +250,85 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   };
   const cover = photo(c.cover) ?? undefined;
   const logo = photo(c.logo);
-  const gallery = (Array.isArray(c.gallery) ? c.gallery : []).slice(0, 12).map(photo).filter((x): x is { path: string; name: string } => !!x);
+  const logoShape = (["square", "round", "wide"] as const).find((x) => x === c.logoShape);
+  const gallery = (Array.isArray(c.gallery) ? c.gallery : []).slice(0, 24).map(photo).filter((x): x is { path: string; name: string } => !!x);
+  // Questions, service cards and recent work as the owner edited them.
+  // A work photo may also be one the owner sent the assistant in the chat.
+  const workPhoto = (v: unknown) => {
+    const p = v as { path?: unknown; name?: unknown } | null;
+    const path = typeof p?.path === "string" ? p.path : "";
+    return path && isBusinessFilePath(businessId, path) && ["site", "chat"].includes(path.split("/")[1]) ? { path, name: str(p?.name, 255) || "photo" } : null;
+  };
+  const lists = readLists(c.lists, workPhoto);
   const address = str(c.address, 300).trim();
   const phone = str(c.phone, 40).trim();
+  // Booking on another site (Jane App…): the Book buttons open it. An empty box keeps what's saved.
+  const { cleanBookingUrl } = await import("@/engine/bookingLinks");
+  const booking = cleanBookingUrl(str(c.bookingUrl, 600));
+  if ("error" in booking) return { message: booking.error };
   const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
   const bp = await getCurrentBlueprint(db, businessId);
-  // Only what was typed and differs; an empty box never clears what's already saved.
-  const details = { ...(address && address !== bp.business.address ? { address } : {}), ...(phone && phone !== bp.business.phone ? { phone } : {}), ...(logo && logo.path !== bp.business.logo?.path ? { logo } : {}) };
+  // What the owner kept from their current website (checked again here): its services, people,
+  // questions and opening hours fill the page, its contact details and social pages the shop.
+  const { cleanImport, importDetails, importSections } = await import("@/engine/siteImport");
+  const imported = c.imported ? cleanImport(c.imported) : null;
+  // Copies of their site's pictures (services', people's and pages' own), only files in the website folder.
+  const { cleanImages } = await import("@/server/websiteImport");
+  const images = cleanImages(c.images, photo);
+  const file = (u: string | undefined) => (u ? images[u] : undefined);
+  // With booking, the opening hours are the app's own (what the owner confirmed), so the site and booking agree.
+  const extra = imported ? { ...importSections(imported, file), ...(imported.hours && !bp.scheduling ? { hours: imported.hours } : {}) } : undefined;
+  // Pages of their current site to make again (only ones that site has): all of them unless the owner chose.
+  const wanted = Array.isArray(c.pages) ? new Set(c.pages.filter((x): x is string => typeof x === "string")) : null;
+  // One page, or a full website: the old site's pages (as ticked), else a page for each main part.
+  const { plannedPages } = await import("@/engine/siteOldPages");
+  const kept = (imported?.pages ?? []).filter((p) => !wanted || wanted.has(p.kind)).map((p) => ({ ...p, ...(file(p.image) ? { photo: file(p.image) } : {}) }));
+  const oldPages = c.layout === "one" ? [] : c.layout === "pages" && !imported?.pages?.length ? plannedPages("pages", []) : kept;
+  if (imported && !c.words) {
+    const { startWords } = await import("@/engine/siteTemplates");
+    const fresh = startWords(bp, kind);
+    words.headline = imported.name || fresh.headline;
+    words.line = imported.tagline || fresh.line;
+    words.about = imported.about || fresh.about;
+  }
+  const found = imported ? importDetails(imported) : null;
+  const typedAddress = address || found?.address || "";
+  const typedPhone = phone || found?.phone || "";
+  // Only what was typed (or kept) and differs; an empty box never clears what's already saved.
+  const details = {
+    ...(typedAddress && typedAddress !== bp.business.address ? { address: typedAddress } : {}),
+    ...(typedPhone && typedPhone !== bp.business.phone ? { phone: typedPhone } : {}),
+    ...(logo && logo.path !== bp.business.logo?.path ? { logo } : {}),
+    ...(logoShape && logoShape !== bp.business.logoShape ? { logoShape } : {}),
+    ...(booking.url && booking.url !== bp.business.bookingUrl ? { bookingUrl: booking.url } : {}),
+    ...(found?.email && !bp.business.email ? { email: found.email } : {}),
+    ...(found?.website && !bp.business.website ? { website: found.website } : {}),
+    ...(found?.socials?.length && !bp.business.socials?.length ? { socials: found.socials } : {}),
+  };
+  // Their old site's pages about each person and treatment (a full website only), booking with each.
+  const { detailPlan } = await import("@/server/websiteImport");
+  const people = imported && c.layout !== "one" ? await detailPlan(db, businessId, bp, imported, file) : null;
+  if (people && Object.keys(people.bookingUrls).length) Object.assign(details, { bookingUrls: { ...(bp.business.bookingUrls ?? {}), ...people.bookingUrls } });
   const business = { ...bp.business, ...details };
-  const choice = { template, kind, parts, words, design: { accent, background, fonts, corners }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}) };
+  const choice = { template, kind, parts, ...(hidden.length ? { hidden } : {}), words, design: { accent, background, fonts, corners, ...(textColour ? { text: textColour } : {}), ...(buttons ? { buttons } : {}) }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}), ...(lists ? { lists } : {}), ...(oldPages.length ? { pages: oldPages } : {}), ...(people?.details.length ? { details: people.details, refs: people.refs } : {}) };
   const built = buildSite({ ...bp, business }, choice);
   const theme = designTheme(choice.design, bp.theme);
+  // A published website keeps going while the new one waits in a draft; one nobody sees yet (made at
+  // sign-up, not published) is simply made again, the owner's own extra pages kept.
+  const live = !!bp.site?.enabled;
+  const again = bp.site && !live ? { ...setupDraft({ ...bp, business }, built, theme).site, enabled: false, ...(bp.site.tracking ? { tracking: bp.site.tracking } : {}), ...(bp.site.favicon ? { favicon: bp.site.favicon } : {}) } : null;
   const ops = [
     ...(Object.keys(details).length ? [{ op: "updateBusiness" as const, business: details }] : []),
-    ...(bp.site ? [{ op: "setSiteDraft" as const, draft: setupDraft({ ...bp, business }, built, theme) }] : [{ op: "setTheme" as const, theme }, { op: "setSite" as const, site: built }]),
+    ...(live ? [{ op: "setSiteDraft" as const, draft: setupDraft({ ...bp, business }, built, theme) }] : [{ op: "setTheme" as const, theme }, { op: "setSite" as const, site: again ?? built }]),
   ];
   try {
-    await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: bp.site ? "Website setup: a new design in a draft" : "Website setup: make the website", ops });
+    await commitChangeSet(db, businessId, { baseVersion: bp.version, source: "ui", summary: live ? "Website setup: a new design in a draft" : bp.site ? "Website setup: make the website again" : "Website setup: make the website", ops });
   } catch (e) {
     return { message: e instanceof Error ? e.message : "Couldn’t make the website." };
   }
   const { revalidatePath } = await import("next/cache");
   revalidatePath(`/b/${businessId}`, "layout");
-  return { ok: true, draft: !!bp.site };
+  return { ok: true, draft: live };
 }
 
 /** One page's title and description for search engines and link previews (the home page: pageId ""). */
@@ -419,6 +502,40 @@ export async function restoreSiteVersion(businessId: string, version: number): P
     await restoreSite(db, businessId, Number(version));
   } catch (e) {
     return { message: e instanceof Error ? e.message : "Couldn’t restore that version." };
+  }
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}`, "layout");
+  return { ok: true };
+}
+
+/**
+ * Website › Settings › Shown on the website: shows a table on the website (or stops, list null).
+ * prevKey: the list being edited (null for a new one). Live site and an open draft both get it.
+ */
+export async function saveSiteList(businessId: string, prevKey: string | null, list: unknown): Promise<{ ok?: boolean; message?: string }> {
+  const { SiteList } = await import("@/schema/blueprint");
+  const parsed = list === null ? null : SiteList.safeParse(list);
+  if (parsed && !parsed.success) return { message: "That list isn’t complete. Check the table and fields." };
+  const key = prevKey ?? (parsed ? parsed.data.key : null);
+  if (!key || !/^[a-z][a-z0-9_]{0,30}$/.test(key)) return { message: "That list isn’t complete." };
+  const supabase = await createClient();
+  const { data: claims } = await getClaims();
+  const { data: m } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
+  if (!m || !["owner", "admin"].includes(m.role)) return { message: "Only owners and admins can change the website." };
+  const { commitChangeSet, getCurrentBlueprint } = await import("@/server/blueprints");
+  const bp = await getCurrentBlueprint(supabase, businessId);
+  if (!bp.site) return { message: "Make the website first." };
+  if (parsed && (bp.site.lists ?? []).some((l) => l.key === parsed.data.key && l.key !== prevKey)) return { message: `Another table already uses the name ${parsed.data.key}.` };
+  const table = bp.tables.find((t) => t.id === (parsed ? parsed.data.table : bp.site!.lists?.find((l) => l.key === key)?.table));
+  try {
+    await commitChangeSet(supabase, businessId, {
+      baseVersion: bp.version,
+      source: "ui",
+      summary: parsed ? `Show ${table?.label ?? "a table"} on the website` : `Stop showing ${table?.label ?? "a table"} on the website`,
+      ops: [{ op: "setSiteList", key, list: parsed ? parsed.data : null }],
+    });
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t save." };
   }
   const { revalidatePath } = await import("next/cache");
   revalidatePath(`/b/${businessId}`, "layout");

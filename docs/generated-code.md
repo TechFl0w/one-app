@@ -61,7 +61,14 @@ page; `read_component` returns the whole source (up to 60,000 characters), never
 Website components skip the app's screen rules (exact colours, their own Google Fonts) and use:
 
 - `useSite()`: only what the public site already shows — business details, live services/prices,
-  team, hours, and the section's own photos (signed URLs). No records: they can't read or write data.
+  team, hours, and the section's own photos (signed URLs). No records: they can't read or write data,
+  except `lists`: tables the owner shows on the website (`site.lists`, Website › Settings › Shown on the
+  website), loaded live on every page view. Only the listed fields go out, only records the list's
+  `show` rule lets through (a "Show on website" tick box, or chosen choice/status options), and links
+  keep only ids the linked list shows. Practitioners, fees, menus and products live in the app's tables
+  and the website reads them from here, so editing a record in the app changes the site
+  (`src/engine/siteLists.ts`). A section's saved search copy is keyed on what the lists show, so a
+  changed price never stays in an old copy.
 - `sendContact({ name?, email?, phone?, message? })`: the same contact form as the standard site (adds a lead).
 - `trackEvent(name)`: counts a moment that isn't a click ("Quiz started"); every link and button click is
   counted automatically (kind + visible text), once per visitor per visit. Shown on Landing pages; the

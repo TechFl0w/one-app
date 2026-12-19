@@ -59,6 +59,11 @@ const TABLES: Record<string, "members" | "server"> = {
   integrity_checks: "server",
   rate_limits: "server",
   deletion_log: "server",
+  platform_admins: "server",
+  social_comments: "server",
+  social_connections: "server",
+  social_posts: "server",
+  social_stats: "server",
   stripe_events: "server",
   subscriptions: "members",
   system_heartbeats: "server",
@@ -73,7 +78,7 @@ const TABLES: Record<string, "members" | "server"> = {
 };
 
 /** Tables with no business_id: who may see them. */
-const PLATFORM_TABLES = new Set(["businesses", "platform_learnings", "public_ai_usage", "system_heartbeats", "deletion_log"]);
+const PLATFORM_TABLES = new Set(["businesses", "platform_learnings", "public_ai_usage", "system_heartbeats", "deletion_log", "platform_admins"]);
 
 /**
  * SECURITY DEFINER functions (they bypass RLS) that signed-in users or visitors may call, and why
@@ -87,6 +92,7 @@ const CALLABLE_DEFINERS: Record<string, { anon?: true; why: string }> = {
   create_business: { why: "creates a new business owned by the caller; touches no existing business" },
   has_role: { why: "membership check used by policies; answers only for the caller" },
   is_member: { why: "membership check used by policies; answers only for the caller" },
+  is_platform_admin: { why: "says only whether the caller is a super admin; the table itself stays unreadable" },
   next_document_number: { why: "checks membership of the business before numbering" },
   site_for_host: { anon: true, why: "public site routing; returns only a verified host's public slug" },
 };
@@ -146,6 +152,10 @@ const OVERRIDES: Record<string, Record<string, V>> = {
   site_page_stats: { page_id: "home" },
   site_page_clicks: { page_id: "home", day: "2026-01-01", kind: "book", label: "Book" },
   site_snapshots: { section_id: "sec_test", key: () => hex(64), html: "" },
+  social_comments: { platform: "youtube" },
+  social_connections: { platform: "youtube" },
+  social_posts: { platform: "youtube", title: "Test video", file_size: 1 },
+  social_stats: { platform: "youtube", subject: "channel" },
   twilio_subaccounts: { account_sid: () => `AC${hex(32)}` },
   whatsapp_lines: { status: "none", phone_e164: () => `+1555${hex(7).replace(/[a-f]/g, "2")}` },
   whatsapp_templates: { status: "pending", template_key: "tpl_test" },

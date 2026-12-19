@@ -12,6 +12,7 @@ import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { runConfirmedAction } from "@/agent/ownerAgent";
 import { getClaims } from "@/lib/auth";
 import { AI_APPS_OFF, aiAppsAllowed } from "@/server/billing";
+import { ZAPIER_KEY_NAME } from "@/integrations/zapier";
 
 async function requireManager(businessId: string) {
   const supabase = await createClient();
@@ -35,10 +36,23 @@ export async function createTokenAction(businessId: string, name: string): Promi
   }
 }
 
+/** A key for Zapier. Not an AI app, so not part of the AI apps add-on. */
+export async function createZapierKeyAction(businessId: string): Promise<{ token?: string; message?: string }> {
+  try {
+    const { uid } = await requireManager(businessId);
+    const token = await createToken(tenantDb(businessId), businessId, uid, `${ZAPIER_KEY_NAME} key`);
+    revalidatePath(`/b/${businessId}/settings/integrations/zapier`);
+    return { token };
+  } catch (e) {
+    return { message: e instanceof Error ? e.message : "Couldn’t make it." };
+  }
+}
+
 export async function revokeTokenAction(businessId: string, id: string) {
   const { uid } = await requireManager(businessId);
   await revokeToken(tenantDb(businessId), businessId, uid, id);
   revalidatePath(`/b/${businessId}/settings/connections`);
+  revalidatePath(`/b/${businessId}/settings/integrations/zapier`);
 }
 
 /** Sign-in details (Client ID + secret) for an AI app that won't register itself, like Muse. */

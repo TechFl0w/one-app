@@ -5,6 +5,9 @@ import { Wizard } from "@/components/onboarding/Wizard";
 import { buildBusiness } from "./actions";
 import { claimLegacyAccount } from "@/server/account";
 
+/** Reading the owner's current website (a server action on this page) can take a minute. */
+export const maxDuration = 180;
+
 /** Signed in: your businesses (straight into it when there's one), and the setup wizard for a new one (`?new=1`). */
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const adding = (await searchParams).new === "1";

@@ -5,9 +5,11 @@ import { domainState } from "@/server/emailDomain";
 import { OwnDomain } from "@/components/inbox/OwnDomain";
 import { EmailSettingsForm } from "@/components/inbox/EmailSettingsForm";
 import { addDomainAction, checkDomainAction, removeDomainAction, saveEmailSettingsAction, sendTestEmailAction } from "../../email-actions";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 export default async function EmailSettingsPage({ params }: PageProps<"/b/[businessId]/settings/email">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const settings = await ensureEmailSettings(supabase, businessId, blueprint.business.name).catch(() => null);
   const d = emailDomains();

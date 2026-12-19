@@ -21,9 +21,17 @@ export interface OwnerBackend {
   /** The public booking page (full URL, on/off); null when bookings aren't set up or the caller can't see it. */
   bookingPage?(): Promise<{ url: string; enabled: boolean } | null>;
   /** The live addresses of the website and its landing pages (the owner's domain once connected); null when unknown. */
-  siteLinks?(): Promise<{ home: string; landing: (pageSlug: string) => string } | null>;
+  siteLinks?(): Promise<{ home: string; landing: (pageSlug: string) => string; edit?: (pageId: string) => string } | null>;
   /** Visits, leads and clicks per website page ("home" or a landing page id) over the last `days` days. */
   siteActivity?(days: number): Promise<{ stats: Record<string, { views: number; leads: number }>; clicks: PageClicks }>;
+  /**
+   * The business's own current (old) website: read one of its pages, and copy its pictures into the
+   * business's files (to use on the new website). Missing where it can't be reached (demo).
+   */
+  oldWebsite?: {
+    read(page?: string): Promise<unknown>;
+    copyPictures(urls: string[]): Promise<{ url: string; file: { path: string; name: string } | null }[]>;
+  };
   /** The owner's connected domain as Website › Domain sees it (fresh from the hosting); null when none. */
   siteDomain?(): Promise<DomainSnapshot | null>;
   /** Which outside services are connected, so the assistant asks for one exactly when it's needed. */
@@ -42,6 +50,23 @@ export interface OwnerBackend {
   documents?: DocumentsBackend;
   /** Generated server code; missing where it can't run (demo, not configured). */
   functions?: FunctionsBackend;
+  /** The business's YouTube channel; missing where YouTube isn't offered (demo, not configured). */
+  youtube?: YoutubeBackend;
+}
+
+export interface YoutubeBackend {
+  /** Connection, newest totals, daily numbers for `days` days, newest videos, and the upload queue. */
+  overview(days: number): Promise<unknown>;
+  comments(q: { status?: "new" | "answered" | "hidden" | "done" | "all"; videoId?: string; limit?: number }): Promise<{ id: string; video_title: string | null; author_name: string | null; body: string; status: string; published_at: string | null; reply_count: number; like_count: number }[]>;
+  comment(id: string): Promise<{ author_name: string | null; body: string; video_title: string | null } | null>;
+  /** Only called after the owner confirmed (it posts publicly as the channel). */
+  reply(commentId: string, text: string): Promise<{ url: string | null }>;
+  /** Only called after the owner confirmed. */
+  hide(commentId: string): Promise<void>;
+  markDone(commentIds: string[]): Promise<number>;
+  /** Only called after the owner confirmed (it publishes a video). */
+  queueVideo(input: { title: string; description?: string; tags?: string[]; privacy: "public" | "unlisted" | "private"; publishAt?: string | null; madeForKids?: boolean | null; file: { path: string; name: string; size?: number; mime?: string }; recordTable?: string; recordId?: string }): Promise<{ id: string; status: string }>;
+  cancelUpload(postId: string): Promise<{ id: string; status: string }>;
 }
 
 /** Connection status the assistant sees in its setup note ("unavailable": not offered on this server). */
@@ -110,6 +135,8 @@ export interface AgentResponse {
   verify?: { componentId: string; pageId?: string; site?: boolean; sitePage?: string }[];
   /** A multi-step build (e.g. recreating an app from screenshots); the chat continues it automatically. */
   plan?: BuildPlan;
+  /** The website setup as the assistant changed it (the browser shows it in the open setup). */
+  siteSetup?: import("@/engine/siteSetupState").SiteSetupState;
   /** The business ran out of AI allowance: nothing continues by itself. */
   allowanceUsed?: boolean;
   /** Where the allowance stands, when it ran out (shown with the message). */

@@ -1,3 +1,4 @@
+import { requireSuperAdmin } from "@/server/superAdmin";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
@@ -5,6 +6,7 @@ import { getBusinessContext } from "@/server/context";
 import { getClaims } from "@/lib/auth";
 import { loadBusinessAiUsage } from "@/server/aiSpend";
 import { modelLabel, tokensText, usd, WHO_LABEL } from "@/billing/aiSpend";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 /**
  * Settings › Assistant use: what the assistant cost this business in a month, by day, by who ran
@@ -12,10 +14,13 @@ import { modelLabel, tokensText, usd, WHO_LABEL } from "@/billing/aiSpend";
  */
 export default async function AiUsagePage({ params, searchParams }: PageProps<"/b/[businessId]/settings/ai-usage">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const [{ supabase }, { data: claims }] = await Promise.all([getBusinessContext(businessId), getClaims()]);
   const me = (claims?.claims.sub as string | undefined) ?? "";
   const { data: role } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", me).maybeSingle();
   if (!role || !["owner", "admin"].includes(role.role)) notFound();
+  // The detailed breakdown (tokens, models) is for super admins; owners see the monthly total on Settings.
+  await requireSuperAdmin();
   const { range, usage } = await loadBusinessAiUsage(supabase, businessId, me, (await searchParams).month);
   const base = `/b/${businessId}/settings`;
   const top = Math.max(...usage.byDay.map((d) => d.cost), 0.0001);

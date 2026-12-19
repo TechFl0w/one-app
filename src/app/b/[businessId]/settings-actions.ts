@@ -1,5 +1,6 @@
 "use server";
 
+import { isSuperAdmin } from "@/server/superAdmin";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { commitChangeSet, getCurrentBlueprint } from "@/server/blueprints";
@@ -90,12 +91,56 @@ export async function saveAiModel(businessId: string, _prev: FormResult, form: F
   try {
     const model = String(form.get("model") ?? "");
     if (!isAiModel(model)) return { ok: false, message: "Pick a model." };
+    // Which model the assistant uses is a platform setting: super admins only.
+    if (!(await isSuperAdmin())) return { ok: false, message: "Only Tailor Waves super admins can change the model." };
     const supabase = await createClient();
     const { data, error } = await supabase.from("businesses").update({ ai_model: model }).eq("id", businessId).select("id");
     if (error) throw new Error(error.message);
     if (!data?.length) return { ok: false, message: "Only owners and admins can change this." };
     revalidatePath(`/b/${businessId}/settings`);
     return { ok: true, message: `The assistant now uses ${aiModelInfo(model).label}.` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/**
+ * Settings › Online booking › booking on another site (Jane App…): the main booking link and the
+ * links of single services and team members (inputs named link:<record id>). An empty box takes
+ * that link away. One undoable change (owners/admins; RLS checks).
+ */
+export async function saveBookingLinks(businessId: string, _prev: FormResult, form: FormData): Promise<FormResult> {
+  try {
+    const { cleanBookingUrl } = await import("@/engine/bookingLinks");
+    const supabase = await createClient();
+    const bp = await getCurrentBlueprint(supabase, businessId);
+    const main = cleanBookingUrl(form.get("booking_url"));
+    if ("error" in main) return { ok: false, message: main.error };
+    const next: Record<string, string> = { ...(bp.business.bookingUrls ?? {}) };
+    for (const [key, value] of form.entries()) {
+      const id = key.startsWith("link:") ? key.slice(5) : "";
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) continue;
+      const got = cleanBookingUrl(value);
+      if ("error" in got) return { ok: false, message: `${String(form.get(`name:${id}`) ?? "One of the links").slice(0, 80)}: ${got.error}` };
+      if (got.url) next[id] = got.url;
+      else delete next[id];
+    }
+    const business: { bookingUrl?: string; bookingUrls?: Record<string, string> } = {};
+    const clear: string[] = [];
+    if ((main.url ?? undefined) !== bp.business.bookingUrl) {
+      if (main.url) business.bookingUrl = main.url;
+      else clear.push("bookingUrl");
+    }
+    const before = bp.business.bookingUrls ?? {};
+    const same = Object.keys(next).length === Object.keys(before).length && Object.entries(next).every(([k, v]) => before[k] === v);
+    if (!same) {
+      if (Object.keys(next).length) business.bookingUrls = next;
+      else clear.push("bookingUrls");
+    }
+    if (!Object.keys(business).length && !clear.length) return { ok: true, message: "Saved." };
+    await commitChangeSet(supabase, businessId, { baseVersion: bp.version, source: "ui", summary: "Booking links", ops: [{ op: "updateBusiness", business, ...(clear.length ? { clear } : {}) }] });
+    revalidatePath(`/b/${businessId}`, "layout");
+    return { ok: true, message: main.url ? "Saved. Book buttons on your website open your booking site now." : "Saved." };
   } catch (e) {
     return fail(e);
   }

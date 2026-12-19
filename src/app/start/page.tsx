@@ -6,6 +6,9 @@ import { Wizard } from "@/components/onboarding/Wizard";
 import { isClerkConfigured } from "@/lib/clerkEnv";
 import { buildBusiness } from "../actions";
 
+/** Reading their current website (its pages, then the model) can take a couple of minutes. */
+export const maxDuration = 180;
+
 /**
  * Onboarding. Anyone can answer the questions; signing up happens at the end, in place, and the
  * app is built right after (`?resume=1`) with the same answers.

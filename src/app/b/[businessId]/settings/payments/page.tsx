@@ -3,10 +3,12 @@ import { getAccount, stripeConfigured } from "@/server/payments";
 import { PaymentsSettings } from "@/components/payments/PaymentsSettings";
 import { PaymentsList, type PaymentRow } from "@/components/payments/PaymentsList";
 import { createPaymentLink, paymentsOnboardingSecret, refreshPaymentsStatus, refundPaymentAction, saveDepositRule, stopRecurringAction } from "../../payment-actions";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 /** Settings › Payments: every payment (with "+ New payment link"), then the Stripe account and deposit rule. */
 export default async function PaymentsSettingsPage({ params }: PageProps<"/b/[businessId]/settings/payments">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const acct = await getAccount(supabase, businessId).catch(() => null);
   const sc = blueprint.scheduling;

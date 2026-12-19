@@ -43,7 +43,7 @@ describe("website templates", () => {
   });
   it("a site without a template keeps the original look", () => {
     expect(siteLayout(undefined)).toEqual(SITE_TEMPLATES[0].layout);
-    expect(siteLayout({})).toMatchObject({ hero: "photo", services: "cards", nav: "bar" });
+    expect(siteLayout({})).toMatchObject({ hero: "photo", services: "cards", nav: "float" });
   });
   it("suggests a template by what the website is for", () => {
     expect(recommendedTemplate("bookings")).toBe("fresh");
@@ -62,11 +62,12 @@ describe("building the website", () => {
     expect(about && "text" in about && about.text).toContain("cut, colour and blow-dry, and more");
     expect(site.contact).toBeDefined();
   });
-  it("leaves out parts with nothing behind them, and puts photos after the About text", () => {
+  it("leaves out parts with nothing behind them, lists a trade's services without bookings, and puts photos after the About text", () => {
     const bp = contractor();
     const photo = (n: number) => ({ path: `${"b".repeat(8)}/site/${n}/p.jpg`, name: "p.jpg" });
     const site = buildSite(bp, choice(bp, { kind: "shop", parts: ["about", "services", "team", "contact"], gallery: [photo(1), photo(2)], cover: photo(3), words: startWords(bp, "shop") }));
-    expect(site.sections.map((s) => s.type)).toEqual(["hero", "about", "gallery", "contact"]);
+    expect(site.sections.map((s) => s.type)).toEqual(["hero", "about", "gallery", "features", "contact"]);
+    expect(site.sections[3]).toMatchObject({ id: "sec_offer", title: "Our services" });
     expect(site.sections[0]).toMatchObject({ image: photo(3), cta: "contact" });
     expect(site.image).toEqual(photo(3));
   });
@@ -75,7 +76,7 @@ describe("building the website", () => {
     expect(startWords(bp, "bookings").line).toBe("Book your next visit online in a minute.");
     expect(startWords(bp, "shop").line).toBe("Come by, call, or send us a question.");
     const salon = { ...bp, business: { ...bp.business, name: "Glow Hair" } };
-    expect(startWords(salon, "bookings").line).toMatch(/book in a minute/);
+    expect(startWords(salon, "bookings").line).toMatch(/book in a minute/i);
   });
   it("starting again keeps the words of the website that exists", () => {
     const built = buildSite(demoBlueprint, choice(demoBlueprint, { words: { headline: "Glow", line: "Calm cuts.", about: "Our story." } }));
@@ -114,6 +115,19 @@ describe("the design", () => {
   });
 });
 
+describe("text colour and buttons while designing", () => {
+  it("keeps a picked text colour readable and saves the button shape as the website's style", () => {
+    const t = designTheme({ accent: "#2C5AA8", background: "white", fonts: "warm", corners: "round", text: "#FFE066" }, undefined);
+    expect(t.colors?.ink).toBeDefined();
+    expect(t.colors?.ink).not.toBe("#FFE066");
+    const plain = designTheme({ accent: "#2C5AA8", background: "white", fonts: "warm", corners: "round" }, undefined);
+    expect(plain.colors?.ink).not.toBe(t.colors?.ink);
+    const site = buildSite(demoBlueprint, choice(demoBlueprint, { design: { accent: "#A4512F", background: "warm", fonts: "elegant", corners: "soft", buttons: "pill" } }));
+    expect(site.style).toEqual({ buttons: "pill" });
+    expect(buildSite(demoBlueprint, choice(demoBlueprint)).style).toBeUndefined();
+  });
+});
+
 describe("starting again on a live website", () => {
   it("goes into a draft: the live site stays, landing pages and settings are kept, and publishing makes it live", () => {
     const live = commit(demoBlueprint, [{ op: "setSite", site: { ...buildSite(demoBlueprint, choice(demoBlueprint, { template: "fresh" })), enabled: true, favicon: { path: "x/site/1/i.png", name: "i.png" } } }]);
@@ -128,5 +142,16 @@ describe("starting again on a live website", () => {
     expect(out.site?.template).toBe("bold");
     expect(out.site?.draft).toBeUndefined();
     expect(out.theme?.colors?.accent).toBe("#6B3A5B");
+  });
+  it("builds the parts that fit but weren't picked, hidden, so the owner can show them on the page", () => {
+    const site = buildSite(demoBlueprint, choice(demoBlueprint, { parts: ["services", "about", "contact"], hidden: ["team", "hours", "about"] }));
+    const byType = (t: string) => site.sections.filter((x) => x.type === t);
+    expect(byType("team")[0]?.hidden).toBe(true);
+    expect(byType("hours")[0]?.hidden).toBe(true);
+    // A picked part stays shown even when it is also listed as hidden.
+    expect(byType("about")[0]?.hidden).toBeUndefined();
+    expect(byType("services")[0]?.hidden).toBeUndefined();
+    const bp = commit(demoBlueprint, [{ op: "setSite", site }]);
+    expect(bp.site?.sections.filter((x) => x.hidden).length).toBe(2);
   });
 });

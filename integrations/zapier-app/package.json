@@ -1,0 +1,17 @@
+{
+  "name": "tailor-waves-zapier",
+  "version": "1.0.0",
+  "description": "Tailor Waves on Zapier: triggers for enquiries, bookings and records; actions to add, change and find records.",
+  "main": "index.js",
+  "private": true,
+  "scripts": {
+    "validate": "zapier validate",
+    "smoke": "node test/smoke.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "zapier-platform-core": "19.4.0"
+  }
+}

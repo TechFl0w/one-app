@@ -19,7 +19,11 @@ import { BrandMark, Logo } from "@/components/brand/Brand";
 export interface SidebarProps {
   basePath: string;
   businesses?: { id: string; name: string }[];
+  /** Shown above the pages (the "Finish setting up" card). */
+  top?: React.ReactNode;
   footer?: React.ReactNode;
+  /** The last row's link (Settings), beside the light/dark switch. */
+  bottom?: React.ReactNode;
   counts?: Record<string, MenuCount>;
 }
 
@@ -41,10 +45,13 @@ function CountPill({ count, active }: { count?: MenuCount; active: boolean }) {
 
 /** Sidebar (a quiet rail) with the business's pages; collapses into a drawer on phones. In Edit mode
  * every page (hidden ones too) can be renamed, reordered, hidden and added. */
-export function Sidebar({ basePath, businesses = [], footer, counts = {} }: SidebarProps) {
+export function Sidebar({ basePath, businesses = [], top, footer, bottom, counts = {} }: SidebarProps) {
   const { blueprint, editing, push } = useEdit();
   const pathname = usePathname();
-  const [open, setOpen] = useState(false);
+  // The phone menu belongs to the page it was opened on, so it closes once a link in it opens another.
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = openOn === pathname;
+  const setOpen = (v: boolean) => setOpenOn(v ? pathname : null);
   const [switching, setSwitching] = useState(false);
   const [addingPage, setAddingPage] = useState(false);
   const businessName = blueprint.business.name;
@@ -95,7 +102,8 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
         )}
       </div>
       {!editing && <SearchButton onClick={() => setOpen(false)} />}
-      <nav className="flex-1 space-y-px overflow-y-auto" aria-label="Pages">
+      {!editing && top}
+      <nav className="flex-1 space-y-px" aria-label="Pages">
         {editing &&
           pages.map((p, i) => (
             <div key={p.id} className={`group flex items-center gap-1 rounded-md px-1 py-0.5 ${p.hidden ? "opacity-50" : ""} ${p.id === activeId ? "bg-accent-tint" : ""}`}>
@@ -157,10 +165,17 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
       </nav>
       <div className="mt-3 border-t border-line pt-3">
         {footer}
-        <div className={`flex items-center justify-between gap-2 px-1 text-xs text-faint ${footer ? "mt-3" : ""}`}>
-          <span>Appearance</span>
-          <ThemeToggle />
-        </div>
+        {bottom ? (
+          <div className="sticky -bottom-3 -mx-3 mt-2 flex items-center gap-2 border-t border-line bg-rail px-3 pt-2 pb-3">
+            <div className="min-w-0 flex-1">{bottom}</div>
+            <ThemeToggle />
+          </div>
+        ) : (
+          <div className={`flex items-center justify-between gap-2 px-1 text-xs text-faint ${footer ? "mt-3" : ""}`}>
+            <span>Appearance</span>
+            <ThemeToggle />
+          </div>
+        )}
       </div>
     </>
   );
@@ -203,7 +218,7 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
       {open && (
         <div className={`fixed inset-0 z-40 ${menu === "side" ? "md:hidden" : ""}`}>
           <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-rail p-3 shadow-pop">
+          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col overflow-y-auto bg-rail p-3 shadow-pop">
             <button
               type="button"
               className="absolute right-3 top-3 rounded-md p-1.5 hover:bg-ground"
@@ -218,7 +233,7 @@ export function Sidebar({ basePath, businesses = [], footer, counts = {} }: Side
       )}
       <AddPageDialog open={addingPage} onClose={() => setAddingPage(false)} basePath={basePath} />
       {/* Desktop sidebar */}
-      {menu === "side" && <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-line bg-rail p-3 md:flex">{nav}</aside>}
+      {menu === "side" && <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col overflow-y-auto border-r border-line bg-rail p-3 md:flex">{nav}</aside>}
     </>
   );
 }

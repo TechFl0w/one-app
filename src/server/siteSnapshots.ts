@@ -7,27 +7,28 @@ import { allSiteSections, sectionCode } from "@/engine/site";
 import { snapshotMarkup } from "@/components/sandbox/srcdoc";
 
 /** The current key of every custom section: a saved snapshot is only served while it matches. */
-export function snapshotKeys(bp: Blueprint): Record<string, string> {
+export function snapshotKeys(bp: Blueprint, dataKey = ""): Record<string, string> {
   const out: Record<string, string> = {};
   for (const s of allSiteSections(bp.site)) {
     if (s.type !== "custom") continue;
     const c = bp.components?.find((x) => x.id === s.component);
-    out[s.id] = createHash("sha256").update(snapshotInput(s, c && sectionCode(bp, c), bp.site?.style)).digest("hex");
+    // dataKey: what the site's lists show (siteListsKey); empty without lists, so other sites keep their keys.
+    out[s.id] = createHash("sha256").update(snapshotInput(s, c && sectionCode(bp, c), bp.site?.style) + (dataKey ? `\nlists:${dataKey}` : "")).digest("hex");
   }
   return out;
 }
 
 /** Saved snapshots by section id; `fresh` only those that match the sections as they are now. */
-async function stored(db: SupabaseClient, businessId: string, bp: Blueprint) {
-  const keys = snapshotKeys(bp);
+async function stored(db: SupabaseClient, businessId: string, bp: Blueprint, dataKey = "") {
+  const keys = snapshotKeys(bp, dataKey);
   if (!Object.keys(keys).length) return { keys, rows: [] as { section_id: string; key: string; html: string }[] };
   const { data } = await db.from("site_snapshots").select("section_id, key, html").eq("business_id", businessId).in("section_id", Object.keys(keys));
   return { keys, rows: (data ?? []) as { section_id: string; key: string; html: string }[] };
 }
 
 /** Public page: each custom section's snapshot as ready-to-render markup (declarative shadow root). */
-export async function siteSnapshots(db: SupabaseClient, businessId: string, bp: Blueprint, photos: Record<string, string>): Promise<Record<string, string>> {
-  const { keys, rows } = await stored(db, businessId, bp).catch(() => ({ keys: {} as Record<string, string>, rows: [] }));
+export async function siteSnapshots(db: SupabaseClient, businessId: string, bp: Blueprint, photos: Record<string, string>, dataKey = ""): Promise<Record<string, string>> {
+  const { keys, rows } = await stored(db, businessId, bp, dataKey).catch(() => ({ keys: {} as Record<string, string>, rows: [] }));
   const out: Record<string, string> = {};
   for (const r of rows) {
     if (keys[r.section_id] !== r.key) continue;
@@ -39,7 +40,7 @@ export async function siteSnapshots(db: SupabaseClient, businessId: string, bp: 
 }
 
 /** Website editor: the sections whose snapshot is missing or out of date (key to save it under). */
-export async function staleSnapshots(db: SupabaseClient, businessId: string, bp: Blueprint): Promise<Record<string, string>> {
-  const { keys, rows } = await stored(db, businessId, bp).catch(() => ({ keys: snapshotKeys(bp), rows: [] }));
+export async function staleSnapshots(db: SupabaseClient, businessId: string, bp: Blueprint, dataKey = ""): Promise<Record<string, string>> {
+  const { keys, rows } = await stored(db, businessId, bp, dataKey).catch(() => ({ keys: snapshotKeys(bp, dataKey), rows: [] }));
   return Object.fromEntries(Object.entries(keys).filter(([id, key]) => !rows.some((r) => r.section_id === id && r.key === key)));
 }

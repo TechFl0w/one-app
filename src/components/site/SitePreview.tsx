@@ -26,7 +26,11 @@ export function PreviewLinks({ which, slug, pages, children }: { which: "draft" 
     window.parent?.postMessage({ type: MSG, page: current }, window.location.origin);
   }, [current]);
   const open = (id: string) => {
-    const q = new URLSearchParams({ v: which, ...(id ? { page: id } : {}) });
+    // Keep the rest of the address (full=1 for the full-page preview) as pages change.
+    const q = new URLSearchParams(sp.toString());
+    q.set("v", which);
+    if (id) q.set("page", id);
+    else q.delete("page");
     router.push(`${path}?${q}`);
     window.scrollTo(0, 0);
   };
@@ -78,19 +82,25 @@ export function PreviewLinks({ which, slug, pages, children }: { which: "draft" 
  * Website › Preview: the whole website as visitors will see it, page by page, at desktop or phone
  * width, from the draft or as it is live; with a draft, Publish puts it live from here.
  */
-export function SitePreview({ businessId, pages, initialPage, hasDraft, changed, publish, editBase }: {
+export function SitePreview({ businessId, pages, initialPage, hasDraft, changed, publish, editBase, hidden = false, shareUrl = null, start }: {
   businessId: string;
   pages: { id: string; name: string }[];
   initialPage: string;
   hasDraft: boolean;
   /** Something in the draft differs from the live site. */
   changed: boolean;
-  publish: () => Promise<Result>;
+  publish?: () => Promise<Result>;
   /** Website › Pages (?page= picks the page). */
   editBase: string;
+  /** The website isn't published, so visitors see nothing yet. */
+  hidden?: boolean;
+  /** A hidden site's private preview link, to send someone before publishing. */
+  shareUrl?: string | null;
+  /** Which version to show, when it isn't the usual (the draft when there is one). */
+  start?: "draft" | "live";
 }) {
   const [page, setPage] = useState(pages.some((p) => p.id === initialPage) ? initialPage : "");
-  const [which, setWhich] = useState<"draft" | "live">(hasDraft ? "draft" : "live");
+  const [which, setWhich] = useState<"draft" | "live">(start ?? (hasDraft ? "draft" : "live"));
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
   const [src, setSrc] = useState(() => frameSrc(businessId, which, page));
   // The page takes a moment to render; show that instead of a blank frame.
@@ -111,7 +121,7 @@ export function SitePreview({ businessId, pages, initialPage, hasDraft, changed,
     setSrc(frameSrc(businessId, w, id));
   };
   // The page showing (a link inside the frame may have opened another), for the new tab.
-  const href = frameSrc(businessId, which, page);
+  const href = `${frameSrc(businessId, which, page)}&full=1`;
   const seg = (on: boolean) => `inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 ${on ? "bg-card text-ink shadow-[0_0_0_1px_var(--line)]" : "text-muted hover:text-ink"}`;
   return (
     <div className="space-y-3">
@@ -135,7 +145,7 @@ export function SitePreview({ businessId, pages, initialPage, hasDraft, changed,
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <a href={href} target="_blank" rel="noopener noreferrer" className="btn-ghost px-3 py-1.5 text-sm"><ExternalLink className="h-4 w-4" aria-hidden /> Open in a new tab</a>
           <Link href={page ? `${editBase}?page=${page}` : editBase} className="btn-ghost px-3 py-1.5 text-sm">Edit this page</Link>
-          {hasDraft && (
+          {hasDraft && publish && (
             <DraftAction label="Publish" primary disabled={!changed} question="Publish your changes? Visitors see them right away, and one undo puts the old site back." action={publish} done="Published." />
           )}
         </div>
@@ -145,8 +155,16 @@ export function SitePreview({ businessId, pages, initialPage, hasDraft, changed,
           ? changed
             ? "This is the website with your changes, as visitors will see it once you publish. Click around to look at every page."
             : "Your draft doesn’t change anything yet. Edit a page, then come back here to look it over."
-          : "This is what visitors see today."}
+          : hidden
+            ? "This is your website as visitors will see it once you publish."
+            : "This is what visitors see today."}
       </p>
+      {which === "live" && hidden && shareUrl && (
+        <p className="-mt-2 text-[13px] text-muted">
+          To show someone before you publish, send them this preview link:{" "}
+          <a href={shareUrl} target="_blank" rel="noopener noreferrer" className="break-all text-ink underline underline-offset-2">{shareUrl.replace(/^https?:\/\//, "")}</a>
+        </p>
+      )}
       <div className={`overflow-hidden ${device === "phone" ? "mx-auto w-[390px] max-w-full rounded-[28px] border-[10px] border-ink/80 shadow-lg" : "rounded-lg border border-line"}`}>
         <div className="relative">
           <iframe

@@ -19,17 +19,23 @@ import { z } from "zod";
 import type Anthropic from "@anthropic-ai/sdk";
 import { FieldId, TableId, type Blueprint } from "@/schema/blueprint";
 import { OP_RISK, Operation } from "@/schema/changeSet";
-import { RecordFilter, RecordId } from "@/schema/records";
+import { FileList, FileValue, RecordFilter, RecordId } from "@/schema/records";
+import { isVideoFile } from "@/lib/files";
 import { previewChangeSet, type OpPreview } from "@/engine/changeSet";
 import { recordLabel } from "@/engine/blockData";
 import { makeInvoiceFromQuote, invoiceWork } from "@/engine/documents";
 import type { UndoToken } from "@/engine/commit";
 import type { BuildPlan, OwnerBackend, PendingAction } from "./types";
 import { recordUpdateIsRisky } from "@/engine/risk";
-import { availableSlots, bookSlot } from "@/booking/service";
+import { availableSlots, bookSlot, catalog } from "@/booking/service";
 import { overlapFixOps } from "@/engine/editing";
 import { allSiteSections, defaultSite, withLandingSection, withSiteSection } from "@/engine/site";
 import { applyChangeSet } from "@/engine/changeSet";
+import { applySiteSetupEdit, SiteSetupEdit, type SiteSetupState } from "@/engine/siteSetupState";
+import { draftBlueprint } from "@/engine/siteDraft";
+import { opsIntoDraft, siteForAssistant, SiteListEdit, siteListOps } from "@/engine/siteListEdit";
+import { SiteSectionEdit, siteSectionOps, sitePageForAssistant } from "@/engine/siteSectionEdit";
+import { LinkSitePage, linkSitePageOps, MakeSitePage, makeSitePageOps } from "@/engine/sitePageEdit";
 import { compileComponent, compileFunction } from "@/codegen/compile";
 import { checkDataRules } from "@/engine/dataRules";
 import { describeCondition, describeStep, describeTrigger, planStep } from "@/automations/engine";
@@ -38,6 +44,7 @@ import { checkStandards } from "@/codegen/standards";
 import { compileStyles } from "@/codegen/styles";
 import { ComponentId, FunctionId, GRID_COLUMNS, Host, Label, LibraryPart, PageId } from "@/schema/blueprint";
 import { libraryEntries, partUsage } from "@/engine/siteLibrary";
+import { bookingLinkOp, cleanBookingUrl } from "@/engine/bookingLinks";
 import type { Operation as Op } from "@/schema/changeSet";
 
 /**
@@ -55,6 +62,10 @@ export interface ToolEffects {
   verify?: { componentId: string; pageId?: string; site?: boolean; sitePage?: string }[];
   /** The current multi-step build plan (the chat keeps going until every step is done). */
   plan?: BuildPlan;
+  /** The website setup the owner has open in the browser (sent with the message), as edit_site_setup leaves it. */
+  siteSetup?: SiteSetupState;
+  /** edit_site_setup changed it: the browser shows the new setup. */
+  siteSetupChanged?: boolean;
 }
 
 export interface OwnerTool<I = unknown> {
@@ -74,6 +85,8 @@ export interface OwnerTool<I = unknown> {
   precheck?: (input: I, bp: Blueprint, backend: OwnerBackend) => Promise<void>;
   /** After a confirmed run: a short message for the owner about the result (e.g. a test run's output). */
   report?: (result: unknown) => string | null;
+  /** Only in the in-app chat (it acts on what the owner has open in the browser), not for AI apps. */
+  chatOnly?: boolean;
 }
 
 /** The live links of landing pages a change made or updated, for the owner (and whether they're live yet). */
@@ -81,14 +94,41 @@ async function landingLinks(b: OwnerBackend, after: Blueprint, ops: Op[]): Promi
   const pages = ops.flatMap((o) => (o.op === "putSitePage" ? [o.page] : []));
   if (!pages.length) return {};
   const links = b.siteLinks ? await b.siteLinks().catch(() => null) : null;
+  // Always a full address (never a placeholder): an AI app that gets a partial one goes looking on the web and can show someone else's site.
+  const abs = (u: string | undefined) => (u && /^https?:\/\//.test(u) ? u : null);
+  const live = !!after.site?.enabled;
   return {
-    landing_pages: pages.map((p) => ({ id: p.id, title: p.title, link: links ? links.landing(p.slug) : `/s/<site>/${p.slug}` })),
-    ...(after.site?.enabled ? {} : { not_live_yet: "The website is switched off, so landing pages aren't public: ask the owner whether to publish it (setSite enabled: true), or they switch it on under Website." }),
-    tell_owner: "Give the owner each live link (also under Landing pages in the menu, with visits, leads and tagged links per channel).",
+    landing_pages: pages.map((p) => {
+      const link = abs(links?.landing(p.slug));
+      const edit = abs(links?.edit?.(p.id));
+      // While the website is off the public address shows nothing yet, so it isn't offered as the link to open.
+      const pub = link ? (live ? { link } : { link_once_published: link }) : { link_missing: "The page's address couldn't be read: tell the owner it's under Landing pages in Tailor Waves." };
+      return { id: p.id, title: p.title, ...pub, ...(edit ? { edit_in_tailor_waves: edit } : {}) };
+    }),
+    ...(live ? {} : { not_live_yet: "The website is switched off, so landing pages aren't public yet: give the owner the edit_in_tailor_waves link, and ask whether to publish the website (they switch it on under Website)." }),
+    tell_owner: live
+      ? "Give the owner each page's link exactly as written here, and its edit_in_tailor_waves link. Don't search the web for the page or show pictures from other sites: it's this business's own page (also under Landing pages in the menu, with visits, leads and tagged links per channel)."
+      : "Give the owner each page's edit_in_tailor_waves link to see it now. Don't search the web for the page or show pictures from other sites: it's this business's own page.",
   };
 }
 
 const tool = <I>(t: OwnerTool<I>) => t as unknown as OwnerTool<unknown>;
+
+/** A service or team member by record id or name ("Dr Lee" finds "Dr. Jenny Lee" when only one fits). */
+export function matchByName<T extends { id: string; name: string }>(list: T[], q: string, what: string): T {
+  const norm = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const want = norm(q);
+  const exact = list.find((x) => x.id === q.trim()) ?? list.find((x) => norm(x.name) === want);
+  if (exact) return exact;
+  const words = want.split(" ").filter(Boolean);
+  const fits = list.filter((x) => {
+    const has = norm(x.name).split(" ");
+    return words.length > 0 && words.every((w) => has.includes(w));
+  });
+  if (fits.length === 1) return fits[0];
+  const names = list.map((x) => x.name).join(", ") || "none";
+  throw new Error(fits.length > 1 ? `More than one ${what} fits "${q}": ${fits.map((x) => x.name).join(", ")}. Say which.` : `There's no ${what} called "${q}" on the website. They are: ${names}.`);
+}
 
 /** A quote's or invoice's links, added to what the record tools return, so an AI app can hand them over. */
 async function docLinks(b: OwnerBackend, table: string, id: string): Promise<{ links?: Record<string, unknown> }> {
@@ -263,7 +303,10 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const bp = await b.blueprint();
       // A landing page needs the website it hangs off: make a first version when there's none.
       if (!bp.site && i.ops.some((o) => o.op === "putSitePage") && !i.ops.some((o) => o.op === "setSite")) i = { ...i, ops: [{ op: "setSite", site: defaultSite(bp) }, ...i.ops] };
-      i = { ...i, ops: withoutOverlaps(bp, keepSiteStyle(bp, i.ops)) };
+      i = { ...i, ops: withoutOverlaps(bp, keepSitePages(bp, keepSiteStyle(bp, i.ops))) };
+      // An open website draft takes website changes, like the owner's own edits in Website.
+      const drafted = opsIntoDraft(bp, i.ops);
+      if (drafted) i = { summary: `Draft: ${i.summary}`.slice(0, 300), ops: drafted };
       const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary: i.summary, ops: i.ops }, confirmed);
       if (!r.ok) throw new Error(r.error);
       const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops: i.ops });
@@ -336,7 +379,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
       // (also when only the code of a section already on the site changes).
       const onSite = !!i.site || allSiteSections(bp.site).some((x) => x.type === "custom" && x.component === i.id);
       if (onSite && /\b(useRecords|useRecord|records\.|openRecordForm|openRecord|RecordForm|useFreeTimes|bookTime)\b/.test(i.source))
-        throw new Error("Website sections can't read or change records (visitors aren't signed in). Use useSite() for services, team, hours and photos, sendContact for forms and <a href=\"#book\"> for booking — then call write_component again.");
+        throw new Error("Website sections can't read or change records (visitors aren't signed in). Use useSite() for services, team, hours, photos and lists (tables the owner shows on the website: change_setup setSiteList adds one), sendContact for forms and <a href=\"#book\"> for booking — then call write_component again.");
       const rules = onSite ? { errors: [] as string[], warnings: [] as string[] } : checkStandards(i.source, bp, { inlineForm: i.inlineForm });
       if (rules.errors.length) throw new Error(`The component breaks the app rules — fix these and call write_component again:\n${rules.errors.join("\n")}`);
       const css = await compileStyles(i.source);
@@ -492,12 +535,12 @@ export const OWNER_TOOLS: OwnerTool[] = [
 
   tool({
     name: "list_api_keys",
-    description: "Names and hosts of the API keys the owner saved (Settings → API keys). Use the name with secret(NAME) in server code. Values are never visible.",
+    description: "Names and hosts of the API keys saved for this business (Settings › API & code, super admins only). Use the name with secret(NAME) in server code. Values are never visible.",
     input: z.strictObject({}),
     risk: "read",
     run: async (b) => {
       if (!b.functions) return { keys: [], note: "Server code isn’t available here." };
-      return { keys: await b.functions.apiKeys(), note: "Missing a key? Ask the owner to add it under Settings → API keys (name, host, header)." };
+      return { keys: await b.functions.apiKeys(), note: "Missing a key? It is added under Settings › API & code (name, host, header), which only Tailor Waves super admins see; a shop owner asks Tailor Waves to add it." };
     },
   }),
 
@@ -683,6 +726,206 @@ export const OWNER_TOOLS: OwnerTool[] = [
   }),
 
   tool({
+    name: "edit_site_setup",
+    description:
+      "Change the website setup the owner has open right now (Website › Make your website): the headline, the line under it, the About text, which parts are on the page, the questions and answers, the service cards and the recent work (each piece a title, the story visitors read when they click it, and a photo). Lists are replaced whole: send the complete new list in order, keeping the items that stay exactly as they are (photos included). The owner sees the change in the preview straight away; nothing is saved until they press Build. Only works while the setup is open (the message says so).",
+    input: SiteSetupEdit,
+    risk: "safe",
+    chatOnly: true,
+    run: async (_b, i, effects) => {
+      if (!effects.siteSetup) throw new Error("The website setup isn't open in the owner's browser. To change a built website's questions, cards or recent work, use edit_site_list.");
+      effects.siteSetup = applySiteSetupEdit(effects.siteSetup, i);
+      effects.siteSetupChanged = true;
+      const s = effects.siteSetup;
+      return { ok: true, now: { parts: s.parts, faq: s.lists.faq.length, services: s.liveServices ? "live from bookings" : s.lists.services.length, work: s.lists.work.length }, tell_owner: "It's in the preview now; it's saved when they press Build." };
+    },
+  }),
+
+  tool({
+    name: "read_site",
+    description:
+      "Read the built website: every section with its words, questions, cards, recent work and photos, and its pages. " +
+      "page (\"home\" or a page's lp_ id) reads just that page's sections in full: do that before changing a page. " +
+      "The open draft's version when one is open.",
+    input: z.strictObject({ page: z.union([z.literal("home"), z.string().regex(/^lp_[a-z0-9_]{1,40}$/)]).optional() }),
+    risk: "safe",
+    run: async (b, i) => (i.page ? sitePageForAssistant(await b.blueprint(), i.page) : siteForAssistant(await b.blueprint())),
+  }),
+
+  tool({
+    name: "edit_site_section",
+    description:
+      "Change one section of the built website, on the home page or any page, keeping everything else exactly as it is (photos, links, the other sections): " +
+      "set only the fields that change (new words, a photo, its items, layout); null takes a field away. Also adds a section (add, after), removes one (remove) or moves one (move). " +
+      "Use it for every website change it can do, instead of resending the whole site or page. Read the page first (read_site with page). " +
+      "Goes in the website draft when one is open, else live (the owner can undo it).",
+    input: SiteSectionEdit,
+    risk: "safe",
+    run: async (b, i, fx) => {
+      if (fx.siteSetup) throw new Error("The website setup is open: change it with edit_site_setup.");
+      const bp = await b.blueprint();
+      const { ops, inDraft, did } = siteSectionOps(bp, i);
+      const summary = `${inDraft ? "Draft: w" : "W"}ebsite ${i.page && i.page !== "home" ? (bp.site?.pages?.find((p) => p.id === i.page)?.title ?? "page") : "home page"}: ${did}`.slice(0, 300);
+      const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary, ops }, false);
+      if (!r.ok) throw new Error(r.error);
+      fx.changed = true;
+      const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops });
+      fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
+      return { ok: true, in_draft: inDraft, tell_owner: inDraft ? "It's in the website draft; visitors see it once they publish." : "It's on the live website now." };
+    },
+  }),
+
+  tool({
+    name: "read_old_website",
+    description:
+      "Read a page of the business's own current (old) website: its words (with each picture where it stands, as [picture: address]), its pictures, its menu (with the drop-down each link sits under) and its booking links (a practitioner's own Jane page). " +
+      "page: a path or address on their site (\"/dr-yen-cam-naturopathic-doctor/\"); leave it out for the home page and its menu. " +
+      "Use it before asking the owner for anything their site already has (a bio, fees, hours, a portrait, a booking link), and when they point you to a page of their old site or send a screenshot of it.",
+    input: z.strictObject({ page: z.string().max(500).optional() }),
+    risk: "safe",
+    run: async (b, i) => {
+      if (!b.oldWebsite) throw new Error("Their old website can't be read here.");
+      return b.oldWebsite.read(i.page);
+    },
+  }),
+
+  tool({
+    name: "copy_old_website_pictures",
+    description:
+      "Copy pictures from the business's own current website (addresses from read_old_website) into the business's files, to use on the new website (a portrait in an about section, a page's opening photo). " +
+      "Returns each picture's file { path, name } for setSite or put_site_page; null where one couldn't be copied. Up to 12 at a time.",
+    input: z.strictObject({ urls: z.array(z.string().max(1000)).min(1).max(12) }),
+    risk: "safe",
+    run: async (b, i) => {
+      if (!b.oldWebsite) throw new Error("Their old website's pictures can't be copied here.");
+      return { pictures: await b.oldWebsite.copyPictures(i.urls) };
+    },
+  }),
+
+  tool({
+    name: "edit_site_list",
+    description:
+      "Change a list on the built website: its questions and answers, a section of cards, or its recent work (each piece a title, the story visitors read when they click it, and a photo the owner attached). " +
+      "Send the WHOLE new list in order, with { keep: N } for every item that stays as it is (see Website lists for the numbers). " +
+      "While a website draft is open the change goes in the draft (visitors see it when the owner publishes); otherwise it's live straight away and the owner can undo it. " +
+      "Not while the website setup is open: use edit_site_setup then.",
+    input: SiteListEdit,
+    risk: "safe",
+    run: async (b, i, fx) => {
+      if (fx.siteSetup) throw new Error("The website setup is open: change it with edit_site_setup.");
+      const bp = await b.blueprint();
+      const { ops, inDraft } = siteListOps(bp, i);
+      const summary = inDraft ? "Draft: website list" : "Change a website list";
+      const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary, ops }, false);
+      if (!r.ok) throw new Error(r.error);
+      fx.changed = true;
+      const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops });
+      fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
+      return { ok: true, in_draft: inDraft, tell_owner: inDraft ? "It's in the website draft; visitors see it once they publish." : "It's on the live website now." };
+    },
+  }),
+
+  tool({
+    name: "make_site_page",
+    description:
+      "Add a page to the built website: more about one service, card or piece of recent work, a page with all the recent work, or any other page (About us, Areas we cover). " +
+      "With from, the page starts with that thing's own words and photo and its card gets a Read more link to it (a piece of work opens its page instead of the popup; a recent-work section without item gets a \"See all our work\" button). " +
+      "menu puts the page in the top menu. Goes in the website draft when one is open, else live (the owner can undo it). Not while the website setup is open.",
+    input: MakeSitePage,
+    risk: "safe",
+    run: async (b, i, fx) => {
+      if (fx.siteSetup) throw new Error("The website setup is open: finish it first (Build), then add pages.");
+      const bp = await b.blueprint();
+      const services = i.from?.service && bp.scheduling ? (await catalog(bp, b)).services : [];
+      const { ops, inDraft, page } = makeSitePageOps(bp, i, services);
+      const summary = `${inDraft ? "Draft: " : ""}Add the page ${page.title}`;
+      const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary, ops }, false);
+      if (!r.ok) throw new Error(r.error);
+      fx.changed = true;
+      const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops });
+      fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
+      return {
+        ok: true,
+        in_draft: inDraft,
+        page: { id: page.id, address: page.slug, title: page.title, in_menu: page.menu ?? false, sections: page.sections.map((s) => s.type) },
+        tell_owner: `${inDraft ? "It's in the website draft; visitors see it once they publish." : "It's on the live website now."} It has only the words and photo that were already there: they can add more on Website (open the page from the page list).`,
+      };
+    },
+  }),
+
+  tool({
+    name: "link_site_page",
+    description:
+      "Link a card, a piece of recent work, a service or a whole recent-work section to a page that's already on the website (page: its lp_ id), or take the link away (page: null). " +
+      "Goes in the website draft when one is open, else live.",
+    input: LinkSitePage,
+    risk: "safe",
+    run: async (b, i, fx) => {
+      if (fx.siteSetup) throw new Error("The website setup is open: finish it first (Build).");
+      const bp = await b.blueprint();
+      const services = i.service && bp.scheduling ? (await catalog(bp, b)).services : [];
+      const { ops, inDraft } = linkSitePageOps(bp, i, services);
+      const summary = `${inDraft ? "Draft: " : ""}${i.page ? "Link to a page" : "Remove a page link"}`;
+      const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary, ops }, false);
+      if (!r.ok) throw new Error(r.error);
+      fx.changed = true;
+      const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops });
+      fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
+      return { ok: true, in_draft: inDraft };
+    },
+  }),
+
+  tool({
+    name: "set_booking_link",
+    description:
+      "Booking on another site (Jane App, Calendly, Acuity, Square…): set the link every Book button on the website and landing pages opens (in a new tab), " +
+      "or only one service's or team member's own booking page (\"Dr Lee books at https://x.janeapp.com/#/staff_member/3\"): their card opens that. " +
+      "url null takes the link away (the main one: Book buttons go back to the booking page here, if online booking is on). Applies at once; the owner can undo it.",
+    input: z.strictObject({
+      url: z.string().max(600).nullable().describe("The booking page's address as the owner gave it (https://yourclinic.janeapp.com), or null to remove it"),
+      service: z.string().min(1).max(120).optional().describe("Only this service's link: its name as visitors see it, or its record id"),
+      member: z.string().min(1).max(120).optional().describe("Only this team member's link: their name, or their record id"),
+    }),
+    risk: "safe",
+    run: async (b, i, fx) => {
+      if (i.service && i.member) throw new Error("Give a service or a team member, not both.");
+      const clean = cleanBookingUrl(i.url ?? "");
+      if ("error" in clean) throw new Error(clean.error);
+      const bp = await b.blueprint();
+      let target: { id: string; name: string } | null = null;
+      if (i.service || i.member) {
+        if (!bp.scheduling) throw new Error("Services and team members on the website come from the booking setup, which this business doesn't have. Set the main booking link instead (no service or member).");
+        const cat = await catalog(bp, b);
+        target = matchByName(i.service ? cat.services : cat.practitioners, (i.service ?? i.member)!, i.service ? "service" : "team member");
+      }
+      if (!clean.url && !(target ? bp.business.bookingUrls?.[target.id] : bp.business.bookingUrl)) return { ok: true, note: "There was no booking link there to remove." };
+      const op = bookingLinkOp(bp, target?.id ?? null, clean.url);
+      const summary = clean.url ? `Book ${target ? `${target.name} ` : ""}on ${new URL(clean.url).hostname}` : `Remove the booking link${target ? ` of ${target.name}` : ""}`;
+      const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary, ops: [op] }, false);
+      if (!r.ok) throw new Error(r.error);
+      fx.changed = true;
+      const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops: [op] });
+      fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
+      const hero = bp.site?.sections.find((x) => x.type === "hero");
+      return {
+        ok: true,
+        link: clean.url,
+        ...(target ? { for: target.name } : {}),
+        tell_owner: clean.url
+          ? target
+            ? `${target.name}'s card on the website opens this link now (in a new tab).`
+            : "Every Book button on the website and landing pages opens this link now, in a new tab. Clicks on it count as bookings in website activity."
+          : target
+            ? `${target.name}'s card uses the main booking link again.`
+            : bp.scheduling
+              ? "Book buttons go to the booking page here again (when online booking is on)."
+              : "The website has no Book buttons now.",
+        ...(clean.url && !target && hero?.type === "hero" && hero.cta !== "book" ? { also: "The website's opening button isn't a Book button: offer to change the hero's cta to book (read_site, then setSite)." } : {}),
+      };
+    },
+  }),
+
+  tool({
     name: "domain_status",
     description: "The owner's own domain for the website and landing pages, checked live with the hosting: each address and what it does, whether it works, the exact DNS records still missing, old addresses that forward, the landing page the bare address opens, and problems with how to fix them. Use it whenever the owner asks about their domain, a link that opens the wrong page, a 404, DNS or records, before answering.",
     input: z.strictObject({}),
@@ -771,6 +1014,104 @@ export const OWNER_TOOLS: OwnerTool[] = [
   }),
 
   tool({
+    name: "youtube_overview",
+    description: "The business's YouTube channel: whether it's connected and working, subscribers, total views, daily views / watch time / subscribers gained and lost for the last N days (default 28), the newest videos with their views, likes and comments, new comments waiting, and the upload queue. Use it for any question about the channel or how videos are doing.",
+    input: z.strictObject({ days: z.int().min(1).max(90).optional() }),
+    risk: "read",
+    run: async (b, i) => {
+      if (!b.youtube) return { note: "YouTube isn't available here." };
+      return b.youtube.overview(i.days ?? 28);
+    },
+  }),
+
+  tool({
+    name: "youtube_comments",
+    description: "Comments on the channel's videos (copied from YouTube every 15 minutes), newest first. status: new (default: waiting for an answer), answered, hidden, done, or all. Each has an id for youtube_comment_action.",
+    input: z.strictObject({ status: z.enum(["new", "answered", "hidden", "done", "all"]).optional(), video_id: z.string().max(40).optional(), limit: z.int().min(1).max(100).optional() }),
+    risk: "read",
+    run: async (b, i) => {
+      if (!b.youtube) return { note: "YouTube isn't available here." };
+      return { comments: await b.youtube.comments({ status: i.status ?? "new", videoId: i.video_id, limit: i.limit ?? 30 }) };
+    },
+  }),
+
+  tool({
+    name: "youtube_comment_action",
+    description: "Act on a YouTube comment: reply (posts publicly as the channel, in the owner's voice; needs text), hide (held for review, so viewers no longer see it; the owner can approve it again in YouTube Studio), or mark_done (only marks it handled in the inbox). Reply and hide need the owner's confirmation. Draft replies from the comment's words; never promise things the owner didn't say.",
+    input: z.strictObject({ comment_ids: z.array(z.uuid()).min(1).max(20), action: z.enum(["reply", "hide", "mark_done"]), text: z.string().min(1).max(2000).optional() }),
+    risk: (i) => (i.action === "mark_done" ? "safe" : "risky"),
+    describeWith: async (i, _bp, b) => {
+      const lines: string[] = [];
+      for (const id of i.comment_ids) {
+        const c = await b.youtube?.comment(id);
+        const who = c ? `${c.author_name ?? "someone"}'s comment “${c.body.slice(0, 80)}${c.body.length > 80 ? "…" : ""}”${c.video_title ? ` on “${c.video_title}”` : ""}` : `comment ${id.slice(0, 8)}`;
+        lines.push(i.action === "reply" ? `Reply publicly on YouTube to ${who}: “${i.text ?? ""}”` : `Hide ${who} on YouTube`);
+      }
+      return lines;
+    },
+    run: async (b, i, fx) => {
+      if (!b.youtube) throw new Error("YouTube isn’t available here.");
+      if (i.action === "mark_done") return { marked_done: await b.youtube.markDone(i.comment_ids) };
+      if (i.action === "reply" && !i.text?.trim()) throw new Error("A reply needs text.");
+      const done: unknown[] = [];
+      for (const id of i.comment_ids) {
+        if (i.action === "reply") done.push({ comment_id: id, replied: true, ...(await b.youtube.reply(id, i.text!)) });
+        else {
+          await b.youtube.hide(id);
+          done.push({ comment_id: id, hidden: true });
+        }
+      }
+      fx.changed = true;
+      return { done };
+    },
+  }),
+
+  tool({
+    name: "youtube_post_video",
+    description: "Upload a video to the business's YouTube channel from a record's file field (the video must already be in the app). privacy: public, unlisted or private; publish_at (ISO time with offset) schedules it — YouTube keeps it private and publishes it then. Title up to 100 characters, no < or >. Only set made_for_kids when the owner said whether it's made for kids. It goes up within minutes, a piece at a time. Always needs the owner's confirmation.",
+    input: z.strictObject({
+      table: TableId,
+      record_id: RecordId,
+      field: FieldId,
+      title: z.string().min(1).max(100),
+      description: z.string().max(5000).optional(),
+      tags: z.array(z.string().min(1).max(100)).max(30).optional(),
+      privacy: z.enum(["public", "unlisted", "private"]),
+      publish_at: z.iso.datetime({ offset: true }).optional(),
+      made_for_kids: z.boolean().optional(),
+    }),
+    risk: "risky",
+    describe: (i, bp) => [
+      `Upload “${i.title}” to YouTube as ${i.publish_at ? `a video that goes public ${localLabel(i.publish_at, bp.business.timezone)}` : i.privacy === "public" ? "a public video, right away" : `an ${i.privacy === "unlisted" ? "unlisted" : "private"} video`}`,
+    ],
+    run: async (b, i, fx) => {
+      if (!b.youtube) throw new Error("YouTube isn’t available here.");
+      const r = await b.getRecord(i.table, i.record_id);
+      const v = r.data[i.field];
+      const files = FileList.safeParse(v).success ? (v as FileValue[]) : FileValue.safeParse(v).success ? [v as FileValue] : [];
+      const file = [...files].reverse().find((f) => isVideoFile(f));
+      if (!file) throw new Error("That field has no video. Add the video to the record first.");
+      const post = await b.youtube.queueVideo({ title: i.title, description: i.description, tags: i.tags, privacy: i.privacy, publishAt: i.publish_at ?? null, madeForKids: i.made_for_kids ?? null, file, recordTable: i.table, recordId: i.record_id });
+      fx.changed = true;
+      return { queued: post.id, status: post.status, note: "It uploads within minutes; youtube_overview shows when it's on YouTube, with its link." };
+    },
+    report: () => "The video is queued and goes up to YouTube within a few minutes.",
+  }),
+
+  tool({
+    name: "youtube_cancel_upload",
+    description: "Stop a video that's waiting or still uploading to YouTube (from youtube_overview's upload queue). A video already on YouTube is changed in YouTube Studio instead.",
+    input: z.strictObject({ upload_id: z.uuid() }),
+    risk: "safe",
+    run: async (b, i, fx) => {
+      if (!b.youtube) throw new Error("YouTube isn’t available here.");
+      const r = await b.youtube.cancelUpload(i.upload_id);
+      fx.changed = true;
+      return { cancelled: r.id };
+    },
+  }),
+
+  tool({
     name: "explain_automation",
     description: "Explain what an automation does, in plain words, with its trigger, conditions and actions.",
     input: z.strictObject({ id: z.string().regex(/^aut_[a-z0-9_]{1,60}$/) }),
@@ -800,8 +1141,9 @@ const byName = new Map(OWNER_TOOLS.map((t) => [t.name, t]));
 export const ownerTool = (name: string) => byName.get(name);
 
 /** Tool definitions for the Messages API (JSON Schema generated from the zod schemas). */
-export function ownerToolDefinitions(): Anthropic.Beta.BetaTool[] {
-  return OWNER_TOOLS.map((t) => {
+/** The tools as the model sees them. `chat`: the in-app chat, which also gets the tools that act on the open screen. */
+export function ownerToolDefinitions(opts: { chat?: boolean } = {}): Anthropic.Beta.BetaTool[] {
+  return OWNER_TOOLS.filter((t) => opts.chat || !t.chatOnly).map((t) => {
     const schema = z.toJSONSchema(t.input, { io: "input", unrepresentable: "any" }) as Record<string, unknown>;
     delete schema.$schema;
     return { name: t.name, description: t.description, input_schema: schema as Anthropic.Beta.BetaTool["input_schema"] };
@@ -848,6 +1190,25 @@ export async function executeOwnerTool(name: string, rawInput: unknown, backend:
   } catch (e) {
     return { kind: "error", message: e instanceof Error ? e.message : String(e) };
   }
+}
+
+/**
+ * setSite sends the whole site, and the assistant has sent it without the pages it didn't mean to
+ * touch, which deleted every page at once. A page leaves only by removeSitePage: any page the
+ * site has (the open draft's when there is one) that a setSite leaves out is kept, at the end.
+ */
+export function keepSitePages<O extends { op: string }>(bp: Blueprint, ops: O[]): O[] {
+  const have = (bp.site?.draft ? draftBlueprint(bp).site : bp.site)?.pages ?? [];
+  if (!have.length) return ops;
+  const removed = new Set(ops.filter((o) => o.op === "removeSitePage").map((o) => (o as unknown as { pageId: string }).pageId));
+  return ops.map((o) => {
+    if (o.op !== "setSite") return o;
+    const site = (o as unknown as { site?: NonNullable<Blueprint["site"]> }).site;
+    if (!site) return o;
+    const sent = site.pages ?? [];
+    const missing = have.filter((p) => !removed.has(p.id) && !sent.some((x) => x.id === p.id));
+    return missing.length ? ({ ...o, site: { ...site, pages: [...sent, ...missing] } } as O) : o;
+  });
 }
 
 /**

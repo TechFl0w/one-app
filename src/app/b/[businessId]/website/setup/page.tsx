@@ -10,7 +10,8 @@ import { siteCurrency, sitePhotoPaths } from "@/engine/site";
 import { availableParts, likelyKind } from "@/engine/siteStart";
 import { designFrom, recommendedTemplate, templateFor } from "@/engine/siteTemplates";
 import { SiteSetup } from "@/components/site/SiteSetup";
-import { buildWebsite, siteImageTarget } from "../actions";
+import { loadImport } from "@/server/websiteImport";
+import { buildWebsite, copyImportedPhotos, siteImageTarget } from "../actions";
 
 /**
  * Website › setup: pick a template, design it, check the words, then build the whole website from
@@ -24,7 +25,10 @@ export default async function WebsiteSetupPage({ params, searchParams }: { param
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const page = await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null);
   const cat = blueprint.scheduling ? await loadCatalog(blueprint, supabaseOwnerBackend(supabase, businessId)).catch(() => null) : null;
-  const photos = page ? await signPhotos(businessId, sitePhotoPaths(blueprint, cat)) : {};
+  // Their current website as read in onboarding: setup starts from it (no reading it again).
+  const saved = page ? await loadImport(supabase, businessId).catch(() => null) : null;
+  const savedPaths = saved ? [saved.logo?.path, ...saved.photos.map((p) => p.path)] : [];
+  const photos = page ? await signPhotos(businessId, [...sitePhotoPaths(blueprint, cat), ...savedPaths]) : {};
   const existing = !!blueprint.site;
   const kind = likelyKind(blueprint);
   // A business that picked its colours already keeps them; the rest comes from the template.
@@ -61,7 +65,9 @@ export default async function WebsiteSetupPage({ params, searchParams }: { param
           existing={existing}
           upload={siteImageTarget.bind(null, businessId)}
           build={buildWebsite.bind(null, businessId)}
-          {...(fromSetup ? { after: `/b/${businessId}/welcome?step=website` } : {})}
+          copyPhotos={copyImportedPhotos.bind(null, businessId)}
+          {...(saved ? { saved } : {})}
+          {...(fromSetup ? { after: `/b/${businessId}/website?setup=1` } : {})}
         />
       )}
     </div>

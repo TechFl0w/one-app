@@ -8,6 +8,7 @@ import { sandboxSrcdoc } from "@/components/sandbox/srcdoc";
 import { registerCapture } from "@/components/sandbox/captureRegistry";
 import { tokenizePhotos } from "@/engine/siteSnapshot";
 import { track, utmFromLocation } from "./visit";
+import { detailsText } from "@/engine/enquiries";
 
 type ContactAction = (prev: { ok?: boolean; message?: string }, form: FormData) => Promise<{ ok?: boolean; message?: string }>;
 const noop = () => () => {};
@@ -46,6 +47,7 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
   site: SiteData;
   theme?: Theme;
   fonts?: string[];
+  /** Where "#book" goes: Tailor Waves' booking page, or the business's own booking site (opened in a new tab). */
   bookHref: string | null;
   contact: ContactAction | null;
   preview?: boolean;
@@ -151,6 +153,10 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
           form.set("email", email);
           form.set("phone", phone);
           form.set("message", text(f.message, 2000));
+          // Quote forms: what they need, where, and any other answers (a list of "Label: value").
+          form.set("service", text(f.service, 200));
+          form.set("address", text(f.address, 300));
+          form.set("details", detailsText(f.details && typeof f.details === "object" && !Array.isArray(f.details) ? (f.details as Record<string, unknown>) : text(f.details, 4000)));
           if (pageId) form.set("page", pageId);
           for (const [k, v] of Object.entries(utmFromLocation())) if (v) form.set(k, v);
           const r = await contact({}, form);
@@ -166,7 +172,9 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
           if (preview) value = false; // the editor's preview stays put
           else if (href === "#book") {
             if (!bookHref) throw new Error("Online booking isn’t on.");
-            window.location.assign(bookHref);
+            // The business's own booking site (Jane App…) opens in a new tab; Tailor Waves' booking page in this one.
+            if (/^https?:\/\//i.test(bookHref)) window.open(bookHref, "_blank", "noopener,noreferrer");
+            else window.location.assign(bookHref);
           } else if (/^(tel|mailto|sms):/i.test(href)) window.location.assign(href);
           else if (/^https?:\/\//i.test(href)) window.open(href, "_blank", "noopener,noreferrer");
           else if (/^\/(?!\/)/.test(href)) window.location.assign(href);

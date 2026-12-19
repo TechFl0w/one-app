@@ -92,6 +92,7 @@ export function DraftAction({ label, action, question, primary, disabled, done, 
 /** Website › Check: the page as the draft makes it, or as visitors see it now. */
 export function PreviewToggle({ draft, live, isNew }: { draft: React.ReactNode; live: React.ReactNode | null; isNew: boolean }) {
   const [show, setShow] = useState<"draft" | "live">("draft");
+  const router = useRouter();
   const tab = (id: "draft" | "live", text: string, off?: boolean) => (
     <button type="button" role="tab" aria-selected={show === id} disabled={off} onClick={() => setShow(id)} className={`rounded-[4px] px-2.5 py-1 disabled:opacity-40 ${show === id ? "bg-card text-ink shadow-[0_0_0_1px_var(--line)]" : "text-muted hover:text-ink"}`}>
       {text}
@@ -106,9 +107,13 @@ export function PreviewToggle({ draft, live, isNew }: { draft: React.ReactNode; 
         </div>
         <span className="text-xs text-muted">{show === "draft" ? "What visitors will see after you publish." : "What visitors see today."}</span>
       </div>
-      {/* A preview: links stay put. */}
+      {/* A preview: links stay put, except those to another of the site's pages, which open it here. */}
       <div className="max-h-[calc(100dvh-16rem)] min-h-[420px] overflow-y-auto" onClickCapture={(e) => {
-        if ((e.target as HTMLElement).closest("a")) e.preventDefault();
+        const a = (e.target as HTMLElement).closest("a");
+        if (!a) return;
+        e.preventDefault();
+        const href = a.getAttribute("href") ?? "";
+        if (href.startsWith("/") && href.includes("view=check")) router.push(href);
       }}>
         {show === "draft" ? draft : live}
       </div>

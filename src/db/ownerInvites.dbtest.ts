@@ -13,12 +13,12 @@ const hash = () => createHash("sha256").update(randomBytes(32)).digest("hex");
 async function newShop(name: string) {
   return t.createBusiness(admin, name);
 }
-async function invite(biz: string, opts: { email?: string; keep?: "admin" | "none"; days?: number; expires?: string } = {}) {
+async function invite(biz: string, opts: { email?: string; keep?: "admin" | "none"; days?: number; expires?: string; role?: "owner" | "admin" | "staff" } = {}) {
   const h = hash();
   await t.db.query(
-    `insert into public.owner_invites (business_id, email, token_hash, invited_by, keep_inviter_as, free_days, expires_at)
-     values ($1, $2, $3, $4, $5, $6, coalesce($7::timestamptz, now() + interval '14 days'))`,
-    [biz, opts.email ?? "owner@shop.example", h, admin, opts.keep ?? "admin", opts.days ?? 30, opts.expires ?? null],
+    `insert into public.owner_invites (business_id, email, token_hash, invited_by, keep_inviter_as, free_days, expires_at, role)
+     values ($1, $2, $3, $4, $5, $6, coalesce($7::timestamptz, now() + interval '14 days'), $8)`,
+    [biz, opts.email ?? "owner@shop.example", h, admin, opts.keep ?? "admin", opts.days ?? 30, opts.expires ?? null, opts.role ?? "owner"],
   );
   return h;
 }
@@ -85,6 +85,31 @@ describe.skipIf(!testDbUrl)("owner invites", () => {
     const biz = await newShop("One open");
     await invite(biz);
     await expect(invite(biz, { email: "second@shop.example" })).rejects.toThrow(/duplicate key/);
+  });
+
+  it("adds a team invite's person with its role and leaves the owner and billing alone", async () => {
+    const biz = await newShop("Team");
+    const h = await invite(biz, { role: "staff", email: "staff@shop.example", days: 0 });
+    expect(await accept(h, someoneElse, "staff@shop.example")).toBe(biz);
+    expect(await roles(biz)).toEqual({ [admin]: "owner", [someoneElse]: "staff" });
+    expect((await t.db.query("select count(*)::int as n from public.subscriptions where business_id = $1", [biz])).rows[0].n).toBe(0);
+    const audit = await t.db.query("select action from public.audit_log where business_id = $1 and action = 'team.invite_accepted'", [biz]);
+    expect(audit.rows).toHaveLength(1);
+    expect(await accept(h, someoneElse, "staff@shop.example")).toBe(biz);
+  });
+
+  it("never demotes the owner through a team invite", async () => {
+    const biz = await newShop("No demotion");
+    await accept(await invite(biz, { role: "admin", email: "me@shop.example" }), admin, "me@shop.example");
+    expect(await roles(biz)).toEqual({ [admin]: "owner" });
+  });
+
+  it("allows one open team invite per email alongside an owner handover", async () => {
+    const biz = await newShop("Team open");
+    await invite(biz);
+    await invite(biz, { role: "staff", email: "a@shop.example" });
+    await invite(biz, { role: "admin", email: "b@shop.example" });
+    await expect(invite(biz, { role: "staff", email: "a@shop.example" })).rejects.toThrow(/duplicate key/);
   });
 
   it("is not reachable by signed-in users", async () => {

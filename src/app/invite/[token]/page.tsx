@@ -30,7 +30,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
 
   if (!invite) return box("This link doesn’t work", <p className="text-sm text-muted">Check that you opened the whole link from the email, or ask the person who set up your shop for a new one.</p>);
   if (invite.state === "accepted")
-    return box(`${invite.businessName} is already set up`, (
+    return box(invite.role === "owner" ? `${invite.businessName} is already set up` : "This invite has been used", (
       <p className="text-sm text-muted">
         This invite has been used. <Link href="/login" className="text-accent hover:underline">Sign in</Link> with the email it was sent to.
       </p>
@@ -38,6 +38,16 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
   if (invite.state === "revoked" || invite.state === "expired")
     return box("This invite has ended", <p className="text-sm text-muted">{invite.state === "expired" ? "The link has expired." : "The invite was cancelled."} Ask the person who set up your shop for a new one.</p>);
 
+  // A team invite (Settings › Team): they join the shop as admin or staff.
+  if (invite.role !== "owner")
+    return box(`Join ${invite.businessName} on Tailor Waves`, (
+      <>
+        <p className="text-sm text-muted">
+          You’ve been added as {invite.role === "admin" ? "an admin" : "staff"}. This invite is for <span className="font-medium text-ink">{invite.maskedEmail}</span>.
+        </p>
+        <OpenShop token={token} signedIn={signedIn} signedInAs={signedIn && email ? maskEmail(email) : null} label="Join the team" />
+      </>
+    ));
   const free = invite.freeDays > 0 ? `It’s free for the first ${invite.freeDays === 30 ? "month" : `${invite.freeDays} days`}, starting today.` : null;
   return box(`${invite.businessName} is ready for you`, (
     <>
