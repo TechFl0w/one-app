@@ -105,6 +105,7 @@ export function interactionWarnings(source: string): string[] {
   let noHover = 0;
   let notButton = 0;
   let arrow = 0;
+  let faint = 0;
   for (const { name, attrs } of openingTags(source)) {
     const clickable = /\bonClick\s*=/.test(attrs);
     const isButton = name === "button" || (name === "a" && /\bhref\s*=/.test(attrs)) || /\brole=["'](button|tab|link)["']/.test(attrs);
@@ -114,11 +115,15 @@ export function interactionWarnings(source: string): string[] {
     if (/(^|\s)disabled(?=\s|\/|$)/.test(attrs) || /pointer-events-none/.test(attrs)) continue;
     if (/\bcursor-(default|auto|text|none)\b/.test(attrs)) arrow++;
     if (!/(^|[\s"'`{:])(hover|group-hover|peer-hover):/.test(attrs)) noHover++;
+    // A white card that only turns off-white on hover: the change is too small to see.
+    else if (/\bbg-card\b/.test(attrs) && /hover:bg-ground\b/.test(attrs) && !/hover:(border|shadow|ring|bg-ink|bg-accent)/.test(attrs)) faint++;
   }
   if (notButton)
     out.push(`${notButton === 1 ? "1 element has" : `${notButton} elements have`} onClick on a div, span, image or row: make each a <button type="button"> (keep its classes, add text-left and w-full as needed) so it can be reached by keyboard and reads as clickable.`);
   if (noHover)
-    out.push(`${noHover === 1 ? "1 clickable item has" : `${noHover} clickable items have`} no hover state: give each one that shows the owner it reacts (rows and cards hover:bg-ink/[0.04] or hover:bg-ground, outlined chips hover:border-[color-mix(in_srgb,var(--color-ink)_22%,var(--color-line))] hover:text-ink, text links hover:underline), with transition-colors. The kit's Button already has one.`);
+    out.push(`${noHover === 1 ? "1 clickable item has" : `${noHover} clickable items have`} no hover state: give each one that shows the owner it reacts (rows hover:bg-ink/[0.04], cards a darker border hover:border-[color-mix(in_srgb,var(--color-ink)_25%,var(--color-line))] with hover:bg-ground, outlined chips hover:border-[color-mix(in_srgb,var(--color-ink)_22%,var(--color-line))] hover:text-ink, text links hover:underline), with transition-colors. The kit's Button already has one.`);
+  if (faint)
+    out.push(`${faint === 1 ? "1 white card turns" : `${faint} white cards turn`} only off-white on hover (hover:bg-ground), which owners can't see: add a darker border on hover too, hover:border-[color-mix(in_srgb,var(--color-ink)_25%,var(--color-line))].`);
   if (arrow) out.push(`${arrow === 1 ? "1 clickable item asks" : `${arrow} clickable items ask`} for the plain arrow (cursor-default/auto): take that class off so the hand shows.`);
   return out;
 }

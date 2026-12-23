@@ -82,3 +82,11 @@ describe("interaction checked in code", () => {
     expect(interactionWarnings("const [a] = useState<boolean>(false); const m = new Map<string, number>(); if (i < n) x();")).toEqual([]);
   });
 });
+
+describe("hover states owners can see", () => {
+  it("asks white cards for more than an off-white hover", () => {
+    const card = (cls: string) => `<button type="button" onClick={go} className={"rounded-xl border p-3 " + (on ? "border-accent bg-accent-tint" : "${cls}")}>x</button>`;
+    expect(interactionWarnings(card("border-line bg-card hover:bg-ground")).join("\n")).toMatch(/only off-white on hover/);
+    expect(interactionWarnings(card("border-line bg-card hover:border-[color-mix(in_srgb,var(--color-ink)_25%,var(--color-line))] hover:bg-ground"))).toEqual([]);
+  });
+});
