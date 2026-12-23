@@ -77,6 +77,13 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
         return list.map((url, i) => ({ url, file: copied[i] ? { path: copied[i]!.path, name: copied[i]!.name } : null }));
       },
     },
+    files: {
+      uploadPictures: async (items) => {
+        await manager();
+        const { storePictures } = await import("./pictureUploads");
+        return storePictures(supabase, businessId, items);
+      },
+    },
     siteDomain: async () => {
       await manager();
       const { siteDomainState } = await import("./siteDomain");

@@ -141,4 +141,74 @@ describe("OAuth discovery", () => {
       resource_name: "Tailor Waves",
     });
   });
+
+  it("uploads pictures and puts them in records' file fields", async () => {
+    const { backend } = memoryBackend({ blueprint: demoBlueprint, records: demoRecords() });
+    const stored: { url?: string; data?: string; name?: string; folder: string }[] = [];
+    backend.files = {
+      uploadPictures: async (items) =>
+        items.map((p) => {
+          stored.push(p);
+          if (p.url?.includes("private")) return { error: "The picture couldn’t be fetched: Only public websites can be used." };
+          const name = p.name ?? "pic";
+          return { file: { path: `biz/${p.folder}/id-${stored.length}/${name}.png`, name: `${name}.png`, mime: "image/png", size: 10, width: 4, height: 3 } };
+        }),
+    };
+    const server = buildMcpServer({ backend, requestApproval: async () => ({ approvalUrl: "https://app/approvals" }) });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "test", version: "1" });
+    await Promise.all([server.connect(a), client.connect(b)]);
+    const { tools } = await client.listTools();
+    expect(tools.map((t) => t.name)).toContain("upload_pictures");
+
+    const shots = { id: "tbl_shots", label: "Shots", fields: [
+      { id: "fld_s_title", label: "Title", type: "text" },
+      { id: "fld_s_pic", label: "Picture", type: "file" },
+      { id: "fld_s_more", label: "References", type: "file", multiple: true },
+    ] };
+    await client.callTool({ name: "change_setup", arguments: { summary: "Shots", ops: [{ op: "addTable", table: shots }] } });
+    const s1 = await backend.createRecord("tbl_shots", { fld_s_title: "Opening" });
+    const s2 = await backend.createRecord("tbl_shots", { fld_s_title: "Bunker" });
+
+    const r = await client.callTool({ name: "upload_pictures", arguments: { pictures: [
+      { url: "https://example.com/1.png", name: "opening", attach_to: { table: "tbl_shots", id: s1.id, field: "fld_s_pic" } },
+      { data: "data:image/png;base64,AAAA", name: "bunker", attach_to: { table: "tbl_shots", id: s2.id, field: "fld_s_pic" } },
+      { url: "https://example.com/ref1.png", name: "ref1", attach_to: { table: "tbl_shots", id: s2.id, field: "fld_s_more" } },
+      { url: "https://example.com/ref2.png", name: "ref2", attach_to: { table: "tbl_shots", id: s2.id, field: "fld_s_more" } },
+      { url: "https://example.com/x.png", attach_to: { table: "tbl_shots", id: s2.id, field: "fld_s_title" } },
+      { url: "https://example.com/y.png", attach_to: { table: "tbl_shots", id: "00000000-0000-4000-8000-000000000000", field: "fld_s_pic" } },
+      { url: "https://example.com/z.png", attach_to: { table: "tbl_shots", id: s1.id, field: "fld_s_pic" } },
+      { url: "http://private.example/q.png" },
+      { url: "https://example.com/loose.png", name: "loose" },
+    ] } });
+    expect(r.isError).toBeFalsy();
+    const out = body(r);
+    expect(out.pictures[0].attached).toBe("Picture of shot “Opening”");
+    expect(out.pictures[1].file.path).toBe("biz/tbl_shots/id-2/bunker.png");
+    expect(out.pictures[2].attached).toMatch(/^References of shot/);
+    expect(out.pictures[4].error).toMatch(/no file field fld_s_title/);
+    expect(out.pictures[5].error).toMatch(/no shot record/);
+    expect(out.pictures[6].error).toMatch(/holds one picture/);
+    expect(out.pictures[7].error).toMatch(/public/);
+    expect(out.pictures[8].file.path).toMatch(/^biz\/files\//);
+    expect(out.use_them).toMatch(/update_record/);
+    expect(out.note).toMatch(/^4 of 9/);
+    // Bad targets never reach storage; good ones are stored in their table's folder.
+    expect(stored.map((p) => p.folder)).toEqual(["tbl_shots", "tbl_shots", "tbl_shots", "tbl_shots", "files", "files"]);
+
+    const one = await backend.getRecord("tbl_shots", s1.id);
+    expect(one.data.fld_s_pic).toMatchObject({ name: "opening.png", mime: "image/png" });
+    const two = await backend.getRecord("tbl_shots", s2.id);
+    expect((two.data.fld_s_more as { name: string }[]).map((f) => f.name)).toEqual(["ref1.png", "ref2.png"]);
+
+    // A gallery keeps what it had and adds new ones at the end; website pictures go in the site folder.
+    await client.callTool({ name: "upload_pictures", arguments: { pictures: [{ url: "https://example.com/ref3.png", name: "ref3", attach_to: { table: "tbl_shots", id: s2.id, field: "fld_s_more" } }] } });
+    expect(((await backend.getRecord("tbl_shots", s2.id)).data.fld_s_more as { name: string }[]).map((f) => f.name)).toEqual(["ref1.png", "ref2.png", "ref3.png"]);
+    const site = body(await client.callTool({ name: "upload_pictures", arguments: { for_website: true, pictures: [{ url: "https://example.com/hero.png" }] } }));
+    expect(site.pictures[0].file.path).toMatch(/^biz\/site\//);
+    expect(site.use_them).toMatch(/edit_site_section/);
+
+    const both = await client.callTool({ name: "upload_pictures", arguments: { pictures: [{ url: "https://example.com/a.png", data: "AAAA" }] } });
+    expect(both.isError).toBe(true);
+  });
 });

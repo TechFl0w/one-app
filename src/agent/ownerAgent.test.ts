@@ -49,7 +49,7 @@ describe("owner agent", () => {
     expect(JSON.stringify(req.messages[0].content)).toContain('blk_cal calendar \\"Today’s calendar\\" from tbl_bookings');
     expect(req.tools!.map((t) => (t as Anthropic.Beta.BetaTool).name)).toEqual([
       "query_records", "get_record", "create_record", "update_record", "delete_record", "change_setup", "write_component", "plan_build", "read_component", "edit_component", "write_function", "read_function", "list_api_keys", "test_function", "create_invoice_from_quote", "invoice_work", "document_links", "send_document", "find_free_times", "book_appointment", "create_payment_link",
-      "site_activity", "edit_site_setup", "read_site", "edit_site_section", "read_old_website", "copy_old_website_pictures", "edit_site_list", "make_site_page", "link_site_page", "set_booking_link", "domain_status", "seo_check", "list_payments", "refund_payment", "cancel_recurring_charge",
+      "site_activity", "edit_site_setup", "read_site", "edit_site_section", "read_old_website", "copy_old_website_pictures", "upload_pictures", "edit_site_list", "make_site_page", "link_site_page", "set_booking_link", "domain_status", "seo_check", "list_payments", "refund_payment", "cancel_recurring_charge",
       "youtube_overview", "youtube_comments", "youtube_comment_action", "youtube_post_video", "youtube_cancel_upload", "explain_automation",
     ]);
     expect(JSON.stringify(req.messages[0].content)).toContain('looking at page \\"Today\\" (pg_today)');
