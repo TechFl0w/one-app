@@ -67,6 +67,20 @@ html { color-scheme: ${dark ? "dark" : "light"}; }
 </head><body><div id="root"></div><script src="${appOrigin}/sandbox/runtime.js?v=${V}"></script></body></html>`;
 }
 
+/**
+ * How clickable things behave in every generated screen and website section, whatever its own code
+ * says: a hand over anything that can be clicked, a "no" sign when it's switched off, and a ring
+ * when it's reached by keyboard. Tailwind v4's reset gives buttons the plain arrow, and the app's
+ * own styles never reach inside the frame, so this is the frame's version of them. It sits in the
+ * base layer (under Tailwind's utilities) so a screen's own classes (cursor-grab, focus styles)
+ * still win. [data-clickable] is set by the runtime on any other element that has an onClick.
+ */
+export const INTERACTION_CSS = `@layer base {
+:where(button, [role=button], [role=tab], [role=menuitem], [role=option], [role=link], [role=checkbox], [role=switch], a[href], summary, select, label:has(input), input[type=checkbox], input[type=radio], input[type=file], input[type=range], input[type=color], [data-clickable]) { cursor: pointer; }
+:where(button:disabled, [aria-disabled=true], select:disabled, input:disabled, label:has(input:disabled)) { cursor: not-allowed; }
+:where(button, [role=button], [role=tab], [role=link], a[href], summary, [data-clickable]):focus-visible { outline: 2px solid var(--one-accent); outline-offset: 2px; }
+}`;
+
 /** The frame's tokens and base text styles, for its document (:root) or a shadow root (:host). */
 function baseCss(theme: Theme | undefined, dark: boolean, scope: string, body: string, style?: SiteStyle): string {
   // Dark mode keeps the dark palette and only carries the business's accent over (lifted to read on dark).
@@ -84,6 +98,7 @@ function baseCss(theme: Theme | undefined, dark: boolean, scope: string, body: s
   --card-radius: ${theme?.radius ?? 8}px; --button-radius: ${theme?.squareButtons ? Math.min(theme.radius ?? 6, 12) : 6}px;${style ? `\n  ${siteStyleVars(style)}` : ""}
 }
 h1, h2, h3 { font-family: "${heading}", ui-sans-serif, system-ui, sans-serif; }
+${INTERACTION_CSS}
 ${body} { display: block; margin: 0; background: transparent; color: var(--one-ink); font-family: var(--one-font); -webkit-font-smoothing: antialiased; }`;
 }
 

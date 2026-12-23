@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkStandards } from "./standards";
+import { checkStandards, interactionWarnings } from "./standards";
 import { demoBlueprint } from "@/demo/salon";
 import type { Blueprint } from "@/schema/blueprint";
 
@@ -53,5 +53,40 @@ describe("app rules checked in code", () => {
     const listedViaConst = 'const T = "tbl_photos"; const photos = useRecords({ table: T }); photos.records.map((r) => r.data.fld_ph_title)';
     expect(checkStandards(listedViaConst, withPhotos).warnings.join("\n")).toMatch(/never shows it/);
     expect(checkStandards('const { records } = useRecords({ table: "tbl_photos" }); records.length', withPhotos).warnings.join("\n")).toMatch(/never shows it/);
+  });
+});
+
+describe("interaction checked in code", () => {
+  it("asks for buttons instead of clickable divs and images", () => {
+    const w = checkStandards('<div className="p-4 hover:bg-ground" onClick={() => open(r.id)}>x</div>', demoBlueprint).warnings.join("\n");
+    expect(w).toMatch(/1 element has onClick on a div/);
+    expect(checkStandards('<div role="button" tabIndex={0} className="hover:bg-ground" onClick={go}>x</div>', demoBlueprint).warnings).toEqual([]);
+  });
+  it("asks for a hover state on buttons the screen styles itself", () => {
+    const src = `<button type="button" onClick={() => pick(s.id)} className="min-h-11 text-left">
+      <span>{a > b ? "x" : "y"}</span></button>
+      <button type="button" onClick={() => setFilter(id)} className={\`rounded-lg \${on ? "bg-accent-tint" : "text-muted"}\`}>{label}</button>`;
+    expect(interactionWarnings(src).join("\n")).toMatch(/2 clickable items have no hover state/);
+    const fixed = `<button type="button" onClick={() => pick(s.id)} className="text-left transition-colors hover:bg-ink/[0.04]">x</button>
+      <button type="button" onClick={go} className={cx("rounded-lg", on && "x", "lg:hover:bg-ground")}>y</button>`;
+    expect(interactionWarnings(fixed)).toEqual([]);
+  });
+  it("leaves the kit's own Button alone and skips buttons that are always off", () => {
+    expect(interactionWarnings('<Button onClick={go}>Save</Button><button type="button" disabled className="opacity-50">Soon</button>')).toEqual([]);
+    expect(interactionWarnings('<button type="button" disabled={busy} onClick={go} className="disabled:opacity-50">Save</button>').join("\n")).toMatch(/no hover state/);
+  });
+  it("flags clickable things set to the plain arrow", () => {
+    expect(interactionWarnings('<button onClick={go} className="cursor-default hover:bg-ground">x</button>').join("\n")).toMatch(/plain arrow/);
+  });
+  it("ignores generics and comparisons", () => {
+    expect(interactionWarnings("const [a] = useState<boolean>(false); const m = new Map<string, number>(); if (i < n) x();")).toEqual([]);
+  });
+});
+
+describe("hover states owners can see", () => {
+  it("asks white cards for more than an off-white hover", () => {
+    const card = (cls: string) => `<button type="button" onClick={go} className={"rounded-xl border p-3 " + (on ? "border-accent bg-accent-tint" : "${cls}")}>x</button>`;
+    expect(interactionWarnings(card("border-line bg-card hover:bg-ground")).join("\n")).toMatch(/only off-white on hover/);
+    expect(interactionWarnings(card("border-line bg-card hover:border-[color-mix(in_srgb,var(--color-ink)_25%,var(--color-line))] hover:bg-ground"))).toEqual([]);
   });
 });
