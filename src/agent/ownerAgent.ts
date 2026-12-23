@@ -5,7 +5,7 @@ import type { Blueprint } from "@/schema/blueprint";
 import { menuOrder } from "@/engine/editing";
 import { localLabel } from "@/engine/dates";
 import { KIT_DTS } from "@/codegen/kitTypes";
-import { checkStandards } from "@/codegen/standards";
+import { checkStandards, interactionWarnings } from "@/codegen/standards";
 import { checkDataRules } from "@/engine/dataRules";
 import { libraryParts, partUsage } from "@/engine/siteLibrary";
 import { SERVER_KIT_DTS } from "@/codegen/serverKitTypes";
@@ -82,6 +82,7 @@ export function buildGuide(opts: { renderCheck: boolean }): string {
 - Pick option colours that read as a sequence for stages (blue → amber → teal → green when done; no purple), red/amber only for problems. When the owner wants something they can't do — collapsible or tabbed sections, a different look, combined views, a custom page or flow — write a component instead of saying no.
 - A component is one TSX module: \`export default function Name() { … }\`. Import only from "react" and "@one/kit" (API below). Style with Tailwind classes in the app's "Ledger" look, using only theme colors (bg-ground, bg-card, text-ink, text-muted, text-faint, border-line, bg-accent with text-on-accent, text-accent, bg-accent-tint) so it works in light and dark mode — never hex colours, bg-white or text-white. Cards: rounded-xl border border-line bg-card, no shadow; buttons and inputs rounded-lg; badges rounded px-1.5 text-xs font-medium; rounded-full only for avatars and dots. Headings font-semibold (no bold/extrabold), labels text-xs text-muted in sentence case, numbers tabular-nums. Compact padding (p-4), thin dividers (border-line). Use the kit's Card, Collapsible, Tabs, Select and DateTimeInput instead of building inputs; never use <select>, native date inputs or hand-made dropdowns/popovers.
 - Design quality matters as much as working code. Aim for a modern product look (think Linear, Stripe, Notion, Cal.com): clear typography hierarchy (one big title, small muted labels), generous whitespace, content aligned to a grid, subtle dividers instead of boxes inside boxes, at most one card level, one accent colour used sparingly, real empty states. Avoid a page that is just a stack of equal bordered boxes.
+- Interaction: everything the owner can click looks and feels clickable. Make it a <button type="button"> (or the kit's Button, a link with href, FileImage, Board) — never onClick on a div, span, image or table row; a whole clickable row or card is one button with text-left (w-full where it fills the row). The hand cursor, a "not allowed" cursor when disabled and a keyboard focus ring come by themselves for buttons and links, so never set cursor-default on one. Give every clickable thing you style yourself a visible hover state with transition-colors: rows hover:bg-ink/[0.04]; cards a darker border, hover:border-[color-mix(in_srgb,var(--color-ink)_25%,var(--color-line))], with hover:bg-ground (an off-white background alone is too faint to see on a white card); outlined chips and toggles a darker border and text-ink on hover, text links hover:underline, icons hover:text-ink. The selected item (a picked filter, the open row, the current tab) looks clearly different from the rest (bg-accent-tint text-accent, with aria-pressed or aria-current), and a busy action is disabled with its label saying so ("Saving…"). write_component reports clickable things without these as fix_next: fix them before you reply.
 - When the owner asks to change how a page looks or flows ("make it better", "all on one screen", "less boxy"), rebuild the page as ONE full-width component (replaceBlocks with all its blocks, w 12) rather than tweaking block positions.
 - Lay out with flex/grid and responsive classes (sm:, md:, lg:) so it works on phones too.
 - Read and write data only through the kit with table and field ids from the current setup. Deleting goes through records.remove (the owner confirms in the app).
@@ -227,7 +228,11 @@ export function setupSummary(bp: Blueprint, now = new Date(), booking?: { url: s
     for (const c of bp.components) {
       // Screens built before a rule existed: flagged so they get fixed (when asked, or when touched).
       const { errors, warnings } = checkStandards(c.source, bp);
-      const todo = [...errors.map(() => "add/edit form not in a pop-up"), ...warnings.filter((w) => w.includes("belong to")).map((w) => `show ${w.split(" belong to ")[1].split(" (")[0]}`)];
+      const todo = [
+        ...errors.map(() => "add/edit form not in a pop-up"),
+        ...warnings.filter((w) => w.includes("belong to")).map((w) => `show ${w.split(" belong to ")[1].split(" (")[0]}`),
+        ...interactionWarnings(c.source).map((w) => w.includes("onClick on a div") ? "clickable divs or images instead of buttons" : w.includes("no hover state") ? "clickable items without a hover state" : w.includes("off-white") ? "card hover too faint to see" : "clickable items showing the plain arrow"),
+      ];
       lines.push(`- ${c.id} "${c.label}"${todo.length ? ` — doesn't meet the app rules yet: ${todo.join("; ")}` : ""}`);
     }
   }
