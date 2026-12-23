@@ -263,7 +263,7 @@ const IMAGE_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": 
  * copied (gone, too big, not a picture).
  */
 /** A picture from the owner's site, asked for as each browser in turn until one is answered. */
-async function fetchImage(src: string) {
+export async function fetchImage(src: string, maxBytes = 8_000_000) {
   const referer = (() => {
     try {
       return `${new URL(src).origin}/`;
@@ -274,7 +274,7 @@ async function fetchImage(src: string) {
   for (const [i, ua] of BROWSER_UAS.entries()) {
     const last = i === BROWSER_UAS.length - 1;
     try {
-      const r = await getPublic(src, { maxBytes: 8_000_000, timeoutMs: 10_000, accept: "image/avif,image/webp,image/jpeg,image/png,image/*;q=0.8", ua, ...(referer ? { headers: { referer } } : {}) });
+      const r = await getPublic(src, { maxBytes, timeoutMs: 10_000, accept: "image/avif,image/webp,image/jpeg,image/png,image/*;q=0.8", ua, ...(referer ? { headers: { referer } } : {}) });
       if (last || !refused(null, r.status)) return r;
     } catch (e) {
       if (last || !refused(e)) throw e;

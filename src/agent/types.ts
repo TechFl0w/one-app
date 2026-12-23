@@ -3,7 +3,7 @@ import type { DomainSnapshot } from "@/engine/siteAddress";
 import type { ExternalBusy } from "@/booking/service";
 import type { Blueprint } from "@/schema/blueprint";
 import type { ChangeSet } from "@/schema/changeSet";
-import type { RecordQuery, RecordRow } from "@/schema/records";
+import type { FileValue, RecordQuery, RecordRow } from "@/schema/records";
 import type { CommitResult, UndoToken } from "@/engine/commit";
 import type { OpPreview } from "@/engine/changeSet";
 
@@ -31,6 +31,14 @@ export interface OwnerBackend {
   oldWebsite?: {
     read(page?: string): Promise<unknown>;
     copyPictures(urls: string[]): Promise<{ url: string; file: { path: string; name: string } | null }[]>;
+  };
+  /**
+   * Pictures from an AI app (public links or base64 data), stored in the business's files under
+   * `folder` (the table they're for, "site" for the website, or "files"). Results line up with the
+   * items. Missing where files can't be stored (demo).
+   */
+  files?: {
+    uploadPictures(items: PictureUpload[]): Promise<PictureUploadResult[]>;
   };
   /** The owner's connected domain as Website › Domain sees it (fresh from the hosting); null when none. */
   siteDomain?(): Promise<DomainSnapshot | null>;
@@ -144,3 +152,7 @@ export interface AgentResponse {
   /** The AI provider failed partway through; nothing continues by itself. */
   problem?: import("./aiErrors").AiProblemKind;
 }
+
+/** One picture to store: from a public link, or base64 data (a data: URL is fine too). */
+export type PictureUpload = { url?: string; data?: string; name?: string; folder: string };
+export type PictureUploadResult = { file: FileValue } | { error: string };
