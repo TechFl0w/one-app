@@ -990,7 +990,25 @@ class Boundary extends React.Component<{ children: React.ReactNode }, { error: s
   }
 }
 
-const MODULES: Record<string, unknown> = { react: React, "react/jsx-runtime": jsxRuntime, "@one/kit": kit };
+/** Elements a browser already treats as clickable: the frame's base styles give them the hand. */
+const NATIVELY_CLICKABLE = new Set(["a", "button", "input", "select", "textarea", "label", "summary", "option"]);
+
+/**
+ * Generated code sometimes puts onClick on a div, an image or a row. Those get data-clickable, so
+ * the frame's base styles (INTERACTION_CSS) show the hand over them like over a button.
+ */
+function markClickable(type: unknown, props: Record<string, unknown> | null | undefined) {
+  if (typeof type !== "string" || !props || typeof props.onClick !== "function" || NATIVELY_CLICKABLE.has(type) || "data-clickable" in props) return props;
+  return { ...props, "data-clickable": "" };
+}
+
+const generatedJsx = {
+  ...jsxRuntime,
+  jsx: (type: React.ElementType, props: Record<string, unknown>, key?: React.Key) => jsxRuntime.jsx(type, markClickable(type, props) as never, key),
+  jsxs: (type: React.ElementType, props: Record<string, unknown>, key?: React.Key) => jsxRuntime.jsxs(type, markClickable(type, props) as never, key),
+};
+
+const MODULES: Record<string, unknown> = { react: React, "react/jsx-runtime": generatedJsx, "@one/kit": kit };
 
 /**
  * "@site/library": the website's shared parts. Each part's code runs the first time something

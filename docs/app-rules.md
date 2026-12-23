@@ -13,6 +13,12 @@ The owner can ask for something else; the rules are in the owner agent's prompt
 - **Edit and delete everywhere:** every record shown can be opened, changed and deleted (the
   record pop-up has Delete; amount changes are confirmed by Tailor Waves). Standard tables too.
 - **Rows open details.** Clicking a row or card shows the record. No dead buttons or links.
+- **Interaction:** everything clickable is a button or link (never `onClick` on a div, image or
+  row), shows the hand cursor, has a hover state and a keyboard focus ring, looks switched off when
+  disabled, and the selected item stands out. The sandbox frame gives buttons, links and any other
+  element with an `onClick` the hand, a not-allowed cursor when disabled and a focus ring by itself
+  (`INTERACTION_CSS` in `src/components/sandbox/srcdoc.ts`, `markClickable` in the runtime); hover
+  states are the screen's own job and are checked.
 - **Lists:** search when there can be more than ~10 items, a sensible default sort, a friendly
   empty state with the add button, a spinner while loading.
 - **Formatting:** statuses/choices as coloured badges (option colours), money with
@@ -39,4 +45,5 @@ The owner can ask for something else; the rules are in the owner agent's prompt
 
 Checked in code before a screen is saved (`src/codegen/standards.ts`): inline forms, add forms
 missing a required field, file inputs that don't upload (errors); labels compared as text, child
-records without their parent, file fields never shown (warnings back to the assistant).
+records without their parent, file fields never shown, clickable divs or images, clickable things
+without a hover state or set to the plain arrow (warnings back to the assistant).

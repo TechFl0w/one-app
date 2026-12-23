@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sandboxSrcdoc } from "./srcdoc";
+import { INTERACTION_CSS, sandboxSrcdoc, snapshotMarkup } from "./srcdoc";
 
 describe("sandbox document", () => {
   it("locks the frame down: our scripts only, no network, no forms", () => {
@@ -19,5 +19,18 @@ describe("sandbox document", () => {
   it("websites may show photos from any https address", () => {
     const csp = /content="([^"]+)"/.exec(sandboxSrcdoc("https://app.example", undefined, undefined, false, {}))![1];
     expect(csp).toContain("img-src https://app.example data: blob: https:;");
+  });
+});
+
+describe("clickable things in a frame", () => {
+  it("shows the hand, a not-allowed cursor and a focus ring, under the screen's own classes", () => {
+    for (const html of [sandboxSrcdoc("https://app.example"), sandboxSrcdoc("https://app.example", undefined, "", false, {}), snapshotMarkup("<p>x</p>", undefined, "")]) {
+      expect(html).toContain(INTERACTION_CSS);
+    }
+    expect(INTERACTION_CSS).toMatch(/^@layer base \{/);
+    expect(INTERACTION_CSS).toMatch(/:where\(button,[^)]*\[data-clickable\]\) \{ cursor: pointer; \}/);
+    expect(INTERACTION_CSS).toContain("cursor: not-allowed");
+    expect(INTERACTION_CSS).toContain(":focus-visible");
+    expect(INTERACTION_CSS).not.toContain("<");
   });
 });

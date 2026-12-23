@@ -61,7 +61,66 @@ export function checkStandards(source: string, bp: Blueprint, opts: { inlineForm
   if (/<input[^>]*type=["']file["']/.test(source) && !/uploadFile\(/.test(source))
     errors.push("A file input on its own uploads nothing: use FileInput (or uploadFile) so the file is stored, or let openRecordForm handle it.");
 
+  // Interaction: everything clickable looks clickable (docs/app-rules.md › Interaction).
+  warnings.unshift(...interactionWarnings(source));
+
   return { errors: [...new Set(errors)], warnings: [...new Set(warnings)].slice(0, 5) };
+}
+
+/** Elements that shouldn't carry onClick themselves: they can't be reached by keyboard. */
+const NOT_BUTTONS = new Set(["div", "span", "img", "li", "tr", "td", "p", "article", "section", "header", "footer", "h1", "h2", "h3", "h4", "svg"]);
+
+/** The opening tags of plain elements in a source: name and the text between `<name` and its `>`. */
+function openingTags(source: string): { name: string; attrs: string }[] {
+  const out: { name: string; attrs: string }[] = [];
+  for (const m of source.matchAll(/<([a-z][a-z0-9]*)(?=[\s/>])/g)) {
+    let depth = 0;
+    let quote = "";
+    let end = -1;
+    for (let i = m.index! + m[0].length; i < source.length && i < m.index! + 6000; i++) {
+      const ch = source[i];
+      if (quote) {
+        if (ch === "\\") i++;
+        else if (ch === quote) quote = "";
+      } else if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+      else if (ch === "{") depth++;
+      else if (ch === "}") depth--;
+      else if (ch === ">" && depth === 0) {
+        end = i;
+        break;
+      }
+    }
+    if (end > 0) out.push({ name: m[1], attrs: source.slice(m.index! + m[0].length, end) });
+  }
+  return out;
+}
+
+/**
+ * Clickable things a screen draws itself: onClick on a div or an image (no keyboard, and it only
+ * looks clickable because the frame adds the hand), buttons and links with no hover state, and
+ * clickable things told to show the plain arrow. The kit's Button, FileImage and Board do it all.
+ */
+export function interactionWarnings(source: string): string[] {
+  const out: string[] = [];
+  let noHover = 0;
+  let notButton = 0;
+  let arrow = 0;
+  for (const { name, attrs } of openingTags(source)) {
+    const clickable = /\bonClick\s*=/.test(attrs);
+    const isButton = name === "button" || (name === "a" && /\bhref\s*=/.test(attrs)) || /\brole=["'](button|tab|link)["']/.test(attrs);
+    if (clickable && NOT_BUTTONS.has(name) && !/\brole=/.test(attrs)) notButton++;
+    if (!(isButton || (clickable && NOT_BUTTONS.has(name)))) continue;
+    // Always switched off (a bare disabled attribute), or not clickable at all: nothing to show.
+    if (/(^|\s)disabled(?=\s|\/|$)/.test(attrs) || /pointer-events-none/.test(attrs)) continue;
+    if (/\bcursor-(default|auto|text|none)\b/.test(attrs)) arrow++;
+    if (!/(^|[\s"'`{:])(hover|group-hover|peer-hover):/.test(attrs)) noHover++;
+  }
+  if (notButton)
+    out.push(`${notButton === 1 ? "1 element has" : `${notButton} elements have`} onClick on a div, span, image or row: make each a <button type="button"> (keep its classes, add text-left and w-full as needed) so it can be reached by keyboard and reads as clickable.`);
+  if (noHover)
+    out.push(`${noHover === 1 ? "1 clickable item has" : `${noHover} clickable items have`} no hover state: give each one that shows the owner it reacts (rows and cards hover:bg-ink/[0.04] or hover:bg-ground, outlined chips hover:border-[color-mix(in_srgb,var(--color-ink)_22%,var(--color-line))] hover:text-ink, text links hover:underline), with transition-colors. The kit's Button already has one.`);
+  if (arrow) out.push(`${arrow === 1 ? "1 clickable item asks" : `${arrow} clickable items ask`} for the plain arrow (cursor-default/auto): take that class off so the hand shows.`);
+  return out;
 }
 
 /** The text of one openRecordForm({ … }) argument, from its opening brace to the matching close. */
