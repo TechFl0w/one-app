@@ -17,7 +17,7 @@ export function buildMcpServer(input: {
   const { backend, requestApproval, newId = () => crypto.randomUUID(), now = () => new Date() } = input;
   const server = new Server(
     { name: "tailor-waves", version: "1.0.0" },
-    { capabilities: { tools: {} }, instructions: "Tools for running this small business in Tailor Waves: its records, setup, bookings, automations and payments. Call get_setup first, and get_build_guide before building screens, components or server code. Risky actions (deleting, refunds, price or automation changes) are sent to the owner to approve in Tailor Waves." },
+    { capabilities: { tools: {} }, instructions: "Tools for running this small business in Tailor Waves: its records, setup, bookings, automations and payments. Call get_setup first, and get_build_guide before building screens, components or server code. To put pictures into records or onto the website, upload them with upload_pictures (public links or base64 data). Risky actions (deleting, refunds, price or automation changes) are sent to the owner to approve in Tailor Waves." },
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({

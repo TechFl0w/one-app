@@ -129,3 +129,48 @@ export async function fetchForSeo(input: string): Promise<FetchedPage> {
     .catch(() => false);
   return { url: input, finalUrl: page.finalUrl, status: page.status, html: page.body, robotsHeader: page.robots ?? null, ms, robotsTxt, sitemap };
 }
+
+/**
+ * A public file's bytes (a picture an AI app links to), with the same rules as the page fetch:
+ * public addresses only, checked on every connection and redirect. `cut` when it's over `maxBytes`.
+ */
+export async function getPublicBytes(input: string, o: { maxBytes: number; timeoutMs?: number; accept?: string }): Promise<{ status: number; type?: string; bytes: Buffer; cut: boolean; finalUrl: string }> {
+  let u = publicUrl(input);
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const r = await new Promise<{ status: number; location?: string; type?: string; bytes: Buffer; cut: boolean }>((resolve, reject) => {
+      const mod = u.protocol === "https:" ? https : http;
+      const headers = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", accept: o.accept ?? "image/avif,image/webp,image/jpeg,image/png,image/*;q=0.8", "accept-language": "en" };
+      const req = mod.get(u, { lookup: safeLookup, headers, timeout: o.timeoutMs ?? 15_000 }, (res) => {
+        const status = res.statusCode ?? 0;
+        const location = typeof res.headers.location === "string" ? res.headers.location : undefined;
+        const type = typeof res.headers["content-type"] === "string" ? res.headers["content-type"] : undefined;
+        if (status >= 300 && status < 400) {
+          res.resume();
+          return resolve({ status, location, type, bytes: Buffer.alloc(0), cut: false });
+        }
+        let size = 0;
+        let cut = false;
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => {
+          size += c.length;
+          if (size > o.maxBytes) {
+            cut = true;
+            res.destroy();
+            return;
+          }
+          chunks.push(c);
+        });
+        res.on("close", () => resolve({ status, location, type, bytes: Buffer.concat(chunks), cut }));
+        res.on("error", (e) => (cut ? resolve({ status, location, type, bytes: Buffer.concat(chunks), cut }) : reject(e)));
+      });
+      req.on("timeout", () => req.destroy(new SeoFetchError("The website took too long to answer.")));
+      req.on("error", (e) => reject(e instanceof SeoFetchError ? e : new SeoFetchError(`The website couldn't be reached (${(e as NodeJS.ErrnoException).code ?? "no answer"}).`)));
+    });
+    if (r.status >= 300 && r.status < 400 && r.location) {
+      u = publicUrl(new URL(r.location, u).toString());
+      continue;
+    }
+    return { status: r.status, type: r.type, bytes: r.bytes, cut: r.cut, finalUrl: u.toString() };
+  }
+  throw new SeoFetchError("The website redirects too many times.");
+}
