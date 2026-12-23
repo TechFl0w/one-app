@@ -28,7 +28,7 @@ describe("clickable things in a frame", () => {
       expect(html).toContain(INTERACTION_CSS);
     }
     expect(INTERACTION_CSS).toMatch(/^@layer base \{/);
-    expect(INTERACTION_CSS).toMatch(/:where\(button,[^)]*\[data-clickable\]\) \{ cursor: pointer; \}/);
+    expect(INTERACTION_CSS).toMatch(/:where\(button,[\s\S]*?\[data-clickable\]\) \{ cursor: pointer; \}/);
     expect(INTERACTION_CSS).toContain("cursor: not-allowed");
     expect(INTERACTION_CSS).toContain(":focus-visible");
     expect(INTERACTION_CSS).not.toContain("<");
