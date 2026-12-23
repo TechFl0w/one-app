@@ -6,6 +6,8 @@ import { supabaseOwnerBackend } from "./ownerBackend";
 import { FILES_BUCKET, isBusinessFilePath } from "@/lib/files";
 import { urlsFor } from "./siteDomain";
 import { withoutDraft } from "@/engine/siteDraft";
+import { contactPeople, type ContactPerson } from "@/engine/site";
+import type { OwnerBackend } from "@/agent/types";
 
 /**
  * The public website at /s/<slug> (the same slug as the booking page). Uses the service role
@@ -31,4 +33,12 @@ export async function signPhotos(businessId: string, paths: (string | undefined)
   if (!mine.length) return {};
   const { data } = await tenantDb(businessId, "public").storage.from(FILES_BUCKET).createSignedUrls(mine, 3600);
   return Object.fromEntries((data ?? []).filter((d) => d.path && d.signedUrl).map((d) => [d.path!, d.signedUrl as string]));
+}
+
+/** The people a site's contact form can be addressed to (site.contact.to), with their emails: server only. */
+export async function loadContactPeople(bp: Blueprint, backend: Pick<OwnerBackend, "query">): Promise<ContactPerson[]> {
+  const to = bp.site?.contact?.to;
+  if (!to) return [];
+  const { records } = await backend.query({ table: to.table, filters: [{ field: to.email, op: "not_empty" }], limit: 100 });
+  return contactPeople(bp, records);
 }

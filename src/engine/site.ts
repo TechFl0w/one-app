@@ -329,3 +329,40 @@ export function duplicateLandingPage(bp: Blueprint, page: SitePage): SitePage {
   delete copy.endsOn;
   return copy;
 }
+
+/** Someone a website visitor can address the contact form to. The email stays on the server. */
+export type ContactPerson = { id: string; name: string; email: string };
+
+/**
+ * The people the contact form offers (site.contact.to): those with an email address and, when
+ * the setup has a "show" tick box, that box ticked. Sorted by name.
+ */
+export function contactPeople(bp: Blueprint, rows: { id: string; data: Record<string, unknown> }[]): ContactPerson[] {
+  const to = bp.site?.contact?.to;
+  const t = to ? bp.tables.find((x) => x.id === to.table) : undefined;
+  if (!to || !t) return [];
+  const nameField = t.primaryField ?? t.fields.find((f) => f.type === "text")?.id;
+  return rows
+    .filter((r) => !to.show || r.data[to.show] === true)
+    .map((r) => ({ id: r.id, name: String((nameField && r.data[nameField]) ?? "").trim().slice(0, 100), email: String(r.data[to.email] ?? "").trim() }))
+    .filter((p) => p.name && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The contact form's email: who it's for, what they wrote and how to reach them. */
+export function contactEmail(business: string, v: { name: string; email?: string; phone?: string; message?: string; forName?: string; via?: string }): { subject: string; text: string } {
+  return {
+    subject: `Website message from ${v.name}${v.forName ? ` for ${v.forName}` : ""}`,
+    text: [
+      `${v.name} sent a message through the ${business} website${v.forName ? ` for ${v.forName}` : ""}.`,
+      "",
+      v.message || "(No message — they'd like you to get in touch.)",
+      "",
+      ...(v.email ? [`Email: ${v.email}`] : []),
+      ...(v.phone ? [`Phone: ${v.phone}`] : []),
+      ...(v.via ? [`Came from: ${v.via}`] : []),
+      "",
+      v.email ? "Reply to this email to answer them." : "They gave no email: call or text them back.",
+    ].join("\n"),
+  };
+}

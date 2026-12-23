@@ -70,4 +70,9 @@ describe("environment check", () => {
     expect(checkEnv({ ...base, SITE_DOMAIN: "tailorwaves.site" }).warnings.join()).not.toMatch(/shares the app's domain/);
     expect(checkEnv({ ...base, SITE_DOMAIN: undefined, SITE_DOMAIN_PREVIOUS: "sites.tailorwaves.com" }).errors).toContain("SITE_DOMAIN_PREVIOUS needs SITE_DOMAIN (where the old addresses redirect to)");
   });
+  it("Turnstile needs both keys, and never Cloudflare's test keys in production", () => {
+    expect(checkEnv({ ...PROD, TURNSTILE_SECRET_KEY: "0x4AAA" }).errors.join()).toMatch(/Turnstile: NEXT_PUBLIC_TURNSTILE_SITE_KEY missing/);
+    expect(checkEnv({ ...PROD, NEXT_PUBLIC_TURNSTILE_SITE_KEY: "1x00000000000000000000AA", TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA" }).errors.join()).toMatch(/test site key in production/);
+    expect(checkEnv({ ...PROD, NEXT_PUBLIC_TURNSTILE_SITE_KEY: "0x4AAAAAAA", TURNSTILE_SECRET_KEY: "0x4AAAAAAA-secret" }).errors).toEqual([]);
+  });
 });

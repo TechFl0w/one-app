@@ -62,7 +62,7 @@ Website components skip the app's screen rules (exact colours, their own Google 
 
 - `useSite()`: only what the public site already shows — business details, live services/prices,
   team, hours, and the section's own photos (signed URLs). No records: they can't read or write data.
-- `sendContact({ name?, email?, phone?, message? })`: the same contact form as the standard site (adds a lead).
+- `sendContact({ name?, email?, phone?, message? })`: the same contact form as the standard site (adds a lead); the page around the section runs the Cloudflare Turnstile check for it.
 - `trackEvent(name)`: counts a moment that isn't a click ("Quiz started"); every link and button click is
   counted automatically (kind + visible text), once per visitor per visit. Shown on Landing pages; the
   assistant reads it with `site_activity`. Generated code never builds its own visitor counters.

@@ -41,6 +41,8 @@ const GROUPS: Record<string, string[]> = {
   Google: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"],
   Mailchimp: ["MAILCHIMP_CLIENT_ID", "MAILCHIMP_CLIENT_SECRET"],
   "Vercel domains": ["VERCEL_API_TOKEN", "VERCEL_PROJECT_ID"],
+  /** Cloudflare Turnstile: "sent by a person" check on every public form (src/server/humanCheck.ts). */
+  Turnstile: ["NEXT_PUBLIC_TURNSTILE_SITE_KEY", "TURNSTILE_SECRET_KEY"],
 };
 
 /** Production (Vercel's production environment) or anything else (preview, local, CI). */
@@ -74,6 +76,8 @@ export function checkEnv(env: Env = process.env): EnvReport {
   if (prod && stripeModes.includes("test")) errors.push("Stripe: test keys in production");
   if (!prod && stripeModes.includes("live")) errors.push("Stripe: live keys outside production — use test keys in previews and locally");
   if (prod && /^pk_test_/.test(env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "")) errors.push("Clerk: a development instance in production");
+  // Cloudflare's test keys (always pass) belong in previews, never in production.
+  if (prod && /^[123]x0{10,}[A-F]{2}$/.test(env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "")) errors.push("Turnstile: Cloudflare's test site key in production — use the real widget's keys");
   if (prod && set(env.TEST_API_TOKEN)) errors.push("TEST_API_TOKEN must not be set in production (it opens the test API)");
   // Tailor Waves' own billing needs Stripe; production without it gives everything away (a warning, so a soft launch can run free).
   if (set(env.ONE_BILLING) && env.ONE_BILLING !== "on") errors.push("ONE_BILLING should be on, or not set");
