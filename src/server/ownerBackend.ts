@@ -52,6 +52,13 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
       const [stats, clicks] = await Promise.all([siteStats(supabase, businessId, days), siteClicks(supabase, businessId, days)]);
       return { stats, clicks };
     },
+    files: {
+      uploadPictures: async (items) => {
+        await manager();
+        const { storePictures } = await import("./pictureUploads");
+        return storePictures(supabase, businessId, items);
+      },
+    },
     siteDomain: async () => {
       await manager();
       const { siteDomainState } = await import("./siteDomain");

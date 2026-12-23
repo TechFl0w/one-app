@@ -19,7 +19,7 @@ import { z } from "zod";
 import type Anthropic from "@anthropic-ai/sdk";
 import { FieldId, TableId, type Blueprint } from "@/schema/blueprint";
 import { OP_RISK, Operation } from "@/schema/changeSet";
-import { RecordFilter, RecordId } from "@/schema/records";
+import { RecordFilter, RecordId, type FileValue } from "@/schema/records";
 import { previewChangeSet, type OpPreview } from "@/engine/changeSet";
 import { recordLabel } from "@/engine/blockData";
 import { makeInvoiceFromQuote, invoiceWork } from "@/engine/documents";
@@ -678,6 +678,103 @@ export const OWNER_TOOLS: OwnerTool[] = [
         days,
         pages: pages.map((p) => ({ id: p.id, title: p.title, ...(p.slug ? { slug: p.slug } : {}), visits: stats[p.id]?.views ?? 0, leads: stats[p.id]?.leads ?? 0, clicks_by_kind: clicks[p.id]?.byKind ?? {}, top_clicks: (clicks[p.id]?.items ?? []).slice(0, 15) })),
         note: "Counted automatically on every page since click tracking started; also on Landing pages in the owner's menu.",
+      };
+    },
+  }),
+
+  tool({
+    name: "upload_pictures",
+    description:
+      "Upload pictures into the business's files, from a public link or from the picture's data (base64, or a data: URL), and get each one's file { path, name, size, mime, width, height } back. " +
+      "attach_to { table, id, field } puts a picture straight into a record's file field (a storyboard shot's picture, a product photo): a gallery field (multiple) gets it added at the end, a one-picture field gets it replaced. " +
+      "Without attach_to, use the returned file in create_record / update_record, or (with for_website: true) as a website image in change_setup setSite or putSitePage. " +
+      "Up to 12 pictures per call; JPEG, PNG, WebP, GIF or AVIF; up to 15 MB from a link. Data counts toward the request's size (about 4 MB per call): send big pictures as links, or one per call. " +
+      "Links must be public and open the picture itself: a link that needs a sign-in, or a share page (Google Drive, Dropbox) instead of the file, comes back with a reason. A picture that fails doesn't stop the others.",
+    input: z.strictObject({
+      pictures: z
+        .array(
+          z
+            .strictObject({
+              url: z.string().max(2000).optional().describe("A public http(s) link to the picture itself."),
+              data: z.string().max(5_600_000).optional().describe("The picture as base64, or a data: URL (data:image/png;base64,…)."),
+              name: z.string().max(120).optional().describe("A file name to keep (its extension follows the picture's real type)."),
+              attach_to: z.strictObject({ table: TableId, id: RecordId, field: FieldId }).optional().describe("The record and file field to put the picture in."),
+            })
+            .refine((p) => (p.url === undefined) !== (p.data === undefined), { message: "give either url or data" }),
+        )
+        .min(1)
+        .max(12),
+      for_website: z.boolean().optional().describe("Pictures for the website (sections, pages): kept with the website's photos."),
+    }),
+    risk: "safe",
+    run: async (b, i, fx) => {
+      if (!b.files) throw new Error("Pictures can't be uploaded here.");
+      const bp = await b.blueprint();
+      // Every target is checked first, so nothing is stored for a record or field that isn't there.
+      const problems: (string | null)[] = [];
+      const single = new Set<string>();
+      for (const p of i.pictures) {
+        const a = p.attach_to;
+        if (!a) {
+          problems.push(null);
+          continue;
+        }
+        const table = bp.tables.find((t) => t.id === a.table);
+        const field = table?.fields.find((f) => f.id === a.field);
+        if (!table) problems.push(`There's no table ${a.table} (get_setup lists them).`);
+        else if (!field || field.type !== "file") problems.push(`${table.label} has no file field ${a.field} (get_setup lists its fields).`);
+        else if (!(await b.getRecord(a.table, a.id).then(() => true, () => false))) problems.push(`There's no ${singular(table.label).toLowerCase()} record ${a.id}.`);
+        else if (!(field as { multiple?: boolean }).multiple && single.has(`${a.table}/${a.id}/${a.field}`)) problems.push(`${field.label} holds one picture, and this call already gives that record one.`);
+        else {
+          single.add(`${a.table}/${a.id}/${a.field}`);
+          problems.push(null);
+        }
+      }
+      const todo = i.pictures.flatMap((p, k) => (problems[k] ? [] : [{ k, item: { url: p.url, data: p.data, name: p.name, folder: p.attach_to?.table ?? (i.for_website ? "site" : "files") } }]));
+      const stored = todo.length ? await b.files.uploadPictures(todo.map((t) => t.item)) : [];
+      const results: Record<string, unknown>[] = i.pictures.map((p, k) => ({ picture: k + 1, ...(p.url ? { url: p.url.slice(0, 300) } : {}), ...(problems[k] ? { error: problems[k] } : {}) }));
+      const files: (FileValue | null)[] = i.pictures.map(() => null);
+      todo.forEach((t, n) => {
+        const s = stored[n];
+        if (s && "file" in s) {
+          files[t.k] = s.file;
+          results[t.k].file = s.file;
+        } else results[t.k].error = s?.error ?? "It couldn't be saved.";
+      });
+      // Attach, one update per record field, in the order the pictures were given.
+      const groups = new Map<string, { table: string; id: string; field: string; ks: number[] }>();
+      i.pictures.forEach((p, k) => {
+        if (!p.attach_to || !files[k]) return;
+        const key = `${p.attach_to.table}/${p.attach_to.id}/${p.attach_to.field}`;
+        const g = groups.get(key) ?? { ...p.attach_to, ks: [] };
+        g.ks.push(k);
+        groups.set(key, g);
+      });
+      for (const g of groups.values()) {
+        const table = bp.tables.find((t) => t.id === g.table)!;
+        const field = table.fields.find((f) => f.id === g.field)!;
+        const added = g.ks.map((k) => files[k]!);
+        try {
+          let value: FileValue | FileValue[] = added[0];
+          if ((field as { multiple?: boolean }).multiple) {
+            const cur = (await b.getRecord(g.table, g.id)).data[g.field];
+            value = [...(Array.isArray(cur) ? cur : cur ? [cur] : []), ...added] as FileValue[];
+            if (value.length > 100) throw new Error(`${field.label} holds up to 100 files.`);
+          }
+          const r = await b.updateRecord(g.table, g.id, { [g.field]: value }, { confirmed: false });
+          fx.changed = true;
+          const where = `${field.label} of ${singular(table.label).toLowerCase()} “${recordLabel(table, r)}”`;
+          for (const k of g.ks) results[k].attached = where;
+        } catch (e) {
+          for (const k of g.ks) results[k].error = `Saved, but not put in the record: ${e instanceof Error ? e.message : String(e)}. Put the file in with update_record.`;
+        }
+      }
+      const loose = i.pictures.some((p, k) => files[k] && !p.attach_to);
+      const failed = results.filter((r) => r.error).length;
+      return {
+        pictures: results,
+        ...(loose ? { use_them: i.for_website ? "Use each file { path, name } as the image in change_setup setSite or putSitePage." : "Put each file in a record's file field with update_record or create_record (a gallery field takes a list)." } : {}),
+        ...(failed ? { note: `${failed} of ${results.length} didn't go in; each says why. The others are saved.` } : {}),
       };
     },
   }),
