@@ -9,6 +9,8 @@ describe("google calendar", () => {
     const u = new URL(authUrl("https://app/cb", "st"));
     expect(u.searchParams.get("access_type")).toBe("offline");
     expect(u.searchParams.get("scope")).toContain("calendar.events");
+    // calendar.events already covers reading events; asking for more makes Google's verification harder.
+    expect(u.searchParams.get("scope")).not.toContain("calendar.readonly");
     expect(u.searchParams.get("state")).toBe("st");
   });
   it("event ids come from the record id, in Google's alphabet", () => {
