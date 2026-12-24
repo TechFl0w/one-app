@@ -41,7 +41,7 @@ describe("cnh fieldops", () => {
     expect(calls[0].url).toBe("https://stg.identity.cnhind.com/oauth/token");
     expect(calls[0].body).toMatchObject({ grant_type: "authorization_code", code: "c1", redirect_uri: "https://cb", client_id: "client-1", client_secret: "secret-1" });
     const refused = (async () => json(403, { error: "invalid_grant" })) as unknown as typeof fetch;
-    const e = await refreshAccess("r1", "stage", refused).catch((x) => x);
+    const e = (await refreshAccess("r1", "stage", refused).catch((x: unknown) => x)) as CnhError;
     expect(e).toBeInstanceOf(CnhError);
     expect(e.revoked).toBe(true);
   });
@@ -63,7 +63,8 @@ describe("cnh fieldops", () => {
     const eula = (async () => new Response("EULA not accepted for the VIN. Login to FieldOps to accept EULA.", { status: 403 })) as unknown as typeof fetch;
     await expect(cnhGet("tok", "/x", eula, "stage")).rejects.toThrow(/EULA/);
     const gone = (async () => new Response("", { status: 401 })) as unknown as typeof fetch;
-    expect((await cnhGet("tok", "/x", gone, "stage").catch((x) => x)).revoked).toBe(true);
+    const err = (await cnhGet("tok", "/x", gone, "stage").catch((x: unknown) => x)) as CnhError;
+    expect(err.revoked).toBe(true);
   });
 
   it("answers CNH's webhook check and reads its notices", () => {
