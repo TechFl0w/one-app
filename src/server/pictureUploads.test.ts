@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 const pages: Record<string, { status: number; type: string; bytes: Buffer; cut?: boolean }> = {};
-vi.mock("./seoFetch", () => ({
-  getPublicBytes: async (url: string) => {
+vi.mock("./siteImport", () => ({
+  fetchImage: async (url: string) => {
     if (url.includes("10.0.0.1")) throw new Error("Only public websites can be checked.");
     const p = pages[url];
     if (!p) throw new Error("NO_ANSWER");

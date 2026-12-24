@@ -29,7 +29,7 @@ import { clearEntitlements } from "./billing";
  * their token before the business is known, and the control center works across businesses.
  */
 
-const COLUMNS = "id, business_id, email, owner_name, free_days, created_at, expires_at, sent_at, send_error, accepted_at, revoked_at";
+const COLUMNS = "id, business_id, email, owner_name, role, free_days, created_at, expires_at, sent_at, send_error, accepted_at, revoked_at";
 const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
 
 export interface Shop {
@@ -49,7 +49,8 @@ export async function listShops(): Promise<Shop[]> {
   if (!ids.length) return [];
   const [{ data: biz, error: e1 }, { data: invites, error: e2 }] = await Promise.all([
     admin.from("businesses").select("id, name, created_at").in("id", ids).order("created_at", { ascending: false }),
-    admin.from("owner_invites").select(COLUMNS).in("business_id", ids).order("created_at", { ascending: false }),
+    // Shop-owner handovers only; team invites (Settings › Team) live in the same table with another role.
+    admin.from("owner_invites").select(COLUMNS).in("business_id", ids).eq("role", "owner").order("created_at", { ascending: false }),
   ]);
   if (e1 || e2) throw new Error((e1 ?? e2)!.message);
   const latest = new Map<string, InviteRow>();
@@ -102,7 +103,7 @@ export async function createOwnerInvite(input: InviteInput): Promise<InviteResul
   const { name } = await assertAdminOwns(admin, me.userId, input.businessId);
   if (normalizeEmail(input.email) === me.email) return { ok: false, error: "That’s your own email. Enter the shop owner’s." };
   const now = new Date();
-  await admin.from("owner_invites").update({ revoked_at: now.toISOString() }).eq("business_id", input.businessId).is("accepted_at", null).is("revoked_at", null);
+  await admin.from("owner_invites").update({ revoked_at: now.toISOString() }).eq("business_id", input.businessId).eq("role", "owner").is("accepted_at", null).is("revoked_at", null);
   const token = newInviteToken();
   const { data: row, error } = await admin
     .from("owner_invites")
@@ -127,7 +128,7 @@ export async function createOwnerInvite(input: InviteInput): Promise<InviteResul
 export async function resendOwnerInvite(inviteId: string): Promise<InviteResult> {
   const me = await requirePlatformAdmin();
   const admin = createAdminClient();
-  const { data: inv } = await admin.from("owner_invites").select(COLUMNS).eq("id", inviteId).maybeSingle();
+  const { data: inv } = await admin.from("owner_invites").select(COLUMNS).eq("id", inviteId).eq("role", "owner").maybeSingle();
   if (!inv) return { ok: false, error: "That invite no longer exists." };
   const { name } = await assertAdminOwns(admin, me.userId, inv.business_id);
   const state = inviteState(inv as InviteRow);
@@ -146,7 +147,7 @@ export async function resendOwnerInvite(inviteId: string): Promise<InviteResult>
 export async function revokeOwnerInvite(inviteId: string): Promise<{ ok: boolean; error?: string }> {
   const me = await requirePlatformAdmin();
   const admin = createAdminClient();
-  const { data: inv } = await admin.from("owner_invites").select("business_id").eq("id", inviteId).maybeSingle();
+  const { data: inv } = await admin.from("owner_invites").select("business_id").eq("id", inviteId).eq("role", "owner").maybeSingle();
   if (!inv) return { ok: false, error: "That invite no longer exists." };
   await assertAdminOwns(admin, me.userId, inv.business_id);
   const { error } = await admin.from("owner_invites").update({ revoked_at: new Date().toISOString() }).eq("id", inviteId).is("accepted_at", null);
@@ -160,6 +161,8 @@ export const maskEmail = (e: string) => e.replace(/^(.)[^@]*(@.*)$/, "$1••�
 
 export interface InviteView {
   state: InviteState;
+  /** owner: the shop is handed over; admin or staff: they join its team. */
+  role: "owner" | "admin" | "staff";
   businessName: string;
   maskedEmail: string;
   freeDays: number;
@@ -174,7 +177,7 @@ async function findByToken(token: string) {
 export async function loadInvite(token: string): Promise<InviteView | null> {
   const inv = await findByToken(token);
   if (!inv) return null;
-  return { state: inviteState(inv), businessName: inv.businesses?.name ?? "Your shop", maskedEmail: maskEmail(inv.email), freeDays: inv.free_days };
+  return { state: inviteState(inv), role: inv.role ?? "owner", businessName: inv.businesses?.name ?? "Your shop", maskedEmail: maskEmail(inv.email), freeDays: inv.free_days };
 }
 
 /**

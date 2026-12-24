@@ -3,11 +3,13 @@ import { getLine, whatsappConfigured } from "@/server/whatsapp";
 import { STARTER_TEMPLATES } from "@/whatsapp/core";
 import { WhatsAppSettings } from "@/components/inbox/WhatsAppSettings";
 import { buyNumberAction, connectSenderAction, findNumbers, refreshLineAction, latestCodeAction } from "../../whatsapp-actions";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 const pretty = (s: string) => s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
 export default async function WhatsAppSettingsPage({ params }: PageProps<"/b/[businessId]/settings/whatsapp">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const line = await getLine(supabase, businessId).catch(() => null);
   const { data: tpls } = await supabase.from("whatsapp_templates").select("template_key, status").eq("business_id", businessId);

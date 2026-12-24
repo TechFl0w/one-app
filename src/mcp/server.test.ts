@@ -206,7 +206,7 @@ describe("OAuth discovery", () => {
     expect(((await backend.getRecord("tbl_shots", s2.id)).data.fld_s_more as { name: string }[]).map((f) => f.name)).toEqual(["ref1.png", "ref2.png", "ref3.png"]);
     const site = body(await client.callTool({ name: "upload_pictures", arguments: { for_website: true, pictures: [{ url: "https://example.com/hero.png" }] } }));
     expect(site.pictures[0].file.path).toMatch(/^biz\/site\//);
-    expect(site.use_them).toMatch(/putSitePage/);
+    expect(site.use_them).toMatch(/edit_site_section/);
 
     const both = await client.callTool({ name: "upload_pictures", arguments: { pictures: [{ url: "https://example.com/a.png", data: "AAAA" }] } });
     expect(both.isError).toBe(true);

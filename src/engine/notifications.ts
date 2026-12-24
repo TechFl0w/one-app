@@ -15,5 +15,6 @@ export function notificationHref(basePath: string, link: NotificationLink): stri
   if (link.page === "integrations") return `${basePath}/settings/integrations`;
   if (link.page === "billing") return `${basePath}/settings/billing`;
   if (link.page === "website") return `${basePath}/website`;
+  if (link.page === "enquiries") return `${basePath}/enquiries`;
   return null;
 }

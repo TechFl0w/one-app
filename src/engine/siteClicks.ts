@@ -21,7 +21,7 @@ export const CLICK_KIND_LABEL: Record<ClickKind, string> = {
 };
 
 // Online booking tools a business may link to instead of Tailor Waves' booking page.
-const BOOKING_HOSTS = /(^|\.)(janeapp\.com|calendly\.com|acuityscheduling\.com|as\.me|squareup\.com|square\.site|setmore\.com|simplybook\.(me|it)|fresha\.com|vagaro\.com|mindbodyonline\.com|booksy\.com|zocdoc\.com|schedulicity\.com|clinicsense\.com|cliniko\.com|noterro\.com|opentable\.(com|ca)|resy\.com|tock\.com|book\.housecallpro\.com|youcanbook\.me|tidycal\.com|zcal\.co|cal\.com)$/i;
+export const BOOKING_HOSTS = /(^|\.)(janeapp\.com|calendly\.com|acuityscheduling\.com|as\.me|squareup\.com|square\.site|setmore\.com|simplybook\.(me|it)|fresha\.com|vagaro\.com|mindbodyonline\.com|booksy\.com|zocdoc\.com|schedulicity\.com|clinicsense\.com|cliniko\.com|noterro\.com|opentable\.(com|ca)|resy\.com|tock\.com|book\.housecallpro\.com|youcanbook\.me|tidycal\.com|zcal\.co|cal\.com)$/i;
 const MAP_HOSTS = /(^|\.)(maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl|maps\.apple\.com|waze\.com)$/i;
 const SOCIAL_HOSTS = /(^|\.)(instagram\.com|facebook\.com|fb\.com|tiktok\.com|youtube\.com|youtu\.be|x\.com|twitter\.com|linkedin\.com|pinterest\.[a-z.]+|threads\.net)$/i;
 const BOOK_WORDS = /\b(book|booking|appointment|schedule|reserve|reservation)\b/i;

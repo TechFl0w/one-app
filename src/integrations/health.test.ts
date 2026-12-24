@@ -8,6 +8,7 @@ describe("connection alerts", () => {
     expect(a.message).toBe("Google Calendar (sam@example.com) stopped syncing because access was removed. Connect it again so bookings keep showing up in the calendar.");
     expect(notificationHref("/b/x", a.link)).toBe("/b/x/settings/integrations");
     expect(connectionAlert("stripe", { day: "2026-12-01" }).message).toMatch(/^Stripe has paused card payments/);
+    expect(connectionAlert("youtube", { day: "2026-12-01", who: "History Bites" }).message).toMatch(/^YouTube \(History Bites\) stopped working/);
   });
 
   it("alerts once a day per connection", () => {

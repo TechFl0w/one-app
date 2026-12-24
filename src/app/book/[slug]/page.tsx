@@ -51,6 +51,7 @@ export default async function BookPage({ params, searchParams }: PageProps<"/boo
     address: bp.business.address ?? null,
     phone: bp.business.phone ?? null,
     logo: bp.business.logo ? urls.get(bp.business.logo.path) ?? null : null,
+    ...(bp.business.logoShape ? { logoShape: bp.business.logoShape } : {}),
     cover: bp.business.cover ? urls.get(bp.business.cover.path) ?? null : null,
     hours: sc?.hours ?? {},
     photos: Object.fromEntries(urls),

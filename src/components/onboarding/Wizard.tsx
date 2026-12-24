@@ -20,10 +20,13 @@ import { tailorPlan } from "@/app/plan-actions";
 import { applyTailoring, type Tailoring } from "@/templates/tailor";
 import { encodePlan } from "@/engine/planCode";
 import { SignUpToBuild } from "@/components/auth/SignUpToBuild";
+import { WebsiteImport } from "@/components/site/WebsiteImport";
+import { importDescription, type SiteImport } from "@/engine/siteImport";
+import { websiteAnswers } from "@/engine/websiteAnswers";
 
 /** The interview's answers, kept in this browser while the owner signs up (so nothing is asked twice). */
 const DRAFT_KEY = "one-onboarding-draft";
-type Draft = { templateId: string; name: string; answers: Answers; known: string[]; about?: string; hidePages?: string[]; tailoring?: Tailoring; at: number };
+type Draft = { templateId: string; name: string; answers: Answers; known: string[]; about?: string; hidePages?: string[]; tailoring?: Tailoring; imported?: SiteImport; at: number };
 function saveDraft(d: Omit<Draft, "at">) {
   try {
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...d, at: Date.now() }));
@@ -61,6 +64,8 @@ type Progress = {
   step: number;
   readFor: string;
   shaped: Shaped | null;
+  /** What the owner kept from their current website (optional: older saves don't have it). */
+  imported?: SiteImport | null;
 };
 function readProgress(): Progress | null {
   try {
@@ -80,7 +85,7 @@ const clearDraft = () => {
 };
 const shapeKey = (templateId: string, words: string) => `${templateId}\n${words.trim()}`;
 
-type BuildAction = (input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: Tailoring }) => Promise<{ error?: string }>;
+type BuildAction = (input: { templateId: string; name: string; timezone: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: Tailoring; imported?: SiteImport; website?: string }) => Promise<{ error?: string }>;
 
 /**
  * Onboarding interview: kind of business + name → 3 short questions → "Here's what I'll build"
@@ -97,6 +102,13 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   const [answers, setAnswers] = useState<Answers>({});
   // Pages the owner took off the menu on the preview (hidden, can be shown again later).
   const [hidePages, setHidePages] = useState<string[]>([]);
+  // What the owner kept from their current website: it fills the name, the description and, once
+  // built, the website and the shop's details.
+  const [imported, setImported] = useState<SiteImport | null>(null);
+  // The website address typed (kept as the business's website even when nothing was kept from it), and whether a reading waits.
+  const siteState = useRef<{ url: string; waiting: boolean }>({ url: "", waiting: false });
+  // A reading of their website under way: Continue waits for it (it fills in the team, services and hours).
+  const [siteReading, setSiteReading] = useState(false);
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -113,7 +125,9 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   const shapedNow = template && shaped && shaped.for === shapeKey(template.id, about) ? shaped : null;
   // Starting items and switches the assistant suggested fill in what the owner hasn't answered;
   // the questions are still asked, already filled in.
-  const effective = useMemo<Answers>(() => ({ ...(shapedNow?.suggested ?? {}), ...answers }), [shapedNow, answers]);
+  // What their current website says (opening hours, the people, the services) answers those questions first.
+  const fromSite = useMemo<Answers>(() => (template && imported ? websiteAnswers(template.questions ?? [], imported) : {}), [template, imported]);
+  const effective = useMemo<Answers>(() => ({ ...(shapedNow?.suggested ?? {}), ...fromSite, ...answers }), [shapedNow, fromSite, answers]);
   // At most three follow-up questions; anything after that starts from its default (changeable later).
   // Tick-boxes (extras like reminders) aren't a step of their own: they're switches on the preview,
   // next to what they change.
@@ -163,6 +177,10 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   const knownNow = useRef<string[]>([]);
   const next = async () => {
     setError(null);
+    if (step === 0 && siteState.current.waiting) {
+      setError("Keep what I found on your website first: tick “This is my own business’s website” and press “Use what’s ticked”, or press Skip.");
+      return;
+    }
     if (step === 0) {
       answersNow.current = answers;
       knownNow.current = known;
@@ -180,7 +198,9 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
           // What the words plainly say (their list of projects, "hair salon") stays, and the
           // model's reading adds to it: an answer it leaves out never undoes one we already had.
           const kw = guessTemplate(words);
-          const merged = { ...(kw?.templateId === pick.templateId ? kw.answers : {}), ...pick.answers };
+          const merged: Answers = { ...(kw?.templateId === pick.templateId ? kw.answers : {}), ...pick.answers };
+          // What their website says (hours, people, services) is asked for again, filled in from the site, to confirm.
+          if (imported) for (const k of Object.keys(websiteAnswers(templateById(pick.templateId)?.questions ?? [], imported))) delete merged[k];
           setTemplateId(pick.templateId);
           setAnswers(merged);
           setKnown(Object.keys(merged));
@@ -205,7 +225,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   const leaving = useRef(false);
   const [saveAgain, setSaveAgain] = useState(0);
 
-  const buildFrom = (d: { templateId: string; name: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: Tailoring }) =>
+  const buildFrom = (d: { templateId: string; name: string; answers: Answers; about?: string; hidePages?: string[]; tailoring?: Tailoring; imported?: SiteImport }) =>
     startTransition(async () => {
       if (!build) return;
       // On success build() redirects to the new app and never comes back here, so the saved progress
@@ -213,14 +233,34 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
       // again, so nothing is lost.
       leaving.current = true;
       clearDraft();
-      const r = await build({ templateId: d.templateId, name: d.name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers: d.answers, about: d.about, hidePages: d.hidePages, tailoring: d.tailoring });
+      const r = await build({ templateId: d.templateId, name: d.name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers: d.answers, about: d.about, hidePages: d.hidePages, tailoring: d.tailoring, ...(d.imported ? { imported: d.imported } : siteState.current.url.trim() ? { website: siteState.current.url.trim() } : {}) });
       if (r?.error) {
         leaving.current = false;
         setSaveAgain((n) => n + 1);
         setError(r.error);
       }
     });
-  const submit = () => template && buildFrom({ templateId: template.id, name, answers: effective, about, hidePages, tailoring: shapedNow?.tailoring });
+  const submit = () => template && buildFrom({ templateId: template.id, name, answers: effective, about, hidePages, tailoring: shapedNow?.tailoring, ...(imported ? { imported } : {}) });
+
+  /** Uses what the owner kept from their current website: its name, and a description from it when they haven't written one. */
+  const keepWebsite = (kept: SiteImport) => {
+    setImported(kept);
+    // What the website says (people, services, hours) replaces anything answered before, from an
+    // earlier try or the assistant's guess: those questions are asked again, filled in from the site.
+    const fromIt = Object.keys(websiteAnswers(template?.questions ?? [], kept));
+    if (fromIt.length) {
+      const drop = (a: Answers) => Object.fromEntries(Object.entries(a).filter(([k]) => !fromIt.includes(k)));
+      setAnswers((a) => drop(a));
+      setKnown((k) => k.filter((x) => !fromIt.includes(x)));
+      answersNow.current = drop(answersNow.current);
+      knownNow.current = knownNow.current.filter((x) => !fromIt.includes(x));
+    }
+    // And Continue reads the description again with the website in hand.
+    readFor.current = "";
+    if (kept.name && !name.trim()) setName(kept.name.slice(0, 80));
+    const desc = importDescription(kept);
+    if (desc && about.trim().length < 15) describe(desc);
+  };
 
   // A refresh lands where the owner was: put back what's saved in this browser, once, on arrival.
   const [restored, setRestored] = useState(false);
@@ -241,6 +281,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
       setHidePages(p.hidePages);
       setStep(p.step);
       setShaped(p.shaped);
+      setImported(p.imported ?? null);
       readFor.current = p.readFor;
     }
     setRestored(true);
@@ -254,11 +295,11 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
     try {
       if (empty) localStorage.removeItem(PROGRESS_KEY);
       else {
-        const p: Progress = { v: PROGRESS_VERSION, at: Date.now(), templateId, name, about, picking, known, answers, hidePages, step, readFor: readFor.current, shaped };
+        const p: Progress = { v: PROGRESS_VERSION, at: Date.now(), templateId, name, about, picking, known, answers, hidePages, step, readFor: readFor.current, shaped, imported };
         localStorage.setItem(PROGRESS_KEY, JSON.stringify(p));
       }
     } catch {}
-  }, [restored, templateId, name, about, picking, known, answers, hidePages, step, shaped, saveAgain]);
+  }, [restored, templateId, name, about, picking, known, answers, hidePages, step, shaped, imported, saveAgain]);
   // A refresh after the questions: the shaped plan may not have come back yet; ask once more.
   /* eslint-disable react-hooks/set-state-in-effect -- asks the server once the saved progress is back */
   useEffect(() => {
@@ -280,6 +321,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
     setHidePages([]);
     setShaped(null);
     setShaping(false);
+    setImported(null);
     setError(null);
     setStep(0);
   };
@@ -297,6 +339,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
     setKnown(d.known);
     setAbout(d.about ?? "");
     setHidePages(d.hidePages ?? []);
+    setImported(d.imported ?? null);
     if (d.tailoring) setShaped({ for: shapeKey(d.templateId, d.about ?? ""), tailoring: d.tailoring, suggested: {} });
     buildFrom(d);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
@@ -368,6 +411,9 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
               </button>
             ))}
           </div>
+          <div className="border-t border-line pt-4">
+            <WebsiteImport compact used={imported} onUse={keepWebsite} onState={(x) => { siteState.current = x; setSiteReading(!!x.reading); if (!x.waiting && !x.reading) setError(null); }} />
+          </div>
           <div>
             <label className="label" htmlFor="biz-name">Business name</label>
             <input id="biz-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Studio Mila" maxLength={80} />
@@ -394,7 +440,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
         </div>
       )}
 
-      {q && <QuestionStep key={q.id} question={q} answers={effective} value={effective[q.id] ?? initialValue(q, effective)} onChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))} />}
+      {q && <QuestionStep key={q.id} question={q} answers={effective} value={effective[q.id] ?? initialValue(q, effective)} fromSite={q.id in fromSite && !(q.id in answers) && imported ? hostOf(imported.url) : undefined} onChange={(v) => setAnswers((a) => ({ ...a, [q.id]: v }))} />}
 
       {step === lastStep && template && (
         <div className="space-y-5">
@@ -417,6 +463,13 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
                 label: resolve(sq.label, effective),
                 value: Array.isArray(effective[sq.id]) ? (effective[sq.id] as string[]) : sq.default,
                 onChange: (v: string[]) => setAnswers((a) => ({ ...a, [sq.id]: v })),
+                other: typeof effective[`${sq.id}:other`] === "string" ? (effective[`${sq.id}:other`] as string) : null,
+                onOther: (v: string | null) =>
+                  setAnswers((a) => {
+                    const rest = { ...a };
+                    delete rest[`${sq.id}:other`];
+                    return v === null ? rest : { ...rest, [`${sq.id}:other`]: v };
+                  }),
               }))}
             />
           )}
@@ -427,7 +480,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
 
       <div className="mt-6 flex justify-end">
         {step < lastStep ? (
-          <button type="button" className="btn-primary" onClick={() => void next()} disabled={reading}>{reading ? "Reading what you wrote…" : "Continue"}</button>
+          <button type="button" className="btn-primary" onClick={() => void next()} disabled={reading || (step === 0 && siteReading)}>{reading ? "Reading what you wrote…" : step === 0 && siteReading ? "Reading your website…" : "Continue"}</button>
         ) : build ? (
           <button type="button" className="btn-primary" onClick={submit} disabled={pending}>
             <Sparkles className="h-4 w-4" /> {pending ? "Building…" : "Build it"}
@@ -435,7 +488,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
         ) : (
           <SignUpToBuild
             withClerk={signUp}
-            beforeOpen={() => template && saveDraft({ templateId: template.id, name: name.trim(), answers: effective, known, about, hidePages, tailoring: shapedNow?.tailoring })}
+            beforeOpen={() => template && saveDraft({ templateId: template.id, name: name.trim(), answers: effective, known, about, hidePages, tailoring: shapedNow?.tailoring, ...(imported ? { imported } : {}) })}
           />
         )}
       </div>
@@ -443,7 +496,15 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   );
 }
 
-function QuestionStep({ question: q, answers, value, onChange }: { question: Question; answers: Answers; value: string | string[]; onChange: (v: string | string[]) => void }) {
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "your website";
+  }
+};
+
+function QuestionStep({ question: q, answers, value, onChange, fromSite }: { question: Question; answers: Answers; value: string | string[]; onChange: (v: string | string[]) => void; fromSite?: string }) {
   const [entry, setEntry] = useState("");
   const add = () => {
     const v = entry.trim();
@@ -453,6 +514,11 @@ function QuestionStep({ question: q, answers, value, onChange }: { question: Que
   return (
     <fieldset className="space-y-4">
       <legend className="text-lg font-semibold tracking-[-0.015em]">{resolve(q.label, answers)}</legend>
+      {fromSite && (
+        <p className="inline-flex items-center gap-1.5 rounded-md bg-accent-tint px-2.5 py-1 text-xs font-medium text-accent">
+          <Check className="h-3.5 w-3.5" /> From your website ({fromSite}). Check it and change anything that’s off.
+        </p>
+      )}
       {(q.kind === "list" || q.kind === "hours") && q.hint && <p className="text-sm text-muted">{q.hint}</p>}
       {q.kind === "hours" && typeof value === "string" && <HoursEditor value={value} onChange={onChange} />}
       {q.kind === "choice" && (

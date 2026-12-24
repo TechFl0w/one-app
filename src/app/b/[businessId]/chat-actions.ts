@@ -16,6 +16,7 @@ import { getClaims } from "@/lib/auth";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { messageForOwner } from "@/agent/aiErrors";
 import { alertPlatformAdmins } from "@/server/platformAlerts";
+import { readSiteSetup } from "@/engine/siteSetupState";
 
 /** Chat panel server actions for a real business. The caller is the signed-in user (RLS). */
 
@@ -67,9 +68,14 @@ async function saveChatImages(supabase: SupabaseClient, businessId: string, imag
   );
 }
 
-export async function sendOwnerMessage(businessId: string, chatId: string | null, pageId: string | undefined, text: string, rawImages?: unknown, shown?: string): Promise<ChatResult> {
+/**
+ * `rawSetup`: the website setup the owner has open (Website › Make your website), so the assistant
+ * works on it; checked here, and left out when it doesn't fit.
+ */
+export async function sendOwnerMessage(businessId: string, chatId: string | null, pageId: string | undefined, text: string, rawImages?: unknown, shown?: string, rawSetup?: unknown): Promise<ChatResult> {
   const images = cleanImages(rawImages);
-  const message = text.trim().slice(0, 4000) || (images.length ? "Here’s a design — make the app look like this." : "");
+  const siteSetup = readSiteSetup(rawSetup);
+  const message = text.trim().slice(0, 20_000) || (images.length ? "Here’s a design — make the app look like this." : "");
   if (!message) return { ok: false, error: "Type a message first." };
   try {
     const { supabase, userId, backend } = await session(businessId);
@@ -91,7 +97,7 @@ export async function sendOwnerMessage(businessId: string, chatId: string | null
     }
     const { data: biz } = await supabase.from("businesses").select("ai_model, created_at").eq("id", businessId).maybeSingle();
     const imageFiles = images.length ? await saveChatImages(supabase, businessId, images) : undefined;
-    const turn = await runOwnerTurn({ backend, history: historyForNextTurn(convo.history), message, pageId, images, imageFiles, modelId: modelForTurn(biz?.ai_model, biz?.created_at), spendLimitUsd: allowance.left });
+    const turn = await runOwnerTurn({ backend, history: historyForNextTurn(convo.history), message, pageId, images, imageFiles, ...(siteSetup ? { siteSetup } : {}), modelId: modelForTurn(biz?.ai_model, biz?.created_at), spendLimitUsd: allowance.left });
     await logUsage(supabase, businessId, turn.usage);
     // Stopped partway on a problem on our side: the admins hear about it (never fails the turn).
     await alertPlatformAdmins(turn.problem ?? null, "owner chat");

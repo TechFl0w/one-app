@@ -21,9 +21,9 @@ export function shortPageName(title: string, fallback = "Page"): string {
 /** A page made for one campaign or ad: hidden from search, or set to end on a date. */
 export const isCampaignPage = (p: SitePage): boolean => !!p.noindex || !!p.endsOn;
 
-/** The website's pages as the app lists them: the home page first, then pages, then campaign pages. */
+/** The website's pages as the app lists them (by their name in the menu, else a short title): the home page first, then pages, then campaign pages. */
 export function sitePageList(site: Site): { id: string; name: string; title: string; slug: string; campaign: boolean }[] {
-  const pages = (site.pages ?? []).map((p) => ({ id: p.id, name: shortPageName(p.title, p.slug), title: p.title, slug: p.slug, campaign: isCampaignPage(p) }));
+  const pages = (site.pages ?? []).map((p) => ({ id: p.id, name: p.menu || shortPageName(p.title, p.slug), title: p.title, slug: p.slug, campaign: isCampaignPage(p) }));
   return [
     { id: "", name: "Home", title: site.title ?? "Home", slug: "", campaign: false },
     ...pages.filter((p) => !p.campaign),

@@ -413,3 +413,89 @@ h1, h2, h3 {
   .doc-paper { max-width: none !important; }
 }
 @page { margin: 12mm; }
+
+/* ---------- Business websites (SiteView) ----------
+   Headings take the weight their face was drawn at (--sv-hw, set per font), buttons can be round
+   (--sv-br), and sections rise in gently as they scroll into view. Picker previews are stills
+   (html[data-still]) and people who ask for less motion get none. */
+.sv .sv-h {
+  font-family: var(--font-heading, inherit);
+  font-weight: var(--sv-hw, 600);
+  letter-spacing: var(--sv-ht, -0.03em);
+  text-wrap: balance;
+}
+.sv .sv-hf {
+  font-family: var(--font-heading, inherit);
+}
+.sv .sv-btn {
+  border-radius: var(--sv-br, var(--button-radius));
+  transition: transform 0.25s ease, box-shadow 0.25s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+.sv .sv-btn:hover {
+  transform: translateY(-1px);
+}
+.sv .sv-form > form,
+.sv .sv-form > p.card {
+  max-width: none;
+  padding: clamp(1.5rem, 4vw, 2.5rem);
+  gap: 1.25rem;
+  border-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 24px 56px -28px rgb(0 0 0 / 0.28);
+}
+.sv .sv-form .input {
+  padding: 0.75rem 1rem;
+  font-size: 15px;
+}
+.sv .sv-form button {
+  height: 3rem;
+  padding: 0 1.5rem;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: var(--sv-br, var(--button-radius));
+}
+@keyframes sv-rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* Sections only drift up as they come into view: they never start hidden, so a full-page
+   capture (link previews, search engines) still shows everything. */
+@keyframes sv-drift {
+  from {
+    transform: translateY(36px);
+  }
+  to {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sv .sv-rise {
+    animation: sv-rise 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  .sv .sv-rise-2 {
+    animation: sv-rise 0.9s 0.15s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  @supports (animation-timeline: view()) {
+    .sv .sv-reveal {
+      animation: sv-drift linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 30%;
+    }
+  }
+}
+html[data-still] .sv .sv-rise,
+html[data-still] .sv .sv-rise-2,
+html[data-still] .sv .sv-reveal {
+  animation: none !important;
+}
+/* Prices and times on a website: the site's own font with even figures (not the app's mono). */
+.sv .num {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+}

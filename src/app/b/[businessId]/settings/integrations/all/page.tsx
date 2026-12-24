@@ -1,14 +1,18 @@
+import { isSuperAdmin } from "@/server/superAdmin";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { googleConfigured } from "@/integrations/googleCalendar";
 import { mailchimpConfigured } from "@/integrations/mailchimp";
+import { youtubeConfigured } from "@/integrations/youtube";
 import { IntegrationCatalog, type CatalogItem } from "@/components/settings/IntegrationCatalog";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 /** Everything Tailor Waves can connect to, ready or not; owners ask for the ones that aren't. */
 export default async function AllIntegrationsPage({ params }: PageProps<"/b/[businessId]/settings/integrations/all">) {
   const { businessId } = await params;
-  const { supabase, blueprint: bp } = await getBusinessContext(businessId);
+  await keepStaffOut(businessId);
+  const [{ supabase, blueprint: bp }, admin] = await Promise.all([getBusinessContext(businessId), isSuperAdmin()]);
   const base = `/b/${businessId}`;
   const s = `${base}/settings/integrations`;
   const invoices = bp.documents?.some((d) => d.kind === "invoice");
@@ -36,9 +40,12 @@ export default async function AllIntegrationsPage({ params }: PageProps<"/b/[bus
     { id: "accounting_csv", name: "Spreadsheet export", category: "Accounting", text: "Sent invoices as a spreadsheet for your accountant.", ...(invoices ? { href: `${s}#accounting` } : {}) },
     { id: "google_business", name: "Google Business Profile", category: "Marketing", text: "A Book button on Google Maps and Search, and review requests.", href: `${s}/marketing#google-business`, action: "Set up" },
     { id: "instagram", name: "Instagram & Facebook", category: "Marketing", text: "Book from your profile and page. Messages in your inbox are coming.", href: `${s}/marketing#instagram`, action: "Set up" },
+    { id: "youtube", name: "YouTube", category: "Marketing", text: "Post videos, answer comments and see your channel’s stats.", ...(youtubeConfigured() ? { href: `${s}/youtube` } : {}) },
     { id: "mailchimp", name: "Mailchimp", category: "Marketing", text: "Keep your mailing list in step with your clients.", ...(mailchimpConfigured() ? { href: `${s}/marketing#mailchimp` } : {}) },
-    { id: "zapier", name: "Zapier / Make", category: "Automation", text: "Connect thousands of other apps with no code." },
-    { id: "webhooks", name: "API & webhooks", category: "Automation", text: "Your own code and services, with API keys.", href: `${base}/settings/code` },
+    { id: "zapier", name: "Zapier", category: "Automation", text: "Connect thousands of other apps with no code.", href: `${s}/zapier` },
+    { id: "make", name: "Make", category: "Automation", text: "Connect other apps with visual scenarios." },
+    // Platform-level (API keys, server code): super admins only.
+    ...(admin ? [{ id: "webhooks", name: "API & webhooks", category: "Automation", text: "Your own code and services, with API keys.", href: `${base}/settings/code` }] : []),
     { id: "ai_apps", name: "ChatGPT, Claude, Muse…", category: "Automation", text: "Run your business from your AI app, on your computer or phone.", href: `${base}/settings/connections` },
     { id: "google_drive", name: "Google Drive / Dropbox", category: "Files", text: "Save documents and photos to your own drive." },
   ].map((c) => ({ ...c, requested: wanted.has(c.id) }));

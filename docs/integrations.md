@@ -14,7 +14,7 @@ they're needed (inside the "what I'll build" checklist), with visible health sta
 ## Health
 Settings › Integrations lists every connection with a status pill (Connected / Not connected / Needs
 attention / Coming soon) and what uses it, with a "needs attention" summary on top. When a connection
-breaks and needs the owner — Google Calendar or Mailchimp access removed, Stripe pausing card payments,
+breaks and needs the owner — Google Calendar, YouTube or Mailchimp access removed, Stripe pausing card payments,
 the WhatsApp number going offline — they get a notification (Notifications in the menu) once a day per
 connection while it stays broken (`src/integrations/health.ts`, `src/server/connectionAlerts.ts`).
 Passing sync errors only show on the card.
@@ -49,6 +49,52 @@ Owners then connect in Settings › Integrations › Mailchimp: sign in, pick an
   them from Mailchimp. Sync runs right after a save (`after()`) and in the 5-minute job; "Sync now" sends
   everyone (up to 5,000, five at a time). Failures never block a save; they show on the card.
 
+## Turning YouTube on (once, for the platform)
+Uses the same Google Cloud project and OAuth client as Google Calendar (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`).
+1. Google Cloud → APIs & Services → Library: enable **YouTube Data API v3** and **YouTube Analytics API**.
+2. OAuth client → Authorised redirect URIs: add `https://<app>/api/integrations/youtube/callback`.
+3. OAuth consent screen → scopes: `youtube.force-ssl` and `yt-analytics.readonly` (plus `openid`, `email`).
+   Both are **sensitive**: Google has to verify the app before strangers can connect (a demo video of the
+   flow, up to ~10 days). Until then add each tester under Test users (100 max).
+4. Vercel → that environment (Preview for staging, Production for live): set `YOUTUBE_ENABLED=true` and redeploy.
+   Until then YouTube is hidden from Integrations (the card says "Coming soon") while Calendar keeps working,
+   so shops never see a Connect button that ends on Google's `redirect_uri_mismatch` page. Set it per
+   environment, only after that environment's redirect URI from step 2 is added.
+Owners then connect in Settings › Integrations › YouTube and work in `/b/<id>/youtube` (or ask the assistant).
+- **One channel per business** (`social_connections`, token in Vault). Connecting another channel drops the
+  old one's copied comments and stats. Disconnect deletes our copy only; the Google token isn't revoked,
+  because that would also cut a Calendar connection made with the same Google account.
+- **Quota:** 10,000 units a day for the whole app, shared by every business. An upload costs about 100,
+  a reply 50, a comment page 1. The 5-minute job (`/api/cron/social`) sends waiting uploads, copies comments
+  every 15 minutes and stats once a day, and stops for the day when YouTube says the quota is used up.
+  Ask Google for more quota (the audit form) before many businesses use it.
+- **Uploads** come from files already in a record (video fields, up to 200 MB), sent to YouTube's resumable
+  upload in 16 MB pieces across job runs. A scheduled video goes up private with `publishAt`.
+- **Comments:** YouTube has no comment webhook, so they're polled. "Hide" holds a comment for review in
+  YouTube Studio (it can be approved again); nothing here deletes comments.
+- The assistant has `youtube_overview`, `youtube_comments`, `youtube_comment_action`, `youtube_post_video`
+  and `youtube_cancel_upload`; replies, hiding and posting wait for the owner's confirmation.
+
+## Turning CNH FieldOps on (once, for the platform)
+For farms on the Farm Hub module (tables `tbl_equipment` with `fld_eq_serial`, and `tbl_hours`): Case IH, New Holland
+and Steyr machines and their hours come in from CNH FieldOps. The Integrations row only shows on such businesses.
+1. CNH Developer Portal (develop.cnh.com, company email): register the app in **Staging**, callback
+   `https://<staging app>/api/integrations/cnh/callback`. Production is a separate app, promoted on request, with its own keys.
+2. Vercel env for that environment: `CNH_CLIENT_ID`, `CNH_CLIENT_SECRET`, `CNH_SUBSCRIPTION_KEY`, and `CNH_ENV=production`
+   for the live app only. Without the keys the card says "Coming soon".
+3. Optional: webhook subscriptions in the portal (Webhooks → Add New Subscription) to `https://<app>/api/webhooks/cnh`
+   with `CNH_WEBHOOK_TOKEN` as the token. The route answers CNH's validation check; reading the notices comes later.
+Owners then connect in Settings › Integrations › CNH FieldOps: they sign in with their FieldOps account (it needs the
+Farm Manager title and one earlier sign-in to FieldOps) and allow Tailor Waves.
+- Sign-in is OAuth 2.0 with `offline_access` at CNH's identity server (`stg.identity.cnhind.com` / `identity.cnhind.com`);
+  the refresh token is in Vault (`cnh_connections`, service role only). Data calls go to `stg.api-data.cnh.com/v1` /
+  `api-data.cnh.com/v1` with the bearer token and the `Ocp-Apim-Subscription-Key` header.
+- **Bring in machines** reads the fleet snapshot (ISO 15143-3), adds machines Equipment doesn't have (matched by serial
+  or VIN, never overwritten) and adds an Hours reading where the meter went up. Telemetry needs the machine's data
+  licence (EULA) accepted in FieldOps.
+- Disconnect revokes the refresh token at CNH; machines and hours already brought in stay.
+- Next: fields and boundaries, operations as draft farm jobs, webhooks driving the sync.
+
 ## Guided (no API)
 - **Google Business Profile:** copy the booking link → business.google.com → Edit profile → Booking
   (or Contact › Appointment links); the review link (Ask for reviews) is `business.reviewUrl`, used by
@@ -67,6 +113,18 @@ Owners then connect in Settings › Integrations › Mailchimp: sign in, pick an
 Integration service (Nango / Composio / Pipedream Connect) for Etsy, Shopify, QuickBooks, Square, etc.,
 plus generic webhook in/out. Every connector is described once (auth, triggers, actions, fields) and used by the
 automation builder, the agents and the MCP server alike.
+
+## Zapier
+Owners make a key under Settings › Integrations › Zapier (an ordinary business token named "Zapier key";
+owners and admins only, not part of the AI apps add-on). The Zapier app (`integrations/zapier-app`,
+README there has the publishing steps) calls `/api/zapier/*` with it: `me` (connection test), `tables`,
+`fields?table=&mode=create|update|output|status`, `records?table=&event=new|changed|status` (polling
+triggers, newest first), `POST records`, `GET|PATCH records/<id>`, `search?table=&field=&value=`.
+`table` takes an id or `@enquiries`, `@bookings`, `@clients`, `@quotes`, `@invoices`. Logic is pure in
+`src/integrations/zapier.ts`. Sensitive fields never go out or in; price changes are refused (they need
+the owner's confirmation in the app). Writes are source "mcp" ("A connected app" in the activity log) and
+start automations. `ZAPIER_INVITE_URL` (optional) links the private Zapier app from the settings page.
+Next: REST hooks (instant triggers) using `record_events`.
 
 ## Competitor imports
 Square has a real Bookings API (two-way possible; seller-level writes need a paid Square plan). Vagaro API is

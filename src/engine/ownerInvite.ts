@@ -45,6 +45,8 @@ export interface InviteRow {
   business_id: string;
   email: string;
   owner_name: string | null;
+  /** owner (shop handover from the control center), or admin / staff (Settings › Team). Older rows: owner. */
+  role?: "owner" | "admin" | "staff";
   free_days: number;
   created_at: string;
   expires_at: string;

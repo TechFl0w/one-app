@@ -1,3 +1,4 @@
+import { requireSuperAdmin } from "@/server/superAdmin";
 import { getBusinessContext } from "@/server/context";
 import { functionsAvailable } from "@/server/functions";
 import { CodeSettings, type KeyRow, type RunRow } from "@/components/code/CodeSettings";
@@ -5,6 +6,8 @@ import { removeApiKey, saveApiKey } from "../../code-actions";
 
 export default async function CodeSettingsPage({ params }: PageProps<"/b/[businessId]/settings/code">) {
   const { businessId } = await params;
+  // Platform-level: API keys and server code are set up by Tailor Waves, not by shop owners.
+  await requireSuperAdmin();
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const [{ data: keys }, { data: runs }] = await Promise.all([
     supabase.rpc("business_secret_names", { bid: businessId }),

@@ -41,7 +41,11 @@ export function SitePreviewFrame({ theme, width, height, label, children, classN
     for (const n of document.head.querySelectorAll('link[rel="stylesheet"], style')) doc.head.appendChild(n.cloneNode(true));
     doc.documentElement.className = document.documentElement.className.replace(/\bdark\b/g, "").trim();
     doc.documentElement.style.colorScheme = "light";
-    if (still) doc.documentElement.style.overflow = "hidden";
+    if (still) {
+      doc.documentElement.style.overflow = "hidden";
+      // A still: the website's motion is off, so every part shows at once.
+      doc.documentElement.dataset.still = "1";
+    }
     doc.body.className = document.body.className;
     doc.addEventListener("click", (e) => {
       if ((e.target as Element | null)?.closest?.("a, button[type=submit]")) e.preventDefault();

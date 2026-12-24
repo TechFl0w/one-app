@@ -6,7 +6,7 @@ import { useClerk } from "@clerk/nextjs";
 import { acceptShop, openShopSignedOut } from "./actions";
 
 /** The one button on the invite page, and a way out when someone else is signed in on this device. */
-export function OpenShop({ token, signedIn, signedInAs }: { token: string; signedIn: boolean; signedInAs: string | null }) {
+export function OpenShop({ token, signedIn, signedInAs, label = "Open my shop" }: { token: string; signedIn: boolean; signedInAs: string | null; label?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const { signOut } = useClerk();
@@ -22,7 +22,7 @@ export function OpenShop({ token, signedIn, signedInAs }: { token: string; signe
   return (
     <div className="space-y-3">
       <button type="button" className="btn-primary w-full py-2 text-sm" disabled={pending} onClick={open}>
-        {pending ? "Opening…" : "Open my shop"}
+        {pending ? "Opening…" : label}
       </button>
       {!signedIn && (
         <p className="text-xs text-muted">

@@ -7,7 +7,7 @@ import { Send } from "lucide-react";
 type State = { ok?: boolean; message?: string };
 
 /** The website's contact form; a message becomes a lead or client in the owner's app. */
-export function ContactForm({ action, optIn, pageId }: { action: (prev: State, form: FormData) => Promise<State>; /** Offer "Send me news and offers" (the contact table has a marketing tick box). */ optIn?: string; /** The landing page it's on, so the lead shows where it came from. */ pageId?: string }) {
+export function ContactForm({ action, optIn, pageId, services }: { action: (prev: State, form: FormData) => Promise<State>; /** Offer "Send me news and offers" (the contact table has a marketing tick box). */ optIn?: string; /** The landing page it's on, so the lead shows where it came from. */ pageId?: string; /** The business's services: the visitor can say which one it's about (it shows on the enquiry). */ services?: string[] }) {
   // The landing page and the ad or post's tags (from the address) go along with the message.
   const [state, submit, pending] = useActionState(async (prev: State, form: FormData) => {
     if (pageId) form.set("page", pageId);
@@ -31,6 +31,17 @@ export function ContactForm({ action, optIn, pageId }: { action: (prev: State, f
         <label className="label" htmlFor="c-phone">Phone</label>
         <input id="c-phone" name="phone" type="tel" className="input" autoComplete="tel" />
       </div>
+      {!!services?.length && (
+        <div className="sm:col-span-2">
+          <label className="label" htmlFor="c-service">What is it about?</label>
+          <select id="c-service" name="service" className="input" defaultValue="">
+            <option value="">Something else</option>
+            {services.slice(0, 60).map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="sm:col-span-2">
         <label className="label" htmlFor="c-msg">How can we help?</label>
         <textarea id="c-msg" name="message" className="input" rows={4} maxLength={2000} />

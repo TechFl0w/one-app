@@ -4,8 +4,11 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { getClaims } from "@/lib/auth";
+import { assertSuperAdmin } from "@/server/superAdmin";
 
 async function requireManager(businessId: string) {
+  // API keys are platform-level now: super admins only (and they must also manage this business).
+  await assertSuperAdmin();
   const supabase = await createClient();
   const { data: claims } = await getClaims();
   const uid = (claims?.claims.sub as string | undefined) ?? "";

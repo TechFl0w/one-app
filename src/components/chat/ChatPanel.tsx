@@ -3,8 +3,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { toWebImage } from "@/lib/heic";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowLeft, ArrowUp, Check, History, ImagePlus, Scissors, X } from "lucide-react";
-import { BrandMark, StitchLoader } from "@/components/brand/Brand";
+import { ArrowLeft, ArrowUp, Check, History, ImagePlus, Mic, Scissors, Square, X } from "lucide-react";
+import { BrandMark } from "@/components/brand/Brand";
 import { Needle, StitchedTick } from "@/components/brand/SewingIcons";
 import type { ChatImage } from "@/agent/ownerAgent";
 import type { BuildPlan } from "@/agent/types";
@@ -20,7 +20,10 @@ import type { ChatSummary } from "@/server/ownerChat";
 import { chatTitle } from "@/agent/transcript";
 import { imageTiles } from "@/lib/imageTiles";
 import { confirmDemoActions, sendDemoMessage } from "@/app/demo/chat-actions";
-import { ASK_ASSISTANT, type AskAssistant } from "./askAssistant";
+import { openSiteSetup, setupEditedByAssistant } from "./siteSetupBridge";
+import { ASK_ASSISTANT, DOCK_ASSISTANT, askedMessage, type AskAssistant, type AssistantDock } from "./askAssistant";
+import { createPortal } from "react-dom";
+import { useDictation } from "./dictation";
 
 const SUGGESTIONS = ["What’s booked today?", "Add an “Allergies” field to Clients", "Make the calendar on this page bigger"];
 
@@ -43,6 +46,8 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   const pathname = usePathname();
   const pageId = pathname.match(/\/p\/([^/]+)/)?.[1];
   const [open, setOpen] = useState(false);
+  // A column of its own on a screen that asks for one (the website review), instead of floating.
+  const [dock, setDock] = useState<AssistantDock | null>(null);
   const [transcript, setTranscript] = useState<ChatItem[]>(initialTranscript);
   // The open chat (null: a new one, saved with its first message). A ref too, for automatic follow-ups.
   const [chatId, setChatIdState] = useState<string | null>(initialChatId);
@@ -55,8 +60,18 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   const [chats, setChats] = useState<ChatSummary[] | null>(null);
   const [showList, setShowList] = useState(false);
   const [draft, setDraft] = useState("");
+  // Talking instead of typing: the words fill the message box as they are said.
+  const voice = useDictation(setDraft);
   const [images, setImages] = useState<(ChatImage & { url: string })[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  // The message box grows with what's typed (up to about ten lines, then it scrolls).
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight + 2, 240)}px`;
+  }, [draft]);
   const [error, setError] = useState<string | null>(null);
   // A message the AI couldn't answer (busy, or paused on our side): kept so it can go again as is.
   const [retry, setRetry] = useState<{ message: string; attached: ChatImage[]; shown: string; bubbleId: string } | null>(null);
@@ -135,10 +150,14 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     };
     runTurn(async () => {
       if (mode.kind === "server") {
-        const r = await sendOwnerMessage(mode.businessId, chatRef.current, pageId, message, attached, shown);
+        // The website setup the owner has open (not saved yet), so the assistant can work on it.
+        const setup = openSiteSetup();
+        const r = await sendOwnerMessage(mode.businessId, chatRef.current, pageId, message, attached, shown, setup);
         if (!r.ok) return failed(r);
         setChatId(r.chatId);
         setTranscript(r.transcript);
+        const edited = r.transcript.at(-1)?.response?.siteSetup;
+        if (setup && edited) setupEditedByAssistant(edited);
         if (r.changed) router.refresh();
         return;
       }
@@ -307,9 +326,10 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   // Another screen hands over a message (the website editor's comments): send it, or queue it in the box while busy.
   const onAsk = useEffectEvent((e: Event) => {
     const ask = (e as CustomEvent<AskAssistant>).detail;
-    if (!ask?.message) return;
+    if (!ask) return;
     e.preventDefault();
     setOpen(true);
+    if (!ask.message) return; // only asked to open (the full-screen website editor covers the button)
     if (busy || ask.draft) return setDraft(ask.message);
     round.current = 0;
     deliver(ask.message, [], ask.shown ?? ask.message);
@@ -319,6 +339,16 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     window.addEventListener(ASK_ASSISTANT, on);
     return () => window.removeEventListener(ASK_ASSISTANT, on);
   }, []);
+  useEffect(() => {
+    const on = (e: Event) => {
+      e.preventDefault();
+      const d = (e as CustomEvent<AssistantDock | null>).detail ?? null;
+      setDock(d);
+      setOpen(!!d);
+    };
+    window.addEventListener(DOCK_ASSISTANT, on);
+    return () => window.removeEventListener(DOCK_ASSISTANT, on);
+  }, []);
 
   // Right after onboarding with "Something else": the owner's own description builds the app.
   // The ?build= text is taken off the address first, so a reload never starts it twice.
@@ -326,6 +356,15 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     if (mode.kind !== "server") return;
     const url = new URL(window.location.href);
     const about = url.searchParams.get("build")?.trim();
+    // Or: what they asked for under "Other" when they signed up (?also=), built into the template's app.
+    const also = url.searchParams.get("also")?.trim();
+    if (!about && also) {
+      url.searchParams.delete("also");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      setOpen(true);
+      deliver(askedMessage(also), [], `Add what I asked for: ${also.slice(0, 300)}`);
+      return;
+    }
     if (!about) return;
     url.searchParams.delete("build");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
@@ -423,7 +462,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     return () => window.removeEventListener("paste", onPaste);
   }, [open]);
 
-  if (!open) {
+  if (!open && !dock) {
     return (
       <button
         type="button"
@@ -436,9 +475,9 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     );
   }
 
-  return (
+  const panel = (
     <aside
-      className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-card md:inset-auto md:bottom-4 md:right-4 md:top-4 md:w-[400px] md:rounded-xl md:border md:border-line md:shadow-pop"
+      className={dock ? "flex h-full min-h-0 flex-col overflow-hidden bg-card" : "fixed inset-0 z-40 flex flex-col overflow-hidden bg-card md:inset-auto md:bottom-4 md:right-4 md:top-4 md:w-[400px] md:rounded-xl md:border md:border-line md:shadow-pop"}
       aria-label="Assistant"
       // Drop images anywhere on the panel.
       onDragOver={(e) => e.preventDefault()}
@@ -461,6 +500,11 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
         )}
         {showList ? (
           <h2 className="flex-1 text-sm font-semibold">Your chats</h2>
+        ) : dock && !transcript.length ? (
+          <div className="min-w-0 flex-1 leading-tight">
+            <h2 className="truncate text-sm font-semibold">{dock.title}</h2>
+            {dock.subtitle && <p className="truncate text-[12px] text-muted">{dock.subtitle}</p>}
+          </div>
         ) : (
           <ChatName key={`${chatId ?? "new"}:${shownTitle}`} name={shownTitle} editable={mode.kind === "server" && !!chatId} onRename={rename} />
         )}
@@ -472,9 +516,11 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
         <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ink/[0.05] hover:text-ink disabled:opacity-40" onClick={newChat} disabled={busy || (!transcript.length && !showList)} aria-label="New chat" title="New chat">
           <Needle className="h-4 w-4" />
         </button>
-        <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ink/[0.05] hover:text-ink" onClick={() => setOpen(false)} aria-label="Close assistant">
-          <X className="h-4 w-4" />
-        </button>
+        {!dock && (
+          <button type="button" className="rounded-md p-1.5 text-muted hover:bg-ink/[0.05] hover:text-ink" onClick={() => setOpen(false)} aria-label="Close assistant">
+            <X className="h-4 w-4" />
+          </button>
+        )}
       </header>
 
       {showList ? (
@@ -483,7 +529,21 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
       <>
 
       <div ref={listRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4" aria-live="polite">
-        {transcript.length === 0 && (
+        {transcript.length === 0 && dock && (
+          <div className="space-y-3">
+            {dock.intro && <p className="whitespace-pre-line rounded-lg bg-ground px-3 py-2.5 text-sm text-ink">{dock.intro}</p>}
+            {!!dock.suggestions?.length && (
+              <div className="flex flex-wrap gap-2">
+                {dock.suggestions.map((s) => (
+                  <button key={s} type="button" className="rounded-full border border-line px-3 py-1.5 text-left text-[13px] text-muted hover:border-accent hover:bg-accent-tint hover:text-accent" onClick={() => send(s)}>
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {transcript.length === 0 && !dock && (
           <div className="space-y-2">
             <p className="mb-3 text-sm text-muted">Ask about your business, or tell me what to change. I can see the page you’re on.{mode.kind === "server" && " Start a new chat for each topic — your earlier chats are under the clock icon."}</p>
             {SUGGESTIONS.map((s) => (
@@ -497,9 +557,13 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
           <ChatBubble key={m.id} item={m} busy={busy} onAction={(a) => act(m, a)} settingsHref={mode.kind === "server" ? `${basePath}/settings` : undefined} />
         ))}
         {busy && (
-          <div role="status" className="max-w-[220px] text-[13px] text-faint">
-            <StitchLoader className="mb-1 h-6 rounded-sm" />
-            Stitching that in…
+          <div role="status" className="flex items-center gap-2 text-[13px] text-muted">
+            <span aria-hidden className="flex gap-1">
+              {[0, 150, 300].map((d) => (
+                <span key={d} className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" style={{ animationDelay: `${d}ms` }} />
+              ))}
+            </span>
+            Working on it…
           </div>
         )}
         {error && retry ? (
@@ -522,10 +586,17 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
           ))}
         </ul>
       )}
+      {(voice.listening || voice.problem) && (
+        <p className={`flex items-center gap-2 border-t border-line px-3 pt-2.5 text-[13px] ${voice.problem ? "text-red-700" : "text-muted"}`} role="status">
+          {voice.listening && <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-red-600" />}
+          {voice.problem ?? "Listening… Tap the square to stop, or send when you’re done."}
+        </p>
+      )}
       <form
         className="flex items-end gap-2 border-t border-line p-3"
         onSubmit={(e) => {
           e.preventDefault();
+          voice.stop();
           send(draft);
         }}
       >
@@ -534,7 +605,8 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
           <ImagePlus className="mx-auto h-4 w-4" />
         </button>
         <textarea
-          className="input max-h-40 min-h-[38px] resize-none"
+          ref={boxRef}
+          className="input max-h-60 min-h-[38px] resize-none overflow-y-auto leading-snug"
           rows={1}
           placeholder="Ask or tell me what to change…"
           value={draft}
@@ -542,12 +614,24 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
+              voice.stop();
               send(draft);
             }
           }}
           aria-label="Message"
-          maxLength={4000}
+          maxLength={20_000}
         />
+        <button
+          type="button"
+          className={`h-[38px] w-[38px] shrink-0 rounded-md p-0 disabled:opacity-40 ${voice.listening ? "bg-red-50 text-red-700 hover:bg-red-100" : "text-muted hover:bg-ink/[0.05] hover:text-ink"}`}
+          onClick={() => (voice.listening ? voice.stop() : voice.start(draft))}
+          disabled={busy && !voice.listening}
+          aria-label={voice.listening ? "Stop listening" : "Talk instead of typing"}
+          aria-pressed={voice.listening}
+          title={voice.listening ? "Stop listening" : "Talk instead of typing"}
+        >
+          {voice.listening ? <Square className="mx-auto h-3.5 w-3.5" fill="currentColor" /> : <Mic className="mx-auto h-4 w-4" />}
+        </button>
         <button className="btn-primary h-[38px] w-[38px] shrink-0 p-0" disabled={busy || (!draft.trim() && !images.length)} aria-label="Send">
           <ArrowUp className="h-4 w-4" />
         </button>
@@ -556,6 +640,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
       )}
     </aside>
   );
+  return dock ? createPortal(panel, dock.el) : panel;
 }
 
 /** The open chat's name; click to rename it. */

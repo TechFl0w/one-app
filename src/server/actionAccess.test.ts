@@ -9,7 +9,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const S = vi.hoisted(() => ({ role: null as null | "owner" | "admin" | "staff", tenantDb: [] as string[] }));
+const S = vi.hoisted(() => ({ role: null as null | "owner" | "admin" | "staff", tenantDb: [] as string[], superAdmin: false }));
 const BIZ = "11111111-1111-4111-8111-111111111111";
 
 vi.mock("server-only", () => ({}));
@@ -58,6 +58,24 @@ vi.mock("@/lib/supabase/tenant", () => ({
     S.tenantDb.push(businessId);
     return fakeDb();
   },
+}));
+// Super admins (Tailor Waves' own people): platform-level actions also need this.
+vi.mock("@/server/superAdmin", () => ({
+  isSuperAdmin: async () => S.superAdmin,
+  superAdmin: async () => (S.superAdmin ? { userId: "user_1", email: "person@example.com" } : null),
+  requireSuperAdmin: async () => {
+    if (!S.superAdmin) throw new Error("NEXT_NOT_FOUND");
+    return { userId: "user_1", email: "person@example.com" };
+  },
+  platformAdmins: () => [],
+  assertSuperAdmin: async () => {
+    if (!S.superAdmin) throw new Error("Only Tailor Waves super admins can change this.");
+  },
+}));
+vi.mock("@clerk/nextjs/server", () => ({
+  clerkClient: async () => ({ users: { getUserList: async () => ({ data: [] }) } }),
+  currentUser: async () => null,
+  auth: async () => ({ userId: "user_1", getToken: async () => null }),
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => {
@@ -127,6 +145,7 @@ import * as documentActions from "@/app/b/[businessId]/document-actions";
 import * as importActions from "@/app/b/[businessId]/import-actions";
 import * as notification from "@/app/b/[businessId]/notification-actions";
 import * as billing from "@/app/b/[businessId]/billing-actions";
+import * as teamActions from "@/app/b/[businessId]/team-actions";
 
 const form = (o: Record<string, string>) => {
   const f = new FormData();
@@ -143,8 +162,12 @@ const docTable = BP.tables.find((t) => documentFor(BP, t.id))!.id;
 
 /** Actions that do service-role work or reach an outside service, keyed "module.export". */
 const GUARDED: Record<string, Guarded> = {
-  "code.saveApiKey": viaTenant(() => code.saveApiKey(BIZ, {}, form({ name: "SHIPPO", host: "api.goshippo.com", value: "k" }))),
-  "code.removeApiKey": viaTenant(() => code.removeApiKey(BIZ, "SHIPPO")),
+  // API keys are platform-level: run here as a super admin who also manages the business.
+  "code.saveApiKey": viaTenant(() => ((S.superAdmin = true), code.saveApiKey(BIZ, {}, form({ name: "SHIPPO", host: "api.goshippo.com", value: "k" })))),
+  // Team invites: the owner only (admins and staff see the team, they don't change it).
+  "team.inviteToTeam": viaTenant(() => teamActions.inviteToTeam(BIZ, { email: "sam@shop.com", role: "staff" }), ["owner"]),
+  "team.cancelTeamInviteAction": viaTenant(() => teamActions.cancelTeamInviteAction(BIZ, "inv_1"), ["owner"]),
+  "code.removeApiKey": viaTenant(() => ((S.superAdmin = true), code.removeApiKey(BIZ, "SHIPPO"))),
   "email.sendTestEmailAction": viaTenant(() => emailActions.sendTestEmailAction(BIZ)),
   "email.addDomainAction": viaSpy(emailDomain.addDomain, () => emailActions.addDomainAction(BIZ, "example.com", "hello")),
   "email.checkDomainAction": viaSpy(emailDomain.checkDomain, () => emailActions.checkDomainAction(BIZ)),
@@ -155,6 +178,7 @@ const GUARDED: Record<string, Guarded> = {
   "marketing.disconnectMailchimp": viaTenant(() => marketing.disconnectMailchimp(BIZ)),
   "mcp.createTokenAction": viaSpy(mcp.createToken, () => mcpActions.createTokenAction(BIZ, "Claude")),
   "mcp.revokeTokenAction": viaSpy(mcp.revokeToken, () => mcpActions.revokeTokenAction(BIZ, "tok_1")),
+  "mcp.createZapierKeyAction": viaSpy(mcp.createToken, () => mcpActions.createZapierKeyAction(BIZ)),
   "mcp.createOAuthClientAction": viaSpy(oauthClients.createOAuthClient, () => mcpActions.createOAuthClientAction(BIZ, "Muse", "https://agent.meta.ai/api/hatch/oauth/callback")),
   "mcp.removeOAuthClientAction": viaSpy(oauthClients.removeOAuthClient, () => mcpActions.removeOAuthClientAction(BIZ, "oa_1")),
   "payment.paymentsOnboardingSecret": viaTenant(() => payment.paymentsOnboardingSecret(BIZ)),
@@ -196,7 +220,11 @@ const USER_CLIENT_ONLY = new Set([
   "mcp.resolveApproval",
   "payment.saveDepositRule",
   "settings.saveBusiness",
+  "settings.saveBookingLinks",
   "settings.saveAiModel",
+  // Memberships: the owner's own client (RLS "owners manage memberships") after the owner check.
+  "team.changeRoleAction",
+  "team.removeMemberAction",
   "whatsapp.setConversationMode",
   "whatsapp.markConversationRead",
   "whatsapp.conversationMessages",
@@ -207,13 +235,27 @@ const USER_CLIENT_ONLY = new Set([
   ...Object.keys(sandbox).filter((k) => k !== "sandboxDocumentLink").map((k) => `sandbox.${k}`),
 ]);
 
-const MODULES = { billing, code, email: emailActions, marketing, mcp: mcpActions, payment, settings, whatsapp: wa, chat, sandbox, appearance, documents: documentActions, import: importActions, notification };
+const MODULES = { team: teamActions, billing, code, email: emailActions, marketing, mcp: mcpActions, payment, settings, whatsapp: wa, chat, sandbox, appearance, documents: documentActions, import: importActions, notification };
 
 describe("owner server actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     S.tenantDb = [];
     S.role = null;
+    S.superAdmin = false;
+  });
+
+  it("API keys stop a shop owner who isn't a super admin", async () => {
+    S.role = "owner";
+    await code.saveApiKey(BIZ, {}, form({ name: "SHIPPO", host: "api.goshippo.com", value: "k" }));
+    await code.removeApiKey(BIZ, "SHIPPO").catch(() => undefined);
+    expect(S.tenantDb).toEqual([]);
+  });
+
+  it("the assistant's model can't be changed by a shop owner who isn't a super admin", async () => {
+    S.role = "owner";
+    const r = await settings.saveAiModel(BIZ, {} as never, form({ model: "claude-sonnet-5-5" }));
+    expect(r).toMatchObject({ ok: false, message: expect.stringContaining("super admins") });
   });
 
   it("are all classified (a new action must say how it is guarded)", () => {

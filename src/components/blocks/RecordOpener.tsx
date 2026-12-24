@@ -7,10 +7,14 @@ import { Needle } from "@/components/brand/SewingIcons";
 import { useEdit } from "@/components/edit/EditProvider";
 import { useSandbox } from "@/components/sandbox/SandboxProvider";
 import { RecordDialog, type RecordFormRequest } from "@/components/sandbox/RecordDialog";
+import type { SandboxRecord } from "@/sandbox/protocol";
 import { sandboxSchema } from "@/sandbox/schema";
 import { opensAsPage, recordPath } from "@/engine/recordPage";
+import { staffBookingStatus } from "@/engine/bookingFill";
 import { asFiles, filesSupported } from "@/components/sandbox/files";
 import { MediaGallery, MediaUploader } from "@/components/media/Media";
+import { DocumentEditor, type DocumentEditorRequest } from "@/components/documents/DocumentEditor";
+import { editableDocument } from "@/engine/documentDraft";
 
 /**
  * The record pop-up for standard blocks: click a row to edit or delete it, "Add" to create one.
@@ -19,11 +23,16 @@ import { MediaGallery, MediaUploader } from "@/components/media/Media";
 type Opener = { go: (table: string, recordId: string) => void; form: (r: RecordFormRequest) => void };
 const Ctx = createContext<Opener | null>(null);
 
+/** Open a record, or the add/edit form (its `after` runs once a record was saved). Null outside the app. */
+export const useRecordOpener = () => useContext(Ctx);
+
 export function RecordOpenerProvider({ children }: { children: React.ReactNode }) {
   const sandbox = useSandbox();
   const { blueprint } = useEdit();
   const router = useRouter();
   const [request, setRequest] = useState<RecordFormRequest | null>(null);
+  // New quotes and invoices (and "Edit quote") open the editor with lines and totals.
+  const [docRequest, setDocRequest] = useState<(DocumentEditorRequest & { after?: (saved: SandboxRecord) => void }) | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   // The page reloads its lists after a save; until the new row is on screen the toast says so.
   const [refreshing, startRefresh] = useTransition();
@@ -31,7 +40,17 @@ export function RecordOpenerProvider({ children }: { children: React.ReactNode }
   // A record opens its own page (everything about it in one place); small things open a pop-up.
   const opener: Opener = {
     go: (table, recordId) => (opensAsPage(blueprint, table) ? router.push(recordPath(sandbox.basePath, table, recordId)) : setRequest({ table, recordId })),
-    form: setRequest,
+    form: (r) => {
+      const def = !r.fields ? editableDocument(blueprint, r.table) : undefined;
+      if (def && (!r.recordId || r.document)) return setDocRequest({ def, recordId: r.recordId, defaults: r.defaults, after: r.after });
+      // A booking staff add is booked, not a request waiting for approval.
+      const booked = !r.recordId ? staffBookingStatus(blueprint, r.table) : undefined;
+      setRequest(booked ? { ...r, defaults: { ...booked, ...r.defaults } } : r);
+    },
+  };
+  const toastFor = (text: string) => {
+    setToast(text);
+    setTimeout(() => setToast(null), 3000);
   };
   return (
     <Ctx.Provider value={opener}>
@@ -42,6 +61,7 @@ export function RecordOpenerProvider({ children }: { children: React.ReactNode }
         bridge={sandbox.bridge}
         onDone={(saved, deleted) => {
           const editing = !!request?.recordId;
+          if (saved) request?.after?.(saved);
           const onItsPage = deleted && request?.recordId && typeof window !== "undefined" && window.location.pathname.endsWith(`/r/${request.table}/${request.recordId}`);
           setRequest(null);
           if (saved || deleted) {
@@ -50,6 +70,22 @@ export function RecordOpenerProvider({ children }: { children: React.ReactNode }
             if (onItsPage) router.back();
             else startRefresh(() => router.refresh());
           }
+        }}
+      />
+      <DocumentEditor
+        request={docRequest}
+        blueprint={blueprint}
+        schema={sandboxSchema(blueprint)}
+        bridge={sandbox.bridge}
+        onDone={(saved, created) => {
+          const def = docRequest?.def;
+          if (saved) docRequest?.after?.(saved);
+          setDocRequest(null);
+          if (!saved || !def) return;
+          toastFor(created ? `${def.label} saved as a draft` : "Saved");
+          // A new one opens its page, where it's sent from.
+          if (created) router.push(recordPath(sandbox.basePath, def.table, saved.id));
+          else startRefresh(() => router.refresh());
         }}
       />
       {toast && <p role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-md bg-ink px-4 py-2 text-sm text-ground shadow-pop">{toast}{refreshing && <span className="opacity-70"> · updating…</span>}</p>}
@@ -131,11 +167,11 @@ export function OpenRecord({
 }
 
 /** Edit (and delete) the record a record page is about. */
-export function EditRecordButton({ table, recordId, label = "Edit" }: { table: string; recordId: string; label?: string }) {
+export function EditRecordButton({ table, recordId, label = "Edit", document }: { table: string; recordId: string; label?: string; document?: boolean }) {
   const open = useContext(Ctx);
   if (!open) return null;
   return (
-    <button type="button" className="btn-ghost shrink-0 px-3 py-1.5 text-sm" onClick={() => open.form({ table, recordId })}>
+    <button type="button" className="btn-ghost shrink-0 px-3 py-1.5 text-sm" onClick={() => open.form({ table, recordId, ...(document ? { document: true } : {}) })}>
       <Needle className="h-3.5 w-3.5" /> {label}
     </button>
   );

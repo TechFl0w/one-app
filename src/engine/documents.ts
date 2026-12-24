@@ -2,7 +2,7 @@ import type { Blueprint, DocumentDef, DocumentStyle, Field, Table } from "@/sche
 import type { RecordRow } from "@/schema/records";
 import { recordLabel } from "./blockData";
 import { readable } from "@/automations/check";
-import { buildRecordQuery } from "./records";
+import { buildRecordQuery, RecordError } from "./records";
 import type { RecordStore } from "./store";
 import { addDays, isoDate, localToday } from "./dates";
 import { valueMatches } from "./computed";
@@ -100,9 +100,17 @@ export const formatNumber = (prefix: string | undefined, n: number) => `${prefix
 
 /**
  * Gives a new document its number when it has none. `next` returns the next counter value for
- * the document (a database sequence, or a count in memory).
+ * the document (a database sequence, or a count in memory). `taken` says whether another record
+ * already has a number (sample quotes, imports, one typed by hand): the counter skips past those.
  */
-export async function assignNumber(bp: Blueprint, tableId: string, data: Record<string, unknown>, next: (docId: string) => Promise<number>, now = new Date()): Promise<Record<string, unknown>> {
+export async function assignNumber(
+  bp: Blueprint,
+  tableId: string,
+  data: Record<string, unknown>,
+  next: (docId: string) => Promise<number>,
+  now = new Date(),
+  taken?: (field: string, value: string) => Promise<boolean>,
+): Promise<Record<string, unknown>> {
   const def = documentFor(bp, tableId);
   if (!def) return data;
   let out = data;
@@ -119,7 +127,16 @@ export async function assignNumber(bp: Blueprint, tableId: string, data: Record<
   }
   // New quotes and invoices charge the business's sales tax unless a rate was given.
   if (def.taxRate && (out[def.taxRate] === undefined || out[def.taxRate] === null) && bp.business.taxRate) out = { ...out, [def.taxRate]: bp.business.taxRate };
-  if (def.number && !str(out[def.number])) out = { ...out, [def.number]: formatNumber(def.prefix, await next(def.id)) };
+  // A number typed by hand (or by the assistant) can't be one another quote already has.
+  if (def.number && str(out[def.number]) && taken && (await taken(def.number, String(out[def.number]).trim()))) {
+    const value = String(out[def.number]).trim();
+    throw new RecordError("invalid", `${value} is already used by another ${def.label.toLowerCase()}. Leave the number empty and it gets the next free one.`, [{ field: def.number, message: `${value} is already used` }]);
+  }
+  if (def.number && !str(out[def.number])) {
+    let value = formatNumber(def.prefix, await next(def.id));
+    for (let i = 0; taken && i < 200 && (await taken(def.number, value)); i++) value = formatNumber(def.prefix, await next(def.id));
+    out = { ...out, [def.number]: value };
+  }
   return out;
 }
 

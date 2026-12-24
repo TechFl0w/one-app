@@ -1,3 +1,4 @@
+import { isSuperAdmin } from "@/server/superAdmin";
 import { headers } from "next/headers";
 import { getBusinessContext } from "@/server/context";
 import { clerkFrontendApi, mcpBusinessUrl } from "@/mcp/urls";
@@ -7,15 +8,17 @@ import { ConnectionCheck, type CheckResult } from "@/components/mcp/ConnectionCh
 import { listOAuthClients } from "@/server/oauthClients";
 import { CHECK_LABEL } from "@/server/mcpCheck";
 import { createOAuthClientAction, createTokenAction, removeOAuthClientAction, revokeTokenAction } from "../../mcp-actions";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 export default async function ConnectionsPage({ params, searchParams }: PageProps<"/b/[businessId]/settings/connections">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const sp = await searchParams;
   // After a check with sign-in details, open the Muse tab again (its details list shows the check cleaned up).
   const app = sp.app ?? (sp.mode === "details" ? "muse" : undefined);
   const one = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined);
   const result: CheckResult = { check: one("check"), mode: one("mode"), signin: one("signin"), tools: one("tools"), same: one("same"), step: one("step"), why: one("why") };
-  const { supabase } = await getBusinessContext(businessId);
+  const [{ supabase }, admin] = await Promise.all([getBusinessContext(businessId), isSuperAdmin()]);
   const { data } = await supabase
     .from("api_tokens")
     .select("id, name, hint, created_at, last_used_at")
@@ -43,9 +46,12 @@ export default async function ConnectionsPage({ params, searchParams }: PageProp
       )}
       <Connections url={url} tokens={(data ?? []) as TokenRow[]} create={createTokenAction.bind(null, businessId)} revoke={revokeTokenAction.bind(null, businessId)} initialApp={typeof app === "string" ? app : undefined}
         clients={clients} createClient={createOAuthClientAction.bind(null, businessId)} removeClient={removeOAuthClientAction.bind(null, businessId)} />
-      <div className="mt-5">
-        <ConnectionCheck businessId={businessId} signinHost={signin ? new URL(signin).host : null} result={result} />
-      </div>
+      {/* Testing the sign-in end to end is a platform tool: super admins only. */}
+      {admin && (
+        <div className="mt-5">
+          <ConnectionCheck businessId={businessId} signinHost={signin ? new URL(signin).host : null} result={result} superAdmin />
+        </div>
+      )}
     </div>
   );
 }

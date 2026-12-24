@@ -18,7 +18,9 @@ const usd = (name: string, fallback: number) => {
   return process.env[name]?.trim() && Number.isFinite(v) && v >= 0 ? v : fallback;
 };
 /** Per visitor per day, by use. */
-export const visitorLimit = (kind: PublicAiKind) => (kind === "demo" ? usd("ONE_DEMO_AI_USD_PER_VISITOR", 0.5) : usd("ONE_PICK_AI_USD_PER_VISITOR", 0.05));
+export const visitorLimit = (kind: PublicAiKind) => (kind === "demo" ? usd("ONE_DEMO_AI_USD_PER_VISITOR", 0.5) : usd("ONE_PICK_AI_USD_PER_VISITOR", 0.3));
+/** A signed-in person reading their own website while setting up, per day (they're known, not a passer-by). */
+export const signedInReadLimit = () => usd("ONE_SIGNED_IN_READ_USD_PER_DAY", 1);
 /** Everyone together, per day, all uses. */
 export const dailyLimit = () => usd("ONE_PUBLIC_AI_USD_PER_DAY", 10);
 
@@ -30,6 +32,12 @@ export async function visitorKey(): Promise<string> {
   const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "unknown";
   const salt = process.env.ONE_VISITOR_SALT ?? process.env.SUPABASE_SECRET_KEY ?? "one-app-dev"; // production requires ONE_VISITOR_SALT (src/lib/env.ts)
   return createHash("sha256").update(`${salt}:${ip}`).digest("hex").slice(0, 32);
+}
+
+/** A signed-in person's key: a salted hash of their account id, so their allowance follows them, not their address. */
+export function accountKey(userId: string): string {
+  const salt = process.env.ONE_VISITOR_SALT ?? process.env.SUPABASE_SECRET_KEY ?? "one-app-dev";
+  return `u_${createHash("sha256").update(`${salt}:user:${userId}`).digest("hex").slice(0, 30)}`;
 }
 
 type Row = { visitor: string; kind: string; cost_usd: number | string };
@@ -64,8 +72,8 @@ function dbStore(): UsageStore {
 }
 const store = (): UsageStore => (isSupabaseConfigured() && process.env.SUPABASE_SECRET_KEY ? dbStore() : memoryStore);
 
-/** What this visitor may still spend today on this use (USD), within everyone's daily budget. */
-export async function publicAiLeft(kind: PublicAiKind, visitor: string, s: UsageStore = store(), now = new Date()): Promise<number> {
+/** What this visitor may still spend today on this use (USD), within everyone's daily budget. `limit`: their own daily limit, when not the usual one. */
+export async function publicAiLeft(kind: PublicAiKind, visitor: string, s: UsageStore = store(), now = new Date(), limit = visitorLimit(kind)): Promise<number> {
   let rows: Row[];
   try {
     rows = await s.rows(today(now));
@@ -76,7 +84,7 @@ export async function publicAiLeft(kind: PublicAiKind, visitor: string, s: Usage
   }
   const all = rows.reduce((a, r) => a + Number(r.cost_usd), 0);
   const mine = rows.filter((r) => r.visitor === visitor && r.kind === kind).reduce((a, r) => a + Number(r.cost_usd), 0);
-  return Math.max(0, Math.min(visitorLimit(kind) - mine, dailyLimit() - all));
+  return Math.max(0, Math.min(limit - mine, dailyLimit() - all));
 }
 
 /** Records what a call cost. Never fails the caller. */

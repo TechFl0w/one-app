@@ -4,10 +4,12 @@ import { DocumentsForm } from "@/components/settings/DocumentsForm";
 import { DEFAULT_DOCUMENT_ACCENT, DEFAULT_DOCUMENT_FONT } from "@/engine/documents";
 import { saveDocumentSettings } from "../../document-actions";
 import { siteImageTarget } from "../../website/actions";
+import { keepStaffOut } from "@/server/settingsAccess";
 
 /** Settings › Documents: how quotes and invoices look, and what's on them. */
 export default async function DocumentsSettingsPage({ params }: PageProps<"/b/[businessId]/settings/documents">) {
   const { businessId } = await params;
+  await keepStaffOut(businessId);
   const { blueprint: bp } = await getBusinessContext(businessId);
   const b = bp.business;
   const logoUrl = b.logo ? (await signPhotos(businessId, [b.logo.path]).catch(() => ({}) as Record<string, string>))[b.logo.path] : undefined;

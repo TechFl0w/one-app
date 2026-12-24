@@ -26,8 +26,8 @@ export async function storePictures(db: SupabaseClient, businessId: string, item
       bytes = d.bytes;
     } else if (p.url) {
       try {
-        const { getPublicBytes } = await import("./seoFetch");
-        const r = await getPublicBytes(p.url, { maxBytes: MAX_PICTURE_BYTES });
+        const { fetchImage } = await import("./siteImport");
+        const r = await fetchImage(p.url, MAX_PICTURE_BYTES);
         if (r.status !== 200) return { error: `The link answered ${r.status}${r.status === 401 || r.status === 403 ? " (it needs a sign-in: use a public link)" : ""}.` };
         if (r.cut) return { error: `The picture is over ${Math.round(MAX_PICTURE_BYTES / 1024 / 1024)} MB.` };
         bytes = new Uint8Array(r.bytes);

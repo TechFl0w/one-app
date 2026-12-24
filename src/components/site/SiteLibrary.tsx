@@ -9,6 +9,7 @@ import { SiteFrame } from "./SiteFrame";
 import { THEME_FONTS, type LibraryPart, type SiteStyle, type Theme } from "@/schema/blueprint";
 import type { SiteData } from "@/sandbox/protocol";
 import type { SiteCode } from "@/engine/site";
+import { luminance, siteThemeVars, styleTextAdjusted } from "@/theme/theme";
 
 export type LibraryPartView = {
   id: string;
@@ -230,6 +231,12 @@ function StyleCard({ style, theme, save }: { style?: SiteStyle; theme?: Theme; s
       setMsg(r.message ? { text: r.message, bad: !r.ok } : null);
     });
   const changed = JSON.stringify(draft) !== JSON.stringify(style ?? {});
+  // A text colour that wouldn't read on the background is shown adjusted on the site; say so.
+  const wantText = draft.colors?.text ?? draft.colors?.dark;
+  const shownText = siteThemeVars(theme, draft)["--ink"];
+  const textNote = wantText && shownText && styleTextAdjusted(theme, draft)
+    ? `Your text colour shows a little ${luminance(shownText) > luminance(wantText) ? "lighter" : "darker"} on the site, so it stays easy to read on the background.`
+    : null;
   return (
     <form
       className="card h-fit"
@@ -259,7 +266,9 @@ function StyleCard({ style, theme, save }: { style?: SiteStyle; theme?: Theme; s
               );
             })}
           </div>
+          {textNote && <p className="mt-2 text-xs text-muted">{textNote}</p>}
         </fieldset>
+        <StylePreview theme={theme} style={draft} />
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label className="label" htmlFor="style-heading">Headings</label>
@@ -308,3 +317,23 @@ export const BUILD_LIBRARY_MESSAGE =
   "Build my website library from the site as it is now. Follow the steps for moving a site to the library: read every page's component, save the shared colours, fonts, corners and button shape as the website style, " +
   "make the header, footer, buttons and repeated sections library parts, then rewrite each page to import them instead of its own copies. Keep every page looking the same: check each page after, and tell me what you changed. " +
   "Nothing should look different to visitors.";
+
+/** How the style looks on the website, as it changes: text on the background, a button and a brand band. */
+function StylePreview({ theme, style }: { theme?: Theme; style: SiteStyle }) {
+  const v = siteThemeVars(theme, style);
+  const ground = v["--ground"] ?? APP_COLORS.ground!;
+  const ink = v["--ink"] ?? APP_COLORS.ink!;
+  const accent = v["--accent"] ?? "#0E4F63";
+  const onAccent = v["--on-accent"] ?? "#FFFFFF";
+  const radius = v["--button-radius"] ?? "6px";
+  return (
+    <div aria-label="Style preview" className="overflow-hidden rounded-md border border-line text-[13px]">
+      <div className="px-3 py-2.5" style={{ background: ground, color: ink, fontFamily: v["--font-body"] }}>
+        <p className="font-semibold" style={{ fontFamily: v["--font-heading"] ?? v["--font-body"] }}>Your heading</p>
+        <p className="mt-0.5" style={{ color: v["--muted"] ?? ink, opacity: v["--muted"] ? 1 : 0.7 }}>Body text on your background.</p>
+        <span className="mt-2 inline-block px-2.5 py-1 font-medium" style={{ background: accent, color: onAccent, borderRadius: radius }}>Get a quote</span>
+      </div>
+      <div className="px-3 py-2 text-center font-medium" style={{ background: accent, color: onAccent }}>A band in your brand colour</div>
+    </div>
+  );
+}

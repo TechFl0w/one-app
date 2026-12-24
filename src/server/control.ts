@@ -1,34 +1,23 @@
 import "server-only";
-import { cache } from "react";
-import { notFound } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Blueprint, type Field } from "@/schema/blueprint";
 import { insightsFrom, learnedAdvice, withLearnedFields, type HistoryEntry, type Insight } from "@/engine/learning";
-import { getClaims, verifiedEmail } from "@/lib/auth";
+import { notFound } from "next/navigation";
+import { requireSuperAdmin } from "./superAdmin";
 import { monthRange, spendByBusiness, spendByModel, type SpendRow } from "@/billing/aiSpend";
 import { creditPrice } from "./aiCredit";
 
 /**
  * The control center: Tailor Waves' own people see every app their users built (setup only — never
  * a business's records), what owners change after setup, and approve what the system learns.
- * Access: signed-in users whose email is in PLATFORM_ADMIN_EMAILS.
+ * Access: super admins (a verified email in PLATFORM_ADMIN_EMAILS, or a row in platform_admins).
  */
 
-export const platformAdmins = () =>
-  (process.env.PLATFORM_ADMIN_EMAILS ?? "")
-    .split(",")
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
+import { platformAdmins } from "./superAdminRule";
+export { platformAdmins };
 
-/** The signed-in platform admin, or a 404 for everyone else (the page doesn't exist for them). */
-export const requirePlatformAdmin = cache(async (): Promise<{ userId: string; email: string }> => {
-  // Only a *verified* email counts: anyone can add an unverified address to their account.
-  const [{ data }, verified] = await Promise.all([getClaims(), verifiedEmail()]);
-  const email = String(verified ?? "").toLowerCase();
-  const userId = data?.claims.sub as string | undefined;
-  if (!userId || !email || !platformAdmins().includes(email)) notFound();
-  return { userId, email };
-});
+/** The signed-in super admin (see ./superAdmin), or a 404 for everyone else (the page doesn't exist for them). */
+export const requirePlatformAdmin = requireSuperAdmin;
 
 export interface AppSummary {
   id: string;
@@ -278,4 +267,72 @@ export async function loadPlatformAiSpend(month?: unknown) {
       creditGranted: [...granted.values()].reduce((a, v) => a + v, 0),
     },
   };
+}
+
+// ---------- super admins (Control center › Super admins) ----------
+
+export interface SuperAdminRow {
+  userId: string | null;
+  email: string | null;
+  name: string | null;
+  /** "list": in platform_admins, removable here; "server": in PLATFORM_ADMIN_EMAILS (Vercel). */
+  source: "list" | "server";
+  addedAt: string | null;
+  you: boolean;
+}
+
+/** Everyone who is a super admin: the list kept here, and the emails set on the server. */
+export async function listSuperAdmins(): Promise<SuperAdminRow[]> {
+  const me = await requirePlatformAdmin();
+  const { data, error } = await createAdminClient().from("platform_admins").select("user_id, email, added_at").order("added_at", { ascending: true });
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as { user_id: string; email: string | null; added_at: string }[];
+  const { clerkClient } = await import("@clerk/nextjs/server");
+  const clerk = await clerkClient();
+  const users = rows.length ? (await clerk.users.getUserList({ userId: rows.map((r) => r.user_id), limit: 100 }).catch(() => ({ data: [] }))).data : [];
+  const byId = new Map(users.map((u) => [u.id, u]));
+  const listed: SuperAdminRow[] = rows.map((r) => {
+    const u = byId.get(r.user_id);
+    return {
+      userId: r.user_id,
+      email: u?.primaryEmailAddress?.emailAddress ?? r.email,
+      name: u ? [u.firstName, u.lastName].filter(Boolean).join(" ") || null : null,
+      source: "list",
+      addedAt: r.added_at,
+      you: r.user_id === me.userId,
+    };
+  });
+  const seen = new Set(listed.map((r) => (r.email ?? "").toLowerCase()));
+  const server: SuperAdminRow[] = platformAdmins()
+    .filter((e) => !seen.has(e))
+    .map((e) => ({ userId: null, email: e, name: null, source: "server", addedAt: null, you: e === me.email }));
+  return [...listed, ...server];
+}
+
+/** Makes someone a super admin by email. They need a Tailor Waves account on this server first. */
+export async function addSuperAdmin(rawEmail: string): Promise<{ ok: true; email: string } | { ok: false; error: string }> {
+  const me = await requirePlatformAdmin();
+  const email = rawEmail.trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) return { ok: false, error: "Enter their email address." };
+  const { clerkClient } = await import("@clerk/nextjs/server");
+  const clerk = await clerkClient();
+  // emailAddress matches loosely, so keep exact, verified matches only.
+  const found = (await clerk.users.getUserList({ emailAddress: [email], limit: 10 })).data.filter((u) =>
+    u.emailAddresses.some((e) => e.emailAddress.toLowerCase() === email && e.verification?.status === "verified"),
+  );
+  if (!found.length) return { ok: false, error: "No Tailor Waves account uses that email yet. Ask them to sign up once, then add them here." };
+  if (found.length > 1) return { ok: false, error: "More than one account uses that email. Ask them which one they sign in with." };
+  const { error } = await createAdminClient()
+    .from("platform_admins")
+    .upsert({ user_id: found[0].id, email, note: `Added by ${me.email || me.userId}`.slice(0, 200) }, { onConflict: "user_id" });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, email };
+}
+
+/** Takes someone off the list. Not yourself (so the last super admin can't lock everyone out). */
+export async function removeSuperAdmin(userId: string): Promise<{ ok: boolean; error?: string }> {
+  const me = await requirePlatformAdmin();
+  if (userId === me.userId) return { ok: false, error: "You can’t remove yourself. Ask another super admin." };
+  const { error } = await createAdminClient().from("platform_admins").delete().eq("user_id", userId);
+  return error ? { ok: false, error: error.message } : { ok: true };
 }

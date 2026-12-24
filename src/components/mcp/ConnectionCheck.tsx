@@ -1,4 +1,5 @@
 import { CheckCircle2, AlertTriangle } from "lucide-react";
+import { SuperAdminMark } from "@/components/settings/SuperAdminMark";
 
 export interface CheckResult {
   check?: string;
@@ -23,11 +24,11 @@ const STEP: Record<string, string> = {
  * "Test connection": runs the whole sign-in an AI app does, against this business, and says what
  * happened (src/server/mcpCheck.ts). A plain link, so it works without the page's scripts.
  */
-export function ConnectionCheck({ businessId, signinHost, result }: { businessId: string; signinHost: string | null; result: CheckResult }) {
+export function ConnectionCheck({ businessId, signinHost, result, superAdmin = false }: { businessId: string; signinHost: string | null; result: CheckResult; superAdmin?: boolean }) {
   const how = result.mode === "details" ? "with sign-in details (like Muse)" : "like ChatGPT and Claude";
   return (
     <section className="card" id="check">
-      <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Test the connection</h2>
+      <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Test the connection{superAdmin && <SuperAdminMark />}</h2>
       <div className="space-y-4 p-5">
         <p className="text-sm text-muted">
           Runs the same sign-in an AI app does, uses your business once, then throws the access away. You’ll sign in{signinHost ? <> at <span className="num">{signinHost}</span></> : null} and allow it.
