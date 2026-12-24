@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bot, CalendarDays, ChevronRight, CreditCard, FileSpreadsheet, Globe, Mail, Megaphone, MessageCircle, Video, Zap, type Plug } from "lucide-react";
+import { Bot, CalendarDays, ChevronRight, CreditCard, FileSpreadsheet, Globe, Mail, Megaphone, MessageCircle, Tractor, Video, Zap, type Plug } from "lucide-react";
 import { ZAPIER_KEY_NAME } from "@/integrations/zapier";
 import { getBusinessContext } from "@/server/context";
 import { tenantDb } from "@/lib/supabase/tenant";
@@ -15,6 +15,8 @@ import { listOAuthClients } from "@/server/oauthClients";
 import { youtubeConfigured } from "@/integrations/youtube";
 import { youtubeStatus } from "@/server/youtube";
 import { keepStaffOut } from "@/server/settingsAccess";
+import { cnhConfigured, farmTables } from "@/integrations/cnhFieldOps";
+import { cnhStatus } from "@/server/cnhFieldOps";
 
 type Health = "on" | "off" | "attention" | "soon";
 const PILL: Record<Health, [string, string]> = {
@@ -42,7 +44,9 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
   const admin = tenantDb(businessId);
   const sc = bp.scheduling;
   const youtube = youtubeConfigured();
-  const [account, line, tokens, clients, googleConns, mcStatus, ytStatus, zapier] = await Promise.all([
+  // CNH FieldOps only shows on farms (the Farm Hub equipment and hours tables).
+  const farm = !!farmTables(bp);
+  const [account, line, tokens, clients, googleConns, mcStatus, ytStatus, zapier, cnh] = await Promise.all([
     getAccount(supabase, businessId).catch(() => null),
     getLine(supabase, businessId).catch(() => null),
     supabase.from("api_tokens").select("id", { count: "exact", head: true }).eq("business_id", businessId).is("revoked_at", null),
@@ -51,6 +55,7 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
     mailchimpConfigured() ? mailchimpStatus(admin, businessId).catch(() => null) : Promise.resolve(null),
     youtube ? youtubeStatus(admin, businessId).catch(() => null) : Promise.resolve(null),
     supabase.from("api_tokens").select("last_used_at").eq("business_id", businessId).is("revoked_at", null).like("name", `${ZAPIER_KEY_NAME}%`),
+    farm && cnhConfigured() ? cnhStatus(admin, businessId).catch(() => null) : Promise.resolve(null),
   ]);
   const invoices = bp.documents?.some((d) => d.kind === "invoice");
   const listings = listingProgress(bp);
@@ -118,6 +123,15 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
           health: (ytStatus && (!ytStatus.ok || ytStatus.syncError) ? "attention" : ytStatus ? "on" : "off") as Health,
           text: ytStatus && !ytStatus.ok ? "Your channel needs connecting again." : ytStatus ? `${ytStatus.channel ?? "Your channel"}${ytStatus.newComments ? ` · ${ytStatus.newComments} new ${ytStatus.newComments === 1 ? "comment" : "comments"}` : ""}` : "Post videos, answer comments and see your stats.",
           href: `${s}/youtube`,
+        }]
+      : []),
+    ...(farm
+      ? [{
+          icon: Tractor,
+          title: "CNH FieldOps",
+          health: (!cnhConfigured() ? "soon" : cnh && (!cnh.ok || cnh.syncError) ? "attention" : cnh ? "on" : "off") as Health,
+          text: cnh && !cnh.ok ? "FieldOps needs connecting again." : cnh ? `Case IH and New Holland machines${cnh.account ? ` from ${cnh.account}` : ""}.` : "Bring your Case IH and New Holland machines and hours in.",
+          href: `${s}/cnh`,
         }]
       : []),
     {

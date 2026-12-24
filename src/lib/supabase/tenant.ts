@@ -50,6 +50,7 @@ const TENANT_TABLES: Record<string, string> = {
   inbox_messages: "business_id",
   integration_requests: "business_id",
   mailchimp_connections: "business_id",
+  cnh_connections: "business_id",
   memberships: "business_id",
   notifications: "business_id",
   outbound_messages: "business_id",

@@ -75,6 +75,26 @@ Owners then connect in Settings › Integrations › YouTube and work in `/b/<id
 - The assistant has `youtube_overview`, `youtube_comments`, `youtube_comment_action`, `youtube_post_video`
   and `youtube_cancel_upload`; replies, hiding and posting wait for the owner's confirmation.
 
+## Turning CNH FieldOps on (once, for the platform)
+For farms on the Farm Hub module (tables `tbl_equipment` with `fld_eq_serial`, and `tbl_hours`): Case IH, New Holland
+and Steyr machines and their hours come in from CNH FieldOps. The Integrations row only shows on such businesses.
+1. CNH Developer Portal (develop.cnh.com, company email): register the app in **Staging**, callback
+   `https://<staging app>/api/integrations/cnh/callback`. Production is a separate app, promoted on request, with its own keys.
+2. Vercel env for that environment: `CNH_CLIENT_ID`, `CNH_CLIENT_SECRET`, `CNH_SUBSCRIPTION_KEY`, and `CNH_ENV=production`
+   for the live app only. Without the keys the card says "Coming soon".
+3. Optional: webhook subscriptions in the portal (Webhooks → Add New Subscription) to `https://<app>/api/webhooks/cnh`
+   with `CNH_WEBHOOK_TOKEN` as the token. The route answers CNH's validation check; reading the notices comes later.
+Owners then connect in Settings › Integrations › CNH FieldOps: they sign in with their FieldOps account (it needs the
+Farm Manager title and one earlier sign-in to FieldOps) and allow Tailor Waves.
+- Sign-in is OAuth 2.0 with `offline_access` at CNH's identity server (`stg.identity.cnhind.com` / `identity.cnhind.com`);
+  the refresh token is in Vault (`cnh_connections`, service role only). Data calls go to `stg.api-data.cnh.com/v1` /
+  `api-data.cnh.com/v1` with the bearer token and the `Ocp-Apim-Subscription-Key` header.
+- **Bring in machines** reads the fleet snapshot (ISO 15143-3), adds machines Equipment doesn't have (matched by serial
+  or VIN, never overwritten) and adds an Hours reading where the meter went up. Telemetry needs the machine's data
+  licence (EULA) accepted in FieldOps.
+- Disconnect revokes the refresh token at CNH; machines and hours already brought in stay.
+- Next: fields and boundaries, operations as draft farm jobs, webhooks driving the sync.
+
 ## Guided (no API)
 - **Google Business Profile:** copy the booking link → business.google.com → Edit profile → Booking
   (or Contact › Appointment links); the review link (Ask for reviews) is `business.reviewUrl`, used by
