@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { requireSuperAdmin } from "./superAdmin";
 import { monthRange, spendByBusiness, spendByModel, type SpendRow } from "@/billing/aiSpend";
 import { creditPrice } from "./aiCredit";
+import { groupAppEmails, type AccountRow, type AppEmail, type InviteRow as EmailInviteRow, type MemberRow, type Person } from "@/engine/appEmails";
 
 /**
  * The control center: Tailor Waves' own people see every app their users built (setup only — never
@@ -33,6 +34,8 @@ export interface AppSummary {
   ownerChanges: number;
   aiChanges: number;
   lastChangeAt?: string;
+  /** Who signs in, who's invited, and the outside accounts the shop connected (see appEmails). */
+  emails: AppEmail[];
 }
 
 const parseBp = (json: unknown): Blueprint | null => {
@@ -64,10 +67,11 @@ export async function listApps(): Promise<AppSummary[]> {
   const admin = createAdminClient();
   const { data: businesses, error } = await admin.from("businesses").select("id, name, type, created_at").order("created_at", { ascending: false }).limit(2000);
   if (error) throw new Error(error.message);
-  const [bps, history, counts] = await Promise.all([
+  const [bps, history, counts, emails] = await Promise.all([
     latestBlueprints(admin),
     historyFor(admin),
     admin.rpc("platform_record_counts").then((r) => (r.error ? [] : ((r.data ?? []) as { business_id: string; n: number }[]))),
+    appEmails(admin),
   ]);
   const recordCount = new Map(counts.map((c) => [c.business_id, Number(c.n)]));
   return (businesses ?? []).map((b) => {
@@ -87,8 +91,69 @@ export async function listApps(): Promise<AppSummary[]> {
       ownerChanges: mine.filter((h) => h.source === "ui").length,
       aiChanges: mine.filter((h) => h.source === "ai").length,
       lastChangeAt: mine.at(-1)?.createdAt,
+      emails: emails.get(b.id) ?? [],
     };
   });
+}
+
+/** Names and emails from the sign-in service, 100 ids per call (ids are all the database keeps). */
+async function signInPeople(ids: string[]): Promise<Map<string, Person>> {
+  const out = new Map<string, Person>();
+  const unique = [...new Set(ids)];
+  if (!unique.length) return out;
+  const { clerkClient } = await import("@clerk/nextjs/server");
+  const clerk = await clerkClient();
+  for (let i = 0; i < unique.length; i += 100) {
+    const batch = unique.slice(i, i + 100);
+    const { data } = await clerk.users.getUserList({ userId: batch, limit: 100 }).catch((e) => {
+      console.error("control.people_lookup_failed", e);
+      return { data: [] };
+    });
+    for (const u of data) {
+      out.set(u.id, { email: u.primaryEmailAddress?.emailAddress ?? u.emailAddresses[0]?.emailAddress ?? null, name: [u.firstName, u.lastName].filter(Boolean).join(" ") || null });
+    }
+  }
+  return out;
+}
+
+/**
+ * Every email connected to each app: people who sign in (memberships), open invites, and the
+ * outside accounts the shop linked (Google Calendar, YouTube, Mailchimp, CNH, its email settings).
+ * One query per table for all apps (or just `ids`); a table that fails to load is left out, not fatal.
+ */
+async function appEmails(admin: ReturnType<typeof createAdminClient>, ids?: string[]): Promise<Map<string, AppEmail[]>> {
+  const rows = async <T,>(table: string, columns: string): Promise<T[]> => {
+    let q = admin.from(table).select(columns);
+    if (ids) q = q.in("business_id", ids);
+    if (table === "owner_invites") q = q.is("accepted_at", null).is("revoked_at", null);
+    const { data, error } = await q.limit(10000);
+    if (error) {
+      console.error("control.app_emails_failed", table, error.message);
+      return [];
+    }
+    return (data ?? []) as T[];
+  };
+  const [members, invites, calendars, socials, mailchimp, cnh, email] = await Promise.all([
+    rows<MemberRow>("memberships", "business_id, user_id, role"),
+    rows<EmailInviteRow>("owner_invites", "business_id, email, owner_name, role, expires_at"),
+    rows<{ business_id: string; account_email: string | null; status: string }>("calendar_connections", "business_id, account_email, status"),
+    rows<{ business_id: string; platform: string; account_email: string | null; status: string }>("social_connections", "business_id, platform, account_email, status"),
+    rows<{ business_id: string; account_email: string | null; status: string }>("mailchimp_connections", "business_id, account_email, status"),
+    rows<{ business_id: string; account_email: string | null; status: string }>("cnh_connections", "business_id, account_email, status"),
+    rows<{ business_id: string; owner_email: string | null; custom_domain: string | null; from_local: string | null; domain_status: string | null }>("business_email", "business_id, owner_email, custom_domain, from_local, domain_status"),
+  ]);
+  const PLATFORM: Record<string, string> = { youtube: "YouTube" };
+  const accounts: AccountRow[] = [
+    ...calendars.map((c) => ({ business_id: c.business_id, service: "Google Calendar", email: c.account_email, status: c.status })),
+    ...socials.map((c) => ({ business_id: c.business_id, service: PLATFORM[c.platform] ?? c.platform, email: c.account_email, status: c.status })),
+    ...mailchimp.map((c) => ({ business_id: c.business_id, service: "Mailchimp", email: c.account_email, status: c.status })),
+    ...cnh.map((c) => ({ business_id: c.business_id, service: "CNH FieldOps", email: c.account_email, status: c.status })),
+    ...email.map((e) => ({ business_id: e.business_id, service: "Email settings", email: e.owner_email })),
+    ...email
+      .filter((e) => e.custom_domain)
+      .map((e) => ({ business_id: e.business_id, service: "Sends email from", email: `${e.from_local ?? "bookings"}@${e.custom_domain}`, status: e.domain_status === "verified" ? "ok" : "error" })),
+  ];
+  return groupAppEmails({ members, invites, accounts, people: await signInPeople(members.map((m) => m.user_id)) });
 }
 
 /** One business's app: its current setup and the story of how it changed. */
@@ -100,8 +165,11 @@ export async function loadApp(id: string) {
   const bps = await latestBlueprints(admin, [id]);
   const bp = bps.get(id)?.bp;
   if (!bp) notFound();
-  const { data: history } = await admin.from("blueprint_history").select("id, source, summary, created_at, from_version, to_version, undoes").eq("business_id", id).order("created_at", { ascending: false }).limit(200);
-  return { business: b, blueprint: bp, history: history ?? [] };
+  const [{ data: history }, emails] = await Promise.all([
+    admin.from("blueprint_history").select("id, source, summary, created_at, from_version, to_version, undoes").eq("business_id", id).order("created_at", { ascending: false }).limit(200),
+    appEmails(admin, [id]),
+  ]);
+  return { business: b, blueprint: bp, history: history ?? [], emails: emails.get(id) ?? [] };
 }
 
 export interface LearningRow {
