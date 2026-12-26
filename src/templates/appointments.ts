@@ -10,7 +10,7 @@ const KINDS: Record<string, { label: string; who: string; services: string[] }> 
   nails: { label: "Nails", who: "Who does the nails?", services: ["Gel manicure", "Classic pedicure", "Nail art"] },
   beauty: { label: "Beauty & skin", who: "Who does the treatments?", services: ["Facial", "Lash lift", "Waxing"] },
   wellness: { label: "Massage & wellness", who: "Who does the treatments?", services: ["60-min massage", "90-min massage"] },
-  health: { label: "Health & therapy", who: "Who sees clients?", services: ["First consultation", "Follow-up session"] },
+  health: { label: "Health clinic (chiro, physio, RMT…)", who: "Who sees patients?", services: ["Initial assessment", "Follow-up treatment"] },
   coaching: { label: "Coaching & lessons", who: "Who teaches or coaches?", services: ["Private session", "Trial lesson"] },
   other: { label: "Something else", who: "Who takes appointments?", services: ["Appointment"] },
 };

@@ -10,6 +10,8 @@ const RULES: { template: string; when: RegExp; unless?: RegExp; answers?: Answer
   { template: "chair_rental", when: /\b(rent(ing)? (out )?((my|our|\d+|two|three|four|five|six) )?(chairs?|booths?|stations?)|chair rental|booth rent)/i, unless: /\b(bookings?|appointments?|book online|clients book)\b/i },
   { template: "mechanic", when: /\b(mechanic|garage|auto ?(repair|shop)|car repair|repair cars|fix cars|cars|body ?shop|workshop|tyres?|tires?|brakes?|oil change|vehicles?|bikes?|bicycles?|e-?bikes?|scooters?|motorcycles?|repair shop|(drop|drops|dropped) (off|them off))\b/i },
   // Who they are comes before what they send: a chiropractor who also sends quotes books patients.
+  // A health profession names the clinic, even one that also offers massage or skin care.
+  { template: "appointments", when: /\b(physio\w*|chiro\w*|dentist\w*|osteopath\w*|counsell?\w*|acupunct\w*|naturopath\w*|kinesiolog\w*|rmts?|registered massage)\b/i, answers: { kind: "health" } },
   { template: "appointments", when: /\b(hair|barber|stylists?|salon)\b/i, answers: { kind: "hair" } },
   { template: "appointments", when: /\b(nails?|manicure|pedicure)\b/i, answers: { kind: "nails" } },
   { template: "appointments", when: /\b(lash|brow|beauty|facial|skin|wax\w*|spa)\b/i, answers: { kind: "beauty" } },

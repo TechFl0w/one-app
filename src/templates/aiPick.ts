@@ -57,6 +57,7 @@ ${list}
 Rules:
 - Always pick the closest app, even when it isn't a perfect fit: the next step renames its pages and fields to suit their business, and they can change anything after. (Drop-off repairs are like a workshop; cleaning and other on-site services are like a trade; classes, sessions and shoots are booked like appointments.)
 - A practice that sees clients or patients by appointment (chiropractor, physio, massage, dentist, counsellor, clinic, coach) is appointments, even when it also wants a website, quotes, invoices or treatment plans: add extras documents when they mention quotes, invoices, treatment plans or packages. Quote & invoice jobs is for trades that work on a client's site.
+- For appointments, kind health is any health practice or clinic (chiropractic, physio, registered massage therapy, acupuncture, naturopathic, osteopathy, counselling), even one that also offers massage; kind wellness is spa-style massage, yoga and wellness without a health profession.
 - A salon or studio that books its own clients and also rents out chairs or rooms: appointments, with extras chair_rent. Pick chair_rental only when renting out chairs or booths is the whole business.
 - answers: only questions their words clearly answer, with option ids exactly as listed. For lists, use the names they wrote (e.g. their projects, team members, products), without notes in brackets.
 - name: the business's name only if they wrote it.`;
