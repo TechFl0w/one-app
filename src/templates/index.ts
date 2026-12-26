@@ -1,5 +1,6 @@
 import { emptyBlueprint } from "@/schema/blueprint";
 import type { Template } from "./types";
+import { moduleForTemplate } from "@/modules/registry";
 import { appointments } from "./appointments";
 import { chairRental } from "./chairRental";
 import { makerShop } from "./makerShop";
@@ -20,7 +21,17 @@ const blank: Template = {
   build: (business) => ({ blueprint: emptyBlueprint({ ...business, type: "other" }), seed: [] }),
 };
 
-export const TEMPLATES: Template[] = [appointments, mechanic, contractor, chairRental, makerShop, glassesShop, projectsTemplate, blank];
+/** Every app a template builds records its industry module (see src/modules). */
+const withModule = (t: Template): Template => ({
+  ...t,
+  build(business, answers) {
+    const built = t.build(business, answers);
+    const m = moduleForTemplate(t.id, answers);
+    return { ...built, blueprint: { ...built.blueprint, business: { ...built.blueprint.business, module: { id: m.id, version: m.version } } } };
+  },
+});
+
+export const TEMPLATES: Template[] = [appointments, mechanic, contractor, chairRental, makerShop, glassesShop, projectsTemplate, blank].map(withModule);
 export const templateById = (id: string) => TEMPLATES.find((t) => t.id === id);
 
 /**

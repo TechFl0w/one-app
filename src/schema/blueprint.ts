@@ -468,6 +468,11 @@ export const BusinessInfo = z.strictObject({
     .record(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/), BookingUrl)
     .refine((m) => Object.keys(m).length <= 200, "At most 200 booking links")
     .optional(),
+  /**
+   * The industry module this app is for (one per business, see src/modules): its id ("<author>/<name>")
+   * and the version it was built from. Absent on apps made before modules: guessed from the app.
+   */
+  module: z.strictObject({ id: z.string().regex(/^[a-z0-9-]{1,40}\/[a-z0-9_-]{1,40}$/), version: z.int().min(1).max(10_000) }).optional(),
 });
 
 // ---------- scheduling (bookings) ----------

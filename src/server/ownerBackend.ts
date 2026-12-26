@@ -1,4 +1,5 @@
 import { googleBusy } from "./googleCalendar";
+import { toolGroupsFor } from "@/modules/registry";
 import "server-only";
 import { approvedLearnings } from "./control";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -34,6 +35,14 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
   const manager = () => (opts.verifiedManager ? Promise.resolve() : requireManager(supabase, businessId));
   return {
     blueprint: () => getCurrentBlueprint(supabase, businessId),
+    // The module's tool groups, plus YouTube's for any business with a channel connected.
+    toolGroups: async () => {
+      const bp = await getCurrentBlueprint(supabase, businessId);
+      const { count } = youtubeConfigured()
+        ? await tenantDb(businessId).from("social_connections").select("id", { count: "exact", head: true }).eq("business_id", businessId).eq("platform", "youtube")
+        : { count: 0 };
+      return toolGroupsFor(bp, { youtube: (count ?? 0) > 0 });
+    },
     // Calendar connections are server-only data: read with the service role, for this business only.
     externalBusy: (people, from, to) => googleBusy(tenantDb(businessId), businessId)(people, from, to),
     reportProblem: async (problem) => {
