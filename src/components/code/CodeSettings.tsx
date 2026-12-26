@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { keepTyped } from "@/lib/keepTyped";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { Copy, KeyRound, Scissors } from "lucide-react";
 import { Select } from "@/components/ui/Select";
 import type { KeyState } from "@/app/b/[businessId]/code-actions";
@@ -12,6 +13,11 @@ export interface RunRow { id: string; function_id: string; trigger: string; stat
 export function CodeSettings({ available, keys, functions, runs, save, remove }: { available: boolean; keys: KeyRow[]; functions: FnRow[]; runs: RunRow[]; save: (prev: KeyState, form: FormData) => Promise<KeyState>; remove: (name: string) => Promise<void> }) {
   const [state, action, pending] = useActionState(save, {});
   const [prefix, setPrefix] = useState("Bearer ");
+  // A saved key leaves the form empty for the next one; a refused one keeps what was typed.
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (state.ok) formRef.current?.reset();
+  }, [state]);
   const [busy, start] = useTransition();
   const when = (iso: string) => new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
   const fnLabel = (id: string) => functions.find((f) => f.id === id)?.label ?? id;
@@ -37,7 +43,7 @@ export function CodeSettings({ available, keys, functions, runs, save, remove }:
             ))}
           </ul>
         )}
-        <form action={action} className="grid gap-3 sm:grid-cols-2">
+        <form ref={formRef} onSubmit={keepTyped(action)} className="grid gap-3 sm:grid-cols-2">
           <label className="block"><span className="label">Name</span><input name="name" className="input num uppercase" placeholder="SHIPPO" maxLength={40} required /></label>
           <label className="block"><span className="label">API host</span><input name="host" className="input" placeholder="api.goshippo.com" required /></label>
           <label className="block"><span className="label">Header</span><input name="header" className="input" defaultValue="Authorization" /></label>

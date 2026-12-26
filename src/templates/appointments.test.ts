@@ -40,3 +40,35 @@ describe("appointments with quotes and invoices", () => {
     expect(bp.pages.some((p) => p.id === "pg_quotes")).toBe(false);
   });
 });
+
+describe("appointments for a clinic (the Chiro & health clinics module)", () => {
+  const build = (kind: string, extras: string[] = ["reminders", "stations"]) => appointments.build({ name: "Spine Clinic", timezone: "America/Vancouver" }, { kind, extras, team: ["Dr. Lee"] });
+
+  it("speaks of practitioners, patients and appointments, with the clinic's own tables", () => {
+    const { blueprint: bp, seed } = build("health");
+    const label = (id: string) => bp.tables.find((t) => t.id === id)?.label;
+    expect([label("tbl_team"), label("tbl_clients"), label("tbl_bookings"), label("tbl_stations")]).toEqual(["Practitioners", "Patients", "Appointments", "Treatment rooms"]);
+    expect(bp.tables.map((t) => t.id)).toEqual(expect.arrayContaining(["tbl_fees", "tbl_packages", "tbl_time_off"]));
+    const fields = (id: string) => bp.tables.find((t) => t.id === id)!.fields.map((f) => f.id);
+    expect(fields("tbl_team")).toEqual(expect.arrayContaining(["fld_type", "fld_title", "fld_bio", "fld_on_website", "fld_email"]));
+    expect(fields("tbl_clients")).toEqual(expect.arrayContaining(["fld_date_of_birth", "fld_insurance_provider"]));
+    expect(fields("tbl_clients")).not.toContain("fld_vip");
+    expect(fields("tbl_bookings")).toEqual(expect.arrayContaining(["fld_visit_type", "fld_package"]));
+    expect(bp.pages.map((p) => p.label)).toEqual(expect.arrayContaining(["Patients", "Appointments", "Fees", "Packages"]));
+    expect(bp.scheduling?.timeOff).toEqual({ table: "tbl_time_off", who: "fld_off_who", start: "fld_off_start", end: "fld_off_end" });
+    expect(seed.filter((s) => s.table === "tbl_stations").map((s) => s.data.fld_name)).toEqual(["Room 1", "Room 2"]);
+  });
+
+  it("counts a package's visits from its done appointments", () => {
+    const pk = build("health").blueprint.tables.find((t) => t.id === "tbl_packages")!;
+    expect(pk.fields.find((f) => f.id === "fld_pk_used")).toMatchObject({ type: "rollup", from: "tbl_bookings", via: "fld_package", agg: "count" });
+    expect(pk.fields.find((f) => f.id === "fld_pk_left")).toMatchObject({ type: "formula", expression: "fld_pk_visits - fld_pk_used" });
+  });
+
+  it("leaves a salon as it was", () => {
+    const bp = build("hair").blueprint;
+    expect(bp.tables.find((t) => t.id === "tbl_clients")?.label).toBe("Clients");
+    expect(bp.tables.some((t) => t.id === "tbl_fees" || t.id === "tbl_time_off")).toBe(false);
+    expect(bp.scheduling?.timeOff).toBeUndefined();
+  });
+});

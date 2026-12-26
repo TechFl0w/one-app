@@ -1,5 +1,6 @@
 "use client";
 
+import { keepTyped } from "@/lib/keepTyped";
 import { useActionState } from "react";
 import type { Finding, FindingLevel } from "@/engine/seo";
 import type { PageCheck } from "@/app/b/[businessId]/website/search/actions";
@@ -68,7 +69,7 @@ export function SeoPageCheck({ action, defaultUrl }: { action: (prev: PageCheck 
   const [res, run, pending] = useActionState(action, null);
   return (
     <div>
-      <form action={run} className="flex flex-wrap gap-2">
+      <form onSubmit={keepTyped(run)} className="flex flex-wrap gap-2">
         <label className="sr-only" htmlFor="seo-url">Website address</label>
         <input id="seo-url" name="url" type="text" inputMode="url" defaultValue={defaultUrl} placeholder="www.example.com" className="input min-w-0 flex-1" required />
         <button type="submit" className="btn-primary px-3 py-1.5 text-sm" disabled={pending}>{pending ? "Checking…" : "Check this page"}</button>

@@ -1,4 +1,5 @@
 import { readable } from "@/automations/check";
+import type { ToolGroup } from "@/modules/registry";
 import { singular } from "@/lib/words";
 import { localLabel } from "@/engine/dates";
 
@@ -87,6 +88,8 @@ export interface OwnerTool<I = unknown> {
   report?: (result: unknown) => string | null;
   /** Only in the in-app chat (it acts on what the owner has open in the browser), not for AI apps. */
   chatOnly?: boolean;
+  /** Only for businesses whose module brings this group (or that connected its service): see src/modules. */
+  group?: ToolGroup;
 }
 
 /** The live links of landing pages a change made or updated, for the owner (and whether they're live yet). */
@@ -1112,6 +1115,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
 
   tool({
     name: "youtube_overview",
+    group: "youtube",
     description: "The business's YouTube channel: whether it's connected and working, subscribers, total views, daily views / watch time / subscribers gained and lost for the last N days (default 28), the newest videos with their views, likes and comments, new comments waiting, and the upload queue. Use it for any question about the channel or how videos are doing.",
     input: z.strictObject({ days: z.int().min(1).max(90).optional() }),
     risk: "read",
@@ -1123,6 +1127,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
 
   tool({
     name: "youtube_comments",
+    group: "youtube",
     description: "Comments on the channel's videos (copied from YouTube every 15 minutes), newest first. status: new (default: waiting for an answer), answered, hidden, done, or all. Each has an id for youtube_comment_action.",
     input: z.strictObject({ status: z.enum(["new", "answered", "hidden", "done", "all"]).optional(), video_id: z.string().max(40).optional(), limit: z.int().min(1).max(100).optional() }),
     risk: "read",
@@ -1134,6 +1139,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
 
   tool({
     name: "youtube_comment_action",
+    group: "youtube",
     description: "Act on a YouTube comment: reply (posts publicly as the channel, in the owner's voice; needs text), hide (held for review, so viewers no longer see it; the owner can approve it again in YouTube Studio), or mark_done (only marks it handled in the inbox). Reply and hide need the owner's confirmation. Draft replies from the comment's words; never promise things the owner didn't say.",
     input: z.strictObject({ comment_ids: z.array(z.uuid()).min(1).max(20), action: z.enum(["reply", "hide", "mark_done"]), text: z.string().min(1).max(2000).optional() }),
     risk: (i) => (i.action === "mark_done" ? "safe" : "risky"),
@@ -1165,6 +1171,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
 
   tool({
     name: "youtube_post_video",
+    group: "youtube",
     description: "Upload a video to the business's YouTube channel from a record's file field (the video must already be in the app). privacy: public, unlisted or private; publish_at (ISO time with offset) schedules it — YouTube keeps it private and publishes it then. Title up to 100 characters, no < or >. Only set made_for_kids when the owner said whether it's made for kids. It goes up within minutes, a piece at a time. Always needs the owner's confirmation.",
     input: z.strictObject({
       table: TableId,
@@ -1197,6 +1204,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
 
   tool({
     name: "youtube_cancel_upload",
+    group: "youtube",
     description: "Stop a video that's waiting or still uploading to YouTube (from youtube_overview's upload queue). A video already on YouTube is changed in YouTube Studio instead.",
     input: z.strictObject({ upload_id: z.uuid() }),
     risk: "safe",
@@ -1256,8 +1264,13 @@ export const ownerTool = (name: string) => byName.get(name);
 
 /** Tool definitions for the Messages API (JSON Schema generated from the zod schemas). */
 /** The tools as the model sees them. `chat`: the in-app chat, which also gets the tools that act on the open screen. */
-export function ownerToolDefinitions(opts: { chat?: boolean } = {}): Anthropic.Beta.BetaTool[] {
-  return OWNER_TOOLS.filter((t) => opts.chat || !t.chatOnly).map((t) => {
+/**
+ * The tools a business's assistant and AI apps see. `groups`: the module tool groups this business
+ * has (src/modules); tools of other groups are left out, so a clinic never sees YouTube tools.
+ * Without `groups` every tool is listed.
+ */
+export function ownerToolDefinitions(opts: { chat?: boolean; groups?: ReadonlySet<ToolGroup> } = {}): Anthropic.Beta.BetaTool[] {
+  return OWNER_TOOLS.filter((t) => (opts.chat || !t.chatOnly) && (!t.group || !opts.groups || opts.groups.has(t.group))).map((t) => {
     const schema = z.toJSONSchema(t.input, { io: "input", unrepresentable: "any" }) as Record<string, unknown>;
     delete schema.$schema;
     return { name: t.name, description: t.description, input_schema: schema as Anthropic.Beta.BetaTool["input_schema"] };

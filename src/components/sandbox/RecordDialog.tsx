@@ -1,5 +1,6 @@
 "use client";
 
+import { keepTyped } from "@/lib/keepTyped";
 import { useEffect, useState } from "react";
 import { Dialog } from "@/components/edit/Dialog";
 import { Select } from "@/components/ui/Select";
@@ -10,6 +11,7 @@ import { MediaUploader } from "@/components/media/Media";
 import { AddField, ChoiceInput, HoursInput } from "./FormParts";
 import { useEditOptional } from "@/components/edit/editContext";
 import { applyChangeSet } from "@/engine/changeSet";
+import type { Field as BpField } from "@/schema/blueprint";
 import { Check, Scissors } from "lucide-react";
 import { singular } from "@/lib/words";
 import { belongsTo, impliedParent, narrowings, parentFieldOf } from "@/engine/hierarchy";
@@ -33,6 +35,8 @@ export interface RecordFormRequest {
 }
 
 const SKIP = new Set(["rollup", "formula"]);
+/** The "Yes, save" button's name: its press carries the owner's OK for an amount change. */
+const CONFIRM_KEY = "__confirm_amount";
 const pad = (n: number) => String(n).padStart(2, "0");
 function toLocal(iso: string) {
   const d = new Date(iso);
@@ -103,7 +107,7 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
   const [filled, setFilled] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmAmount, setConfirmAmount] = useState<"no" | "asking" | "yes">("no");
+  const [confirmAmount, setConfirmAmount] = useState<"no" | "asking">("no");
   const [deleting, setDeleting] = useState<"no" | "asking" | "busy">("no");
   const remove = async () => {
     setDeleting("busy");
@@ -145,10 +149,37 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
     if (err) return setError(`Couldn’t remove “${f.label}”: ${err}`);
     setGone((g) => [...g, f.id]);
   };
-  const all = t.fields.filter((f) => !SKIP.has(f.type) && !f.computed && !gone.includes(f.id));
+  // "Pick several" / "Only one", switched from the form itself: one fee for three practitioners
+  // instead of three copies of it. Saved as a setup change (records are converted, undo in Activity).
+  const [multi, setMulti] = useState<Record<string, boolean>>({});
+  const [askOne, setAskOne] = useState<string | null>(null);
+  const [multiBusy, setMultiBusy] = useState<string | null>(null);
+  const withMulti = (f: Field): Field => (f.id in multi ? { ...f, multiple: multi[f.id] } : f);
+  const bpFieldOf = (id: string) => edit?.blueprint.tables.find((x) => x.id === t.id)?.fields.find((x) => x.id === id);
+  const canSwitch = (f: Field) => {
+    const bp = bpFieldOf(f.id);
+    return !!bp && f.id !== t.primaryField && (bp.type === "link" || (bp.type === "choice" && !("derive" in bp && bp.derive)));
+  };
+  const setSeveral = async (f: Field, on: boolean) => {
+    const bp = bpFieldOf(f.id);
+    if (!edit || !bp) return;
+    setMultiBusy(f.id);
+    setError(null);
+    const err = await edit.applyNow([{ op: "updateField", tableId: t.id, field: { ...bp, multiple: on } as BpField }], on ? `Let “${f.label}” hold several` : `Let “${f.label}” hold one`, { confirmed: true });
+    setMultiBusy(null);
+    setAskOne(null);
+    if (err) return setError(`Couldn’t change “${f.label}”: ${err}`);
+    setMulti((m) => ({ ...m, [f.id]: on }));
+    setLinkVals((v) => {
+      if (!(f.id in v)) return v;
+      const cur = v[f.id];
+      return { ...v, [f.id]: on ? (Array.isArray(cur) ? cur : cur ? [cur] : []) : Array.isArray(cur) ? (cur[0] ?? "") : cur };
+    });
+  };
+  const all = t.fields.filter((f) => !SKIP.has(f.type) && !f.computed && !gone.includes(f.id)).map(withMulti);
   const shown = [
     ...(request.fields ? request.fields.map((id) => all.find((f) => f.id === id)).filter((f): f is Field => !!f) : all),
-    ...added.filter((a) => !t.fields.some((f) => f.id === a.id) || request.fields),
+    ...added.filter((a) => !t.fields.some((f) => f.id === a.id) || request.fields).map(withMulti),
   ].filter((f, i, list) => list.findIndex((x) => x.id === f.id) === i && !gone.includes(f.id));
 
   const narrow = narrowings(schema.tables, t.id, shown.map((f) => f.id));
@@ -275,7 +306,10 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
     if (!editing) for (const [k, v] of Object.entries(statusDefaults)) if (!(k in data) && t.fields.some((f) => f.id === k)) data[k] = v;
     try {
       if (!editing) return onDone(unwrap(await bridge.create(t.id, data)));
-      const r = await bridge.update(t.id, request.recordId!, data, confirmAmount === "yes");
+      // The OK comes with the press of "Yes, save" itself: a state set in that click isn't
+      // seen by this submit yet, which made the first confirmed save ask again and drop it.
+      const confirmed = form.get(CONFIRM_KEY) === "yes";
+      const r = await bridge.update(t.id, request.recordId!, data, confirmed);
       // Amount changes: ask once, inline, then save with the owner's OK.
       if (!r.ok && r.code === "needs_confirmation") {
         setConfirmAmount("asking");
@@ -308,7 +342,7 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
   );
   return (
     // Two columns on wider screens; long text, photos, opening hours and multi-choices get a full row.
-    <form action={submit} className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+    <form onSubmit={keepTyped(submit)} className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
       {shown.map((f) => (
         <div key={f.id} className={fullRow(f) || shown.length < 4 || askRemove?.id === f.id ? "sm:col-span-2" : undefined}>
           {f.type === "checkbox" ? (
@@ -335,7 +369,29 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
                     <Scissors className="h-3.5 w-3.5" />
                   </button>
                 )}
+                {!removing && canSwitch(f) && (
+                  <button
+                    type="button"
+                    className="-mt-0.5 rounded px-1 text-xs font-medium text-muted hover:bg-ink/[0.06] hover:text-ink"
+                    disabled={multiBusy === f.id}
+                    title={f.multiple ? `Allow only one ${f.label.toLowerCase()} per ${singular(t.label).toLowerCase()}` : `Pick more than one ${f.label.toLowerCase()} for the same ${singular(t.label).toLowerCase()}`}
+                    onClick={() => (f.multiple ? setAskOne(f.id) : void setSeveral(f, true))}
+                  >
+                    {multiBusy === f.id ? "Saving…" : f.multiple ? "Only one" : "Pick several"}
+                  </button>
+                )}
               </div>
+              {askOne === f.id && (
+                <div className="mb-2 rounded-md border border-line bg-ground px-3 py-2 text-sm" role="alertdialog" aria-label={`Only one ${f.label}`}>
+                  <p>
+                    Allow only one <b className="font-semibold">{f.label.toLowerCase()}</b> per {singular(t.label).toLowerCase()}? Where more than one is picked now, it&rsquo;s cleared. Undo in Activity brings it back.
+                  </p>
+                  <div className="mt-2 flex gap-2">
+                    <button type="button" className="btn-primary px-3 py-1.5 text-sm" disabled={multiBusy === f.id} onClick={() => void setSeveral(f, false)}>Only one</button>
+                    <button type="button" className="btn-ghost px-3 py-1.5 text-sm" onClick={() => setAskOne(null)}>Keep several</button>
+                  </div>
+                </div>
+              )}
               {f.type === "link" ? (
                 <Select
                   id={`rf-${f.id}`}
@@ -351,7 +407,7 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
                   searchable
                 />
               ) : (
-                <FieldInput key={`${f.id}:${JSON.stringify(filled[f.id] ?? null)}`} field={f} value={f.id in filled ? filled[f.id] : values[f.id]} table={t.id} bridge={bridge} options={(f.options ?? []).map((o) => ({ value: o.id, label: o.label }))} />
+                <FieldInput key={`${f.id}:${f.multiple ? "many" : "one"}:${JSON.stringify(filled[f.id] ?? null)}`} field={f} value={f.id in filled ? filled[f.id] : values[f.id]} table={t.id} bridge={bridge} options={(f.options ?? []).map((o) => ({ value: o.id, label: o.label }))} />
               )}
             </>
           )}
@@ -370,7 +426,7 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
       {confirmAmount === "asking" && (
         <p className="sm:col-span-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
           This changes an amount. Save it?{" "}
-          <button type="submit" className="font-medium underline" onClick={() => setConfirmAmount("yes")}>Yes, save</button>
+          <button type="submit" name={CONFIRM_KEY} value="yes" className="font-medium underline" disabled={busy}>Yes, save</button>
         </p>
       )}
       {deleting === "asking" && (

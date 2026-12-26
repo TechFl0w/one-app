@@ -1,5 +1,6 @@
 "use client";
 
+import { keepTyped } from "@/lib/keepTyped";
 import { useActionState } from "react";
 import type { FormResult } from "@/app/b/[businessId]/settings-actions";
 
@@ -29,7 +30,7 @@ export function BookingLinksForm({ bookingUrl, services, team, save }: { booking
       </div>
     );
   return (
-    <form action={action} className="card">
+    <form onSubmit={keepTyped(action)} className="card">
       <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Booking on another site</h2>
       <div className="space-y-4 p-5">
         <div>

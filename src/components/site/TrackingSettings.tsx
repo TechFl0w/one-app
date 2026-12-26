@@ -1,5 +1,6 @@
 "use client";
 
+import { keepTyped } from "@/lib/keepTyped";
 import { useActionState } from "react";
 import type { SiteTracking } from "@/schema/blueprint";
 
@@ -16,7 +17,7 @@ export function TrackingSettings({ tracking, action }: { tracking?: SiteTracking
     </div>
   );
   return (
-    <form action={submit} className="card max-w-2xl">
+    <form onSubmit={keepTyped(submit)} className="card max-w-2xl">
       <div className="border-b border-line px-4 py-3">
         <h2 className="text-sm font-semibold">Ads & tracking</h2>
         <p className="mt-0.5 text-[13px] text-muted">Paste the ids from your ad accounts. Your website, landing pages and booking page then report visits, leads (contact form) and bookings to them, so your ads can measure and find more people like your customers. Only that something happened is sent — never names, emails or phone numbers.</p>

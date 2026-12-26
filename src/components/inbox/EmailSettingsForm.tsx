@@ -1,5 +1,6 @@
 "use client";
 
+import { keepTyped } from "@/lib/keepTyped";
 import { useActionState } from "react";
 import type { EmailSettings } from "@/email/compose";
 
@@ -27,7 +28,7 @@ export function EmailSettingsForm({
         <p><span className="text-muted">Your inbound address is</span> <span className="font-medium">{inboundAddress}</span></p>
         <p className="text-xs text-muted">We never send from your own address. Customers see your business name; their replies go where you choose below.</p>
       </section>
-      <form action={saveAction} className="card">
+      <form onSubmit={keepTyped(saveAction)} className="card">
         <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Sending and replies</h2>
         <div className="space-y-4 p-5">
         <div>
@@ -59,7 +60,7 @@ export function EmailSettingsForm({
           <button className="btn-primary" disabled={saving}>{saving ? "Saving…" : "Save"}</button>
         </div>
       </form>
-      <form action={testAction} className="card flex flex-wrap items-center gap-3 p-4">
+      <form onSubmit={keepTyped(testAction)} className="card flex flex-wrap items-center gap-3 p-4">
         <p className="flex-1 text-sm">Send yourself a test email to see how customers will see it.</p>
         <button className="btn-ghost" disabled={testing}>{testing ? "Sending…" : "Send test email"}</button>
         {tested.message && <p className={`w-full text-[13px] ${tested.ok ? "text-accent" : "text-red-700"}`} role="status">{tested.message}</p>}

@@ -6,10 +6,21 @@ import type { Table } from "@/schema/blueprint";
  * Setup changes carry their own risk per operation (OP_RISK in schema/changeSet.ts).
  */
 
-/** Changing an existing record's money fields (prices, amounts) is a price change. */
-export function recordUpdateIsRisky(table: Table, patch: Record<string, unknown>): boolean {
+/** Two money values are the same amount: 150 and "150", null and missing. */
+const sameAmount = (a: unknown, b: unknown) => {
+  const none = (v: unknown) => v === null || v === undefined || v === "";
+  if (none(a) || none(b)) return none(a) && none(b);
+  return Number(a) === Number(b);
+};
+
+/**
+ * Changing an existing record's money fields (prices, amounts) is a price change.
+ * With the record's current values, a money field sent back unchanged (a form saves every
+ * field) is not a change, so renaming a fee doesn't ask about its price.
+ */
+export function recordUpdateIsRisky(table: Table, patch: Record<string, unknown>, current?: Record<string, unknown> | null): boolean {
   const money = new Set(table.fields.filter((f) => f.type === "money").map((f) => f.id));
-  return Object.keys(patch).some((k) => money.has(k));
+  return Object.keys(patch).some((k) => money.has(k) && (!current || !sameAmount(patch[k], current[k])));
 }
 
 export const RECORD_DELETE_IS_RISKY = true;

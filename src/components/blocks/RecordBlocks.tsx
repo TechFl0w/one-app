@@ -84,10 +84,14 @@ function quickSetOf(block: Block, table: Table, ctx: FormatCtx) {
   return buttons.length ? { field, buttons, whenEmpty: false } : undefined;
 }
 
+/** "No repairs yet." for a list of one kind of record (options.emptyText), else the table's own words. */
+const emptyText = (block: RecordsProps["block"], table: RecordsProps["table"]) =>
+  typeof block.options?.emptyText === "string" && block.options.emptyText.trim() ? block.options.emptyText.slice(0, 120) : `No ${table.label.toLowerCase()} yet.`;
+
 export function TableBlock({ block, table, records, total, labels, ctx }: RecordsProps) {
   const cols = columnsFor(block, table);
   const quick = quickSetOf(block, table, ctx);
-  if (!records.length) return <Empty>No {table.label.toLowerCase()} yet.</Empty>;
+  if (!records.length) return <Empty>{emptyText(block, table)}</Empty>;
   return (
     <div className="h-full overflow-auto">
       <table className="w-full min-w-max border-separate border-spacing-0 text-sm [&_tbody_tr:last-child_td]:border-b-0">
@@ -217,7 +221,7 @@ export function ListBlock({ block, table, records, total, labels, ctx }: Records
  * cards where it's empty show as free spaces.
  */
 export function GalleryBlock({ block, table, records, total, labels, ctx }: RecordsProps) {
-  if (!records.length) return <Empty>No {table.label.toLowerCase()} yet.</Empty>;
+  if (!records.length) return <Empty>{emptyText(block, table)}</Empty>;
   const colorBy = table.fields.find((f) => f.id === block.options?.colorBy && (f.type === "status" || f.type === "choice"));
   const cover = coverField(block, table);
   const details = shownFields(block, table, [cover?.id, colorBy?.id], 3);

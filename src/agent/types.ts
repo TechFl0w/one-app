@@ -1,4 +1,5 @@
 import type { PageClicks } from "@/engine/siteClicks";
+import type { ToolGroup } from "@/modules/registry";
 import type { DomainSnapshot } from "@/engine/siteAddress";
 import type { ExternalBusy } from "@/booking/service";
 import type { Blueprint } from "@/schema/blueprint";
@@ -62,6 +63,8 @@ export interface OwnerBackend {
   functions?: FunctionsBackend;
   /** The business's YouTube channel; missing where YouTube isn't offered (demo, not configured). */
   youtube?: YoutubeBackend;
+  /** The module tool groups this business gets (src/modules); missing = every tool. */
+  toolGroups?(): Promise<ReadonlySet<ToolGroup>>;
 }
 
 export interface YoutubeBackend {

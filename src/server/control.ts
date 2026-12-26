@@ -1,11 +1,12 @@
 import "server-only";
+import { moduleOf } from "@/modules/registry";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Blueprint, type Field } from "@/schema/blueprint";
 import { insightsFrom, learnedAdvice, withLearnedFields, type HistoryEntry, type Insight } from "@/engine/learning";
 import { notFound } from "next/navigation";
 import { requireSuperAdmin } from "./superAdmin";
 import { monthRange, spendByBusiness, spendByModel, type SpendRow } from "@/billing/aiSpend";
-import { creditPrice } from "./aiCredit";
+import { effectiveMarkup, shopPrice, type MarkupSource } from "@/billing/markup";
 import { groupAppEmails, type AccountRow, type AppEmail, type InviteRow as EmailInviteRow, type MemberRow, type Person } from "@/engine/appEmails";
 
 /**
@@ -24,6 +25,9 @@ export interface AppSummary {
   id: string;
   name: string;
   type: string;
+  /** Its industry module (src/modules); `moduleGuessed` for apps made before modules. */
+  module: string;
+  moduleGuessed: boolean;
   createdAt: string;
   version: number;
   tables: number;
@@ -81,6 +85,10 @@ export async function listApps(): Promise<AppSummary[]> {
       id: b.id,
       name: b.name,
       type: b.type,
+      ...(() => {
+        const m = cur?.bp ? moduleOf(cur.bp) : null;
+        return { module: m?.module.label ?? "—", moduleGuessed: m?.inferred ?? false };
+      })(),
       createdAt: b.created_at,
       version: cur?.version ?? 0,
       tables: cur?.bp?.tables.length ?? 0,
@@ -248,21 +256,60 @@ export async function withLearnings(bp: Blueprint): Promise<Blueprint> {
   return Blueprint.safeParse(next).success ? next : bp;
 }
 
-/** Integrity check results (launch plan item 15): businesses with findings first, with names. */
+/**
+ * Integrity check results (launch plan item 15): businesses with findings first, with names, each
+ * with its assessment (the stored AI one while it matches the findings, else the built-in one).
+ */
 export async function loadIntegrity(businessId?: string) {
   await requirePlatformAdmin();
   const admin = createAdminClient();
-  const { integrityOverview, integrityFindings } = await import("./integrity");
+  const { integrityOverview, integrityFindings, integrityGroups } = await import("./integrity");
+  const { rulesAssessment, verdictOf } = await import("@/engine/integrityAssess");
   const [overview, { data: names }] = await Promise.all([integrityOverview(admin), admin.from("businesses").select("id, name").limit(5000)]);
   const name = new Map((names ?? []).map((b) => [b.id as string, b.name as string]));
-  const rows = overview.map((o) => ({ ...o, name: name.get(o.businessId) ?? o.businessId }));
+  const rows = await Promise.all(
+    overview.map(async (o) => {
+      const base = { ...o, name: name.get(o.businessId) ?? o.businessId };
+      if (!o.findings) return { ...base, groups: [], assessment: null, stale: false, verdict: null };
+      const { groups, key } = await integrityGroups(admin, o.businessId);
+      const fresh = !!o.assessment && o.assessmentKey === key;
+      const assessment = fresh ? o.assessment! : rulesAssessment(groups, o.checkedAt);
+      return { ...base, groups, assessment, stale: !!o.assessment && !fresh, verdict: verdictOf(assessment.groups) };
+    }),
+  );
   const findings = businessId && rows.some((r) => r.businessId === businessId) ? await integrityFindings(admin, businessId) : [];
   return { rows, unchecked: Math.max(0, name.size - rows.length), findings };
 }
 
+/** "Run check now": every business checked again (staging has no nightly run), then assessed where findings changed. */
+export async function runIntegrityNow() {
+  await requirePlatformAdmin();
+  const started = Date.now();
+  const admin = createAdminClient();
+  const { integrityTick, assessChanged } = await import("./integrity");
+  const tick = await integrityTick(admin, { force: true, budgetMs: 35_000 });
+  const assessed = await assessChanged(admin, { deadline: started + 50_000 });
+  return { ...tick, ...assessed };
+}
+
+/** Ask the AI again about one business's findings. */
+export async function reassessIntegrity(businessId: string) {
+  await requirePlatformAdmin();
+  const { assessBusiness } = await import("./integrity");
+  return assessBusiness(createAdminClient(), businessId);
+}
+
+/** The markup for all shops as set here (null: not set, so the server default applies). */
+async function readPlatformMarkup(admin: ReturnType<typeof createAdminClient>): Promise<number | null> {
+  const { data, error } = await admin.from("platform_settings").select("value").eq("key", "ai_markup").maybeSingle();
+  if (error) throw new Error(`Couldn’t read the markup: ${error.message}`);
+  return typeof data?.value === "number" ? data.value : null;
+}
+
 /**
  * The control center's AI spend for a month: every business's cost (owner and customer turns
- * apart), the model mix, AI credit bought and granted, and the public demo and template pick.
+ * apart) and what it's charged at its markup, the model mix, AI credit bought and granted, and the
+ * public demo and template pick. Costs are what Anthropic charges Tailor Waves.
  */
 export async function loadPlatformAiSpend(month?: unknown) {
   await requirePlatformAdmin();
@@ -270,14 +317,22 @@ export async function loadPlatformAiSpend(month?: unknown) {
   const admin = createAdminClient();
   const since = range.start.toISOString();
   const until = range.end.toISOString();
-  const [spend, credits, publicUse] = await Promise.all([
+  const [spend, credits, publicUse, platformMarkup, shopMarkups, allShops] = await Promise.all([
     admin.rpc("platform_ai_spend", { p_since: since, p_until: until }),
     admin.from("ai_credits").select("business_id, amount_usd, stripe_session_id").gte("created_at", since).lt("created_at", until).limit(20000),
     admin.from("public_ai_usage").select("kind, cost_usd, calls").gte("day", since.slice(0, 10)).lt("day", until.slice(0, 10)).limit(50000),
+    readPlatformMarkup(admin),
+    admin.from("ai_markups").select("business_id, markup").limit(5000),
+    admin.from("businesses").select("id, name").order("name").limit(2000),
   ]);
   if (spend.error) throw new Error(`Couldn’t read AI spend: ${spend.error.message}`);
+  if (shopMarkups.error) throw new Error(`Couldn’t read shop markups: ${shopMarkups.error.message}`);
   const rows = (spend.data ?? []) as SpendRow[];
   const businesses = spendByBusiness(rows);
+
+  const ownMarkup = new Map<string, number>((shopMarkups.data ?? []).map((r) => [String(r.business_id), Number(r.markup)] as const));
+  const forAll = effectiveMarkup({ platform: platformMarkup });
+  const markupOf = (id: string): { markup: number; source: MarkupSource } => effectiveMarkup({ shop: ownMarkup.get(id), platform: platformMarkup });
 
   const bought = new Map<string, number>();
   const granted = new Map<string, number>();
@@ -285,9 +340,8 @@ export async function loadPlatformAiSpend(month?: unknown) {
     const into = c.stripe_session_id ? bought : granted;
     into.set(c.business_id, (into.get(c.business_id) ?? 0) + Number(c.amount_usd ?? 0));
   }
+  const nameOf = new Map<string, string>((allShops.data ?? []).map((b) => [String(b.id), String(b.name)] as const));
   const ids = [...new Set([...businesses.map((b) => b.businessId), ...bought.keys(), ...granted.keys()])];
-  const { data: names } = ids.length ? await admin.from("businesses").select("id, name").in("id", ids) : { data: [] };
-  const nameOf = new Map<string, string>((names ?? []).map((b) => [String(b.id), String(b.name)] as const));
 
   const pub = { demo: { cost: 0, calls: 0 }, pick: { cost: 0, calls: 0 } };
   for (const p of publicUse.data ?? []) {
@@ -296,45 +350,81 @@ export async function loadPlatformAiSpend(month?: unknown) {
     pub[k].calls += Number(p.calls ?? 0);
   }
 
-  const withCredits = businesses.map((b) => ({ ...b, name: nameOf.get(b.businessId) ?? "(deleted business)", creditBought: bought.get(b.businessId) ?? 0, creditGranted: granted.get(b.businessId) ?? 0 }));
+  const priced = <T extends { businessId: string; cost: number }>(b: T) => {
+    const m = markupOf(b.businessId);
+    return { ...b, markup: m.markup, markupSource: m.source, charged: shopPrice(b.cost, m.markup) };
+  };
+  const withCredits = businesses.map((b) => priced({ ...b, name: nameOf.get(b.businessId) ?? "(deleted business)", creditBought: bought.get(b.businessId) ?? 0, creditGranted: granted.get(b.businessId) ?? 0 }));
   // Businesses that bought or were given credit this month without using the assistant.
   for (const id of ids)
     if (!businesses.some((b) => b.businessId === id))
-      withCredits.push({
-        businessId: id,
-        name: nameOf.get(id) ?? "(deleted business)",
-        cost: 0,
-        ownerCost: 0,
-        customerCost: 0,
-        turns: 0,
-        requests: 0,
-        fallbackRequests: 0,
-        tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        models: {},
-        creditBought: bought.get(id) ?? 0,
-        creditGranted: granted.get(id) ?? 0,
-      });
+      withCredits.push(
+        priced({
+          businessId: id,
+          name: nameOf.get(id) ?? "(deleted business)",
+          cost: 0,
+          ownerCost: 0,
+          customerCost: 0,
+          turns: 0,
+          requests: 0,
+          fallbackRequests: 0,
+          tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          models: {},
+          creditBought: bought.get(id) ?? 0,
+          creditGranted: granted.get(id) ?? 0,
+        }),
+      );
 
-  const creditBought = [...bought.values()].reduce((a, v) => a + v, 0);
+  const cost = businesses.reduce((a, b) => a + b.cost, 0);
+  const charged = withCredits.reduce((a, b) => a + b.charged, 0);
   return {
     range,
     businesses: withCredits,
     models: spendByModel(rows),
     publicUse: pub,
+    markup: { ...forAll, setHere: platformMarkup },
+    /** Every shop, for setting a markup on one that hasn't used the assistant this month. */
+    shops: (allShops.data ?? []).map((b) => ({ id: String(b.id), name: String(b.name), markup: ownMarkup.get(String(b.id)) ?? null })),
     totals: {
-      cost: businesses.reduce((a, b) => a + b.cost, 0),
+      cost,
+      charged,
+      margin: charged - cost,
       ownerCost: businesses.reduce((a, b) => a + b.ownerCost, 0),
       customerCost: businesses.reduce((a, b) => a + b.customerCost, 0),
       turns: businesses.reduce((a, b) => a + b.turns, 0),
       requests: businesses.reduce((a, b) => a + b.requests, 0),
       fallbackRequests: businesses.reduce((a, b) => a + b.fallbackRequests, 0),
       publicCost: pub.demo.cost + pub.pick.cost,
-      creditBought,
-      /** What buyers paid for that credit, at today's ONE_AI_CREDIT_MARKUP. */
-      creditPaid: [...bought.values()].reduce((a, v) => a + creditPrice(v), 0),
+      /** Credit is stored as the AI cost it buys. */
+      creditBought: [...bought.values()].reduce((a, v) => a + v, 0),
+      /** About what buyers paid for that credit, at each shop's markup today. */
+      creditPaid: [...bought.entries()].reduce((a, [id, v]) => a + shopPrice(v, markupOf(id).markup), 0),
       creditGranted: [...granted.values()].reduce((a, v) => a + v, 0),
     },
   };
+}
+
+/** Sets the markup for all shops (null: back to the server default). */
+export async function setPlatformAiMarkup(markup: number | null): Promise<void> {
+  const me = await requirePlatformAdmin();
+  const admin = createAdminClient();
+  const { error } =
+    markup === null
+      ? await admin.from("platform_settings").delete().eq("key", "ai_markup")
+      : await admin.from("platform_settings").upsert({ key: "ai_markup", value: markup, updated_at: new Date().toISOString(), updated_by: (me.email || me.userId).slice(0, 320) }, { onConflict: "key" });
+  if (error) throw new Error(`Couldn’t save the markup: ${error.message}`);
+}
+
+/** Sets one shop's own markup (null: it follows the markup for all shops). */
+export async function setShopAiMarkup(businessId: string, markup: number | null): Promise<void> {
+  const me = await requirePlatformAdmin();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(businessId)) throw new Error("Pick a shop.");
+  const admin = createAdminClient();
+  const { error } =
+    markup === null
+      ? await admin.from("ai_markups").delete().eq("business_id", businessId)
+      : await admin.from("ai_markups").upsert({ business_id: businessId, markup, updated_at: new Date().toISOString(), updated_by: (me.email || me.userId).slice(0, 320) }, { onConflict: "business_id" });
+  if (error) throw new Error(`Couldn’t save the shop’s markup: ${error.message}`);
 }
 
 // ---------- super admins (Control center › Super admins) ----------

@@ -1,5 +1,6 @@
 "use client";
 
+import { keepTyped } from "@/lib/keepTyped";
 import { useActionState } from "react";
 import { track, utmFromLocation } from "./visit";
 import { Send } from "lucide-react";
@@ -18,7 +19,7 @@ export function ContactForm({ action, optIn, pageId, services }: { action: (prev
   }, {});
   if (state.ok) return <p className="card max-w-xl p-5 text-[15px] font-medium text-accent">{state.message}</p>;
   return (
-    <form action={submit} className="card grid max-w-xl gap-4 p-5 sm:grid-cols-2">
+    <form onSubmit={keepTyped(submit)} className="card grid max-w-xl gap-4 p-5 sm:grid-cols-2">
       <div className="sm:col-span-2">
         <label className="label" htmlFor="c-name">Name</label>
         <input id="c-name" name="name" className="input" required maxLength={100} autoComplete="name" />

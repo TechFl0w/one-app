@@ -1,5 +1,6 @@
 "use client";
 
+import { keepTyped } from "@/lib/keepTyped";
 import { useActionState, useState } from "react";
 import { Select } from "@/components/ui/Select";
 import { DatePicker } from "@/components/ui/DatePicker";
@@ -55,7 +56,7 @@ export function FormBlock({
   };
 
   return (
-    <form key={state.ok ? state.nonce : "form"} action={formAction} className="flex h-full flex-col gap-3.5 overflow-auto p-4">
+    <form key={state.ok ? state.nonce : "form"} onSubmit={keepTyped(formAction)} className="flex h-full flex-col gap-3.5 overflow-auto p-4">
       {fields.map((f) => (
         <div key={f.id}>
           {f.type === "checkbox" ? (

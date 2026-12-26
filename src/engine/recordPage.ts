@@ -66,6 +66,29 @@ export function recordDefaults(filters: { field: string; op: string; value?: unk
   );
 }
 
+/**
+ * What a list block's "Add" opens with: the link to the record page it sits on, plus the block's own
+ * options.addDefaults (a "Hauls" list adds a haul) and options.addFields (only the fields that kind of
+ * record needs). Unknown fields are dropped, so a stale option never breaks the form.
+ */
+export function blockAddForm(
+  block: { source?: { filters?: { field: string; op: string; value?: unknown }[] }; options?: Record<string, unknown> },
+  fieldIds: string[],
+  recordId: string | undefined,
+): { defaults: Record<string, unknown>; fields?: string[] } {
+  const known = new Set(fieldIds);
+  const extra = block.options?.addDefaults;
+  const preset =
+    extra && typeof extra === "object" && !Array.isArray(extra)
+      ? Object.fromEntries(Object.entries(extra as Record<string, unknown>).filter(([k, v]) => known.has(k) && (typeof v === "string" || typeof v === "number" || typeof v === "boolean")))
+      : {};
+  const asked = Array.isArray(block.options?.addFields) ? (block.options.addFields as unknown[]).filter((f): f is string => typeof f === "string" && known.has(f)) : [];
+  const defaults = { ...preset, ...recordDefaults(block.source?.filters, recordId) };
+  // Preset and linked fields stay in the form, so the owner sees what was filled in for them.
+  const fields = asked.length ? [...new Set([...Object.keys(defaults), ...asked])] : undefined;
+  return fields ? { defaults, fields } : { defaults };
+}
+
 /** The menu page that lists a table best (a full list beats a filtered one): "back" from a record, and what the menu highlights. */
 export function listPageFor(bp: Blueprint, tableId: string): Blueprint["pages"][number] | undefined {
   const score = (p: Blueprint["pages"][number]) =>

@@ -7,7 +7,7 @@ import { BlockSearch, type FilterField } from "./BlockSearch";
 import { BlockFrame } from "./BlockFrame";
 import { BoardBlock, DetailsBlock, Empty, GalleryBlock, ListBlock, NotesBlock, NumberBlock, TableBlock } from "./RecordBlocks";
 import { displayTable } from "@/engine/blockData";
-import { recordDefaults } from "@/engine/recordPage";
+import { blockAddForm } from "@/engine/recordPage";
 import { AddRecordButton } from "./RecordOpener";
 import { CalendarBlock } from "./CalendarBlock";
 import { calendarState } from "@/engine/calendarView";
@@ -208,9 +208,9 @@ export async function BlockView({ block, env, fullPage = false }: { block: Block
     case "records": {
       const props = { block, table: displayTable(blueprint, data.table), records: data.records, total: data.total, labels: data.labels, ctx };
       // Adding from a list on a record page links the new record to it (a line to its job).
-      const defaults = recordDefaults(block.source?.filters, env.recordId);
+      const add = blockAddForm(block, data.table.fields.map((f) => f.id), env.recordId);
       return (
-        <BlockFrame title={title} action={<span className="flex items-center gap-2 text-xs text-muted"><span className="num">{data.total}</span><AddRecordButton table={data.table.id} label={data.table.label.toLowerCase()} defaults={defaults} /></span>}>
+        <BlockFrame title={title} action={<span className="flex items-center gap-2 text-xs text-muted"><span className="num">{data.total}</span><AddRecordButton table={data.table.id} label={data.table.label.toLowerCase()} defaults={add.defaults} fields={add.fields} /></span>}>
           {searchable && asked && (block.type === "table" || data.total > 6 || asked.q || Object.keys(asked.active).length > 0) && (
             <BlockSearch blockId={block.id} q={asked.q} active={asked.active} fields={await filterOptions(blueprint, store, searchable, block, now)} />
           )}

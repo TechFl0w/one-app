@@ -4,6 +4,8 @@ import type { Message, TurnUsage } from "@/agent/ownerAgent";
 import type { PendingAction } from "@/agent/types";
 import { freeAiAllowanceUsd, lowAllowanceNotice } from "@/agent/models";
 import { aiAllowance } from "@/billing/allowance";
+import { costOf, shopPrice } from "@/billing/markup";
+import { aiMarkup } from "./aiMarkup";
 import { getEntitlements } from "./billing";
 import { chatTitle, MAX_HISTORY_MESSAGES, MAX_TRANSCRIPT_ITEMS, type ChatItem } from "@/agent/transcript";
 
@@ -54,8 +56,10 @@ export async function usageThisMonth(supabase: SupabaseClient, businessId: strin
  * Warns the owner (once per allowance total) when AI credit is running low. `admin` is a
  * service-role client: only the server writes notifications. Never fails the turn.
  */
-export async function warnIfAllowanceLow(admin: SupabaseClient, businessId: string, allowance: { total: number; left: number }) {
-  const notice = lowAllowanceNotice(allowance);
+export async function warnIfAllowanceLow(admin: SupabaseClient, businessId: string, allowance: { total: number; left: number; markup?: number }) {
+  // The owner reads amounts at the shop's price (cost × markup).
+  const m = allowance.markup ?? 1;
+  const notice = lowAllowanceNotice({ total: shopPrice(allowance.total, m), left: shopPrice(allowance.left, m) });
   if (!notice) return;
   const { error } = await admin
     .from("notifications")
@@ -64,22 +68,25 @@ export async function warnIfAllowanceLow(admin: SupabaseClient, businessId: stri
 }
 
 /**
- * What the business may still spend on the assistant (USD): the free allowance plus credits
- * bought or granted, minus everything spent so far. Usage rows can't be deleted from the app.
+ * What the business may still spend on the assistant, in AI cost (USD): the plan's included amount
+ * plus credits bought or granted, minus everything spent so far. Usage rows can't be deleted from
+ * the app. The plan's amount is at the shop's price, so it buys amount ÷ markup of AI cost; `shown`
+ * is the same allowance at the shop's price, for anything the owner reads.
  */
 export async function aiAllowanceLeft(supabase: SupabaseClient, businessId: string) {
-  const [spent, credits, plan] = await Promise.all([
+  const [spent, credits, plan, markup] = await Promise.all([
     supabase.from("ai_usage").select("cost_usd, created_at").eq("business_id", businessId).limit(100000),
     supabase.from("ai_credits").select("amount_usd").eq("business_id", businessId).limit(10000),
     getEntitlements(businessId),
+    aiMarkup(businessId),
   ]);
   if (spent.error) throw new Error(`Couldn’t check AI usage: ${spent.error.message}`);
-  return aiAllowance({
-    usage: (spent.data ?? []).map((r) => ({ at: r.created_at as string, cost: Number(r.cost_usd ?? 0) })),
-    credits: (credits.data ?? []).reduce((a, r) => a + Number(r.amount_usd ?? 0), 0),
-    monthly: plan.aiMonthlyUsd,
-    legacyFree: freeAiAllowanceUsd(),
-  });
+  const usage = (spent.data ?? []).map((r) => ({ at: r.created_at as string, cost: Number(r.cost_usd ?? 0) }));
+  const credit = (credits.data ?? []).reduce((a, r) => a + Number(r.amount_usd ?? 0), 0);
+  const a = aiAllowance({ usage, credits: credit, monthly: plan.aiMonthlyUsd === null ? null : costOf(plan.aiMonthlyUsd, markup), legacyFree: costOf(freeAiAllowanceUsd(), markup) });
+  // The same sums at the shop's price, worked out in its dollars so nothing is off by a cent.
+  const shown = aiAllowance({ usage: usage.map((u) => ({ ...u, cost: u.cost * markup })), credits: credit * markup, monthly: plan.aiMonthlyUsd, legacyFree: freeAiAllowanceUsd() });
+  return { ...a, markup, shown };
 }
 
 /** A chat in the owner's list: newest first. */

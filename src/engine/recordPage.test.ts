@@ -4,7 +4,7 @@ import { demoBlueprint, demoRecords } from "@/demo/salon";
 import { memoryStore } from "./store";
 import { loadBlockData } from "./blockData";
 import { buildRecordQuery } from "./records";
-import { defaultRecordBlocks, recordDefaults, recordPageFor, RECORD_TOKEN } from "./recordPage";
+import { blockAddForm, defaultRecordBlocks, recordDefaults, recordPageFor, RECORD_TOKEN } from "./recordPage";
 
 const client = "00000000-0000-4000-8000-000000000010";
 
@@ -58,5 +58,17 @@ describe("multi-links on record pages", () => {
     expect(recordDefaults(services.source!.filters, "r1")).toEqual({ fld_v_who: ["r1"] });
     // and "eq" written by hand on a multi-link is read as "includes"
     expect(() => buildRecordQuery(bp, { table: "tbl_services", filters: [{ field: "fld_v_who", op: "eq", value: "00000000-0000-4000-8000-000000000001" }] })).not.toThrow();
+  });
+});
+
+describe("blockAddForm", () => {
+  const fields = ["fld_type", "fld_when", "fld_bu", "fld_bin"];
+  it("adds the block's preset and asked fields, dropping unknown ones", () => {
+    const block = { options: { addDefaults: { fld_type: "opt_haul", fld_gone: "x" }, addFields: ["fld_when", "fld_bu", "fld_nope"] } };
+    expect(blockAddForm(block, fields, undefined)).toEqual({ defaults: { fld_type: "opt_haul" }, fields: ["fld_type", "fld_when", "fld_bu"] });
+  });
+  it("keeps the record link on a record page, and the full form without addFields", () => {
+    const block = { source: { filters: [{ field: "fld_bin", op: "eq", value: RECORD_TOKEN }] } };
+    expect(blockAddForm(block, fields, "r1")).toEqual({ defaults: { fld_bin: "r1" } });
   });
 });

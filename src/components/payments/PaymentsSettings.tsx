@@ -1,5 +1,6 @@
 "use client";
 
+import { keepTyped } from "@/lib/keepTyped";
 import { useActionState, useState, useTransition } from "react";
 import { loadConnectAndInitialize } from "@stripe/connect-js";
 import { ConnectAccountOnboarding, ConnectComponentsProvider } from "@stripe/react-connect-js";
@@ -100,7 +101,7 @@ export function PaymentsSettings({
       </section>
 
       {showDeposits && (
-      <form action={saveAction} className="card">
+      <form onSubmit={keepTyped(saveAction)} className="card">
         <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Deposits for online bookings</h2>
         <div className="space-y-4 p-5">
         {!canHold && <p className="text-sm text-muted">Your booking setup has no “awaiting deposit” status yet — ask the assistant to add one before turning deposits on.</p>}

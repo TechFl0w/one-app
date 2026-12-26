@@ -13,7 +13,8 @@ export default async function ControlApps({ searchParams }: PageProps<"/control"
   const q = (Array.isArray(raw) ? raw[0] : raw ?? "").slice(0, 200);
   const apps = await listApps();
   const shown = apps.filter((a) => matchesAppSearch(a, q));
-  const byType = [...apps.reduce((m, a) => m.set(a.type, (m.get(a.type) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
+  // Apps per industry module (src/modules); apps made before modules count under their best guess.
+  const byModule = [...apps.reduce((m, a) => m.set(a.module, (m.get(a.module) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
   const changed = apps.filter((a) => a.ownerChanges + a.aiChanges > 0).length;
   // Integrations owners asked for (Settings › Integrations › "I want this"), most asked first.
   const { data: reqs } = await createAdminClient().from("integration_requests").select("integration");
@@ -38,7 +39,7 @@ export default async function ControlApps({ searchParams }: PageProps<"/control"
         ))}
       </section>
       <div className="flex flex-wrap gap-2">
-        {byType.map(([t, n]) => (
+        {byModule.map(([t, n]) => (
           <span key={t} className="rounded-md border border-line bg-card px-2.5 py-1 text-[13px]">
             {t} <span className="num ml-1 text-muted">{n}</span>
           </span>
@@ -62,7 +63,7 @@ export default async function ControlApps({ searchParams }: PageProps<"/control"
         <table className="w-full min-w-max text-sm">
           <thead>
             <tr className="border-b border-line text-left">
-              {["Business", "Connected emails", "Type", "Created", "Pages", "Tables", "Screens", "Automations", "Records", "Owner changes", "AI changes", "Last change"].map((h) => (
+              {["Business", "Connected emails", "Module", "Created", "Pages", "Tables", "Screens", "Automations", "Records", "Owner changes", "AI changes", "Last change"].map((h) => (
                 <th key={h} scope="col" className="h-8 whitespace-nowrap px-4 text-[11px] font-medium tracking-wide text-faint">{h}</th>
               ))}
             </tr>
@@ -76,7 +77,10 @@ export default async function ControlApps({ searchParams }: PageProps<"/control"
                 <td className="max-w-[340px] px-4 align-top">
                   <AppEmailsCell emails={a.emails} href={`/control/apps/${a.id}#emails`} />
                 </td>
-                <td className="h-10 px-4">{a.type}</td>
+                <td className="h-10 px-4" title={a.moduleGuessed ? "Made before modules: guessed from the app" : undefined}>
+                  {a.module}
+                  {a.moduleGuessed && <span className="ml-1 text-[12px] text-faint">(guessed)</span>}
+                </td>
                 <td className="num h-10 px-4 text-[13px] text-muted">{when(a.createdAt)}</td>
                 {[a.pages, a.tables, a.components, a.automations, a.records, a.ownerChanges, a.aiChanges].map((n, i) => (
                   <td key={i} className="num h-10 px-4">{n}</td>
