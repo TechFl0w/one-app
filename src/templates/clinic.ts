@@ -58,7 +58,7 @@ export function asClinic(tables: Table[], pages: Page[]): void {
       primaryField: "fld_fee_name",
       fields: [
         text("fld_fee_name", "Fee", true),
-        link("fld_fee_practitioner", "Practitioner", "tbl_team"),
+        link("fld_fee_practitioner", "Practitioners", "tbl_team", { multiple: true }),
         status("fld_fee_type", "Practitioner type", PRACTITIONER_TYPES.map((l) => [l]), "choice"),
         text("fld_fee_length", "Length"),
         money("fld_fee_price", "Price"),
