@@ -6,6 +6,28 @@
  * Pure: the caller reads the rows and stores the result.
  */
 
+import { z } from "zod";
+
+export const BUG_STATUSES = ["new", "bug", "feature", "template", "noise", "fixed", "duplicate"] as const;
+export const FIX_STATUSES = ["none", "queued", "working", "pr", "failed", "skipped"] as const;
+
+/** What Claude Code may change on a report. */
+export const FixerUpdate = z.strictObject({
+  /** A clearer title than the owner's words ("still not working" → what isn't working). */
+  title: z.string().trim().min(3).max(200).optional(),
+  status: z.enum(BUG_STATUSES).optional(),
+  severity: z.enum(["high", "medium", "low"]).nullable().optional(),
+  reason: z.string().trim().min(1).max(2000).optional(),
+  duplicate_of: z.string().uuid().nullable().optional(),
+  fix_status: z.enum(FIX_STATUSES).optional(),
+  fix_note: z.string().trim().max(2000).nullable().optional(),
+  pr_url: z
+    .string()
+    .regex(/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[0-9]+$/)
+    .nullable()
+    .optional(),
+});
+
 export type SignalSource = "chat" | "assistant" | "automation" | "function";
 
 export interface BugSignal {
