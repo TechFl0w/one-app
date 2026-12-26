@@ -56,4 +56,13 @@ describe("record titles", () => {
     const row = { id: "00000000-0000-4000-8000-000000000001", tableId: "tbl_plan", data: { fld_pl_type: "opt_op_seeding", fld_pl_start: "2027-05-01" }, createdAt: "", updatedAt: "" };
     expect(recordLabel(plan, row)).toBe("Seeding");
   });
+  it("adds a haul or a repair from its own list, with only the fields it needs", () => {
+    const bp = build({ extras: ["grain", "repairs"] }).blueprint;
+    const blk = (id: string) => bp.pages.flatMap((p) => p.layout.blocks).find((b) => b.id === id)!;
+    expect(blk("blk_hauls").options).toMatchObject({ addDefaults: { fld_op_type: "opt_op_haul" } });
+    expect(blk("blk_hauls").options?.addFields).toContain("fld_op_haul_bu");
+    expect(blk("blk_repairs").options).toMatchObject({ addDefaults: { fld_op_type: "opt_op_repair" } });
+    const ops = bp.tables.find((t) => t.id === "tbl_ops")!.fields.map((f) => f.id);
+    for (const id of ["blk_hauls", "blk_repairs", "blk_jobs"]) for (const f of blk(id).options?.addFields as string[]) expect(ops).toContain(f);
+  });
 });

@@ -57,6 +57,8 @@ const JOB_TYPES = [
 const FIELD_JOBS = JOB_TYPES.filter((o) => o.id !== "opt_op_haul" && o.id !== "opt_op_repair");
 
 /** A machine is out of order while one of its repairs is still down or waiting on parts. */
+/** "Add" under Jobs done asks for field work only; hauls and repairs have their own lists and forms. */
+const FIELD_FORM = ["fld_op_type", "fld_op_field", "fld_op_start", "fld_op_end", "fld_op_year", "fld_op_who", "fld_op_machine", "fld_op_crop", "fld_op_variety", "fld_op_acres", "fld_op_bu", "fld_op_moist", "fld_op_notes"];
 const REPAIR_ROLLUPS: Field[] = [
   { id: "fld_eq_down", type: "rollup", from: "tbl_ops", via: "fld_op_machine", field: "fld_op_rstatus", agg: "count", label: "Still down", where: [{ field: "fld_op_type", op: "eq", value: "opt_op_repair" }, { field: "fld_op_rstatus", op: "eq", value: "opt_rs_down" }] },
   { id: "fld_eq_parts", type: "rollup", from: "tbl_ops", via: "fld_op_machine", field: "fld_op_rstatus", agg: "count", label: "Waiting on parts", where: [{ field: "fld_op_type", op: "eq", value: "opt_op_repair" }, { field: "fld_op_rstatus", op: "eq", value: "opt_rs_parts" }] },
@@ -350,13 +352,13 @@ export const farm: Template = {
         block("blk_land", "table", [0, 6, 12, 4], { table: "tbl_quarters", sort: [{ field: "fld_qt_legal", dir: "asc" }] }, { title: "Land", columns: ["fld_qt_legal", "fld_qt_field", "fld_qt_acres", "fld_qt_owned", "fld_qt_landlord"] }),
       ]),
       page("pg_jobs", "Farm jobs", "tasks", 3, [
-        block("blk_jobs", "table", [0, 0, 12, 8], { table: "tbl_ops", sort: [{ field: "fld_op_start", dir: "desc" }] }, { title: "Jobs done", columns: ["fld_op_type", "fld_op_field", "fld_op_start", "fld_op_machine", "fld_op_who", "fld_op_acres"] }),
+        block("blk_jobs", "table", [0, 0, 12, 8], { table: "tbl_ops", sort: [{ field: "fld_op_start", dir: "desc" }] }, { title: "Jobs done", columns: ["fld_op_type", "fld_op_field", "fld_op_start", "fld_op_machine", "fld_op_who", "fld_op_acres"], addFields: FIELD_FORM }),
       ]),
       page("pg_equipment", "Machines", "tools", 4, [
         block("blk_equipment", "table", [0, 0, 8, 7], { table: "tbl_equipment", sort: [{ field: "fld_eq_name", dir: "asc" }] }, { title: "Machines", columns: ["fld_eq_name", "fld_eq_type", "fld_eq_make", "fld_eq_model", "fld_eq_hours", "fld_eq_status", "fld_eq_next"] }),
         block("blk_hours", "table", [8, 0, 4, 7], { table: "tbl_hours", sort: [{ field: "fld_hr_date", dir: "desc" }] }, { title: "Hours readings", columns: ["fld_hr_machine", "fld_hr_date", "fld_hr_hours"] }),
         ...(want.has("repairs")
-          ? [block("blk_repairs", "table", [0, 7, 12, 4], { table: "tbl_ops", filters: [{ field: "fld_op_type", op: "eq", value: "opt_op_repair" }], sort: [{ field: "fld_op_start", dir: "desc" }] }, { title: "Repairs", columns: ["fld_op_machine", "fld_op_broke", "fld_op_rstatus", "fld_op_start", "fld_op_cost"] })]
+          ? [block("blk_repairs", "table", [0, 7, 12, 4], { table: "tbl_ops", filters: [{ field: "fld_op_type", op: "eq", value: "opt_op_repair" }], sort: [{ field: "fld_op_start", dir: "desc" }] }, { title: "Repairs", columns: ["fld_op_machine", "fld_op_broke", "fld_op_rstatus", "fld_op_start", "fld_op_cost"], addDefaults: { fld_op_type: "opt_op_repair" }, addFields: ["fld_op_machine", "fld_op_broke", "fld_op_where", "fld_op_rstatus", "fld_op_start", "fld_op_fixed", "fld_op_who", "fld_op_meter", "fld_op_downh", "fld_op_notes"] })]
           : []),
       ]),
       ...(want.has("grain")
@@ -364,7 +366,7 @@ export const farm: Template = {
             page("pg_grain", "Grain", "truck", 5, [
               block("blk_bu", "number", [0, 0, 4, 1], { table: "tbl_bins", agg: "sum", field: "fld_bn_now" }, { title: "Bushels in bins" }),
               block("blk_bins", "table", [0, 1, 12, 5], { table: "tbl_bins", sort: [{ field: "fld_bn_name", dir: "asc" }] }, { title: "Bins", columns: ["fld_bn_name", "fld_bn_yard", "fld_bn_crop", "fld_bn_now", "fld_bn_capacity", "fld_bn_full"] }),
-              block("blk_hauls", "table", [0, 6, 12, 4], { table: "tbl_ops", filters: [{ field: "fld_op_type", op: "eq", value: "opt_op_haul" }], sort: [{ field: "fld_op_start", dir: "desc" }] }, { title: "Hauls", columns: ["fld_op_start", "fld_op_crop", "fld_op_from_bin", "fld_op_to_bin", "fld_op_elevator", "fld_op_haul_bu", "fld_op_ticket"] }),
+              block("blk_hauls", "table", [0, 6, 12, 4], { table: "tbl_ops", filters: [{ field: "fld_op_type", op: "eq", value: "opt_op_haul" }], sort: [{ field: "fld_op_start", dir: "desc" }] }, { title: "Hauls", columns: ["fld_op_start", "fld_op_crop", "fld_op_from_bin", "fld_op_to_bin", "fld_op_elevator", "fld_op_haul_bu", "fld_op_ticket"], addDefaults: { fld_op_type: "opt_op_haul" }, addFields: ["fld_op_start", "fld_op_crop", "fld_op_from_bin", "fld_op_to_bin", "fld_op_elevator", "fld_op_haul_bu", "fld_op_loads", "fld_op_ticket", "fld_op_who", "fld_op_notes"] }),
             ]),
           ]
         : []),

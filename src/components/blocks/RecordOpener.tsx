@@ -110,7 +110,7 @@ export function RecordRowLink({ table, recordId, children }: { table: string; re
 }
 
 /** "Add" for a block's table (on a record page, prefilled with the link to that record). */
-export function AddRecordButton({ table, label, defaults, big }: { table: string; label: string; defaults?: Record<string, unknown>; big?: boolean }) {
+export function AddRecordButton({ table, label, defaults, fields, big }: { table: string; label: string; defaults?: Record<string, unknown>; fields?: string[]; big?: boolean }) {
   const open = useContext(Ctx);
   if (!open) return null;
   if (big)
@@ -120,7 +120,7 @@ export function AddRecordButton({ table, label, defaults, big }: { table: string
       </button>
     );
   return (
-    <button type="button" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-accent hover:bg-accent-tint" onClick={() => open.form({ table, ...(defaults && Object.keys(defaults).length ? { defaults } : {}) })} aria-label={`Add ${label}`}>
+    <button type="button" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-accent hover:bg-accent-tint" onClick={() => open.form({ table, ...(defaults && Object.keys(defaults).length ? { defaults } : {}), ...(fields?.length ? { fields } : {}) })} aria-label={`Add ${label}`}>
       <Plus className="h-3.5 w-3.5" /> Add
     </button>
   );
