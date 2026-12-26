@@ -9,7 +9,8 @@ import { LegalLinks } from "@/components/legal/LegalLinks";
 import { AiModelForm, BusinessForm, DeleteAccountForm, DeleteBusinessForm } from "@/components/settings/SettingsForms";
 import { deleteMyAccount } from "@/app/account-actions";
 import { buyAiCredit, deleteBusiness, saveAiModel, saveBusiness } from "../settings-actions";
-import { CREDIT_PACKS, creditFromReturn, creditPrice, creditsForSale } from "@/server/aiCredit";
+import { CREDIT_PACKS, creditFromReturn, creditsForSale } from "@/server/aiCredit";
+import { markupText, shopPrice } from "@/billing/markup";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { getEntitlements } from "@/server/billing";
 import { isSuperAdmin } from "@/server/superAdmin";
@@ -35,7 +36,8 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   // The model the assistant uses right now (a new app's first day may use more than the default).
   const model = modelForTurn(biz?.ai_model, biz?.created_at);
   const base = `/b/${businessId}`;
-
+  // What the owner sees is at the shop's price (AI cost × markup); super admins also see the cost.
+  const m = allowance?.markup ?? 1;
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -61,7 +63,10 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
           <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Assistant</h2>
           <div className="space-y-5 p-5">
             <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
-              <p><span className="num text-[26px] font-medium tracking-[-0.03em]">${usage.cost.toFixed(2)}</span> <span className="text-[13px] text-muted">used this month (estimate)</span></p>
+              <p><span className="num text-[26px] font-medium tracking-[-0.03em]">${shopPrice(usage.cost, m).toFixed(2)}</span> <span className="text-[13px] text-muted">used this month (estimate)</span></p>
+              {superAdmin && m !== 1 && (
+                <p className="text-[13px] text-muted">Your AI cost <span className="num">${usage.cost.toFixed(2)}</span> · charged at {markupText(m)}<SuperAdminMark /></p>
+              )}
               <p className="text-[13px] text-muted"><span className="num">{usage.turns}</span> assistant {usage.turns === 1 ? "reply" : "replies"} · {aiModelInfo(model).label}</p>
               {superAdmin && (
                 <Link href={`${base}/settings/ai-usage`} className="text-[13px] text-accent hover:underline">See details<SuperAdminMark /></Link>
@@ -71,11 +76,11 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
               <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line text-[13px]">
                 <div className="bg-card px-3 py-2">
                   <dt className="text-muted">Building and running your app</dt>
-                  <dd><span className="num font-medium">${(usage.cost - usage.customerCost).toFixed(2)}</span> <span className="text-muted">· <span className="num">{usage.turns - usage.customerTurns}</span> {usage.turns - usage.customerTurns === 1 ? "reply" : "replies"}</span></dd>
+                  <dd><span className="num font-medium">${shopPrice(usage.cost - usage.customerCost, m).toFixed(2)}</span> <span className="text-muted">· <span className="num">{usage.turns - usage.customerTurns}</span> {usage.turns - usage.customerTurns === 1 ? "reply" : "replies"}</span></dd>
                 </div>
                 <div className="bg-card px-3 py-2">
                   <dt className="text-muted">Answering customers (WhatsApp, texts)</dt>
-                  <dd><span className="num font-medium">${usage.customerCost.toFixed(2)}</span> <span className="text-muted">· <span className="num">{usage.customerTurns}</span> {usage.customerTurns === 1 ? "reply" : "replies"}</span></dd>
+                  <dd><span className="num font-medium">${shopPrice(usage.customerCost, m).toFixed(2)}</span> <span className="text-muted">· <span className="num">{usage.customerTurns}</span> {usage.customerTurns === 1 ? "reply" : "replies"}</span></dd>
                 </div>
               </dl>
             )}
@@ -83,7 +88,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
               <div>
                 <div className="mb-1.5 flex items-baseline justify-between text-[13px]">
                   <span className="font-medium">AI credit</span>
-                  <span className="text-muted"><span className="num">${allowance.used.toFixed(2)}</span> of <span className="num">${allowance.total.toFixed(2)}</span> used</span>
+                  <span className="text-muted"><span className="num">${allowance.shown.used.toFixed(2)}</span> of <span className="num">${allowance.shown.total.toFixed(2)}</span> used</span>
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="AI credit used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(1, allowance.used / (allowance.total || 1)) * 100)}>
                   <div className={`h-full rounded-full ${allowance.left < 0.05 ? "bg-bad" : "tw-progress-fill bg-accent"}`} style={{ width: `${Math.min(100, (allowance.used / (allowance.total || 1)) * 100)}%` }} />
@@ -91,7 +96,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
                 <p className="mt-1.5 text-[13px] text-muted">{allowance.left < 0.05 ? "Used up — the assistant is paused and customer messages come to your Inbox until you add credit. Everything you built keeps working." : `${plan.aiMonthlyUsd !== null ? `$${plan.aiMonthlyUsd} of assistant use is included each month with your plan; bought credit is used after that.` : "Free AI building is included with your app."} Replies to customers use it too.${creditsForSale() ? " Add credit any time to keep going." : " Buying more credit isn’t switched on yet (it needs Stripe set up on the server)."}`}</p>
                 {bought && (
                   <p className="mt-2 rounded-md bg-accent-tint px-3 py-2 text-[13px] text-accent" role="status">
-                    {bought.added ? <>Thanks — <span className="num">${bought.added}</span> of AI credit added.</> : bought.paid ? "That credit is already added." : "The payment hasn’t gone through yet; the credit is added as soon as it does."}
+                    {bought.added ? <>Thanks — <span className="num">${(bought.price ?? shopPrice(bought.added, m)).toFixed(2)}</span> of AI credit added.</> : bought.paid ? "That credit is already added." : "The payment hasn’t gone through yet; the credit is added as soon as it does."}
                   </p>
                 )}
                 {creditsForSale() && (
@@ -100,7 +105,6 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
                     {CREDIT_PACKS.map((c) => (
                       <button key={c} name="credit" value={c} className="btn-ghost border border-line">
                         <span className="num">${c}</span>
-                        {creditPrice(c) !== c && <span className="text-xs text-muted">for <span className="num">${creditPrice(c)}</span></span>}
                       </button>
                     ))}
                   </form>

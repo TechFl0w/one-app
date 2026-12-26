@@ -91,7 +91,7 @@ export async function sendOwnerMessage(businessId: string, chatId: string | null
     // Each business gets a free AI allowance (enough to build its app); past it, the assistant stops.
     const allowance = await aiAllowanceLeft(supabase, businessId);
     if (allowance.left < 0.05) {
-      transcript.push(newItem("assistant", ALLOWANCE_USED_TEXT, { response: { text: ALLOWANCE_USED_TEXT, changed: false, allowanceUsed: true, allowance: { used: allowance.used, total: allowance.total } } }));
+      transcript.push(newItem("assistant", ALLOWANCE_USED_TEXT, { response: { text: ALLOWANCE_USED_TEXT, changed: false, allowanceUsed: true, allowance: { used: allowance.shown.used, total: allowance.shown.total } } }));
       const id = await saveConversation(supabase, businessId, userId, convo.id, convo.history, transcript);
       return { ok: true, chatId: id, transcript, changed: false };
     }
@@ -101,10 +101,10 @@ export async function sendOwnerMessage(businessId: string, chatId: string | null
     await logUsage(supabase, businessId, turn.usage);
     // Stopped partway on a problem on our side: the admins hear about it (never fails the turn).
     await alertPlatformAdmins(turn.problem ?? null, "owner chat");
-    if (turn.response.allowanceUsed) turn.response.allowance = { used: Math.round((allowance.used + turn.usage.costUsd) * 100) / 100, total: allowance.total };
+    if (turn.response.allowanceUsed) turn.response.allowance = { used: Math.round((allowance.shown.used + turn.usage.costUsd * allowance.markup) * 100) / 100, total: allowance.shown.total };
     // Notifications are written by the server only (service role).
     await Promise.resolve()
-      .then(() => warnIfAllowanceLow(tenantDb(businessId), businessId, { total: allowance.total, left: allowance.left - turn.usage.costUsd }))
+      .then(() => warnIfAllowanceLow(tenantDb(businessId), businessId, { total: allowance.total, left: allowance.left - turn.usage.costUsd, markup: allowance.markup }))
       .catch((e) => console.error("low AI credit warning:", e));
     await savePending(supabase, businessId, turn.pending);
     transcript.push(newItem("assistant", turn.response.text, { response: turn.response }));
