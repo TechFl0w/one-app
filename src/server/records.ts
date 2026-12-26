@@ -178,7 +178,9 @@ export async function updateRecord(
   const table = tableOrThrow(bp, tableId);
   const before = bp.scheduling?.bookings.table === tableId ? ((await loader(supabase, businessId)(tableId, recordId)) ?? {}) : null;
   const patch = validateRecordInput(table, await fillAll(supabase, businessId, bp, table, input, before), "update");
-  if (recordUpdateIsRisky(table, patch) && !opts.confirmed) {
+  // Only a money field whose amount actually changes needs the owner's OK.
+  const current = !opts.confirmed && recordUpdateIsRisky(table, patch) ? (before ?? (await loader(supabase, businessId)(tableId, recordId))) : null;
+  if (!opts.confirmed && recordUpdateIsRisky(table, patch, current)) {
     throw new RecordError("needs_confirmation", "Changing a price or amount needs confirmation");
   }
   assertFilesInBusiness(table, patch, businessId);

@@ -51,7 +51,7 @@ export function memoryBackend(initial: { blueprint: Blueprint; records: RecordRo
     },
     updateRecord: async (t, id, input, opts = {}) => {
       const patch = validateRecordInput(tableOrThrow(state.blueprint, t), await fillInput(tableOrThrow(state.blueprint, t), input, async (lt, lid) => state.records.find((r) => r.tableId === lt && r.id === lid)?.data ?? null), "update");
-      if (recordUpdateIsRisky(tableOrThrow(state.blueprint, t), patch) && !opts.confirmed) {
+      if (recordUpdateIsRisky(tableOrThrow(state.blueprint, t), patch, state.records.find((r) => r.tableId === t && r.id === id)?.data) && !opts.confirmed) {
         throw new RecordError("needs_confirmation", "Changing a price or amount needs confirmation");
       }
       checkLinks(t, patch);
