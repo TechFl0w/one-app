@@ -207,7 +207,7 @@ export const farm: Template = {
       },
       {
         id: "tbl_plan",
-        label: "Season plan",
+        label: "Planned jobs",
         primaryField: "fld_pl_type",
         fields: [
           { id: "fld_pl_type", type: "choice", label: "Job", required: true, options: FIELD_JOBS },
