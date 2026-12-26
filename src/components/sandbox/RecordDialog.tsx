@@ -33,6 +33,8 @@ export interface RecordFormRequest {
 }
 
 const SKIP = new Set(["rollup", "formula"]);
+/** The "Yes, save" button's name: its press carries the owner's OK for an amount change. */
+const CONFIRM_KEY = "__confirm_amount";
 const pad = (n: number) => String(n).padStart(2, "0");
 function toLocal(iso: string) {
   const d = new Date(iso);
@@ -103,7 +105,7 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
   const [filled, setFilled] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmAmount, setConfirmAmount] = useState<"no" | "asking" | "yes">("no");
+  const [confirmAmount, setConfirmAmount] = useState<"no" | "asking">("no");
   const [deleting, setDeleting] = useState<"no" | "asking" | "busy">("no");
   const remove = async () => {
     setDeleting("busy");
@@ -275,7 +277,10 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
     if (!editing) for (const [k, v] of Object.entries(statusDefaults)) if (!(k in data) && t.fields.some((f) => f.id === k)) data[k] = v;
     try {
       if (!editing) return onDone(unwrap(await bridge.create(t.id, data)));
-      const r = await bridge.update(t.id, request.recordId!, data, confirmAmount === "yes");
+      // The OK comes with the press of "Yes, save" itself: a state set in that click isn't
+      // seen by this submit yet, which made the first confirmed save ask again and drop it.
+      const confirmed = form.get(CONFIRM_KEY) === "yes";
+      const r = await bridge.update(t.id, request.recordId!, data, confirmed);
       // Amount changes: ask once, inline, then save with the owner's OK.
       if (!r.ok && r.code === "needs_confirmation") {
         setConfirmAmount("asking");
@@ -370,7 +375,7 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
       {confirmAmount === "asking" && (
         <p className="sm:col-span-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
           This changes an amount. Save it?{" "}
-          <button type="submit" className="font-medium underline" onClick={() => setConfirmAmount("yes")}>Yes, save</button>
+          <button type="submit" name={CONFIRM_KEY} value="yes" className="font-medium underline" disabled={busy}>Yes, save</button>
         </p>
       )}
       {deleting === "asking" && (
