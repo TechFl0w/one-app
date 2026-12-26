@@ -1,4 +1,5 @@
 import "server-only";
+import { moduleOf } from "@/modules/registry";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { Blueprint, type Field } from "@/schema/blueprint";
 import { insightsFrom, learnedAdvice, withLearnedFields, type HistoryEntry, type Insight } from "@/engine/learning";
@@ -24,6 +25,9 @@ export interface AppSummary {
   id: string;
   name: string;
   type: string;
+  /** Its industry module (src/modules); `moduleGuessed` for apps made before modules. */
+  module: string;
+  moduleGuessed: boolean;
   createdAt: string;
   version: number;
   tables: number;
@@ -81,6 +85,10 @@ export async function listApps(): Promise<AppSummary[]> {
       id: b.id,
       name: b.name,
       type: b.type,
+      ...(() => {
+        const m = cur?.bp ? moduleOf(cur.bp) : null;
+        return { module: m?.module.label ?? "—", moduleGuessed: m?.inferred ?? false };
+      })(),
       createdAt: b.created_at,
       version: cur?.version ?? 0,
       tables: cur?.bp?.tables.length ?? 0,

@@ -21,11 +21,7 @@ export function buildMcpServer(input: {
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [
-      { name: "get_setup", description: "Summary of the business's setup: tables with field ids, pages, automations, today's date.", inputSchema: { type: "object", properties: {} } },
-      { name: "get_build_guide", description: "How to build in Tailor Waves: the component kit (@one/kit) API, app rules every screen follows, design guidance, recreating an app from screenshots, and the server kit. Read before write_component, plan_build or write_function.", inputSchema: { type: "object", properties: {} } },
-      ...ownerToolDefinitions().map((t) => ({ name: t.name, description: t.description, inputSchema: t.input_schema as { type: "object"; [k: string]: unknown } })),
-    ],
+    tools: await listedTools(backend),
   }));
 
   server.setRequestHandler(CallToolRequestSchema, async (req): Promise<CallToolResult> => {
@@ -52,4 +48,14 @@ export function buildMcpServer(input: {
   });
 
   return server;
+}
+
+/** get_setup, get_build_guide and the owner tools this business's module gets (src/modules). */
+async function listedTools(backend: OwnerBackend) {
+  const groups = backend.toolGroups ? await backend.toolGroups().catch(() => undefined) : undefined;
+  return [
+    { name: "get_setup", description: "Summary of the business's setup: tables with field ids, pages, automations, today's date.", inputSchema: { type: "object", properties: {} } },
+    { name: "get_build_guide", description: "How to build in Tailor Waves: the component kit (@one/kit) API, app rules every screen follows, design guidance, recreating an app from screenshots, and the server kit. Read before write_component, plan_build or write_function.", inputSchema: { type: "object", properties: {} } },
+    ...ownerToolDefinitions({ groups }).map((t) => ({ name: t.name, description: t.description, inputSchema: t.input_schema as { type: "object"; [k: string]: unknown } })),
+  ];
 }

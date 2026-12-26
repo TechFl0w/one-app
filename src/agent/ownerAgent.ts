@@ -1,4 +1,5 @@
 import { pairToolCalls } from "./toolPairs";
+import { moduleOf } from "@/modules/registry";
 import { aiProblem, partwayText, type AiProblem } from "./aiErrors";
 import Anthropic from "@anthropic-ai/sdk";
 import type { Blueprint } from "@/schema/blueprint";
@@ -187,6 +188,8 @@ export function setupSummary(bp: Blueprint, now = new Date(), booking?: { url: s
   // Money without its own currency is in the business's (the screens show it the same way).
   const currency = bp.business.currency ?? process.env.DEFAULT_CURRENCY ?? "CAD";
   lines.push(`Business: ${bp.business.name} (${bp.business.type}), timezone ${bp.business.timezone}, currency ${currency}, now ${localLabel(now.toISOString(), bp.business.timezone)} local time. Date-times in records are UTC; tell the owner the local time from each record's _local (what their calendar shows), never convert yourself.`);
+  const mod = moduleOf(bp);
+  lines.push(`Industry module: ${mod.module.label} (${mod.module.id})${mod.inferred ? ", guessed from the app" : ""}. ${mod.module.description}`);
   if (bp.business.asked) lines.push(`At sign-up the owner also asked for: "${bp.business.asked}". Not built yet: when it fits the conversation, offer to add it; once it's built, clear it with updateBusiness clear ["asked"].`);
   const own = Object.keys(bp.business.bookingUrls ?? {}).length;
   if (bp.business.bookingUrl || own) lines.push(`Booking on another site: ${bp.business.bookingUrl ? `Book buttons open ${bp.business.bookingUrl}` : "no main booking link"}${own ? `; ${own} service or team member link(s) of their own (record ids: ${Object.keys(bp.business.bookingUrls!).join(", ")})` : ""}.`);
@@ -402,6 +405,9 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   // Read once per turn: a connection made mid-turn shows up on the next message.
   const connections = backend.connections ? await backend.connections().catch(() => null) : null;
   const siteLinks = backend.siteLinks ? await backend.siteLinks().catch(() => null) : null;
+  // The tools this business's module gets (src/modules); fixed for the turn so the prompt cache holds.
+  const toolGroups = backend.toolGroups ? await backend.toolGroups().catch(() => undefined) : undefined;
+  const tools = ownerToolDefinitions({ chat: true, groups: toolGroups });
   const newContent: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map((im) => ({ type: "image" as const, source: { type: "base64" as const, media_type: im.mediaType, data: im.data } })),
     { type: "text" as const, text: userText },
@@ -455,7 +461,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
         system: [{ type: "text", text: OWNER_SYSTEM, cache_control: { type: "ephemeral" } }],
         // Caches the whole conversation so far: each step of a turn re-reads it at a tenth of the price.
         cache_control: { type: "ephemeral" },
-        tools: ownerToolDefinitions({ chat: true }),
+        tools,
         messages,
       });
     } catch (e) {
