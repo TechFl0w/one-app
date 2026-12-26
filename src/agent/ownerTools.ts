@@ -1209,6 +1209,23 @@ export const OWNER_TOOLS: OwnerTool[] = [
   }),
 
   tool({
+    name: "report_problem",
+    description:
+      "Pass a problem with Tailor Waves itself to the Tailor Waves team, who fix the app: something that doesn't work as it should (a screen, the website, booking, a connection, an error from a tool) and that you couldn't fix with your tools, or that came back after you tried. Not for changes the owner wants made (do those), and not for their records. Say what the owner did, what happened and what they expected, in plain words; never include passwords, card numbers or customers' private details. Then tell the owner you've passed it on to the Tailor Waves team, without promising when it's fixed.",
+    input: z.strictObject({
+      title: z.string().trim().min(3).max(150),
+      detail: z.string().trim().min(10).max(3000),
+      context: z.string().trim().max(2000).optional(),
+    }),
+    risk: "read",
+    run: async (b, i) => {
+      if (!b.reportProblem) return { note: "Problems can't be passed on from here. Tell the owner to write to the Tailor Waves team." };
+      await b.reportProblem({ title: i.title, detail: i.detail, ...(i.context ? { context: i.context } : {}) });
+      return { ok: true, tell_owner: "I've passed this on to the Tailor Waves team." };
+    },
+  }),
+
+  tool({
     name: "explain_automation",
     description: "Explain what an automation does, in plain words, with its trigger, conditions and actions.",
     input: z.strictObject({ id: z.string().regex(/^aut_[a-z0-9_]{1,60}$/) }),

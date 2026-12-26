@@ -1,0 +1,64 @@
+name: Bug fixer
+# Claude Code, on the Tailor Waves owner's own Claude subscription (CLAUDE_CODE_OAUTH_TOKEN from
+# `claude setup-token`, not the Anthropic API): every 30 minutes it sorts new bug fix requests in the
+# control center and opens a fix PR into staging for each clear bug. It never merges and never
+# touches main. Setup: docs/bug-fixer.md.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: bug-fixer
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      BUG_API: ${{ vars.BUG_FIXER_APP_URL || 'https://app.tailorwaves.com' }}
+      BUG_FIXER_SECRET: ${{ secrets.BUG_FIXER_SECRET }}
+      HAS_CLAUDE_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci
+    steps:
+      # Costs nothing when there's nothing to do: Claude only starts when there's a report to sort or a bug to fix.
+      - name: Anything to do?
+        id: check
+        run: |
+          if [ -z "$BUG_FIXER_SECRET" ] || [ "$HAS_CLAUDE_TOKEN" != "true" ]; then echo "Not set up yet (docs/bug-fixer.md)."; echo "work=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          curl -fsS --max-time 60 -H "Authorization: Bearer $BUG_FIXER_SECRET" "$BUG_API/api/bugs" -o "$RUNNER_TEMP/pending.json"
+          n=$(jq '(.to_sort | length) + (.to_fix | length)' "$RUNNER_TEMP/pending.json")
+          echo "To sort and fix: $n"
+          echo "work=$n" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.work != '0'
+        with:
+          ref: staging
+          fetch-depth: 50
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.work != '0'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.check.outputs.work != '0'
+        run: npm ci && npx next typegen
+      - name: Claude Code sorts and fixes
+        if: steps.check.outputs.work != '0'
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          base_branch: staging
+          branch_prefix: claude/fix-
+          prompt: |
+            Read .github/bug-fixer.md and do exactly what it says. The pending reports are in ${{ runner.temp }}/pending.json.
+            The app's address is in $BUG_API and the key in $BUG_FIXER_SECRET.
+          claude_args: >-
+            --max-turns 250
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(npm run *),Bash(npm test*),Bash(npx vitest *),Bash(npx tsc *),Bash(npx eslint *),Bash(git status*),Bash(git diff*),Bash(git log*),Bash(git switch *),Bash(git checkout -b *),Bash(git add *),Bash(git commit *),Bash(git push -u origin claude/fix-*),Bash(gh pr create *),Bash(gh pr list *),Bash(jq *),Bash(./scripts/bug-report.sh *)"

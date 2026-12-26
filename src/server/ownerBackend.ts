@@ -36,6 +36,11 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
     blueprint: () => getCurrentBlueprint(supabase, businessId),
     // Calendar connections are server-only data: read with the service role, for this business only.
     externalBusy: (people, from, to) => googleBusy(tenantDb(businessId), businessId)(people, from, to),
+    reportProblem: async (problem) => {
+      const { fileAssistantReport } = await import("./bugReports");
+      const bp = await getCurrentBlueprint(supabase, businessId);
+      await fileAssistantReport({ id: businessId, name: bp.business.name }, problem);
+    },
     learnings: async () => (await approvedLearnings((await getCurrentBlueprint(supabase, businessId)).business.type)).advice,
     bookingPage: async () => {
       const bp = await getCurrentBlueprint(supabase, businessId);
