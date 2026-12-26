@@ -4,6 +4,7 @@ import { loadApp } from "@/server/control";
 import { menuPages } from "@/engine/layout";
 import { PageIcon } from "@/components/shell/Icon";
 import { LayoutSketch } from "@/components/control/LayoutSketch";
+import { AppEmailsCard } from "@/components/control/AppEmails";
 
 const when = (iso: string) => new Intl.DateTimeFormat("en-CA", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 const SOURCE: Record<string, string> = { ui: "Owner", ai: "Assistant", undo: "Undo", system: "System" };
@@ -11,7 +12,7 @@ const SOURCE: Record<string, string> = { ui: "Owner", ai: "Assistant", undo: "Un
 /** One user's app: its pages, data model, automations, and every change since it was set up. */
 export default async function ControlApp({ params }: PageProps<"/control/apps/[id]">) {
   const { id } = await params;
-  const { business, blueprint: bp, history } = await loadApp(id);
+  const { business, blueprint: bp, history, emails } = await loadApp(id);
   const pages = menuPages(bp).filter((p) => !p.recordOf);
   return (
     <main className="mx-auto w-full max-w-[1400px] flex-1 space-y-5 px-4 py-6 md:px-8">
@@ -26,6 +27,10 @@ export default async function ControlApp({ params }: PageProps<"/control/apps/[i
         <Link href={`/control/apps/${id}/preview`} className="btn-primary">
           <Eye className="h-4 w-4" /> Open with sample data
         </Link>
+      </div>
+
+      <div id="emails" className="scroll-mt-4">
+        <AppEmailsCard emails={emails} />
       </div>
 
       <section className="space-y-3">
