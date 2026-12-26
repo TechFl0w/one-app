@@ -48,3 +48,12 @@ describe("the farm template (the Farms module)", () => {
     expect(guessTemplate("I run a pharmacy")?.templateId).not.toBe("farm");
   });
 });
+
+describe("record titles", () => {
+  it("a planned job titled by its kind reads as the kind's name, not its code", async () => {
+    const { recordLabel } = await import("@/engine/blockData");
+    const plan = build().blueprint.tables.find((t) => t.id === "tbl_plan")!;
+    const row = { id: "00000000-0000-4000-8000-000000000001", tableId: "tbl_plan", data: { fld_pl_type: "opt_op_seeding", fld_pl_start: "2027-05-01" }, createdAt: "", updatedAt: "" };
+    expect(recordLabel(plan, row)).toBe("Seeding");
+  });
+});

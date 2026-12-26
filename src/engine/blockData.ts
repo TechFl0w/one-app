@@ -43,6 +43,8 @@ export function recordLabel(table: Table, record: RecordRow, labels: LinkLabels 
   const v = field ? record.data[field.id] : undefined;
   if (field?.type === "link" && typeof v === "string") return labels[v] ?? "—";
   if (v === undefined || v === null || v === "") return `#${record.id.slice(0, 6)}`;
+  // A choice or status as the title (a farm job's "Seeding") reads as its label, not its id.
+  if ((field?.type === "choice" || field?.type === "status") && typeof v === "string") return field.options.find((o) => o.id === v)?.label ?? v;
   return String(v);
 }
 
