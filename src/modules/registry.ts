@@ -81,9 +81,11 @@ export function moduleOf(bp: Pick<Blueprint, "business" | "tables">): { module: 
   if (stored) return { module: stored, inferred: false };
   const guess = (id: string) => ({ module: moduleById(`tailorwaves/${id}`)!, inferred: true });
   if (farmTables(bp)) return guess("farm");
+  // A clinic's name says it even when it was built from another template ("QA Thursday Chiro" on trades).
+  if (CLINIC.test(bp.business.name)) return guess("chiro");
   switch (bp.business.type) {
     case "appointments":
-      return guess(CLINIC.test(`${bp.business.name} ${bp.tables.map((t) => t.label).join(" ")}`) ? "chiro" : "salon");
+      return guess(CLINIC.test(bp.tables.map((t) => t.label).join(" ")) ? "chiro" : "salon");
     case "contractor":
       return guess("trades");
     case "mechanic":

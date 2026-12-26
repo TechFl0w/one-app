@@ -43,6 +43,8 @@ describe("industry modules", () => {
     );
     expect(moduleOf(farm).module.id).toBe("tailorwaves/farm");
     expect(moduleOf(emptyBlueprint({ ...biz, type: "other" })).module.id).toBe("tailorwaves/custom");
+    const trades = templateById("contractor")!.build({ ...biz, name: "Spine Chiro" }, {}).blueprint;
+    expect(moduleOf({ ...trades, business: { ...trades.business, module: undefined } }).module.id).toBe("tailorwaves/chiro");
   });
 
   it("shows YouTube tools only to creators or businesses with a channel connected", () => {
