@@ -1,5 +1,6 @@
 "use client";
 
+import { keepTyped } from "@/lib/keepTyped";
 import { useEffect, useState } from "react";
 import { Dialog } from "@/components/edit/Dialog";
 import { Select } from "@/components/ui/Select";
@@ -313,7 +314,7 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
   );
   return (
     // Two columns on wider screens; long text, photos, opening hours and multi-choices get a full row.
-    <form action={submit} className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+    <form onSubmit={keepTyped(submit)} className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
       {shown.map((f) => (
         <div key={f.id} className={fullRow(f) || shown.length < 4 || askRemove?.id === f.id ? "sm:col-span-2" : undefined}>
           {f.type === "checkbox" ? (

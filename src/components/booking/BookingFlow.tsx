@@ -1,5 +1,6 @@
 "use client";
 
+import { keepTyped } from "@/lib/keepTyped";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toWebImage } from "@/lib/heic";
 import { ArrowLeft, CalendarCheck, CalendarPlus, Check, ChevronLeft, ChevronRight, Clock, Loader2, MapPin, Phone, User } from "lucide-react";
@@ -272,7 +273,7 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
           )}
 
           {step === "details" && slot && (
-            <form action={submit} id="booking-form" className="grid gap-4 sm:grid-cols-2">
+            <form onSubmit={keepTyped(submit)} id="booking-form" className="grid gap-4 sm:grid-cols-2">
               {catalog.for && (
                 <fieldset className="card grid gap-4 p-4 sm:col-span-2 sm:grid-cols-2">
                   <legend className="sr-only">Your {catalog.for.label}</legend>

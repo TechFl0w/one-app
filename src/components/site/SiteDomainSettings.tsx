@@ -1,5 +1,6 @@
 "use client";
 
+import { keepTyped } from "@/lib/keepTyped";
 import { useActionState, useState } from "react";
 import { CheckCircle2, CircleDashed } from "lucide-react";
 import type { SiteDomainState } from "@/server/siteDomain";
@@ -28,7 +29,7 @@ export function SiteDomainSettings({ state, pages, oneAppUrl, connect, disconnec
   const records = [...new Map(missing.map((r) => [`${r.type}|${r.name}|${r.value}`, r])).values()];
   return (
     <div className="grid max-w-2xl gap-4">
-      <form action={submit} className="card">
+      <form onSubmit={keepTyped(submit)} className="card">
         <div className="border-b border-line px-4 py-3">
           <h2 className="text-sm font-semibold">Your own domain</h2>
           <p className="mt-0.5 text-[13px] text-muted">

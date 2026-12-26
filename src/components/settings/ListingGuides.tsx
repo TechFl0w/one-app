@@ -1,5 +1,6 @@
 "use client";
 
+import { keepTyped } from "@/lib/keepTyped";
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { Camera, Check, Copy, MapPin } from "lucide-react";
@@ -142,7 +143,7 @@ export function ListingGuides(props: {
                 <>Copy the link Google shows (it looks like g.page/r/…/review) and paste it here.</>,
               ]}
             />
-            <form action={saveReview} className="flex flex-wrap items-end gap-2">
+            <form onSubmit={keepTyped(saveReview)} className="flex flex-wrap items-end gap-2">
               <label className="min-w-0 flex-1">
                 <span className="sr-only">Google review link</span>
                 <input name="review_url" type="url" defaultValue={props.reviewUrl ?? ""} placeholder="https://g.page/r/…/review" className="input" disabled={!props.canManage} />

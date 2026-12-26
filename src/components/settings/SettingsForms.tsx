@@ -1,5 +1,6 @@
 "use client";
 
+import { keepTyped } from "@/lib/keepTyped";
 import { useActionState, useState } from "react";
 import { Select } from "@/components/ui/Select";
 import type { FormResult } from "@/app/b/[businessId]/settings-actions";
@@ -28,7 +29,7 @@ export function BusinessForm({ business, save }: { business: { name: string; tim
     }
   };
   return (
-    <form action={action} className="grid gap-4 sm:grid-cols-2">
+    <form onSubmit={keepTyped(action)} className="grid gap-4 sm:grid-cols-2">
       <label className="block sm:col-span-2"><span className="label">Business name</span><input name="name" defaultValue={business.name} className="input" maxLength={80} required /></label>
       <div>
         <span className="label">Timezone</span>
@@ -58,7 +59,7 @@ export function AiModelForm({ current, models, save }: { current: string; models
   const [r, action, pending] = useActionState(save, {});
   const [value, setValue] = useState(current);
   return (
-    <form action={action} className="space-y-4">
+    <form onSubmit={keepTyped(action)} className="space-y-4">
       <div role="radiogroup" aria-label="Assistant model" className="grid gap-2 sm:grid-cols-3">
         {models.map((m) => (
           <label key={m.id} className={`cursor-pointer rounded-lg border p-3 transition-colors ${value === m.id ? "border-accent bg-accent-tint" : "border-line hover:border-ink/25"}`}>
@@ -91,7 +92,7 @@ export function DeleteBusinessForm({ name, remove }: { name: string; remove: Act
       </button>
     );
   return (
-    <form action={action} className="grid gap-3">
+    <form onSubmit={keepTyped(action)} className="grid gap-3">
       <p className="text-sm">
         This deletes <b className="font-semibold">{name}</b> and everything in it — records, pages, files and history — for everyone, and stops its Tailor Waves plan. It can’t be undone. Download everything first (Data, above) if you may want it.
       </p>
@@ -124,7 +125,7 @@ export function DeleteAccountForm({ remove }: { remove: Action }) {
       </div>
     );
   return (
-    <form action={action} className="grid gap-3 border-t border-line p-4">
+    <form onSubmit={keepTyped(action)} className="grid gap-3 border-t border-line p-4">
       <p className="text-sm">
         This deletes your sign-in and removes you from every business you’re part of. Businesses you own must be deleted first. Records you made stay with their business.
       </p>
