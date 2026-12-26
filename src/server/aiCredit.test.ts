@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-const { grantCredit, isCreditSession, creditPrice } = await import("./aiCredit");
+const { grantCredit, isCreditSession, creditFor } = await import("./aiCredit");
 const { applyStripeEvent } = await import("./payments");
 
 /** A stand-in for the service-role client: ai_credits rows, unique by stripe_session_id. */
@@ -51,10 +51,10 @@ describe("buying AI credit", () => {
     expect(touched).not.toContain("payments");
   });
 
-  it("prices at cost unless a markup is set", () => {
-    expect(creditPrice(10)).toBe(10);
-    vi.stubEnv("ONE_AI_CREDIT_MARKUP", "1.5");
-    expect(creditPrice(25)).toBe(37.5);
-    vi.unstubAllEnvs();
+  it("a pack buys its price in AI cost divided by the markup, rounded down to the cent", () => {
+    expect(creditFor(10, 1)).toBe(10);
+    expect(creditFor(25, 2)).toBe(12.5);
+    expect(creditFor(10, 3)).toBe(3.33);
+    expect(creditFor(50, 0.5)).toBe(50);
   });
 });
