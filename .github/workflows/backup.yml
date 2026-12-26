@@ -39,12 +39,21 @@ jobs:
           for v in SUPABASE_DB_URL BACKUP_AGE_RECIPIENT BACKUP_S3_URI AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
             test -n "${!v}" || { echo "::error::$v is not set for the production environment (docs/backups.md)"; exit 1; }
           done
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
       - name: Install pg_dump 17 and age
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-common age
+          sudo apt-get install -y -qq postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y -qq postgresql-client-17
+          # Ubuntu's age is too old for post-quantum keys (age1pq1…), which age-keygen now makes,
+          # so install a pinned release of the official one.
+          go install filippo.io/age/cmd/age@v1.4.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          "$(go env GOPATH)/bin/age" --version
       - name: Dump, check and encrypt
         run: |
           set -euo pipefail
