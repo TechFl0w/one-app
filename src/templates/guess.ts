@@ -8,6 +8,8 @@ import type { Answers } from "./types";
 const RULES: { template: string; when: RegExp; unless?: RegExp; answers?: Answers }[] = [
   // Renting chairs out is the whole business only when there's no booking of their own clients.
   { template: "chair_rental", when: /\b(rent(ing)? (out )?((my|our|\d+|two|three|four|five|six) )?(chairs?|booths?|stations?)|chair rental|booth rent)/i, unless: /\b(bookings?|appointments?|book online|clients book)\b/i },
+  // A farm before the workshop: farmers fix machines and haul grain, but they run a farm.
+  { template: "farm", when: /\b(farm(s|ing|er|ers)?|grain|ranch\w*|cattle|acres|combines?|seeding|harvest\w*|canola|wheat|barley|crop ?land)\b/i, unless: /\b(pharm\w*|farmers'? markets?|server farm|bakery|candles?|projects?|software|saas|apps?)\b/i },
   { template: "mechanic", when: /\b(mechanic|garage|auto ?(repair|shop)|car repair|repair cars|fix cars|cars|body ?shop|workshop|tyres?|tires?|brakes?|oil change|vehicles?|bikes?|bicycles?|e-?bikes?|scooters?|motorcycles?|repair shop|(drop|drops|dropped) (off|them off))\b/i },
   // Who they are comes before what they send: a chiropractor who also sends quotes books patients.
   // A health profession names the clinic, even one that also offers massage or skin care.
@@ -45,6 +47,13 @@ export function guessTemplate(text: string): { templateId: string; answers: Answ
     else if (/rooms?|stations?|chairs?|beds?/i.test(t)) extras.push("stations");
     if (/quotes?|estimates?|invoic\w*|treatment plans?|packages?/i.test(t)) extras.push("documents");
     if (extras.length > 1) answers.extras = extras;
+  }
+  // A farm: the crops it names, and hiring when it hires for the season.
+  if (rule.template === "farm") {
+    const known = ["Wheat", "Durum", "Canola", "Barley", "Oats", "Flax", "Peas", "Lentils", "Soybeans", "Corn", "Rye", "Mustard", "Chickpeas", "Hay", "Pasture"];
+    const grown = known.filter((c) => new RegExp(`\\b${c}\\b`, "i").test(t));
+    if (grown.length) answers.crops = grown;
+    if (/\b(hir(e|es|ing)|workers?|seasonal (help|staff)|recruit\w*)\b/i.test(t)) answers.extras = ["grain", "repairs", "hiring"];
   }
   // A list of projects ("- OneApp", "1. Farm Hub") becomes the projects themselves.
   if (rule.template === "projects") {

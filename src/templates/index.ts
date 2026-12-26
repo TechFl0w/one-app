@@ -8,6 +8,7 @@ import { mechanic } from "./mechanic";
 import { contractor } from "./contractor";
 import { projectsTemplate } from "./projects";
 import { glassesShop } from "./glassesShop";
+import { farm } from "./farm";
 
 export type { Answers, Built, Question, Seed, Template } from "./types";
 
@@ -31,7 +32,7 @@ const withModule = (t: Template): Template => ({
   },
 });
 
-export const TEMPLATES: Template[] = [appointments, mechanic, contractor, chairRental, makerShop, glassesShop, projectsTemplate, blank].map(withModule);
+export const TEMPLATES: Template[] = [appointments, mechanic, contractor, chairRental, makerShop, glassesShop, farm, projectsTemplate, blank].map(withModule);
 export const templateById = (id: string) => TEMPLATES.find((t) => t.id === id);
 
 /**

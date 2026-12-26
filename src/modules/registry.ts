@@ -49,7 +49,8 @@ export const MODULES: readonly ModuleDef[] = [
   }),
   tw("farm", {
     label: "Farms",
-    description: "Grain and livestock farms: fields, machines and hours, bins, hauls, contracts, jobs and a hiring website.",
+    description: "Grain and mixed farms: fields and the legal land under them, machines with hours, service and repairs, the season plan on a calendar, jobs done, bins and grain hauls, staff, and hiring for the season (job openings with housing and pay for the farm's website).",
+    template: { id: "farm" },
     toolGroups: [],
     integrations: ["cnh"],
   }),
@@ -96,6 +97,8 @@ export function moduleOf(bp: Pick<Blueprint, "business" | "tables">): { module: 
     case "glasses_shop":
     case "projects":
       return guess(bp.business.type);
+    case "farm":
+      return guess("farm");
     default:
       return guess("custom");
   }
