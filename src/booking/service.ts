@@ -1,7 +1,7 @@
 import type { Blueprint, Scheduling, WeeklyHours } from "@/schema/blueprint";
 import type { RecordRow } from "@/schema/records";
 import type { OwnerBackend } from "@/agent/types";
-import { addDays, isoDate, localToday, type LocalDate } from "@/engine/dates";
+import { addDays, isoDate, localToday, startOfLocalDay, type LocalDate } from "@/engine/dates";
 import { recordLabel } from "@/engine/blockData";
 import { RecordError } from "@/engine/records";
 import { findSlots, type FinderPractitioner, type FinderResource, type Interval, type Slot } from "./slots";
@@ -145,12 +145,20 @@ export async function catalog(bp: Blueprint, b: Backend): Promise<Catalog> {
 }
 
 /** Turns time-off values (date or datetime) into instants. Dates cover the whole local day. */
-function toInterval(start: unknown, end: unknown): Interval | null {
+/** A date ("2026-12-24") read as a whole day in the business's timezone; a datetime as it is. */
+const dayOf = (s: string): LocalDate | null => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  return m ? { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) } : null;
+};
+export function toInterval(start: unknown, end: unknown, tz: string): Interval | null {
   const s = str(start);
-  const e = str(end);
+  const e = str(end) ?? (s && dayOf(s) ? s : undefined);
   if (!s || !e) return null;
-  const a = Date.parse(s.length === 10 ? `${s}T00:00:00Z` : s);
-  const b = Date.parse(e.length === 10 ? `${e}T23:59:59Z` : e);
+  const sd = dayOf(s);
+  const ed = dayOf(e);
+  const a = sd ? startOfLocalDay(sd, tz).getTime() : Date.parse(s);
+  // An end date is the last day off, all of it.
+  const b = ed ? startOfLocalDay(addDays(ed, 1), tz).getTime() : Date.parse(e);
   return Number.isNaN(a) || Number.isNaN(b) || b <= a ? null : { start: a, end: b };
 }
 
@@ -217,15 +225,19 @@ export async function availableSlots(bp: Blueprint, b: Backend, q: SlotQuery, no
     const res = sc.bookings.resource && str(bk.data[sc.bookings.resource]);
     if (res) add(busyByResource, res, interval);
   }
+  // Time off: a person's own, or with nobody named, the whole business closed (a holiday).
+  const closed: Interval[] = [];
   if (sc.timeOff) {
     for (const off of await all(b, sc.timeOff.table)) {
       const who = str(off.data[sc.timeOff.who]);
-      const i = toInterval(off.data[sc.timeOff.start], off.data[sc.timeOff.end]);
-      if (who && i) add(busyByPractitioner, who, i);
+      const i = toInterval(off.data[sc.timeOff.start], off.data[sc.timeOff.end], tz);
+      if (i && who) add(busyByPractitioner, who, i);
+      else if (i) closed.push(i);
     }
   }
 
   const pRows = await all(b, sc.practitioners.table);
+  for (const r of pRows) for (const i of closed) add(busyByPractitioner, r.id, i);
   // Their own calendars (Google): a dentist appointment blocks the slot. A failed read blocks nothing.
   if (q.externalBusy) {
     const outside = await q.externalBusy(pRows.map((r) => r.id), windowStart, windowEnd).catch(() => new Map<string, Interval[]>());

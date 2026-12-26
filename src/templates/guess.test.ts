@@ -28,6 +28,11 @@ describe("onboarding's open question", () => {
     expect(g.answers).toEqual(answers);
     expect(templateById(g.templateId)).toBeTruthy();
   });
+  it("a clinic with chiropractors and massage therapists is a health clinic, not wellness", () => {
+    expect(guessTemplate("I run a chiropractic and massage clinic with two chiropractors and an RMT")!.answers.kind).toBe("health");
+    expect(guessTemplate("Acupuncture and naturopathic clinic, we also do facials")!.answers.kind).toBe("health");
+    expect(guessTemplate("Day spa with massage and facials")!.answers.kind).toBe("beauty");
+  });
   it("what they need help with switches it on", () => {
     expect(guessTemplate("hair salon, want online booking and fewer no-shows")!.answers).toEqual({ kind: "hair", extras: ["reminders", "deposits"] });
   });

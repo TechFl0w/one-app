@@ -1,7 +1,8 @@
 import type { Automation, Page, Table } from "@/schema/blueprint";
-import { hours, list, multi, type Question, type Seed, type Template } from "./types";
+import { choice, hours, list, multi, type Question, type Seed, type Template } from "./types";
 import { automation, block, COLORS, date, datetime, derived, email, file, finish, link, longText, money, num, optId, page, phone, status, text, check } from "./kit";
 import { invoicingTables } from "./invoicing";
+import { asClinic, CLINIC_TIME_OFF } from "./clinic";
 
 /** What kind of appointments: words the questions and suggests services. Everything stays editable. */
 const KINDS: Record<string, { label: string; who: string; services: string[] }> = {
@@ -9,7 +10,7 @@ const KINDS: Record<string, { label: string; who: string; services: string[] }> 
   nails: { label: "Nails", who: "Who does the nails?", services: ["Gel manicure", "Classic pedicure", "Nail art"] },
   beauty: { label: "Beauty & skin", who: "Who does the treatments?", services: ["Facial", "Lash lift", "Waxing"] },
   wellness: { label: "Massage & wellness", who: "Who does the treatments?", services: ["60-min massage", "90-min massage"] },
-  health: { label: "Health & therapy", who: "Who sees clients?", services: ["First consultation", "Follow-up session"] },
+  health: { label: "Health clinic (chiro, physio, RMT…)", who: "Who sees patients?", services: ["Initial assessment", "Follow-up treatment"] },
   coaching: { label: "Coaching & lessons", who: "Who teaches or coaches?", services: ["Private session", "Trial lesson"] },
   other: { label: "Something else", who: "Who takes appointments?", services: ["Appointment"] },
 };
@@ -224,6 +225,10 @@ export const appointments: Template = {
         : []),
     ];
 
+    // A clinic (chiro, massage, physio…): the Chiro & health clinics module's tables and pages.
+    const clinic = choice(answers, kind) === "health";
+    if (clinic) asClinic(tables, pages);
+
     const automations: Automation[] = [];
     if (want.has("reminders")) {
       automations.push(
@@ -268,7 +273,7 @@ export const appointments: Template = {
     const seed: Seed[] = [
       ...list(answers, team).map((name) => ({ table: "tbl_team", data: { fld_name: name, fld_online: true } })),
       ...list(answers, services).map((name) => ({ table: "tbl_services", data: { fld_name: name, fld_minutes: 60, fld_online: true } })),
-      ...(want.has("stations") ? ["Station 1", "Station 2"].map((name) => ({ table: "tbl_stations", data: { fld_name: name } })) : []),
+      ...(want.has("stations") ? (clinic ? ["Room 1", "Room 2"] : ["Station 1", "Station 2"]).map((name) => ({ table: "tbl_stations", data: { fld_name: name } })) : []),
     ];
 
     return {
@@ -290,6 +295,7 @@ export const appointments: Template = {
           services: { table: "tbl_services", duration: "fld_minutes", price: "fld_price", bufferAfter: "fld_cleanup", online: "fld_online" },
           practitioners: { table: "tbl_team", hours: "fld_hours", online: "fld_online", photo: "fld_photo" },
           ...(want.has("stations") ? { resources: { table: "tbl_stations" } } : {}),
+          ...(clinic ? { timeOff: CLINIC_TIME_OFF } : {}),
           clients: { table: "tbl_clients", name: "fld_name", email: "fld_email", phone: "fld_whatsapp" },
           hours: hours(answers, opening),
           rules: { slotStepMin: 15, minNoticeMin: 120, horizonDays: 60, holdMin: 15, cancelWindowHours: 24, autoConfirm: false },

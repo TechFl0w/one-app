@@ -33,7 +33,9 @@ const tw = (name: string, def: Omit<ModuleDef, "id" | "author" | "version"> & { 
 export const MODULES: readonly ModuleDef[] = [
   tw("chiro", {
     label: "Chiro & health clinics",
-    description: "Chiropractors, physio, massage, acupuncture and naturopaths: practitioners, fees, rooms, packages and the clinic website, beside Jane or Juvonno.",
+    // 2: practitioners, patients, fees, packages, time off and clinic closures (templates/clinic.ts).
+    version: 2,
+    description: "Chiropractors, physio, massage, acupuncture and naturopaths: practitioners, patients and their insurance, the fee schedule, packages of visits, treatment rooms, time off and clinic closures, and the clinic website, beside Jane or Juvonno. No clinical notes: those stay in Jane or Juvonno.",
     template: { id: "appointments", kind: "health" },
     toolGroups: [],
     integrations: ["jane", "google_calendar"],
