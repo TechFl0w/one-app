@@ -42,6 +42,8 @@ export interface OwnerBackend {
   };
   /** The owner's connected domain as Website › Domain sees it (fresh from the hosting); null when none. */
   siteDomain?(): Promise<DomainSnapshot | null>;
+  /** Files a problem with Tailor Waves itself (not the business's setup) for the Tailor Waves team; missing in the demo. */
+  reportProblem?(problem: { title: string; detail: string; context?: string }): Promise<void>;
   /** Which outside services are connected, so the assistant asks for one exactly when it's needed. */
   connections?(): Promise<Connections>;
   query(q: RecordQuery): Promise<{ records: RecordRow[]; total: number }>;

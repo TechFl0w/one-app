@@ -29,6 +29,7 @@ const RAW_ADMIN_CLIENT = [
   "src/server/bookingLinks.ts",
   "src/server/bookingPage.ts",
   "src/server/calendarFeeds.ts",
+  "src/server/bugReports.ts",
   "src/server/control.ts",
   "src/server/documents.ts",
   "src/server/mcpHttp.ts",
