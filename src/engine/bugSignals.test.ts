@@ -57,3 +57,12 @@ describe("run failures", () => {
     expect(s[0]).toMatchObject({ source: "function", sourceKey: "function:b:fn_stats:youtube request failed (#)" });
   });
 });
+
+describe("what the fixer may record", () => {
+  it("takes a clearer title, and refuses links that aren't GitHub pull requests", async () => {
+    const { FixerUpdate } = await import("./bugSignals");
+    expect(FixerUpdate.parse({ title: "Practitioner pages show two empty sections", status: "bug" }).title).toBe("Practitioner pages show two empty sections");
+    expect(() => FixerUpdate.parse({ pr_url: "https://evil.example/pull/1" })).toThrow();
+    expect(() => FixerUpdate.parse({ decided_by: "x" })).toThrow();
+  });
+});
