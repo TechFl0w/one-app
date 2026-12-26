@@ -315,7 +315,7 @@ export const farm: Template = {
             { id: "fld_jo_housing", type: "checkbox", label: "Housing provided" },
             { id: "fld_jo_licence", type: "text", label: "Licence needed", description: "Like Class 1 for the grain truck" },
             { id: "fld_jo_about", type: "long_text", label: "About the job" },
-            { id: "fld_jo_open", type: "checkbox", label: "Open (show on website)" },
+            { id: "fld_jo_open", type: "checkbox", label: "Hiring now" },
             { id: "fld_jo_applied", type: "rollup", from: "tbl_applicants", via: "fld_ap_role", field: "fld_ap_name", agg: "count", label: "Applied" },
           ],
         },
