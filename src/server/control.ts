@@ -180,16 +180,47 @@ export async function withLearnings(bp: Blueprint): Promise<Blueprint> {
   return Blueprint.safeParse(next).success ? next : bp;
 }
 
-/** Integrity check results (launch plan item 15): businesses with findings first, with names. */
+/**
+ * Integrity check results (launch plan item 15): businesses with findings first, with names, each
+ * with its assessment (the stored AI one while it matches the findings, else the built-in one).
+ */
 export async function loadIntegrity(businessId?: string) {
   await requirePlatformAdmin();
   const admin = createAdminClient();
-  const { integrityOverview, integrityFindings } = await import("./integrity");
+  const { integrityOverview, integrityFindings, integrityGroups } = await import("./integrity");
+  const { rulesAssessment, verdictOf } = await import("@/engine/integrityAssess");
   const [overview, { data: names }] = await Promise.all([integrityOverview(admin), admin.from("businesses").select("id, name").limit(5000)]);
   const name = new Map((names ?? []).map((b) => [b.id as string, b.name as string]));
-  const rows = overview.map((o) => ({ ...o, name: name.get(o.businessId) ?? o.businessId }));
+  const rows = await Promise.all(
+    overview.map(async (o) => {
+      const base = { ...o, name: name.get(o.businessId) ?? o.businessId };
+      if (!o.findings) return { ...base, groups: [], assessment: null, stale: false, verdict: null };
+      const { groups, key } = await integrityGroups(admin, o.businessId);
+      const fresh = !!o.assessment && o.assessmentKey === key;
+      const assessment = fresh ? o.assessment! : rulesAssessment(groups, o.checkedAt);
+      return { ...base, groups, assessment, stale: !!o.assessment && !fresh, verdict: verdictOf(assessment.groups) };
+    }),
+  );
   const findings = businessId && rows.some((r) => r.businessId === businessId) ? await integrityFindings(admin, businessId) : [];
   return { rows, unchecked: Math.max(0, name.size - rows.length), findings };
+}
+
+/** "Run check now": every business checked again (staging has no nightly run), then assessed where findings changed. */
+export async function runIntegrityNow() {
+  await requirePlatformAdmin();
+  const started = Date.now();
+  const admin = createAdminClient();
+  const { integrityTick, assessChanged } = await import("./integrity");
+  const tick = await integrityTick(admin, { force: true, budgetMs: 35_000 });
+  const assessed = await assessChanged(admin, { deadline: started + 50_000 });
+  return { ...tick, ...assessed };
+}
+
+/** Ask the AI again about one business's findings. */
+export async function reassessIntegrity(businessId: string) {
+  await requirePlatformAdmin();
+  const { assessBusiness } = await import("./integrity");
+  return assessBusiness(createAdminClient(), businessId);
 }
 
 /**
