@@ -37,6 +37,8 @@ export function asClinic(tables: Table[], pages: Page[]): void {
   relabel(field(clients, "fld_fav_tech"), "Usual practitioner");
   // Front desk notes only: clinical notes stay in Jane or Juvonno.
   relabel(field(clients, "fld_notes"), "Front desk notes");
+  relabel(field(clients, "fld_whatsapp"), "Mobile");
+  clients.fields = clients.fields.filter((f) => f.id !== "fld_vip");
   clients.fields.push(date("fld_date_of_birth", "Date of birth"), status("fld_insurance_provider", "Insurance provider", INSURERS.map((l) => [l]), "choice"));
 
   bookings.label = "Appointments";

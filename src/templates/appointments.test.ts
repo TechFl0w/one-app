@@ -52,6 +52,7 @@ describe("appointments for a clinic (the Chiro & health clinics module)", () => 
     const fields = (id: string) => bp.tables.find((t) => t.id === id)!.fields.map((f) => f.id);
     expect(fields("tbl_team")).toEqual(expect.arrayContaining(["fld_type", "fld_title", "fld_bio", "fld_on_website", "fld_email"]));
     expect(fields("tbl_clients")).toEqual(expect.arrayContaining(["fld_date_of_birth", "fld_insurance_provider"]));
+    expect(fields("tbl_clients")).not.toContain("fld_vip");
     expect(fields("tbl_bookings")).toEqual(expect.arrayContaining(["fld_visit_type", "fld_package"]));
     expect(bp.pages.map((p) => p.label)).toEqual(expect.arrayContaining(["Patients", "Appointments", "Fees", "Packages"]));
     expect(bp.scheduling?.timeOff).toEqual({ table: "tbl_time_off", who: "fld_off_who", start: "fld_off_start", end: "fld_off_end" });
