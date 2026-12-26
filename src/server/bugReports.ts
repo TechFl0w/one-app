@@ -1,7 +1,9 @@
 import "server-only";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { automationSignals, chatSignals, functionSignals, type BugSignal, type ChatConversation } from "@/engine/bugSignals";
+import { BUG_STATUSES, FIX_STATUSES, FixerUpdate, automationSignals, chatSignals, functionSignals, type BugSignal, type ChatConversation } from "@/engine/bugSignals";
+
+export { BUG_STATUSES, FIX_STATUSES, FixerUpdate };
 import { stampHeartbeat } from "./health";
 
 /**
@@ -10,8 +12,6 @@ import { stampHeartbeat } from "./health";
  * on the owner of Tailor Waves' own Claude subscription) through /api/bugs. Platform-wide.
  */
 
-export const BUG_STATUSES = ["new", "bug", "feature", "template", "noise", "fixed", "duplicate"] as const;
-export const FIX_STATUSES = ["none", "queued", "working", "pr", "failed", "skipped"] as const;
 
 export interface BugReport {
   id: string;
@@ -134,21 +134,6 @@ export async function pendingForFixer() {
   await stampHeartbeat(admin, "bug-fixer", { collected, toSort: toSort.data?.length ?? 0, toFix: toFix.data?.length ?? 0 });
   return { collected, to_sort: toSort.data ?? [], to_fix: toFix.data ?? [], known_open: known.data ?? [] };
 }
-
-/** What Claude Code may change on a report. */
-export const FixerUpdate = z.strictObject({
-  status: z.enum(BUG_STATUSES).optional(),
-  severity: z.enum(["high", "medium", "low"]).nullable().optional(),
-  reason: z.string().trim().min(1).max(2000).optional(),
-  duplicate_of: z.string().uuid().nullable().optional(),
-  fix_status: z.enum(FIX_STATUSES).optional(),
-  fix_note: z.string().trim().max(2000).nullable().optional(),
-  pr_url: z
-    .string()
-    .regex(/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[0-9]+$/)
-    .nullable()
-    .optional(),
-});
 
 export async function updateFromFixer(id: string, raw: unknown) {
   if (!z.string().uuid().safeParse(id).success) throw new Error("invalid id");

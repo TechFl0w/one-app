@@ -27,9 +27,11 @@ assistant answered). Check the code in this repo before deciding. Then record on
 - `fixed`: the problem is real but already fixed in the code (say which part of the code shows it).
 - `duplicate`: same problem as one in `known_open` or earlier in this run (set `duplicate_of`).
 - `noise`: not a problem (taste, a question, test data like example.com addresses, a third-party outage).
+`title`: a short, plain title that says what's wrong, because owners often write "still not working"
+(e.g. "Practitioner pages show two empty sections").
 `reason`: one or two plain sentences for Daan, who isn't a developer: what went wrong for the owner and why
 it's this kind. Example:
-`./scripts/bug-report.sh 0b1c… '{"status":"bug","severity":"medium","reason":"YouTube thumbnails on custom screens don't load because the screen blocks pictures from YouTube.","fix_status":"queued"}'`
+`./scripts/bug-report.sh 0b1c… '{"status":"bug","severity":"medium","title":"YouTube thumbnails don't show on custom screens","reason":"YouTube thumbnails on custom screens don't load because the screen blocks pictures from YouTube.","fix_status":"queued"}'`
 
 ## 2. Fix (`to_fix`, plus anything you just queued), at most 3 per run, highest severity first
 For each:
