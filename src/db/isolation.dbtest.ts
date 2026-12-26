@@ -21,6 +21,7 @@ import { setupTestDb, testDbUrl, type TestDb } from "./testDb";
 const TABLES: Record<string, "members" | "server"> = {
   agent_pending_actions: "members",
   ai_credits: "members",
+  ai_markups: "server",
   ai_usage: "members",
   api_tokens: "members",
   audit_log: "members",
@@ -53,6 +54,7 @@ const TABLES: Record<string, "members" | "server"> = {
   owner_conversations: "members",
   payments: "members",
   platform_learnings: "server",
+  platform_settings: "server",
   public_ai_usage: "server",
   record_events: "server",
   record_fields: "server",
@@ -79,7 +81,7 @@ const TABLES: Record<string, "members" | "server"> = {
 };
 
 /** Tables with no business_id: who may see them. */
-const PLATFORM_TABLES = new Set(["businesses", "platform_learnings", "public_ai_usage", "system_heartbeats", "deletion_log", "platform_admins"]);
+const PLATFORM_TABLES = new Set(["businesses", "platform_learnings", "public_ai_usage", "system_heartbeats", "deletion_log", "platform_admins", "platform_settings"]);
 
 /**
  * SECURITY DEFINER functions (they bypass RLS) that signed-in users or visitors may call, and why
