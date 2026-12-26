@@ -72,6 +72,35 @@ describe("booking service", () => {
     await expect(availableSlots(demoBlueprint, backend, { serviceId: id(999) }, now)).rejects.toThrow(/isn’t available/);
   });
 
+  it("blocks time off as whole local days, and a closure with nobody named for everyone", async () => {
+    const bp = Blueprint.parse({
+      ...demoBlueprint,
+      tables: [
+        ...demoBlueprint.tables,
+        { id: "tbl_off", label: "Time off", primaryField: "fld_what", fields: [{ id: "fld_what", label: "What", type: "text" }, { id: "fld_who", label: "Who", type: "link", to: "tbl_team" }, { id: "fld_from", label: "From", type: "date" }, { id: "fld_until", label: "Until", type: "date" }] },
+      ],
+      scheduling: { ...demoBlueprint.scheduling!, timeOff: { table: "tbl_off", who: "fld_who", start: "fld_from", end: "fld_until" } },
+    });
+    const off = (data: Record<string, unknown>) => ({ id: id(960 + Number(data.n)), tableId: "tbl_off", createdAt: "", updatedAt: "", data: { fld_what: "Off", fld_who: data.who, fld_from: data.from, fld_until: data.until } });
+    const run = async (rows: ReturnType<typeof off>[], who: string) => {
+      const { backend } = memoryBackend({ blueprint: bp, records: [...demoRecords().filter((r) => r.tableId !== "tbl_bookings"), ...rows] });
+      return availableSlots(bp, backend, { serviceId: GEL, practitionerId: who, from: WED, days: 2 }, now);
+    };
+    const THU = { year: 2026, month: 12, day: 3 };
+    const onWed = (slots: { start: string }[]) => slots.filter((x) => Date.parse(x.start) < Date.parse(local("00:00", THU)));
+    // Mai off on Wednesday only: nothing that day for her, Thursday as usual, Priya untouched.
+    const maiOff = [off({ n: 1, who: MAI, from: "2026-12-02", until: "2026-12-02" })];
+    const mai = await run(maiOff, MAI);
+    expect(onWed(mai)).toHaveLength(0);
+    expect(mai.map((x) => x.start)).toContain(local("11:00", THU));
+    expect((await run(maiOff, PRIYA)).map((x) => x.start)).toContain(local("10:00"));
+    // The clinic closed on Wednesday: nobody can be booked that day, whoever is asked for.
+    const closed = [off({ n: 2, from: "2026-12-02" })];
+    const priya = await run(closed, PRIYA);
+    expect(onWed(priya)).toHaveLength(0);
+    expect(priya.map((x) => x.start)).toContain(local("09:00", THU));
+  });
+
   it("expires holds so their time frees up", async () => {
     const bp = Blueprint.parse({
       ...demoBlueprint,
