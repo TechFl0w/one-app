@@ -41,4 +41,10 @@ describe("nightly integrity check", () => {
     expect(calls).toEqual(["d", "c", "a"]);
     expect(r).toMatchObject({ checked: 2, failed: ["c"] });
   });
+
+  it("Run check now (force) checks every business, also ones checked today", async () => {
+    const { admin, calls } = fakeAdmin();
+    await integrityTick(admin, { now: NOW, force: true });
+    expect(calls).toEqual(["d", "c", "a", "b"]);
+  });
 });
