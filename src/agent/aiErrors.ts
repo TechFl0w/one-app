@@ -32,6 +32,11 @@ export interface AiProblem {
   alertAdmins: boolean;
   /** The provider's request id, for the admin alert and the logs (never shown to owners). */
   requestId?: string;
+  /**
+   * What the provider answered (HTTP status, error type and its own message), for the admin alert
+   * and the logs only, so whoever fixes it sees why without guessing. Never shown to owners.
+   */
+  provider?: { status?: number; type?: string; message?: string };
 }
 
 const TEXT: Record<AiProblemKind, string> = {
@@ -107,6 +112,9 @@ export function isAiProviderError(e: unknown): boolean {
   return /_error$|^request_too_large$/.test(b.type) || (typeof s.status === "number" && !!b.type) || /anthropic/i.test(str(s.message));
 }
 
+/** Masks anything that looks like a key, in case a provider message ever repeats one. */
+const redact = (m: string) => m.replace(/sk-[A-Za-z0-9_-]{8,}/g, "sk-…");
+
 /** Reads a provider failure. Returns null for errors that didn't come from the provider. */
 export function aiProblem(e: unknown): AiProblem | null {
   if (!isAiProviderError(e)) return null;
@@ -120,6 +128,11 @@ export function aiProblem(e: unknown): AiProblem | null {
     retry: kind !== "too_large",
     alertAdmins: kind === "platform_credit" || kind === "platform_setup",
     ...(requestId ? { requestId } : {}),
+    provider: {
+      ...(status ? { status } : {}),
+      ...(type ? { type } : {}),
+      ...(message ? { message: redact(message).slice(0, 300) } : {}),
+    },
   });
   if (type === "billing_error" || /credit balance|purchase credits|plans\s*&\s*billing|billing/i.test(message)) return make("platform_credit");
   if (status === 401 || status === 403 || type === "authentication_error" || type === "permission_error") return make("platform_setup");
