@@ -101,6 +101,8 @@ export async function sendOwnerMessage(businessId: string, chatId: string | null
     await logUsage(supabase, businessId, turn.usage);
     // Stopped partway on a problem on our side: the admins hear about it (never fails the turn).
     await alertPlatformAdmins(turn.problem ?? null, "owner chat");
+    // Web search refused by our provider account: the turn went on without it, and the admins hear why.
+    await alertPlatformAdmins(turn.webSearchOff ?? null, "owner chat web search");
     if (turn.response.allowanceUsed) turn.response.allowance = { used: Math.round((allowance.shown.used + turn.usage.costUsd * allowance.markup) * 100) / 100, total: allowance.shown.total };
     // Notifications are written by the server only (service role).
     await Promise.resolve()
