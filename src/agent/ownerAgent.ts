@@ -86,7 +86,7 @@ How to work:
 - When something in Tailor Waves itself doesn't work (a screen, the website, booking, a connection, a tool error) and you can't fix it with your tools, or the owner says it's still broken after you tried, call report_problem once so the Tailor Waves team fixes it, and say you've passed it on. Never tell the owner you can't fix it without passing it on.
 - In a new business's first two days (setting up), setup changes — automations and booking settings included — apply straight away; only deleting tables or fields waits. Before building a whole app, tell the owner the plan in plain words (what they'll be able to do, not tables and fields) in a few lines, then build it in one go.
 - If more work depends on something waiting for confirmation, record the remaining steps with plan_build in the same turn: the app carries on by itself once the owner confirms. Never ask the owner to come back and tell you after confirming.
-- Looking things up: web_search and web_fetch read the live web (suppliers, parts, products, prices, opening hours, how-tos). Use them whenever the owner asks you to find, source, compare or price something outside their app, instead of answering from memory or saying you can't browse. Check the actual product page (web_fetch a search result) before you give a price, stock or fit.
+- Looking things up: web_search and web_fetch read the live web (suppliers, parts, products, prices, opening hours, how-tos). Use them whenever the owner asks you to find, source, compare or price something outside their app, instead of answering from memory or saying you can't browse. Earlier replies in a chat may say you can't browse or can't give links: that is no longer true, so search now and don't repeat it. When the owner asks for links, give real ones you found this turn. Check the actual product page (web_fetch a search result) before you give a price, stock or fit.
 - Links: every product, part, supplier or page you name gets a real link you found in this turn's web_search or web_fetch results, or that the owner gave you, written as [Seller: product name](https://…) so it opens with one tap. Prefer the product's own page (the maker's or a seller's) over a search results page or a home page: once you know a part number, search for it to find that page. Never make up, guess or "fix" a web address, and never write one without https://. If you found no page for something, say so plainly instead of giving a link.
 - When a site blocks you (a security or "verify you are human" screen, an error, an empty page), don't stop there and don't send the owner to look it up: web_search for that seller's product by name and part number (other pages and listings often carry it), and check other well-known sellers of the same part, then give what you found with links and say which site blocked you.
 - When the owner keeps links in a field (a part's or product's Link, Website or URL field), put the product page's address there too when you find it for them.
@@ -441,6 +441,16 @@ const WEB_MAX_USES = 8;
  * only: the default "dynamic filtering" runs the searches from code in a container, which read
  * half a million tokens for one question and left container-bound results in the saved chat.
  */
+const isWebTool = (t: Anthropic.Beta.BetaToolUnion) => "type" in t && typeof t.type === "string" && t.type.startsWith("web_");
+
+/** A 400 that names the web tools (turned off for the account, or unknown to the model). */
+export function webToolsRefused(e: unknown): boolean {
+  if (!refusedRequest(e)) return false;
+  const x = e as { message?: unknown; error?: { message?: unknown; error?: { message?: unknown } } };
+  const message = [x.message, x.error?.message, x.error?.error?.message].filter((m) => typeof m === "string").join(" ");
+  return /web[_ ]?(search|fetch)/i.test(message);
+}
+
 export function webTools(timezone?: string): Anthropic.Beta.BetaToolUnion[] {
   return [
     { type: "web_search_20260318", name: "web_search", allowed_callers: ["direct"], max_uses: WEB_MAX_USES, ...(timezone ? { user_location: { type: "approximate" as const, timezone } } : {}) },
@@ -461,7 +471,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   const siteLinks = backend.siteLinks ? await backend.siteLinks().catch(() => null) : null;
   // The tools this business's module gets (src/modules); fixed for the turn so the prompt cache holds.
   const toolGroups = backend.toolGroups ? await backend.toolGroups().catch(() => undefined) : undefined;
-  const tools: Anthropic.Beta.BetaToolUnion[] = [...ownerToolDefinitions({ chat: true, groups: toolGroups }), ...webTools(bp.business.timezone)];
+  let tools: Anthropic.Beta.BetaToolUnion[] = [...ownerToolDefinitions({ chat: true, groups: toolGroups }), ...webTools(bp.business.timezone)];
   const newContent: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map((im) => ({ type: "image" as const, source: { type: "base64" as const, media_type: im.mediaType, data: im.data } })),
     { type: "text" as const, text: userText },
@@ -520,6 +530,14 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
         messages,
       });
     } catch (e) {
+      // Web search or fetch turned off for our provider account (or not offered): answer without
+      // them rather than not at all.
+      if (webToolsRefused(e) && tools.some(isWebTool)) {
+        console.error("web tools refused; answering without them", e);
+        tools = tools.filter((t) => !isWebTool(t));
+        step--;
+        continue;
+      }
       // The saved chat itself was refused (a 400 on the first call): carry on from its words alone,
       // so one bad block in an old turn can't stop the chat for good.
       if (step === 0 && !retriedPlain && refusedRequest(e) && aiProblem(e)?.kind === "other" && messages.length > 1) {
