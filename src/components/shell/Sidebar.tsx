@@ -29,7 +29,7 @@ export interface SidebarProps {
 
 /** "4", "1 late": filled in the page's tone (accent by default). */
 function CountPill({ count, active }: { count?: MenuCount; active: boolean }) {
-  if (!count) return null;
+  if (!count?.value) return null;
   const t = TONE[toneOf(count.tone, "neutral")];
   const filled = !count.tone || count.tone === "accent";
   return (
@@ -56,7 +56,9 @@ export function Sidebar({ basePath, businesses = [], top, footer, bottom, counts
   const [addingPage, setAddingPage] = useState(false);
   const businessName = blueprint.business.name;
   // Record pages (a car's page, a job's page) open from their records, not from the menu.
-  const pages = (editing ? menuOrder(blueprint) : menuPages(blueprint)).filter((p) => !p.recordOf);
+  // Pages that wait for more records (a Team page in a one-person business) stay out of the menu, except in Edit mode.
+  const inMenu = (p: { id: string }) => !counts[p.id]?.hide;
+  const pages = (editing ? menuOrder(blueprint) : menuPages(blueprint).filter(inMenu)).filter((p) => !p.recordOf);
   // Only page routes highlight a menu item (Automations / Activity are not pages).
   // On a record's page (a quote), the page that lists those records (Quotes) is highlighted.
   const recordTable = pathname.match(/\/r\/(tbl_[a-z0-9_]+)\//)?.[1];
@@ -198,7 +200,7 @@ export function Sidebar({ basePath, businesses = [], top, footer, bottom, counts
             <span className="max-w-48 truncate">{businessName}</span>
           </span>
           <nav className="flex min-w-0 flex-1 gap-1 overflow-x-auto" aria-label="Pages">
-            {menuPages(blueprint).map((p) => (
+            {menuPages(blueprint).filter(inMenu).map((p) => (
               <Link
                 key={p.id}
                 href={`${basePath}/p/${p.id}`}

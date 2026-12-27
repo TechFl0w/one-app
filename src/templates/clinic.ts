@@ -102,6 +102,11 @@ export function asClinic(tables: Table[], pages: Page[]): void {
       for (const b of p.layout.blocks) if (b.id === "blk_clients") b.options = { ...b.options, title: "All patients" };
     }
     if (p.id === "pg_services") for (const b of p.layout.blocks) if (b.id === "blk_team") b.options = { ...b.options, title: "Practitioners" };
+    if (p.id === "pg_team") {
+      p.label = "Practitioners";
+      for (const b of p.layout.blocks)
+        if (b.id === "blk_team_all") b.options = { ...b.options, title: "Practitioners", columns: ["fld_name", "fld_title", "fld_type", "fld_hours", "fld_online", "fld_on_website"] };
+    }
     if (p.id === "pg_calendar") {
       for (const b of p.layout.blocks) if (b.id === "blk_week") b.w = 8;
       p.layout.blocks.push(
