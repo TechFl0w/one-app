@@ -327,6 +327,12 @@ export const Page = z.strictObject({
       tone: z.lazy(() => Tone).optional(),
     })
     .optional(),
+  /**
+   * In the menu only once a table has this many records: a Team or Practitioners page shows when a
+   * business has two or more people, and stays out of a one-person business's way. The page itself
+   * still opens, and Edit mode always lists it.
+   */
+  showWhen: z.strictObject({ table: TableId, atLeast: z.int().min(2).max(1000) }).optional(),
 });
 export type Page = z.infer<typeof Page>;
 
@@ -1419,6 +1425,7 @@ const CheckedBlueprint = BlueprintShape.superRefine((bp, ctx) => {
       recordPages.add(p.recordOf);
     }
     if (p.badge) checkSource(p.badge.source, ["pages", pi, "badge", "source"]);
+    if (p.showWhen && !tables.has(p.showWhen.table)) issue(["pages", pi, "showWhen", "table"], `unknown table ${p.showWhen.table}`);
     checkBlocks(p.layout.blocks, ["pages", pi, "layout", "blocks"], true);
     for (const [key, override] of Object.entries(p.layoutOverrides ?? {})) {
       // Override blocks may reuse ids from the default layout (same block, different position).

@@ -72,3 +72,20 @@ describe("appointments for a clinic (the Chiro & health clinics module)", () => 
     expect(bp.scheduling?.timeOff).toBeUndefined();
   });
 });
+
+describe("a page for the people who take the appointments", () => {
+  it("adds a Team page that shows once there are two people", () => {
+    const bp = appointments.build({ name: "Studio", timezone: "UTC" }, { kind: "hair", team: ["Ana", "Ben"] }).blueprint;
+    const team = bp.pages.find((p) => p.id === "pg_team");
+    expect(team?.label).toBe("Team");
+    expect(team?.showWhen).toEqual({ table: "tbl_team", atLeast: 2 });
+    expect(team?.layout.blocks[0].source?.table).toBe("tbl_team");
+  });
+
+  it("calls it Practitioners in a clinic, with their type and website switch", () => {
+    const bp = appointments.build({ name: "Clinic", timezone: "UTC" }, { kind: "health", team: ["Dr. A", "Dr. B", "Dr. C"] }).blueprint;
+    const team = bp.pages.find((p) => p.id === "pg_team");
+    expect(team?.label).toBe("Practitioners");
+    expect(team?.layout.blocks[0].options?.columns).toEqual(expect.arrayContaining(["fld_type", "fld_on_website"]));
+  });
+});
