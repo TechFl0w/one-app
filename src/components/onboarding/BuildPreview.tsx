@@ -18,7 +18,8 @@ type Switch = { question: Question & { kind: "multi" }; label: string; value: st
 
 export function BuildPreview({ built, plan, shaping = false, switches = [], hidden = [], onHiddenChange }: { built: Built; plan?: string; shaping?: boolean; switches?: Switch[]; hidden?: string[]; onHiddenChange?: (ids: string[]) => void }) {
   const bp = built.blueprint;
-  const all = menuPages(bp);
+  // A page shown only from a number of records (the Team page from two people) follows the records this build starts with.
+  const all = menuPages(bp).filter((p) => !p.showWhen || built.seed.filter((s) => s.table === p.showWhen!.table).length >= p.showWhen.atLeast);
   const pages = all.filter((p) => !hidden.includes(p.id));
   const removed = all.filter((p) => hidden.includes(p.id));
   const [pageId, setPageId] = useState(pages[0]?.id);
