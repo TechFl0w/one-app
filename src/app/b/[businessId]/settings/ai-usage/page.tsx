@@ -10,6 +10,10 @@ import { keepStaffOut } from "@/server/settingsAccess";
 import { aiMarkup } from "@/server/aiMarkup";
 import { markupText, shopPrice } from "@/billing/markup";
 import { SuperAdminMark } from "@/components/settings/SuperAdminMark";
+import { AI_MODELS } from "@/agent/models";
+
+/** The model as owners know it (Fast, Balanced, Best); super admins also see its id. */
+const aiModelLabel = (id: string) => AI_MODELS.find((m) => m.id === id)?.label ?? "Other model";
 
 /**
  * Settings › Assistant use: what the assistant cost this business in a month, by day, by who ran
@@ -53,7 +57,7 @@ export default async function AiUsagePage({ params, searchParams }: PageProps<"/
           </p>
         </div>
         {usage.byWho.length > 0 && (
-          <dl className="grid grid-cols-1 gap-px border-t border-line bg-line text-[13px] sm:grid-cols-3">
+          <dl className={`grid grid-cols-1 gap-px border-t border-line bg-line text-[13px] ${usage.byWho.length === 3 ? "sm:grid-cols-3" : usage.byWho.length === 2 ? "sm:grid-cols-2" : ""}`}>
             {usage.byWho.map((w) => (
               <div key={w.who} className="bg-card px-4 py-3">
                 <dt className="text-muted">{WHO_LABEL[w.who]}</dt>
@@ -90,7 +94,7 @@ export default async function AiUsagePage({ params, searchParams }: PageProps<"/
           <ul className="divide-y divide-line-soft">
             {usage.byModel.map((m) => (
               <li key={m.model} className="flex items-center justify-between px-4 py-2 text-[13px]">
-                <span>{modelLabel(m.model)}</span>
+                <span>{superAdmin ? modelLabel(m.model) : aiModelLabel(m.model)}</span>
                 <span><span className="num font-medium">{price(m.cost)}</span> <span className="text-muted">· <span className="num">{m.turns}</span> {m.turns === 1 ? "reply" : "replies"}</span></span>
               </li>
             ))}
