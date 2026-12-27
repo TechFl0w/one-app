@@ -5,6 +5,7 @@ import { Spool, TapeMeasure } from "@/components/brand/SewingIcons";
 import { getAccount } from "@/server/payments";
 import QRCode from "qrcode";
 import { AppShell } from "@/components/shell/AppShell";
+import { NewVersionNotice } from "@/components/shell/NewVersionNotice";
 import { ShareBooking } from "@/components/booking/ShareBooking";
 import { SetupCard, SideGroup, SideLink } from "@/components/shell/SideLinks";
 import { ensureBookingPage } from "@/server/bookingPage";
@@ -125,6 +126,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
         </div>
       )}
       {children}
+      <NewVersionNotice />
     </AppShell>
   );
 }
