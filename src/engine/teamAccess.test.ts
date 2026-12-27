@@ -23,6 +23,14 @@ describe("teamChangeAllowed", () => {
     expect(teamChangeAllowed({ actorRole: "owner", targetRole: "owner", targetIsSelf: false }).ok).toBe(false);
     expect(teamChangeAllowed({ actorRole: "owner", targetRole: "staff", targetIsSelf: true }).ok).toBe(false);
   });
+
+  it("keeps whoever created the shop an admin", () => {
+    const creator = { actorRole: "owner", targetRole: "admin", targetIsSelf: false, targetIsCreator: true } as const;
+    expect(teamChangeAllowed({ ...creator, change: "remove" }).ok).toBe(false);
+    expect(teamChangeAllowed({ ...creator, change: "staff" }).ok).toBe(false);
+    expect(teamChangeAllowed({ ...creator, change: "admin" }).ok).toBe(true);
+    expect(teamChangeAllowed({ ...creator, targetIsCreator: false, change: "remove" }).ok).toBe(true);
+  });
 });
 
 describe("teamInviteEmail", () => {

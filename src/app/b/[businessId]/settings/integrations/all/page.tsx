@@ -1,4 +1,3 @@
-import { isSuperAdmin } from "@/server/superAdmin";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
@@ -12,7 +11,7 @@ import { keepStaffOut } from "@/server/settingsAccess";
 export default async function AllIntegrationsPage({ params }: PageProps<"/b/[businessId]/settings/integrations/all">) {
   const { businessId } = await params;
   await keepStaffOut(businessId);
-  const [{ supabase, blueprint: bp }, admin] = await Promise.all([getBusinessContext(businessId), isSuperAdmin()]);
+  const { supabase, blueprint: bp } = await getBusinessContext(businessId);
   const base = `/b/${businessId}`;
   const s = `${base}/settings/integrations`;
   const invoices = bp.documents?.some((d) => d.kind === "invoice");
@@ -44,8 +43,7 @@ export default async function AllIntegrationsPage({ params }: PageProps<"/b/[bus
     { id: "mailchimp", name: "Mailchimp", category: "Marketing", text: "Keep your mailing list in step with your clients.", ...(mailchimpConfigured() ? { href: `${s}/marketing#mailchimp` } : {}) },
     { id: "zapier", name: "Zapier", category: "Automation", text: "Connect thousands of other apps with no code.", href: `${s}/zapier` },
     { id: "make", name: "Make", category: "Automation", text: "Connect other apps with visual scenarios." },
-    // Platform-level (API keys, server code): super admins only.
-    ...(admin ? [{ id: "webhooks", name: "API & webhooks", category: "Automation", text: "Your own code and services, with API keys.", href: `${base}/settings/code` }] : []),
+    { id: "webhooks", name: "API & webhooks", category: "Automation", text: "Your own code and services, with API keys.", href: `${base}/settings/code` },
     { id: "ai_apps", name: "ChatGPT, Claude, Muse…", category: "Automation", text: "Run your business from your AI app, on your computer or phone.", href: `${base}/settings/connections` },
     { id: "google_drive", name: "Google Drive / Dropbox", category: "Files", text: "Save documents and photos to your own drive." },
   ].map((c) => ({ ...c, requested: wanted.has(c.id) }));
