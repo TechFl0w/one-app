@@ -441,6 +441,17 @@ const WEB_MAX_USES = 8;
  * only: the default "dynamic filtering" runs the searches from code in a container, which read
  * half a million tokens for one question and left container-bound results in the saved chat.
  */
+export const STALE_CANT_BROWSE =
+  "Note from Tailor Waves: you can now search the web (web_search) and read pages (web_fetch). Earlier replies in this chat that say you can't browse, can't search or can't give links are out of date. Don't repeat them: if this message asks you to find, source, compare or price something, or for links, search now and give real links.";
+
+/** Whether an earlier reply in the chat told the owner it can't browse or search the web. */
+export function saidCantBrowse(history: readonly Anthropic.Beta.BetaMessageParam[] | undefined): boolean {
+  const said = /\b(can['’]?t|cannot|can not|unable to|not able to)\s+(browse|search the web|search online|look things up online|open pages|check live|give you links|look up an exact)/i;
+  return (history ?? []).some(
+    (m) => m.role === "assistant" && (typeof m.content === "string" ? said.test(m.content) : m.content.some((b) => b.type === "text" && said.test(b.text))),
+  );
+}
+
 const isWebTool = (t: Anthropic.Beta.BetaToolUnion) => "type" in t && typeof t.type === "string" && t.type.startsWith("web_");
 
 /** A 400 that names the web tools (turned off for the account, or unknown to the model). */
@@ -480,6 +491,9 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
     { type: "text" as const, text: setupNote(bp, now, connections, siteLinks) },
     // What owners of this kind of business went on to change (approved learnings), when there is any.
     ...(learned ? [{ type: "text" as const, text: learned }] : []),
+    // A chat from before web search keeps saying "I can't browse", and the model copies its own
+    // earlier replies; a note next to the new message outweighs them.
+    ...(saidCantBrowse(input.history) ? [{ type: "text" as const, text: STALE_CANT_BROWSE }] : []),
   ];
   // A saved chat can't carry a tool call without its result (the API refuses the whole chat).
   const prior = pairToolCalls(input.history);

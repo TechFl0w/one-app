@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
-import { replyText, webTools } from "./ownerAgent";
+import { replyText, saidCantBrowse, webTools } from "./ownerAgent";
 
 type Block = Anthropic.Beta.BetaContentBlock;
 const t = (text: string) => ({ type: "text", text, citations: null }) as Block;
@@ -37,5 +37,16 @@ describe("a refused chat, reduced to its words", () => {
       { role: "user", content: "Find fenders" },
       { role: "assistant", content: "AMD has [them](https://example.com).\n\nAnything else?" },
     ]);
+  });
+});
+
+describe("saidCantBrowse", () => {
+  it("spots an old reply that said it can't browse", () => {
+    expect(saidCantBrowse([{ role: "user", content: "Find a radiator" }, { role: "assistant", content: [{ type: "text", text: "I can't browse live listings, so I can't check prices." }] }])).toBe(true);
+    expect(saidCantBrowse([{ role: "assistant", content: "I can't search the web, so I can't pull up listings." }])).toBe(true);
+  });
+  it("leaves a normal chat alone", () => {
+    expect(saidCantBrowse([{ role: "user", content: "I can't browse on my phone" }, { role: "assistant", content: "Added it." }])).toBe(false);
+    expect(saidCantBrowse(undefined)).toBe(false);
   });
 });
