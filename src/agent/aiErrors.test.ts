@@ -15,6 +15,13 @@ describe("aiProblem", () => {
     expect(p!.text).toMatch(/none of your AI credit was used/);
   });
 
+  it("keeps what the provider answered for the admins, with any key masked", () => {
+    const p = aiProblem(apiError(401, "authentication_error", "invalid x-api-key sk-ant-api03-abcdefghijkl"))!;
+    expect(p).toMatchObject({ kind: "platform_setup", provider: { status: 401, type: "authentication_error" } });
+    expect(p.provider!.message).toMatch(/^invalid x-api-key sk-…$/);
+    expect(p.text).not.toMatch(/x-api-key|401/);
+  });
+
   it("never shows the provider's wording", () => {
     const p = aiProblem(apiError(400, "invalid_request_error", CREDIT))!;
     for (const raw of ["400", "{", "Anthropic", "Plans & Billing", "invalid_request_error", "req_test"]) expect(p.text).not.toContain(raw);
