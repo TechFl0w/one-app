@@ -1,6 +1,5 @@
 "use server";
 
-import { isSuperAdmin } from "@/server/superAdmin";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { commitChangeSet, getCurrentBlueprint } from "@/server/blueprints";
@@ -86,14 +85,16 @@ export async function buyAiCredit(businessId: string, form: FormData): Promise<v
   redirect(await creditCheckout(businessId, credit, origin));
 }
 
-/** Which assistant model this business uses (owners and admins; RLS enforces it). */
+/** Which assistant model this business uses: owners and admins (checked here, and RLS enforces it too). */
 export async function saveAiModel(businessId: string, _prev: FormResult, form: FormData): Promise<FormResult> {
   try {
     const model = String(form.get("model") ?? "");
     if (!isAiModel(model)) return { ok: false, message: "Pick a model." };
-    // Which model the assistant uses is a platform setting: super admins only.
-    if (!(await isSuperAdmin())) return { ok: false, message: "Only Tailor Waves super admins can change the model." };
+    // The business's own setting: its owners and admins choose (whoever created it is its owner).
     const supabase = await createClient();
+    const { data: claims } = await getClaims();
+    const { data: role } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", claims?.claims.sub ?? "").maybeSingle();
+    if (!role || !["owner", "admin"].includes(role.role)) return { ok: false, message: "Only owners and admins can change the model." };
     const { data, error } = await supabase.from("businesses").update({ ai_model: model }).eq("id", businessId).select("id");
     if (error) throw new Error(error.message);
     if (!data?.length) return { ok: false, message: "Only owners and admins can change this." };
