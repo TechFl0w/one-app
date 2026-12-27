@@ -5,7 +5,7 @@ import { RefreshCw } from "lucide-react";
 import { isNewerBuild } from "./newVersion";
 
 const LOADED = process.env.NEXT_PUBLIC_BUILD_ID;
-const EVERY_MS = 5 * 60 * 1000;
+const EVERY_MS = 2 * 60 * 1000;
 
 /**
  * An open tab keeps using the version it loaded, assistant included, until it reloads. When a new
