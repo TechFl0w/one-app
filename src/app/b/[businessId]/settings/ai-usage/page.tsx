@@ -1,4 +1,4 @@
-import { requireSuperAdmin } from "@/server/superAdmin";
+import { isSuperAdmin } from "@/server/superAdmin";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
@@ -7,10 +7,19 @@ import { getClaims } from "@/lib/auth";
 import { loadBusinessAiUsage } from "@/server/aiSpend";
 import { modelLabel, tokensText, usd, WHO_LABEL } from "@/billing/aiSpend";
 import { keepStaffOut } from "@/server/settingsAccess";
+import { aiMarkup } from "@/server/aiMarkup";
+import { markupText, shopPrice } from "@/billing/markup";
+import { SuperAdminMark } from "@/components/settings/SuperAdminMark";
+import { AI_MODELS } from "@/agent/models";
+
+/** The model as owners know it (Fast, Balanced, Best); super admins also see its id. */
+const aiModelLabel = (id: string) => AI_MODELS.find((m) => m.id === id)?.label ?? "Other model";
 
 /**
  * Settings › Assistant use: what the assistant cost this business in a month, by day, by who ran
- * it (you, others on the team, customer replies) and by model. Owners and admins only.
+ * it (you, others on the team, customer replies) and by model. Owners and admins only (whoever
+ * created the business is its owner). Amounts are at the shop's price (AI cost × markup), like the
+ * Settings total; super admins also see the AI cost and the markup.
  */
 export default async function AiUsagePage({ params, searchParams }: PageProps<"/b/[businessId]/settings/ai-usage">) {
   const { businessId } = await params;
@@ -19,9 +28,8 @@ export default async function AiUsagePage({ params, searchParams }: PageProps<"/
   const me = (claims?.claims.sub as string | undefined) ?? "";
   const { data: role } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", me).maybeSingle();
   if (!role || !["owner", "admin"].includes(role.role)) notFound();
-  // The detailed breakdown (tokens, models) is for super admins; owners see the monthly total on Settings.
-  await requireSuperAdmin();
-  const { range, usage } = await loadBusinessAiUsage(supabase, businessId, me, (await searchParams).month);
+  const [{ range, usage }, markup, superAdmin] = await Promise.all([loadBusinessAiUsage(supabase, businessId, me, (await searchParams).month), aiMarkup(businessId), isSuperAdmin()]);
+  const price = (cost: number) => usd(shopPrice(cost, markup));
   const base = `/b/${businessId}/settings`;
   const top = Math.max(...usage.byDay.map((d) => d.cost), 0.0001);
 
@@ -40,17 +48,20 @@ export default async function AiUsagePage({ params, searchParams }: PageProps<"/
 
       <section className="card">
         <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 p-5">
-          <p><span className="num text-[26px] font-medium tracking-[-0.03em]">{usd(usage.cost)}</span> <span className="text-[13px] text-muted">of AI use (estimate)</span></p>
+          <p><span className="num text-[26px] font-medium tracking-[-0.03em]">{price(usage.cost)}</span> <span className="text-[13px] text-muted">of AI use (estimate)</span></p>
+          {superAdmin && markup !== 1 && (
+            <p className="text-[13px] text-muted">AI cost <span className="num">{usd(usage.cost)}</span> · charged at {markupText(markup)}<SuperAdminMark /></p>
+          )}
           <p className="text-[13px] text-muted">
             <span className="num">{usage.turns}</span> assistant {usage.turns === 1 ? "reply" : "replies"} · <span className="num">{tokensText(usage.tokens.input + usage.tokens.cacheRead + usage.tokens.cacheWrite)}</span> tokens read · <span className="num">{tokensText(usage.tokens.output)}</span> written
           </p>
         </div>
         {usage.byWho.length > 0 && (
-          <dl className="grid grid-cols-1 gap-px border-t border-line bg-line text-[13px] sm:grid-cols-3">
+          <dl className={`grid grid-cols-1 gap-px border-t border-line bg-line text-[13px] ${usage.byWho.length === 3 ? "sm:grid-cols-3" : usage.byWho.length === 2 ? "sm:grid-cols-2" : ""}`}>
             {usage.byWho.map((w) => (
               <div key={w.who} className="bg-card px-4 py-3">
                 <dt className="text-muted">{WHO_LABEL[w.who]}</dt>
-                <dd><span className="num font-medium">{usd(w.cost)}</span> <span className="text-muted">· <span className="num">{w.turns}</span> {w.turns === 1 ? "reply" : "replies"}</span></dd>
+                <dd><span className="num font-medium">{price(w.cost)}</span> <span className="text-muted">· <span className="num">{w.turns}</span> {w.turns === 1 ? "reply" : "replies"}</span></dd>
               </div>
             ))}
           </dl>
@@ -69,7 +80,7 @@ export default async function AiUsagePage({ params, searchParams }: PageProps<"/
                 <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-line" aria-hidden>
                   <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.max(2, (d.cost / top) * 100)}%` }} />
                 </span>
-                <span className="num w-16 text-right font-medium">{usd(d.cost)}</span>
+                <span className="num w-16 text-right font-medium">{price(d.cost)}</span>
                 <span className="w-20 text-right text-muted"><span className="num">{d.turns}</span> {d.turns === 1 ? "reply" : "replies"}</span>
               </li>
             ))}
@@ -83,8 +94,8 @@ export default async function AiUsagePage({ params, searchParams }: PageProps<"/
           <ul className="divide-y divide-line-soft">
             {usage.byModel.map((m) => (
               <li key={m.model} className="flex items-center justify-between px-4 py-2 text-[13px]">
-                <span>{modelLabel(m.model)}</span>
-                <span><span className="num font-medium">{usd(m.cost)}</span> <span className="text-muted">· <span className="num">{m.turns}</span> {m.turns === 1 ? "reply" : "replies"}</span></span>
+                <span>{superAdmin ? modelLabel(m.model) : aiModelLabel(m.model)}</span>
+                <span><span className="num font-medium">{price(m.cost)}</span> <span className="text-muted">· <span className="num">{m.turns}</span> {m.turns === 1 ? "reply" : "replies"}</span></span>
               </li>
             ))}
           </ul>

@@ -77,13 +77,15 @@ export function TeamManager({
         <ul className="divide-y divide-line-soft">
           {team.members.map((m) => {
             const label = m.name ?? m.email ?? "Someone";
-            const editable = owner && !m.you && m.role !== "owner";
+            // Whoever created the shop always stays an admin, so their access isn't editable here.
+            const editable = owner && !m.you && m.role !== "owner" && !m.creator;
             return (
               <li key={m.userId} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">
                     {label}
                     {m.you && <span className="ml-1.5 text-[13px] font-normal text-muted">(you)</span>}
+                    {m.creator && <span className="ml-1.5 text-[13px] font-normal text-muted">· created this shop</span>}
                   </p>
                   {m.name && m.email && <p className="truncate text-[13px] text-muted">{m.email}</p>}
                 </div>

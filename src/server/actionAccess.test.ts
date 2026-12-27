@@ -162,12 +162,12 @@ const docTable = BP.tables.find((t) => documentFor(BP, t.id))!.id;
 
 /** Actions that do service-role work or reach an outside service, keyed "module.export". */
 const GUARDED: Record<string, Guarded> = {
-  // API keys are platform-level: run here as a super admin who also manages the business.
-  "code.saveApiKey": viaTenant(() => ((S.superAdmin = true), code.saveApiKey(BIZ, {}, form({ name: "SHIPPO", host: "api.goshippo.com", value: "k" })))),
+  // API keys are the business's own: its owners and admins (no super admin needed).
+  "code.saveApiKey": viaTenant(() => code.saveApiKey(BIZ, {}, form({ name: "SHIPPO", host: "api.goshippo.com", value: "k" }))),
   // Team invites: the owner only (admins and staff see the team, they don't change it).
   "team.inviteToTeam": viaTenant(() => teamActions.inviteToTeam(BIZ, { email: "sam@shop.com", role: "staff" }), ["owner"]),
   "team.cancelTeamInviteAction": viaTenant(() => teamActions.cancelTeamInviteAction(BIZ, "inv_1"), ["owner"]),
-  "code.removeApiKey": viaTenant(() => ((S.superAdmin = true), code.removeApiKey(BIZ, "SHIPPO"))),
+  "code.removeApiKey": viaTenant(() => code.removeApiKey(BIZ, "SHIPPO")),
   "email.sendTestEmailAction": viaTenant(() => emailActions.sendTestEmailAction(BIZ)),
   "email.addDomainAction": viaSpy(emailDomain.addDomain, () => emailActions.addDomainAction(BIZ, "example.com", "hello")),
   "email.checkDomainAction": viaSpy(emailDomain.checkDomain, () => emailActions.checkDomainAction(BIZ)),
@@ -245,17 +245,23 @@ describe("owner server actions", () => {
     S.superAdmin = false;
   });
 
-  it("API keys stop a shop owner who isn't a super admin", async () => {
+  it("the shop's owner (its creator) saves API keys without being a super admin", async () => {
     S.role = "owner";
     await code.saveApiKey(BIZ, {}, form({ name: "SHIPPO", host: "api.goshippo.com", value: "k" }));
-    await code.removeApiKey(BIZ, "SHIPPO").catch(() => undefined);
-    expect(S.tenantDb).toEqual([]);
+    expect(S.tenantDb).toEqual([BIZ]);
   });
 
-  it("the assistant's model can't be changed by a shop owner who isn't a super admin", async () => {
-    S.role = "owner";
-    const r = await settings.saveAiModel(BIZ, {} as never, form({ model: "claude-sonnet-5-5" }));
-    expect(r).toMatchObject({ ok: false, message: expect.stringContaining("super admins") });
+  it("the assistant's model: owners and admins change it without being super admins, staff can't", async () => {
+    for (const role of ["owner", "admin"] as const) {
+      S.role = role;
+      const r = await settings.saveAiModel(BIZ, {} as never, form({ model: "claude-sonnet-5-5" }));
+      expect(r).toMatchObject({ ok: true });
+    }
+    for (const role of ["staff", null] as const) {
+      S.role = role;
+      const r = await settings.saveAiModel(BIZ, {} as never, form({ model: "claude-sonnet-5-5" }));
+      expect(r).toMatchObject({ ok: false });
+    }
   });
 
   it("are all classified (a new action must say how it is guarded)", () => {

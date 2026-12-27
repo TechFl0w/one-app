@@ -35,11 +35,14 @@ export function parseTeamInvite(raw: { email?: unknown; name?: unknown; role?: u
 /**
  * Whether `actor` may change `target`'s access. Only the owner manages the team; nobody changes
  * the owner here (ownership moves by invite) or their own access (no locking yourself out).
+ * Whoever created the shop always stays at least an admin: nobody else can remove them or make
+ * them staff (they can still step away themselves, e.g. when they hand the shop to its owner).
  */
-export function teamChangeAllowed(p: { actorRole: Role | null; targetRole: Role; targetIsSelf: boolean }): { ok: true } | { ok: false; error: string } {
+export function teamChangeAllowed(p: { actorRole: Role | null; targetRole: Role; targetIsSelf: boolean; targetIsCreator?: boolean; change?: "remove" | TeamRole }): { ok: true } | { ok: false; error: string } {
   if (p.actorRole !== "owner") return { ok: false, error: "Only the shop’s owner can change who has access." };
   if (p.targetIsSelf) return { ok: false, error: "You can’t change your own access." };
   if (p.targetRole === "owner") return { ok: false, error: "The owner can’t be changed here." };
+  if (p.targetIsCreator && (p.change === "remove" || p.change === "staff")) return { ok: false, error: "Whoever created the shop always stays an admin." };
   return { ok: true };
 }
 

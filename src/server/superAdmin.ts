@@ -8,8 +8,10 @@ import { isSuperAdminWith, platformAdmins } from "./superAdminRule";
 export { platformAdmins } from "./superAdminRule";
 
 /**
- * Super admins run Tailor Waves itself: the control center, and the platform-level settings that
- * shop owners don't see (API & code, the assistant's model, its usage details, connection tests).
+ * Super admins run Tailor Waves itself: the control center (every shop, invites, pricing, AI markup)
+ * and the platform tools inside a shop's settings (the AI cost behind the shop's price, the AI apps
+ * connection test). Everything that is a business's own setting, the assistant's model and API keys
+ * included, belongs to that business's owners and admins, and whoever creates a business is its owner.
  * Two ways in, either is enough:
  * - a verified email in PLATFORM_ADMIN_EMAILS (set per server in Vercel), or
  * - a row in public.platform_admins (by sign-in user id), so super admins can be added without a redeploy.
