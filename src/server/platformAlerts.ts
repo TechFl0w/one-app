@@ -24,6 +24,14 @@ export interface AlertMail {
 
 const hour = (now: Date) => now.toISOString().slice(0, 13);
 
+/** "401 authentication_error: invalid x-api-key", from what the provider answered. */
+function providerLine(problem: AiProblem): string {
+  const p = problem.provider;
+  if (!p) return "";
+  const head = [p.status, p.type].filter(Boolean).join(" ");
+  return [head, p.message].filter(Boolean).join(": ");
+}
+
 /** The email for one platform problem (pure, for tests). Null when it isn't ours to fix. */
 export function platformAlertMail(problem: AiProblem, opts: { admins: string[]; sendDomain: string; appUrl?: string; where?: string; now?: Date }): AlertMail | null {
   if (!problem.alertAdmins || !opts.admins.length) return null;
@@ -42,6 +50,7 @@ export function platformAlertMail(problem: AiProblem, opts: { admins: string[]; 
     "",
     `First seen: ${now.toISOString()}${opts.where ? ` (${opts.where})` : ""}`,
     ...(problem.requestId ? [`Provider request id: ${problem.requestId}`] : []),
+    ...(providerLine(problem) ? [`Provider's answer: ${providerLine(problem)}`] : []),
     ...(opts.appUrl ? ["", `Control center: ${opts.appUrl}/control`] : []),
     "",
     "You'll get at most one of these an hour while it lasts.",
@@ -54,7 +63,7 @@ const sent = new Map<string, number>();
 /** Emails the platform admins about a problem on our side. Never throws; skipped when not ours. */
 export async function alertPlatformAdmins(problem: AiProblem | null, where?: string): Promise<void> {
   if (!problem?.alertAdmins) return;
-  log.error("platform.ai_unavailable", { kind: problem.kind, requestId: problem.requestId ?? null, where: where ?? null });
+  log.error("platform.ai_unavailable", { kind: problem.kind, requestId: problem.requestId ?? null, status: problem.provider?.status ?? null, type: problem.provider?.type ?? null, message: problem.provider?.message ?? null, where: where ?? null });
   try {
     const mail = platformAlertMail(problem, { admins: platformAdmins(), sendDomain: emailDomains().send, appUrl: (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "") || undefined, where });
     const resend = resendClient();

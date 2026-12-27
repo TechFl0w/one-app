@@ -27,6 +27,12 @@ describe("platformAlertMail", () => {
     expect(d.key).not.toBe(a.key);
   });
 
+  it("says what the provider answered, so the cause isn't a guess", () => {
+    const p = { ...problem("platform_setup"), provider: { status: 401, type: "authentication_error", message: "invalid x-api-key" } };
+    expect(platformAlertMail(p, opts)!.text).toMatch(/Provider's answer: 401 authentication_error: invalid x-api-key/);
+    expect(platformAlertMail(problem("platform_setup"), opts)!.text).not.toMatch(/Provider's answer/);
+  });
+
   it("stays quiet for problems that aren't ours, or with no admins", () => {
     expect(platformAlertMail(problem("busy"), opts)).toBeNull();
     expect(platformAlertMail(problem("platform_credit"), { ...opts, admins: [] })).toBeNull();

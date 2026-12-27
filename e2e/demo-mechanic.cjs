@@ -20,7 +20,8 @@ const log = (...a) => console.log("•", ...a);
     await p.waitForURL(/\/demo\/p\/pg_today$/);
     await p.getByText("Demo: Northside Auto Repair").waitFor();
     // Cars in the shop, waiting for approval, ready for pickup, late.
-    await p.locator("[data-block] a.card > p.num").first().waitFor();
+    // The tiles render one by one: wait for all four before reading them.
+    await p.waitForFunction(() => document.querySelectorAll("[data-block] a.card > p.num").length >= 4);
     assert.deepEqual(await p.locator("[data-block] a.card > p.num").allTextContents(), ["4", "1", "1", "1"]);
     // The greeting's live line and the menu's counts.
     await p.getByText("$485 to collect").waitFor();
