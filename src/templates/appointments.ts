@@ -192,6 +192,13 @@ export const appointments: Template = {
         block("blk_services", "table", [0, 0, 8, 5], { table: "tbl_services" }, { title: "Menu" }),
         block("blk_team", "list", [8, 0, 4, 5], { table: "tbl_team" }, { title: "Team" }),
       ]),
+      // Its own page once there are two or more people; a one-person business keeps the list above.
+      {
+        ...page("pg_team", "Team", "team", 4, [
+          block("blk_team_all", "table", [0, 0, 12, 7], { table: "tbl_team", sort: [{ field: "fld_name", dir: "asc" }] }, { title: "Team", columns: ["fld_name", "fld_phone", "fld_hours", "fld_online"] }),
+        ]),
+        showWhen: { table: "tbl_team", atLeast: 2 },
+      },
       ...(want.has("chair_rent")
         ? [
             page("pg_rent", "Chair rent", "payments", 5, [
