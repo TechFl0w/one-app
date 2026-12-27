@@ -17,6 +17,13 @@ describe("platformAlertMail", () => {
     expect(m.text).toMatch(/owner chat/);
   });
 
+  it("says when the provider refused web search, and where to turn it on", () => {
+    const m = platformAlertMail({ ...problem("platform_setup"), provider: { status: 400, message: "web_search is not enabled" } }, { ...opts, where: "owner chat web search" })!;
+    expect(m.subject).toMatch(/refused web search/);
+    expect(m.text).toMatch(/turn on web search/);
+    expect(m.text).toMatch(/web_search is not enabled/);
+  });
+
   it("sends at most one per problem per hour", () => {
     const a = platformAlertMail(problem("platform_credit"), opts)!;
     const b = platformAlertMail(problem("platform_credit"), { ...opts, now: new Date("2026-12-14T22:59:00Z") })!;
