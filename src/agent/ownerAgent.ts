@@ -42,7 +42,36 @@ export type ModelCall = (params: Anthropic.Beta.MessageCreateParamsNonStreaming)
 
 /** Default model call: Opus 5.5 with server-side refusal fallback. */
 export function anthropicModel(client = new Anthropic()): ModelCall {
-  return (params) => client.beta.messages.create(params);
+  return async (params) => {
+    try {
+      return await client.beta.messages.create(params);
+    } catch (e) {
+      // If the provider refuses the refusal-fallback option itself (a key or workspace without it),
+      // answer without it rather than stop the assistant; a key that's refused outright fails again.
+      if (!usesFallback(params) || !refusedAccess(e)) throw e;
+      console.warn("ai fallback refused; answering without it:", e instanceof Error ? e.message.slice(0, 200) : e);
+      return client.beta.messages.create(withoutFallback(params));
+    }
+  };
+}
+
+const usesFallback = (p: Anthropic.Beta.MessageCreateParamsNonStreaming) => "fallbacks" in p || !!p.betas?.includes("server-side-fallback-2026-07-01");
+
+function refusedAccess(e: unknown): boolean {
+  const s = (e ?? {}) as { status?: unknown };
+  const p = aiProblem(e);
+  return s.status === 401 || s.status === 403 || p?.kind === "platform_setup" || (s.status === 400 && /fallback/i.test(e instanceof Error ? e.message : ""));
+}
+
+/** The same request without the refusal-fallback option. */
+export function withoutFallback(p: Anthropic.Beta.MessageCreateParamsNonStreaming): Anthropic.Beta.MessageCreateParamsNonStreaming {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { fallbacks: _f, ...rest } = p as Anthropic.Beta.MessageCreateParamsNonStreaming & { fallbacks?: unknown };
+  const betas = rest.betas?.filter((b) => b !== "server-side-fallback-2026-07-01");
+  const out = { ...rest } as Anthropic.Beta.MessageCreateParamsNonStreaming;
+  if (betas?.length) out.betas = betas;
+  else delete out.betas;
+  return out;
 }
 
 const CHAT_INTRO = `You are the assistant inside Tailor Waves, a business-management app for a small business. You talk with the owner.
