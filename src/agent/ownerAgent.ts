@@ -429,6 +429,8 @@ export interface OwnerTurnResult {
   usage: TurnUsage;
   /** The AI provider failed partway through the turn; what was done before it is kept. */
   problem?: AiProblem;
+  /** The provider refused web search or fetch, so the turn ran without them (the admins should hear). */
+  webSearchOff?: AiProblem;
 }
 
 /** Searches and page reads one request may make: enough to source a handful of parts, not a spree. */
@@ -441,6 +443,20 @@ const WEB_MAX_USES = 8;
  * only: the default "dynamic filtering" runs the searches from code in a container, which read
  * half a million tokens for one question and left container-bound results in the saved chat.
  */
+export const WEB_SEARCH_OFF =
+  "Note from Tailor Waves: web search isn't working right now. If this message needs it, say so in one line, help from the owner's records and what you know, and don't make up links or prices.";
+
+export const STALE_CANT_BROWSE =
+  "Note from Tailor Waves: you can now search the web (web_search) and read pages (web_fetch). Earlier replies in this chat that say you can't browse, can't search or can't give links are out of date. Don't repeat them: if this message asks you to find, source, compare or price something, or for links, search now and give real links.";
+
+/** Whether an earlier reply in the chat told the owner it can't browse or search the web. */
+export function saidCantBrowse(history: readonly Anthropic.Beta.BetaMessageParam[] | undefined): boolean {
+  const said = /\b(can['’]?t|cannot|can not|unable to|not able to)\s+(browse|search the web|search online|look things up online|open pages|check live|give you links|look up an exact)/i;
+  return (history ?? []).some(
+    (m) => m.role === "assistant" && (typeof m.content === "string" ? said.test(m.content) : m.content.some((b) => b.type === "text" && said.test(b.text))),
+  );
+}
+
 const isWebTool = (t: Anthropic.Beta.BetaToolUnion) => "type" in t && typeof t.type === "string" && t.type.startsWith("web_");
 
 /** A 400 that names the web tools (turned off for the account, or unknown to the model). */
@@ -480,6 +496,9 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
     { type: "text" as const, text: setupNote(bp, now, connections, siteLinks) },
     // What owners of this kind of business went on to change (approved learnings), when there is any.
     ...(learned ? [{ type: "text" as const, text: learned }] : []),
+    // A chat from before web search keeps saying "I can't browse", and the model copies its own
+    // earlier replies; a note next to the new message outweighs them.
+    ...(saidCantBrowse(input.history) ? [{ type: "text" as const, text: STALE_CANT_BROWSE }] : []),
   ];
   // A saved chat can't carry a tool call without its result (the API refuses the whole chat).
   const prior = pairToolCalls(input.history);
@@ -501,6 +520,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   let problem: AiProblem | undefined;
   let lastStepCost = 0;
   let retriedPlain = false;
+  let webSearchOff: AiProblem | undefined;
 
   for (let step = 0; step < MAX_STEPS; step++) {
     // Stop before the next call could take the business past its AI allowance (the next step is
@@ -535,6 +555,12 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
       if (webToolsRefused(e) && tools.some(isWebTool)) {
         console.error("web tools refused; answering without them", e);
         tools = tools.filter((t) => !isWebTool(t));
+        const p = aiProblem(e);
+        webSearchOff = { kind: "platform_setup", text: "", retry: false, alertAdmins: true, ...(p?.requestId ? { requestId: p.requestId } : {}), ...(p?.provider ? { provider: p.provider } : {}) };
+        // Tell the model, so it says so plainly instead of claiming a search or inventing links.
+        const last = messages.at(-1)!;
+        const blocks = asBlocks(last).filter((b) => !(b.type === "text" && b.text === STALE_CANT_BROWSE));
+        messages.splice(messages.length - 1, 1, { role: "user", content: [...blocks, { type: "text", text: WEB_SEARCH_OFF }] });
         step--;
         continue;
       }
@@ -620,7 +646,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
     ];
   }
   // However the turn ended, the saved history pairs every call with a result.
-  return { history: pairToolCalls(messages), response, pending, usage, ...(problem ? { problem } : {}) };
+  return { history: pairToolCalls(messages), response, pending, usage, ...(problem ? { problem } : {}), ...(webSearchOff ? { webSearchOff } : {}) };
 }
 
 const asBlocks = (m: Message): Anthropic.Beta.BetaContentBlockParam[] => (typeof m.content === "string" ? [{ type: "text", text: m.content }] : (m.content as Anthropic.Beta.BetaContentBlockParam[]));
