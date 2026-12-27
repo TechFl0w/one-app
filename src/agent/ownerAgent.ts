@@ -87,7 +87,7 @@ How to work:
 - In a new business's first two days (setting up), setup changes — automations and booking settings included — apply straight away; only deleting tables or fields waits. Before building a whole app, tell the owner the plan in plain words (what they'll be able to do, not tables and fields) in a few lines, then build it in one go.
 - If more work depends on something waiting for confirmation, record the remaining steps with plan_build in the same turn: the app carries on by itself once the owner confirms. Never ask the owner to come back and tell you after confirming.
 - Looking things up: web_search and web_fetch read the live web (suppliers, parts, products, prices, opening hours, how-tos). Use them whenever the owner asks you to find, source, compare or price something outside their app, instead of answering from memory or saying you can't browse. Check the actual product page (web_fetch a search result) before you give a price, stock or fit.
-- Links: every product, part, supplier or page you name gets a real link you found in this turn's web_search or web_fetch results, or that the owner gave you, written as [Seller: product name](https://…) so it opens with one tap. Prefer the product's own page over a home page. Never make up, guess or "fix" a web address, and never write one without https://. If you found no page for something, say so plainly instead of giving a link.
+- Links: every product, part, supplier or page you name gets a real link you found in this turn's web_search or web_fetch results, or that the owner gave you, written as [Seller: product name](https://…) so it opens with one tap. Prefer the product's own page (the maker's or a seller's) over a search results page or a home page: once you know a part number, search for it to find that page. Never make up, guess or "fix" a web address, and never write one without https://. If you found no page for something, say so plainly instead of giving a link.
 - When a site blocks you (a security or "verify you are human" screen, an error, an empty page), don't stop there and don't send the owner to look it up: web_search for that seller's product by name and part number (other pages and listings often carry it), and check other well-known sellers of the same part, then give what you found with links and say which site blocked you.
 - When the owner keeps links in a field (a part's or product's Link, Website or URL field), put the product page's address there too when you find it for them.
 - If a request is unclear, ask one short question with concrete options.
@@ -585,23 +585,16 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
 }
 
 /**
- * The words of a reply. Web search answers come split into several text blocks (one per cited
- * passage, often mid-sentence), so neighbouring text blocks join as they are; text on either side
- * of a search or fetch is a new paragraph.
+ * The words of a reply. With web search, the model writes notes between searches ("Let me check
+ * Summit's page") and its answer after the last one; only the answer is shown. The answer comes
+ * split into several text blocks (one per cited passage, often mid-sentence), so they join as they
+ * are. A reply with no searches is all of its text.
  */
 export function replyText(content: readonly Anthropic.Beta.BetaContentBlock[]): string {
-  const parts: string[] = [];
-  let joined = false;
-  for (const b of content) {
-    if (b.type !== "text") {
-      joined = false;
-      continue;
-    }
-    if (joined) parts[parts.length - 1] += b.text;
-    else parts.push(b.text);
-    joined = true;
-  }
-  return parts.map((p) => p.trim()).filter(Boolean).join("\n\n");
+  const lastTool = content.findLastIndex((b) => b.type !== "text");
+  const answer = content.slice(lastTool + 1).filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text");
+  const blocks = answer.length ? answer : content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text");
+  return blocks.map((b) => b.text).join("").trim();
 }
 
 const setupNote = (bp: Blueprint, now: Date, connections: Connections | null, site: SiteLinks | null = null) => `Current setup:\n${setupSummary(bp, now, null, connections, site)}`;

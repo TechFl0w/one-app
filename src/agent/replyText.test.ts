@@ -6,9 +6,13 @@ type Block = Anthropic.Beta.BetaContentBlock;
 const t = (text: string) => ({ type: "text", text, citations: null }) as Block;
 
 describe("reply text", () => {
-  it("joins the pieces of a cited answer without breaking sentences", () => {
-    const content = [t("I'll look that up."), { type: "server_tool_use", id: "s1", name: "web_search", input: {} } as Block, t("AMD sells it for "), t("US$529.99"), t(" at [AMD: Fender](https://example.com/f).")];
-    expect(replyText(content)).toBe("I'll look that up.\n\nAMD sells it for US$529.99 at [AMD: Fender](https://example.com/f).");
+  it("shows the answer after the last search, joined without breaking sentences", () => {
+    const content = [t("Let me check Summit's page."), { type: "server_tool_use", id: "s1", name: "web_search", input: {} } as Block, { type: "web_search_tool_result", tool_use_id: "s1", content: [] } as unknown as Block, t("AMD sells it for "), t("US$529.99"), t(" at [AMD: Fender](https://example.com/f).")];
+    expect(replyText(content)).toBe("AMD sells it for US$529.99 at [AMD: Fender](https://example.com/f).");
+  });
+
+  it("keeps every line of a reply without searches", () => {
+    expect(replyText([t("Added it.\n\nAnything else?")])).toBe("Added it.\n\nAnything else?");
   });
 });
 
