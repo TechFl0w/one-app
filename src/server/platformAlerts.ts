@@ -39,10 +39,10 @@ export function platformAlertMail(problem: AiProblem, opts: { admins: string[]; 
   const credit = problem.kind === "platform_credit";
   const subject = credit ? "Tailor Waves: the AI provider account is out of credit" : "Tailor Waves: the AI provider refused our key";
   const fix = credit
-    ? "Top up the credit on the Anthropic account that ANTHROPIC_API_KEY belongs to. The assistant works again as soon as the credit is there; nothing needs redeploying."
+    ? "Top up the credit, or raise the spend limit, on the Anthropic account that ANTHROPIC_API_KEY belongs to (the provider's answer below says which). The assistant works again as soon as the credit is there; nothing needs redeploying."
     : "Check ANTHROPIC_API_KEY in Vercel: the key may have been revoked, or the account may be suspended. Redeploy after changing it.";
   const text = [
-    credit ? "The AI provider turned down a request because our account is out of credit." : "The AI provider turned down a request because it didn't accept our key.",
+    credit ? "The AI provider turned down a request because our account is out of credit or past its spend limit." : "The AI provider turned down a request because it didn't accept our key.",
     "",
     "Until it's fixed, shop owners see that the assistant is paused on our side, their message is kept to send again, and none of their AI credit is used. Customer messages on WhatsApp and text go to the shop's Inbox.",
     "",

@@ -15,6 +15,11 @@ describe("aiProblem", () => {
     expect(p!.text).toMatch(/none of your AI credit was used/);
   });
 
+  it("reads our provider account passing its spend limit as ours, so the admins hear about it", () => {
+    const p = aiProblem(apiError(400, "invalid_request_error", "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."));
+    expect(p).toMatchObject({ kind: "platform_credit", alertAdmins: true });
+  });
+
   it("keeps what the provider answered for the admins, with any key masked", () => {
     const p = aiProblem(apiError(401, "authentication_error", "invalid x-api-key sk-ant-api03-abcdefghijkl"))!;
     expect(p).toMatchObject({ kind: "platform_setup", provider: { status: 401, type: "authentication_error" } });

@@ -522,7 +522,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
     } catch (e) {
       // The saved chat itself was refused (a 400 on the first call): carry on from its words alone,
       // so one bad block in an old turn can't stop the chat for good.
-      if (step === 0 && !retriedPlain && refusedRequest(e) && messages.length > 1) {
+      if (step === 0 && !retriedPlain && refusedRequest(e) && aiProblem(e)?.kind === "other" && messages.length > 1) {
         retriedPlain = true;
         console.error("owner chat history refused; retrying from its words", e);
         messages.splice(0, messages.length, ...plainHistory(messages.slice(0, -1)), messages.at(-1)!);
