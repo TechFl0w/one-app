@@ -78,13 +78,17 @@ function blocks(text: string): ReactNode[] {
 /**
  * Inline markup: **bold**, __bold__, `code`, [label](https://…), bare https://… addresses and
  * *italic*. Bold and italic can hold a link ("**[AMD fender](https://…)**"), so their insides are
- * read again. A bare address becomes a link too, without the full stop or comma after it.
+ * read again. A bare address becomes a link too, without the full stop or comma after it, and so
+ * does a plain web address like "manciniracing.com" or "www.jegs.com/parts" (common endings only,
+ * never part of an email address), opened over https.
  */
-const TOKEN = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>()[\]]+|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g;
+const DOMAIN = String.raw`(?<![\w@/.-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+(?:com|ca|net|org|co|io|us|biz|shop|store|info|uk|au|de|nl|eu)(?![A-Za-z0-9-])(?:\/[^\s<>()[\]]*)?`;
+const TOKEN = new RegExp(String.raw`(\*\*[^*]+\*\*|__[^_]+__|` + "`[^`]+`" + String.raw`|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>()[\]]+|${DOMAIN}|\*[^*\s][^*]*\*|_[^_\s][^_]*_)`, "g");
+const IS_DOMAIN = new RegExp(`^${DOMAIN}$`);
 
 const linkClass = "font-medium text-accent underline underline-offset-2 hover:text-ink transition-colors";
 
-export function inline(s: string): ReactNode[] {
+export function inline(s: string, inLink = false): ReactNode[] {
   const out: ReactNode[] = [];
   let at = 0;
   for (const m of s.matchAll(TOKEN)) {
@@ -92,16 +96,18 @@ export function inline(s: string): ReactNode[] {
     if (m.index > at) out.push(s.slice(at, m.index));
     let t = m[0];
     const k = `${m.index}`;
-    if (t.startsWith("**") || t.startsWith("__")) out.push(<strong key={k} className="font-semibold">{inline(t.slice(2, -2))}</strong>);
+    if (t.startsWith("**") || t.startsWith("__")) out.push(<strong key={k} className="font-semibold">{inline(t.slice(2, -2), inLink)}</strong>);
     else if (t.startsWith("`")) out.push(<code key={k} className="num rounded border border-line-soft bg-ground px-1 py-px text-[0.88em]">{t.slice(1, -1)}</code>);
     else if (t.startsWith("[")) {
       const [, label, href] = /^\[([^\]]+)\]\((.+)\)$/.exec(t)!;
-      out.push(<a key={k} href={href} target="_blank" rel="noopener noreferrer" className={linkClass}>{inline(label)}</a>);
-    } else if (t.startsWith("http")) {
+      out.push(<a key={k} href={href} target="_blank" rel="noopener noreferrer" className={linkClass}>{inline(label, true)}</a>);
+    } else if (t.startsWith("http") || IS_DOMAIN.test(t)) {
       // "…see https://amd.com/fender." — the full stop belongs to the sentence, not the address.
       t = t.replace(/[.,;:!?'"]+$/, "");
-      out.push(<a key={k} href={t} target="_blank" rel="noopener noreferrer" className={`${linkClass} break-all`}>{t}</a>);
-    } else out.push(<em key={k}>{inline(t.slice(1, -1))}</em>);
+      // Inside a link's label it stays text: a link can't hold another link.
+      if (inLink) out.push(t);
+      else out.push(<a key={k} href={t.startsWith("http") ? t : `https://${t}`} target="_blank" rel="noopener noreferrer" className={`${linkClass} break-all`}>{t}</a>);
+    } else out.push(<em key={k}>{inline(t.slice(1, -1), inLink)}</em>);
     at = m.index + t.length;
   }
   if (at < s.length) out.push(s.slice(at));

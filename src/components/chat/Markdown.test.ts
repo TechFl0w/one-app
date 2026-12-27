@@ -28,7 +28,22 @@ describe("links in assistant replies", () => {
     expect(nodes.at(-1)).toBe(".");
   });
 
-  it("leaves words with dots alone", () => {
-    expect(links(inline("Search for painlessperformance.com"))).toEqual([]);
+  it("makes a plain web address clickable over https", () => {
+    const nodes = inline("- Mancini Racing: manciniracing.com\n- Summit: www.summitracing.com/parts/abc.");
+    expect(links(nodes)).toEqual([
+      { href: "https://manciniracing.com", text: "manciniracing.com" },
+      { href: "https://www.summitracing.com/parts/abc", text: "www.summitracing.com/parts/abc" },
+    ]);
+  });
+
+  it("links a plain address inside bold, but not inside another link's label", () => {
+    expect(links(inline("**Griffin: griffinrad.com**")).map((l) => l.href)).toEqual(["https://griffinrad.com"]);
+    expect(links(inline("[AMD: autometaldirect.com](https://www.autometaldirect.com/p)")).map((l) => l.href)).toEqual(["https://www.autometaldirect.com/p"]);
+  });
+
+  it("leaves email addresses, file names and other dotted words alone", () => {
+    expect(links(inline("Write to sales@jegs.com about the order"))).toEqual([]);
+    expect(links(inline("Open notes.txt, run Node.js, version 1.2.3, e.g. a 5.7L"))).toEqual([]);
+    expect(links(inline("example.community"))).toEqual([]);
   });
 });
