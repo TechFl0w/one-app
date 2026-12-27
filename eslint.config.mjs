@@ -12,6 +12,7 @@ import nextTs from "eslint-config-next/typescript";
  */
 const RAW_ADMIN_CLIENT = [
   "src/lib/supabase/tenant.ts",
+  "src/app/api/cron/ai-check/route.ts",
   "src/app/api/cron/automations/route.ts",
   "src/app/api/cron/integrity/route.ts",
   "src/app/api/cron/social/route.ts",
