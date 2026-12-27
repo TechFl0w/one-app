@@ -441,6 +441,16 @@ const WEB_MAX_USES = 8;
  * only: the default "dynamic filtering" runs the searches from code in a container, which read
  * half a million tokens for one question and left container-bound results in the saved chat.
  */
+const isWebTool = (t: Anthropic.Beta.BetaToolUnion) => "type" in t && typeof t.type === "string" && t.type.startsWith("web_");
+
+/** A 400 that names the web tools (turned off for the account, or unknown to the model). */
+export function webToolsRefused(e: unknown): boolean {
+  if (!refusedRequest(e)) return false;
+  const x = e as { message?: unknown; error?: { message?: unknown; error?: { message?: unknown } } };
+  const message = [x.message, x.error?.message, x.error?.error?.message].filter((m) => typeof m === "string").join(" ");
+  return /web[_ ]?(search|fetch)/i.test(message);
+}
+
 export function webTools(timezone?: string): Anthropic.Beta.BetaToolUnion[] {
   return [
     { type: "web_search_20260318", name: "web_search", allowed_callers: ["direct"], max_uses: WEB_MAX_USES, ...(timezone ? { user_location: { type: "approximate" as const, timezone } } : {}) },
@@ -461,7 +471,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   const siteLinks = backend.siteLinks ? await backend.siteLinks().catch(() => null) : null;
   // The tools this business's module gets (src/modules); fixed for the turn so the prompt cache holds.
   const toolGroups = backend.toolGroups ? await backend.toolGroups().catch(() => undefined) : undefined;
-  const tools: Anthropic.Beta.BetaToolUnion[] = [...ownerToolDefinitions({ chat: true, groups: toolGroups }), ...webTools(bp.business.timezone)];
+  let tools: Anthropic.Beta.BetaToolUnion[] = [...ownerToolDefinitions({ chat: true, groups: toolGroups }), ...webTools(bp.business.timezone)];
   const newContent: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map((im) => ({ type: "image" as const, source: { type: "base64" as const, media_type: im.mediaType, data: im.data } })),
     { type: "text" as const, text: userText },
@@ -520,6 +530,14 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
         messages,
       });
     } catch (e) {
+      // Web search or fetch turned off for our provider account (or not offered): answer without
+      // them rather than not at all.
+      if (webToolsRefused(e) && tools.some(isWebTool)) {
+        console.error("web tools refused; answering without them", e);
+        tools = tools.filter((t) => !isWebTool(t));
+        step--;
+        continue;
+      }
       // The saved chat itself was refused (a 400 on the first call): carry on from its words alone,
       // so one bad block in an old turn can't stop the chat for good.
       if (step === 0 && !retriedPlain && refusedRequest(e) && aiProblem(e)?.kind === "other" && messages.length > 1) {

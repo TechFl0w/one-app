@@ -618,6 +618,24 @@ describe("a saved chat the provider refuses", () => {
     expect(JSON.stringify(requests[1].messages)).not.toContain("server_tool_use");
   });
 
+  it("answers without web search when our account has it turned off", async () => {
+    const { backend } = setup();
+    const requests: Anthropic.Beta.MessageCreateParamsNonStreaming[] = [];
+    let calls = 0;
+    const model: ModelCall = async (params) => {
+      requests.push(structuredClone(params));
+      if (calls++ === 0) throw Object.assign(new Error("400"), { status: 400, error: { type: "error", error: { type: "invalid_request_error", message: "web_search is not enabled for this organization" } } });
+      return say("Here are some makers.");
+    };
+    const r = await runOwnerTurn({ backend, history: [], message: "Find a radiator", model });
+    expect(r.response.text).toBe("Here are some makers.");
+    expect(requests).toHaveLength(2);
+    const names = (q: Anthropic.Beta.MessageCreateParamsNonStreaming) => (q.tools ?? []).map((t) => ("name" in t ? t.name : ""));
+    expect(names(requests[0])).toContain("web_search");
+    expect(names(requests[1])).not.toContain("web_search");
+    expect(names(requests[1])).not.toContain("web_fetch");
+  });
+
   it("still fails a refused first message with no history", async () => {
     const { backend } = setup();
     const model: ModelCall = async () => {
