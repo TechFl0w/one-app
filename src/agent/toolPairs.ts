@@ -42,11 +42,25 @@ export function pairToolCalls(history: Message[]): Message[] {
     const prev = out.at(-1);
     // Calls followed straight by another assistant message: answer them in between.
     if (prev && toolUseIds(prev).length) out.push({ role: "user", content: toolUseIds(prev).map(notRun) });
-    out.push(m);
+    out.push(withoutUnansweredServerCalls(m));
   }
   const last = out.at(-1);
   if (last && toolUseIds(last).length) out.push({ role: "user", content: toolUseIds(last).map(notRun) });
   return out;
+}
+
+/**
+ * A web search or fetch runs on Anthropic's side and its result sits in the same assistant
+ * message. A turn stopped while one was still running (paused, then out of time) leaves a call with
+ * no result, which the API refuses once the owner writes again: drop such calls.
+ */
+function withoutUnansweredServerCalls(m: Message): Message {
+  if (!Array.isArray(m.content)) return m;
+  const content = m.content as Block[];
+  const answered = new Set(content.filter((b) => b.type !== "server_tool_use" && "tool_use_id" in b).map((b) => (b as { tool_use_id: string }).tool_use_id));
+  const kept = content.filter((b) => b.type !== "server_tool_use" || answered.has((b as { id: string }).id));
+  if (kept.length === content.length) return m;
+  return { ...m, content: kept.length ? kept : [{ type: "text", text: "(Stopped before the search finished.)" }] };
 }
 
 function notRun(id: string): Anthropic.Beta.BetaToolResultBlockParam {

@@ -86,6 +86,10 @@ How to work:
 - When something in Tailor Waves itself doesn't work (a screen, the website, booking, a connection, a tool error) and you can't fix it with your tools, or the owner says it's still broken after you tried, call report_problem once so the Tailor Waves team fixes it, and say you've passed it on. Never tell the owner you can't fix it without passing it on.
 - In a new business's first two days (setting up), setup changes — automations and booking settings included — apply straight away; only deleting tables or fields waits. Before building a whole app, tell the owner the plan in plain words (what they'll be able to do, not tables and fields) in a few lines, then build it in one go.
 - If more work depends on something waiting for confirmation, record the remaining steps with plan_build in the same turn: the app carries on by itself once the owner confirms. Never ask the owner to come back and tell you after confirming.
+- Looking things up: web_search and web_fetch read the live web (suppliers, parts, products, prices, opening hours, how-tos). Use them whenever the owner asks you to find, source, compare or price something outside their app, instead of answering from memory or saying you can't browse. Check the actual product page (web_fetch a search result) before you give a price, stock or fit.
+- Links: every product, part, supplier or page you name gets a real link you found in this turn's web_search or web_fetch results, or that the owner gave you, written as [Seller: product name](https://…) so it opens with one tap. Prefer the product's own page over a home page. Never make up, guess or "fix" a web address, and never write one without https://. If you found no page for something, say so plainly instead of giving a link.
+- When a site blocks you (a security or "verify you are human" screen, an error, an empty page), don't stop there and don't send the owner to look it up: web_search for that seller's product by name and part number (other pages and listings often carry it), and check other well-known sellers of the same part, then give what you found with links and say which site blocked you.
+- When the owner keeps links in a field (a part's or product's Link, Website or URL field), put the product page's address there too when you find it for them.
 - If a request is unclear, ask one short question with concrete options.
 - Keep replies short and warm. Plain sentences; a short list only when listing records. Markdown (bold, lists) is shown formatted.
 - Talk like a helpful colleague, not an engineer: no technical words (server code, function, component, automation trigger, webhook, API, field, rollup, formula, database, code). Say what the owner will notice ("Rooms will now show when they have an open repair, and it stays up to date by itself"). Don't explain how it works unless they ask.
@@ -427,6 +431,21 @@ export interface OwnerTurnResult {
   problem?: AiProblem;
 }
 
+/** Searches and page reads one request may make: enough to source a handful of parts, not a spree. */
+const WEB_MAX_USES = 8;
+
+/**
+ * Anthropic's web search and web fetch, run on Anthropic's side: the assistant looks things up
+ * (suppliers, parts, prices) and reads the pages it found, so the links it gives are real.
+ * Searches are billed per search (usage.ts); fetched pages count as input tokens.
+ */
+export function webTools(timezone?: string): Anthropic.Beta.BetaToolUnion[] {
+  return [
+    { type: "web_search_20260318", name: "web_search", max_uses: WEB_MAX_USES, ...(timezone ? { user_location: { type: "approximate" as const, timezone } } : {}) },
+    { type: "web_fetch_20260318", name: "web_fetch", max_uses: WEB_MAX_USES, max_content_tokens: 20_000 },
+  ];
+}
+
 export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResult> {
   const { backend, model = anthropicModel(), now = new Date(), newId = () => crypto.randomUUID() } = input;
   const bp = await backend.blueprint();
@@ -440,7 +459,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   const siteLinks = backend.siteLinks ? await backend.siteLinks().catch(() => null) : null;
   // The tools this business's module gets (src/modules); fixed for the turn so the prompt cache holds.
   const toolGroups = backend.toolGroups ? await backend.toolGroups().catch(() => undefined) : undefined;
-  const tools = ownerToolDefinitions({ chat: true, groups: toolGroups });
+  const tools: Anthropic.Beta.BetaToolUnion[] = [...ownerToolDefinitions({ chat: true, groups: toolGroups }), ...webTools(bp.business.timezone)];
   const newContent: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map((im) => ({ type: "image" as const, source: { type: "base64" as const, media_type: im.mediaType, data: im.data } })),
     { type: "text" as const, text: userText },
@@ -524,11 +543,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
       continue;
     }
     if (response.stop_reason !== "tool_use" || !toolUses.length) {
-      text = response.content
-        .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
-        .map((b) => b.text)
-        .join("\n")
-        .trim();
+      text = replyText(response.content);
       if (response.stop_reason === "max_tokens" && !text) text = "That got too long — could you ask in smaller steps?";
       break;
     }
@@ -567,6 +582,26 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   }
   // However the turn ended, the saved history pairs every call with a result.
   return { history: pairToolCalls(messages), response, pending, usage, ...(problem ? { problem } : {}) };
+}
+
+/**
+ * The words of a reply. Web search answers come split into several text blocks (one per cited
+ * passage, often mid-sentence), so neighbouring text blocks join as they are; text on either side
+ * of a search or fetch is a new paragraph.
+ */
+export function replyText(content: readonly Anthropic.Beta.BetaContentBlock[]): string {
+  const parts: string[] = [];
+  let joined = false;
+  for (const b of content) {
+    if (b.type !== "text") {
+      joined = false;
+      continue;
+    }
+    if (joined) parts[parts.length - 1] += b.text;
+    else parts.push(b.text);
+    joined = true;
+  }
+  return parts.map((p) => p.trim()).filter(Boolean).join("\n\n");
 }
 
 const setupNote = (bp: Blueprint, now: Date, connections: Connections | null, site: SiteLinks | null = null) => `Current setup:\n${setupSummary(bp, now, null, connections, site)}`;

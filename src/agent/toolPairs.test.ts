@@ -56,3 +56,26 @@ describe("pairing tool calls with results", () => {
     expect(out.map((m) => m.role)).toEqual(["assistant", "user", "assistant"]);
   });
 });
+
+describe("web searches in a saved chat", () => {
+  const search = (id: string) => ({ type: "server_tool_use" as const, id, name: "web_search" as const, input: { query: "e-body fender" } });
+  const found = (id: string) => ({ type: "web_search_tool_result" as const, tool_use_id: id, content: [] });
+
+  it("keeps a search that has its result", () => {
+    const h: Message[] = [
+      { role: "user", content: "Find fenders" },
+      { role: "assistant", content: [text("Looking"), search("s1"), found("s1"), text("AMD has them")] },
+      { role: "user", content: "Thanks" },
+    ];
+    expect(pairToolCalls(h)).toEqual(h);
+  });
+
+  it("drops a search the turn stopped before it finished", () => {
+    const h: Message[] = [
+      { role: "user", content: "Find fenders" },
+      { role: "assistant", content: [text("Looking"), search("s1")] },
+      { role: "user", content: "Anything?" },
+    ];
+    expect(pairToolCalls(h)[1]).toEqual({ role: "assistant", content: [text("Looking")] });
+  });
+});
