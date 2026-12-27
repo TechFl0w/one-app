@@ -14,7 +14,7 @@ describe("reply text", () => {
 
 describe("web tools", () => {
   it("searches near the business and caps each request", () => {
-    const [search, fetch] = webTools("America/Winnipeg") as Array<Record<string, unknown>>;
+    const [search, fetch] = webTools("America/Winnipeg") as unknown as Array<Record<string, unknown>>;
     expect(search).toMatchObject({ name: "web_search", max_uses: 8, user_location: { type: "approximate", timezone: "America/Winnipeg" } });
     expect(fetch).toMatchObject({ name: "web_fetch", max_uses: 8 });
   });

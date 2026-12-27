@@ -60,7 +60,7 @@ function withoutUnansweredServerCalls(m: Message): Message {
   const answered = new Set(content.filter((b) => b.type !== "server_tool_use" && "tool_use_id" in b).map((b) => (b as { tool_use_id: string }).tool_use_id));
   const kept = content.filter((b) => b.type !== "server_tool_use" || answered.has((b as { id: string }).id));
   if (kept.length === content.length) return m;
-  return { ...m, content: kept.length ? kept : [{ type: "text", text: "(Stopped before the search finished.)" }] };
+  return { ...m, content: kept.length ? kept : [{ type: "text", text: "(Stopped before the search finished.)" }] } as Message;
 }
 
 function notRun(id: string): Anthropic.Beta.BetaToolResultBlockParam {
