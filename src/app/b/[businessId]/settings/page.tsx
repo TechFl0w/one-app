@@ -68,9 +68,7 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
                 <p className="text-[13px] text-muted">Your AI cost <span className="num">${usage.cost.toFixed(2)}</span> · charged at {markupText(m)}<SuperAdminMark /></p>
               )}
               <p className="text-[13px] text-muted"><span className="num">{usage.turns}</span> assistant {usage.turns === 1 ? "reply" : "replies"} · {aiModelInfo(model).label}</p>
-              {superAdmin && (
-                <Link href={`${base}/settings/ai-usage`} className="text-[13px] text-accent hover:underline">See details<SuperAdminMark /></Link>
-              )}
+              <Link href={`${base}/settings/ai-usage`} className="text-[13px] text-accent hover:underline">See details</Link>
             </div>
             {usage.customerTurns > 0 && (
               <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line text-[13px]">
@@ -111,13 +109,12 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
                 )}
               </div>
             )}
-            {/* Which model the assistant runs on is a platform setting: super admins only. */}
-            {superAdmin && (
-              <div>
-                <p className="mb-3 text-[13px] font-medium">Model — a smarter model costs more per message<SuperAdminMark /></p>
-                <AiModelForm current={model} models={AI_MODELS.map((m, i) => ({ id: m.id, label: m.label, hint: m.hint, cost: "$".repeat(i + 1) }))} save={saveAiModel.bind(null, businessId)} />
-              </div>
-            )}
+            {/* The business's own choice (owners and admins, so always whoever created it): it decides how fast its AI credit goes. */}
+            <div>
+              <p className="mb-1 text-[13px] font-medium">Model</p>
+              <p className="mb-3 text-[13px] text-muted">A smarter model gives better answers but uses your AI credit faster.</p>
+              <AiModelForm current={model} models={AI_MODELS.map((m, i) => ({ id: m.id, label: m.label, hint: m.hint, cost: "$".repeat(i + 1) }))} save={saveAiModel.bind(null, businessId)} />
+            </div>
           </div>
         </section>
       )}

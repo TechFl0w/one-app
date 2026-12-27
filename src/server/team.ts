@@ -24,6 +24,8 @@ export interface TeamMember {
   name: string | null;
   email: string | null;
   you: boolean;
+  /** Created the shop: always stays at least an admin (see teamChangeAllowed). */
+  creator: boolean;
 }
 
 export interface TeamInvite {
@@ -64,12 +66,12 @@ const ORDER: Record<Role, number> = { owner: 0, admin: 1, staff: 2 };
 /** The team as the signed-in member sees it; open invites only for the owner. */
 export async function loadTeam(businessId: string): Promise<Team> {
   const { supabase, userId, role } = await requireRole(businessId, MEMBERS);
-  const { data, error } = await supabase.from("memberships").select("user_id, role").eq("business_id", businessId);
+  const [{ data, error }, creatorId] = await Promise.all([supabase.from("memberships").select("user_id, role").eq("business_id", businessId), shopCreator(supabase, businessId)]);
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as { user_id: string; role: Role }[];
   const who = await people(rows.map((r) => r.user_id));
   const members = rows
-    .map((r) => ({ userId: r.user_id, role: r.role, name: who.get(r.user_id)?.name ?? null, email: who.get(r.user_id)?.email ?? null, you: r.user_id === userId }))
+    .map((r) => ({ userId: r.user_id, role: r.role, name: who.get(r.user_id)?.name ?? null, email: who.get(r.user_id)?.email ?? null, you: r.user_id === userId, creator: r.user_id === creatorId }))
     .sort((a, b) => ORDER[a.role] - ORDER[b.role] || (a.name ?? a.email ?? "").localeCompare(b.name ?? b.email ?? ""));
   let invites: TeamInvite[] = [];
   if (role === "owner") {
@@ -159,25 +161,31 @@ export async function cancelTeamInvite(businessId: string, inviteId: string): Pr
   if (error) throw new Error(error.message);
 }
 
-async function target(businessId: string, memberId: string) {
+/** Who created the shop (businesses.created_by), read with the member's own client. */
+async function shopCreator(supabase: Awaited<ReturnType<typeof requireRole>>["supabase"], businessId: string): Promise<string | null> {
+  const { data } = await supabase.from("businesses").select("created_by").eq("id", businessId).maybeSingle();
+  return (data?.created_by as string | null | undefined) ?? null;
+}
+
+async function target(businessId: string, memberId: string, change: "remove" | TeamRole) {
   const { supabase, userId, role } = await requireRole(businessId, MEMBERS);
-  const { data } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", memberId).maybeSingle();
+  const [{ data }, creatorId] = await Promise.all([supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", memberId).maybeSingle(), shopCreator(supabase, businessId)]);
   if (!data) throw new Error("They’re not on the team anymore.");
-  const allowed = teamChangeAllowed({ actorRole: role, targetRole: data.role as Role, targetIsSelf: memberId === userId });
+  const allowed = teamChangeAllowed({ actorRole: role, targetRole: data.role as Role, targetIsSelf: memberId === userId, targetIsCreator: memberId === creatorId, change });
   if (!allowed.ok) throw new Error(allowed.error);
   return supabase;
 }
 
 /** The owner changes an admin or staff member's role. */
 export async function changeMemberRole(businessId: string, memberId: string, role: TeamRole): Promise<void> {
-  const supabase = await target(businessId, memberId);
+  const supabase = await target(businessId, memberId, role);
   const { error } = await supabase.from("memberships").update({ role }).eq("business_id", businessId).eq("user_id", memberId);
   if (error) throw new Error(error.message);
 }
 
 /** The owner takes someone off the team: they lose access to this shop straight away. */
 export async function removeMember(businessId: string, memberId: string): Promise<void> {
-  const supabase = await target(businessId, memberId);
+  const supabase = await target(businessId, memberId, "remove");
   const { error } = await supabase.from("memberships").delete().eq("business_id", businessId).eq("user_id", memberId);
   if (error) throw new Error(error.message);
 }
