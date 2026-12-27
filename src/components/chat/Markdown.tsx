@@ -75,21 +75,33 @@ function blocks(text: string): ReactNode[] {
   });
 }
 
-const TOKEN = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g;
+/**
+ * Inline markup: **bold**, __bold__, `code`, [label](https://…), bare https://… addresses and
+ * *italic*. Bold and italic can hold a link ("**[AMD fender](https://…)**"), so their insides are
+ * read again. A bare address becomes a link too, without the full stop or comma after it.
+ */
+const TOKEN = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>()[\]]+|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g;
+
+const linkClass = "font-medium text-accent underline underline-offset-2 hover:text-ink transition-colors";
 
 export function inline(s: string): ReactNode[] {
   const out: ReactNode[] = [];
   let at = 0;
   for (const m of s.matchAll(TOKEN)) {
+    if (m.index < at) continue;
     if (m.index > at) out.push(s.slice(at, m.index));
-    const t = m[0];
+    let t = m[0];
     const k = `${m.index}`;
-    if (t.startsWith("**") || t.startsWith("__")) out.push(<strong key={k} className="font-semibold">{t.slice(2, -2)}</strong>);
+    if (t.startsWith("**") || t.startsWith("__")) out.push(<strong key={k} className="font-semibold">{inline(t.slice(2, -2))}</strong>);
     else if (t.startsWith("`")) out.push(<code key={k} className="num rounded border border-line-soft bg-ground px-1 py-px text-[0.88em]">{t.slice(1, -1)}</code>);
     else if (t.startsWith("[")) {
       const [, label, href] = /^\[([^\]]+)\]\((.+)\)$/.exec(t)!;
-      out.push(<a key={k} href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-accent underline underline-offset-2">{label}</a>);
-    } else out.push(<em key={k}>{t.slice(1, -1)}</em>);
+      out.push(<a key={k} href={href} target="_blank" rel="noopener noreferrer" className={linkClass}>{inline(label)}</a>);
+    } else if (t.startsWith("http")) {
+      // "…see https://amd.com/fender." — the full stop belongs to the sentence, not the address.
+      t = t.replace(/[.,;:!?'"]+$/, "");
+      out.push(<a key={k} href={t} target="_blank" rel="noopener noreferrer" className={`${linkClass} break-all`}>{t}</a>);
+    } else out.push(<em key={k}>{inline(t.slice(1, -1))}</em>);
     at = m.index + t.length;
   }
   if (at < s.length) out.push(s.slice(at));

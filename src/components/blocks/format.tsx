@@ -3,6 +3,8 @@ import type { LinkLabels } from "@/engine/blockData";
 import { Check } from "lucide-react";
 import { FileCell } from "@/components/media/Media";
 import { Secret } from "@/components/ui/Secret";
+import { ExternalLink } from "@/components/ui/ExternalLink";
+import { webAddress } from "@/components/ui/webAddress";
 
 export interface FormatCtx {
   timezone: string;
@@ -124,6 +126,11 @@ export function FieldValue({ field, value, labels, ctx }: { field: Field; value:
     case "formula":
     case "rollup":
       return typeof value === "number" ? <span className="num">{valueText(field, value, labels, ctx)}</span> : <>{valueText(field, value, labels, ctx)}</>;
+    case "text":
+    case "long_text": {
+      const web = webAddress(value);
+      return web ? <ExternalLink href={web.href} label={web.label} /> : <>{valueText(field, value, labels, ctx)}</>;
+    }
     default:
       return <>{valueText(field, value, labels, ctx)}</>;
   }

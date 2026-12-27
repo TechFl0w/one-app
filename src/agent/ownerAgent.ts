@@ -86,6 +86,10 @@ How to work:
 - When something in Tailor Waves itself doesn't work (a screen, the website, booking, a connection, a tool error) and you can't fix it with your tools, or the owner says it's still broken after you tried, call report_problem once so the Tailor Waves team fixes it, and say you've passed it on. Never tell the owner you can't fix it without passing it on.
 - In a new business's first two days (setting up), setup changes — automations and booking settings included — apply straight away; only deleting tables or fields waits. Before building a whole app, tell the owner the plan in plain words (what they'll be able to do, not tables and fields) in a few lines, then build it in one go.
 - If more work depends on something waiting for confirmation, record the remaining steps with plan_build in the same turn: the app carries on by itself once the owner confirms. Never ask the owner to come back and tell you after confirming.
+- Looking things up: web_search and web_fetch read the live web (suppliers, parts, products, prices, opening hours, how-tos). Use them whenever the owner asks you to find, source, compare or price something outside their app, instead of answering from memory or saying you can't browse. Check the actual product page (web_fetch a search result) before you give a price, stock or fit.
+- Links: every product, part, supplier or page you name gets a real link you found in this turn's web_search or web_fetch results, or that the owner gave you, written as [Seller: product name](https://…) so it opens with one tap. Prefer the product's own page (the maker's or a seller's) over a search results page or a home page: once you know a part number, search for it to find that page. Never make up, guess or "fix" a web address, and never write one without https://. If you found no page for something, say so plainly instead of giving a link.
+- When a site blocks you (a security or "verify you are human" screen, an error, an empty page), don't stop there and don't send the owner to look it up: web_search for that seller's product by name and part number (other pages and listings often carry it), and check other well-known sellers of the same part, then give what you found with links and say which site blocked you.
+- When the owner keeps links in a field (a part's or product's Link, Website or URL field), put the product page's address there too when you find it for them.
 - If a request is unclear, ask one short question with concrete options.
 - Keep replies short and warm. Plain sentences; a short list only when listing records. Markdown (bold, lists) is shown formatted.
 - Talk like a helpful colleague, not an engineer: no technical words (server code, function, component, automation trigger, webhook, API, field, rollup, formula, database, code). Say what the owner will notice ("Rooms will now show when they have an open repair, and it stays up to date by itself"). Don't explain how it works unless they ask.
@@ -427,6 +431,23 @@ export interface OwnerTurnResult {
   problem?: AiProblem;
 }
 
+/** Searches and page reads one request may make: enough to source a handful of parts, not a spree. */
+const WEB_MAX_USES = 8;
+
+/**
+ * Anthropic's web search and web fetch, run on Anthropic's side: the assistant looks things up
+ * (suppliers, parts, prices) and reads the pages it found, so the links it gives are real.
+ * Searches are billed per search (usage.ts); fetched pages count as input tokens. Direct calls
+ * only: the default "dynamic filtering" runs the searches from code in a container, which read
+ * half a million tokens for one question and left container-bound results in the saved chat.
+ */
+export function webTools(timezone?: string): Anthropic.Beta.BetaToolUnion[] {
+  return [
+    { type: "web_search_20260318", name: "web_search", allowed_callers: ["direct"], max_uses: WEB_MAX_USES, ...(timezone ? { user_location: { type: "approximate" as const, timezone } } : {}) },
+    { type: "web_fetch_20260318", name: "web_fetch", allowed_callers: ["direct"], max_uses: WEB_MAX_USES, max_content_tokens: 20_000 },
+  ];
+}
+
 export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResult> {
   const { backend, model = anthropicModel(), now = new Date(), newId = () => crypto.randomUUID() } = input;
   const bp = await backend.blueprint();
@@ -440,7 +461,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   const siteLinks = backend.siteLinks ? await backend.siteLinks().catch(() => null) : null;
   // The tools this business's module gets (src/modules); fixed for the turn so the prompt cache holds.
   const toolGroups = backend.toolGroups ? await backend.toolGroups().catch(() => undefined) : undefined;
-  const tools = ownerToolDefinitions({ chat: true, groups: toolGroups });
+  const tools: Anthropic.Beta.BetaToolUnion[] = [...ownerToolDefinitions({ chat: true, groups: toolGroups }), ...webTools(bp.business.timezone)];
   const newContent: Anthropic.Beta.BetaContentBlockParam[] = [
     ...images.map((im) => ({ type: "image" as const, source: { type: "base64" as const, media_type: im.mediaType, data: im.data } })),
     { type: "text" as const, text: userText },
@@ -469,6 +490,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   let allowanceUsed = false;
   let problem: AiProblem | undefined;
   let lastStepCost = 0;
+  let retriedPlain = false;
 
   for (let step = 0; step < MAX_STEPS; step++) {
     // Stop before the next call could take the business past its AI allowance (the next step is
@@ -498,6 +520,20 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
         messages,
       });
     } catch (e) {
+      // The saved chat itself was refused (a 400 on the first call): carry on from its words alone,
+      // so one bad block in an old turn can't stop the chat for good.
+      if (step === 0 && !retriedPlain && refusedRequest(e) && aiProblem(e)?.kind === "other" && messages.length > 1) {
+        retriedPlain = true;
+        console.error("owner chat history refused; retrying from its words", e);
+        messages.splice(0, messages.length, ...plainHistory(messages.slice(0, -1)), messages.at(-1)!);
+        if (messages.length > 1 && messages.at(-2)!.role === "user") {
+          const last = messages.pop()!;
+          const prev = messages.pop()!;
+          messages.push({ role: "user", content: [...asBlocks(prev), ...asBlocks(last)] });
+        }
+        step--;
+        continue;
+      }
       // Nothing done yet: the caller shows the problem and keeps the owner's message to resend.
       // Partway through: keep what was done (and paid for) and end the turn with a plain note.
       const p = aiProblem(e);
@@ -524,11 +560,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
       continue;
     }
     if (response.stop_reason !== "tool_use" || !toolUses.length) {
-      text = response.content
-        .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
-        .map((b) => b.text)
-        .join("\n")
-        .trim();
+      text = replyText(response.content);
       if (response.stop_reason === "max_tokens" && !text) text = "That got too long — could you ask in smaller steps?";
       break;
     }
@@ -538,8 +570,12 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
     for (const call of toolUses) results.push(await runTool(call, backend, effects, pending, newId));
     const setup = setupNote(await backend.blueprint(), now, connections, siteLinks);
     const content: Anthropic.Beta.BetaContentBlockParam[] = [...results];
-    if (setup !== lastSetup) content.push({ type: "text", text: setup });
-    lastSetup = setup;
+    // A web search or fetch called alongside our tools runs after these results arrive, and text
+    // after them would close the turn with that call unanswered: the setup note waits for later.
+    if (setup !== lastSetup && !hasWaitingServerCall(response.content)) {
+      content.push({ type: "text", text: setup });
+      lastSetup = setup;
+    }
     messages.push({ role: "user", content });
   }
 
@@ -567,6 +603,54 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   }
   // However the turn ended, the saved history pairs every call with a result.
   return { history: pairToolCalls(messages), response, pending, usage, ...(problem ? { problem } : {}) };
+}
+
+const asBlocks = (m: Message): Anthropic.Beta.BetaContentBlockParam[] => (typeof m.content === "string" ? [{ type: "text", text: m.content }] : (m.content as Anthropic.Beta.BetaContentBlockParam[]));
+
+/** A 400 from the provider: the request itself (usually the saved chat) was refused. */
+function refusedRequest(e: unknown): boolean {
+  const s = e as { status?: unknown; error?: { type?: unknown; error?: { type?: unknown } } } | null;
+  return !!s && s.status === 400 && (s.error?.error?.type ?? s.error?.type) === "invalid_request_error";
+}
+
+/** A web search or fetch in this reply whose result hasn't come yet (it runs after our tools). */
+export function hasWaitingServerCall(content: readonly Anthropic.Beta.BetaContentBlock[]): boolean {
+  const answered = new Set(content.filter((b) => "tool_use_id" in b).map((b) => (b as { tool_use_id: string }).tool_use_id));
+  return content.some((b) => b.type === "server_tool_use" && !answered.has(b.id));
+}
+
+/**
+ * A saved chat reduced to what was said: the owner's words and the assistant's answers, without
+ * tool calls, searches or thinking. Used when the provider refuses the full history.
+ */
+export function plainHistory(history: Message[]): Message[] {
+  const out: Message[] = [];
+  for (const m of history) {
+    const text = asBlocks(m)
+      // Old setup notes are left out: the new message carries the current one.
+      .filter((b): b is Anthropic.Beta.BetaTextBlockParam => b.type === "text" && !b.text.startsWith("Current setup:"))
+      .map((b) => b.text)
+      .join(m.role === "assistant" ? "" : "\n\n")
+      .trim();
+    if (!text) continue;
+    const last = out.at(-1);
+    if (last?.role === m.role) last.content = `${last.content as string}\n\n${text}`;
+    else if (out.length || m.role === "user") out.push({ role: m.role, content: text });
+  }
+  return out;
+}
+
+/**
+ * The words of a reply. With web search, the model writes notes between searches ("Let me check
+ * Summit's page") and its answer after the last one; only the answer is shown. The answer comes
+ * split into several text blocks (one per cited passage, often mid-sentence), so they join as they
+ * are. A reply with no searches is all of its text.
+ */
+export function replyText(content: readonly Anthropic.Beta.BetaContentBlock[]): string {
+  const lastTool = content.findLastIndex((b) => b.type !== "text");
+  const answer = content.slice(lastTool + 1).filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text");
+  const blocks = answer.length ? answer : content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text");
+  return blocks.map((b) => b.text).join("").trim();
 }
 
 const setupNote = (bp: Blueprint, now: Date, connections: Connections | null, site: SiteLinks | null = null) => `Current setup:\n${setupSummary(bp, now, null, connections, site)}`;
