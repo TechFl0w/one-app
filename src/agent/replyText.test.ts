@@ -19,7 +19,23 @@ describe("reply text", () => {
 describe("web tools", () => {
   it("searches near the business and caps each request", () => {
     const [search, fetch] = webTools("America/Winnipeg") as unknown as Array<Record<string, unknown>>;
-    expect(search).toMatchObject({ name: "web_search", max_uses: 8, user_location: { type: "approximate", timezone: "America/Winnipeg" } });
+    expect(search).toMatchObject({ name: "web_search", allowed_callers: ["direct"], max_uses: 8, user_location: { type: "approximate", timezone: "America/Winnipeg" } });
     expect(fetch).toMatchObject({ name: "web_fetch", max_uses: 8 });
+  });
+});
+
+describe("a refused chat, reduced to its words", () => {
+  it("keeps what the owner and the assistant said, without tools, searches or old setup notes", async () => {
+    const { plainHistory } = await import("./ownerAgent");
+    const h = [
+      { role: "user", content: [{ type: "text", text: "Find fenders" }, { type: "text", text: "Current setup:\nlots" }] },
+      { role: "assistant", content: [{ type: "thinking", thinking: "", signature: "x" }, { type: "server_tool_use", id: "s1", name: "web_search", input: {} }, { type: "text", text: "AMD has " }, { type: "text", text: "[them](https://example.com)." }] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: "ok" }] },
+      { role: "assistant", content: [{ type: "text", text: "Anything else?" }] },
+    ] as unknown as Parameters<typeof plainHistory>[0];
+    expect(plainHistory(h)).toEqual([
+      { role: "user", content: "Find fenders" },
+      { role: "assistant", content: "AMD has [them](https://example.com).\n\nAnything else?" },
+    ]);
   });
 });

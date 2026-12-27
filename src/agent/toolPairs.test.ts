@@ -79,3 +79,18 @@ describe("web searches in a saved chat", () => {
     expect(pairToolCalls(h)[1]).toEqual({ role: "assistant", content: [text("Looking")] });
   });
 });
+
+describe("a search that runs after our tools", () => {
+  const search = (id: string) => ({ type: "server_tool_use" as const, id, name: "web_fetch" as const, input: { url: "https://example.com" } });
+  const fetched = (id: string) => ({ type: "web_fetch_tool_result" as const, tool_use_id: id, content: { type: "web_fetch_tool_result_error" as const, error_code: "unavailable" as const } });
+
+  it("keeps the call when its result comes in the next reply", () => {
+    const h: Message[] = [
+      { role: "user", content: "Find it and add it" },
+      { role: "assistant", content: [search("s1"), use("a")] },
+      { role: "user", content: [result("a")] },
+      { role: "assistant", content: [fetched("s1"), text("Done")] },
+    ];
+    expect(pairToolCalls(h)).toEqual(h);
+  });
+});

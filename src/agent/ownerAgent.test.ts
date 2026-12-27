@@ -595,3 +595,34 @@ describe("when the AI provider fails", () => {
     expect(r.history.at(-1)!.role).toBe("user");
   });
 });
+
+describe("a saved chat the provider refuses", () => {
+  it("answers from the chat's words instead of failing for good", async () => {
+    const { backend } = setup();
+    const requests: Anthropic.Beta.MessageCreateParamsNonStreaming[] = [];
+    let calls = 0;
+    const model: ModelCall = async (params) => {
+      requests.push(structuredClone(params));
+      if (calls++ === 0) throw Object.assign(new Error("400 bad history"), { status: 400, error: { type: "error", error: { type: "invalid_request_error", message: "bad block" } } });
+      return say("Added it.");
+    };
+    const history = [
+      { role: "user", content: "Find fenders" },
+      { role: "assistant", content: [{ type: "server_tool_use", id: "s1", name: "web_fetch", input: { url: "https://example.com" } }, { type: "web_fetch_tool_result", tool_use_id: "s1", content: { type: "web_fetch_tool_result_error", error_code: "url_not_in_prior_context" } }, { type: "text", text: "AMD has them." }] },
+    ] as unknown as Anthropic.Beta.BetaMessageParam[];
+    const r = await runOwnerTurn({ backend, history, message: "Add the AMD one", model });
+    expect(r.response.text).toBe("Added it.");
+    expect(requests).toHaveLength(2);
+    expect(requests[1].messages[0]).toEqual({ role: "user", content: "Find fenders" });
+    expect(requests[1].messages[1]).toEqual({ role: "assistant", content: "AMD has them." });
+    expect(JSON.stringify(requests[1].messages)).not.toContain("server_tool_use");
+  });
+
+  it("still fails a refused first message with no history", async () => {
+    const { backend } = setup();
+    const model: ModelCall = async () => {
+      throw Object.assign(new Error("400"), { status: 400, error: { type: "error", error: { type: "invalid_request_error", message: "x" } } });
+    };
+    await expect(runOwnerTurn({ backend, history: [], message: "hi", model })).rejects.toThrow();
+  });
+});

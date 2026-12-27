@@ -437,12 +437,14 @@ const WEB_MAX_USES = 8;
 /**
  * Anthropic's web search and web fetch, run on Anthropic's side: the assistant looks things up
  * (suppliers, parts, prices) and reads the pages it found, so the links it gives are real.
- * Searches are billed per search (usage.ts); fetched pages count as input tokens.
+ * Searches are billed per search (usage.ts); fetched pages count as input tokens. Direct calls
+ * only: the default "dynamic filtering" runs the searches from code in a container, which read
+ * half a million tokens for one question and left container-bound results in the saved chat.
  */
 export function webTools(timezone?: string): Anthropic.Beta.BetaToolUnion[] {
   return [
-    { type: "web_search_20260318", name: "web_search", max_uses: WEB_MAX_USES, ...(timezone ? { user_location: { type: "approximate" as const, timezone } } : {}) },
-    { type: "web_fetch_20260318", name: "web_fetch", max_uses: WEB_MAX_USES, max_content_tokens: 20_000 },
+    { type: "web_search_20260318", name: "web_search", allowed_callers: ["direct"], max_uses: WEB_MAX_USES, ...(timezone ? { user_location: { type: "approximate" as const, timezone } } : {}) },
+    { type: "web_fetch_20260318", name: "web_fetch", allowed_callers: ["direct"], max_uses: WEB_MAX_USES, max_content_tokens: 20_000 },
   ];
 }
 
@@ -488,6 +490,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   let allowanceUsed = false;
   let problem: AiProblem | undefined;
   let lastStepCost = 0;
+  let retriedPlain = false;
 
   for (let step = 0; step < MAX_STEPS; step++) {
     // Stop before the next call could take the business past its AI allowance (the next step is
@@ -517,6 +520,20 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
         messages,
       });
     } catch (e) {
+      // The saved chat itself was refused (a 400 on the first call): carry on from its words alone,
+      // so one bad block in an old turn can't stop the chat for good.
+      if (step === 0 && !retriedPlain && refusedRequest(e) && messages.length > 1) {
+        retriedPlain = true;
+        console.error("owner chat history refused; retrying from its words", e);
+        messages.splice(0, messages.length, ...plainHistory(messages.slice(0, -1)), messages.at(-1)!);
+        if (messages.length > 1 && messages.at(-2)!.role === "user") {
+          const last = messages.pop()!;
+          const prev = messages.pop()!;
+          messages.push({ role: "user", content: [...asBlocks(prev), ...asBlocks(last)] });
+        }
+        step--;
+        continue;
+      }
       // Nothing done yet: the caller shows the problem and keeps the owner's message to resend.
       // Partway through: keep what was done (and paid for) and end the turn with a plain note.
       const p = aiProblem(e);
@@ -553,8 +570,12 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
     for (const call of toolUses) results.push(await runTool(call, backend, effects, pending, newId));
     const setup = setupNote(await backend.blueprint(), now, connections, siteLinks);
     const content: Anthropic.Beta.BetaContentBlockParam[] = [...results];
-    if (setup !== lastSetup) content.push({ type: "text", text: setup });
-    lastSetup = setup;
+    // A web search or fetch called alongside our tools runs after these results arrive, and text
+    // after them would close the turn with that call unanswered: the setup note waits for later.
+    if (setup !== lastSetup && !hasWaitingServerCall(response.content)) {
+      content.push({ type: "text", text: setup });
+      lastSetup = setup;
+    }
     messages.push({ role: "user", content });
   }
 
@@ -582,6 +603,41 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
   }
   // However the turn ended, the saved history pairs every call with a result.
   return { history: pairToolCalls(messages), response, pending, usage, ...(problem ? { problem } : {}) };
+}
+
+const asBlocks = (m: Message): Anthropic.Beta.BetaContentBlockParam[] => (typeof m.content === "string" ? [{ type: "text", text: m.content }] : (m.content as Anthropic.Beta.BetaContentBlockParam[]));
+
+/** A 400 from the provider: the request itself (usually the saved chat) was refused. */
+function refusedRequest(e: unknown): boolean {
+  const s = e as { status?: unknown; error?: { type?: unknown; error?: { type?: unknown } } } | null;
+  return !!s && s.status === 400 && (s.error?.error?.type ?? s.error?.type) === "invalid_request_error";
+}
+
+/** A web search or fetch in this reply whose result hasn't come yet (it runs after our tools). */
+export function hasWaitingServerCall(content: readonly Anthropic.Beta.BetaContentBlock[]): boolean {
+  const answered = new Set(content.filter((b) => "tool_use_id" in b).map((b) => (b as { tool_use_id: string }).tool_use_id));
+  return content.some((b) => b.type === "server_tool_use" && !answered.has(b.id));
+}
+
+/**
+ * A saved chat reduced to what was said: the owner's words and the assistant's answers, without
+ * tool calls, searches or thinking. Used when the provider refuses the full history.
+ */
+export function plainHistory(history: Message[]): Message[] {
+  const out: Message[] = [];
+  for (const m of history) {
+    const text = asBlocks(m)
+      // Old setup notes are left out: the new message carries the current one.
+      .filter((b): b is Anthropic.Beta.BetaTextBlockParam => b.type === "text" && !b.text.startsWith("Current setup:"))
+      .map((b) => b.text)
+      .join(m.role === "assistant" ? "" : "\n\n")
+      .trim();
+    if (!text) continue;
+    const last = out.at(-1);
+    if (last?.role === m.role) last.content = `${last.content as string}\n\n${text}`;
+    else if (out.length || m.role === "user") out.push({ role: m.role, content: text });
+  }
+  return out;
 }
 
 /**
