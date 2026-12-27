@@ -37,6 +37,21 @@ export function platformAlertMail(problem: AiProblem, opts: { admins: string[]; 
   if (!problem.alertAdmins || !opts.admins.length) return null;
   const now = opts.now ?? new Date();
   const credit = problem.kind === "platform_credit";
+  // The assistant answered without web search because the provider refused it (not the whole key).
+  if (opts.where?.endsWith("web search")) {
+    const text = [
+      "The AI provider refused web search (or reading web pages) for our account, so the shop assistant answered without searching. Owners asking for parts, suppliers or links get answers from memory, with no links.",
+      "",
+      "To fix it: in the Claude Console, turn on web search and web fetch for the organization or workspace that ANTHROPIC_API_KEY belongs to (the provider's answer below says what it refused). Nothing needs redeploying.",
+      "",
+      `First seen: ${now.toISOString()} (${opts.where})`,
+      ...(problem.requestId ? [`Provider request id: ${problem.requestId}`] : []),
+      ...(providerLine(problem) ? [`Provider's answer: ${providerLine(problem)}`] : []),
+      "",
+      "You'll get at most one of these an hour while it lasts.",
+    ].join("\n");
+    return { from: `"Tailor Waves" <hello@${opts.sendDomain}>`, to: opts.admins, subject: "Tailor Waves: the AI provider refused web search", text, key: `platform-ai-web-search-${hour(now)}` };
+  }
   const subject = credit ? "Tailor Waves: the AI provider account is out of credit" : "Tailor Waves: the AI provider refused our key";
   const fix = credit
     ? "Top up the credit, or raise the spend limit, on the Anthropic account that ANTHROPIC_API_KEY belongs to (the provider's answer below says which). The assistant works again as soon as the credit is there; nothing needs redeploying."

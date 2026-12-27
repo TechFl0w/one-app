@@ -634,6 +634,9 @@ describe("a saved chat the provider refuses", () => {
     expect(names(requests[0])).toContain("web_search");
     expect(names(requests[1])).not.toContain("web_search");
     expect(names(requests[1])).not.toContain("web_fetch");
+    expect(r.webSearchOff?.alertAdmins).toBe(true);
+    expect(r.webSearchOff?.provider?.message).toContain("web_search is not enabled");
+    expect(JSON.stringify(requests[1].messages.at(-1))).toContain("web search isn't working right now");
   });
 
   it("still fails a refused first message with no history", async () => {
