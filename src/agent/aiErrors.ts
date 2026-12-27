@@ -134,7 +134,8 @@ export function aiProblem(e: unknown): AiProblem | null {
       ...(message ? { message: redact(message).slice(0, 300) } : {}),
     },
   });
-  if (type === "billing_error" || /credit balance|purchase credits|plans\s*&\s*billing|billing/i.test(message)) return make("platform_credit");
+  // Out of credit, or past the spend limit set on our provider account ("reached your specified API usage limits").
+  if (type === "billing_error" || /credit balance|purchase credits|plans\s*&\s*billing|billing|usage limits?|spend(ing)? limit/i.test(message)) return make("platform_credit");
   if (status === 401 || status === 403 || type === "authentication_error" || type === "permission_error") return make("platform_setup");
   if (status === 413 || type === "request_too_large" || /prompt is too long|too many images|image.*(too large|exceeds)|request.*too large/i.test(message)) return make("too_large");
   if (status === 429 || status === 529 || type === "rate_limit_error" || type === "overloaded_error") return make("busy");

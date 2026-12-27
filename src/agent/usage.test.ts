@@ -66,3 +66,20 @@ describe("AI usage cost", () => {
     expect(turn.costUsd).toBeCloseTo((1000 * 4 + 100 * 20 + 1000 * 5 + 100 * 25) / M, 10);
   });
 });
+
+describe("web search cost", () => {
+  it("adds $10 per 1,000 searches to the tokens", () => {
+    const c = requestCost("claude-sonnet-5-5", { input_tokens: 1_000_000, output_tokens: 0, server_tool_use: { web_search_requests: 3 } });
+    expect(c.costUsd).toBeCloseTo(2 + 0.03, 6);
+  });
+  it("counts searches per attempt when the API lists attempts", () => {
+    const c = requestCost("claude-opus-5-5", {
+      server_tool_use: { web_search_requests: 1 },
+      iterations: [
+        { type: "message", input_tokens: 0, output_tokens: 0, server_tool_use: { web_search_requests: 2 } },
+        { type: "fallback_message", model: "claude-opus-5", input_tokens: 0, output_tokens: 0, server_tool_use: { web_search_requests: 1 } },
+      ],
+    });
+    expect(c.costUsd).toBeCloseTo(0.03, 6);
+  });
+});

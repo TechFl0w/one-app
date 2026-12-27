@@ -61,7 +61,11 @@ type ApiTokens = {
   output_tokens?: number | null;
   cache_read_input_tokens?: number | null;
   cache_creation_input_tokens?: number | null;
+  server_tool_use?: { web_search_requests?: number | null } | null;
 };
+
+/** Web search is billed per search on top of tokens: $10 per 1,000 (Anthropic's pricing page). Web fetch has no fee. */
+export const WEB_SEARCH_USD = 10 / 1000;
 /** The usage object of a Messages API response (beta or not), as far as cost needs it. */
 export type ApiUsage = ApiTokens & { iterations?: ReadonlyArray<ApiTokens & { type: string; model?: string | null }> | null };
 
@@ -83,6 +87,10 @@ export function requestCost(model: string, usage: ApiUsage | null | undefined): 
   const none = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0, fallback: false };
   if (!usage) return none;
   const parts = usage.iterations?.length ? usage.iterations.map((it) => ({ model: it.model || model, t: counts(it), fallback: it.type === "fallback_message" })) : [{ model, t: counts(usage), fallback: false }];
+  // Searches: per attempt when the API lists attempts, else the request's own count.
+  const perAttempt = usage.iterations?.some((it) => it.server_tool_use);
+  const searches = perAttempt ? usage.iterations!.reduce((n, it) => n + (it.server_tool_use?.web_search_requests ?? 0), 0) : (usage.server_tool_use?.web_search_requests ?? 0);
+  const searchCost = searches * WEB_SEARCH_USD;
   return parts.reduce<RequestCost>(
     (a, p) => ({
       inputTokens: a.inputTokens + p.t.inputTokens,
@@ -92,7 +100,7 @@ export function requestCost(model: string, usage: ApiUsage | null | undefined): 
       costUsd: a.costUsd + tokenCost(p.model, p.t),
       fallback: a.fallback || p.fallback,
     }),
-    none,
+    { ...none, costUsd: searchCost },
   );
 }
 
