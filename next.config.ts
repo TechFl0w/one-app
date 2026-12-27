@@ -28,7 +28,8 @@ const nextConfig: NextConfig = {
   // Screen styles are compiled on the server from these stylesheets.
   outputFileTracingIncludes: { "/**": ["./node_modules/typescript/lib/lib.*.d.ts", "./src/sandbox/tailwind-theme.css", "./node_modules/tailwindcss/*.css"] },
   // OAuth discovery for the MCP server (RFC 9728) lives under /.well-known.
-  env: { NEXT_PUBLIC_SANDBOX_VERSION: sandboxVersion, ONE_SCHEMA_VERSION: schemaVersion },
+  // NEXT_PUBLIC_BUILD_ID: the build an open tab loaded, compared with /api/version (NewVersionNotice).
+  env: { NEXT_PUBLIC_SANDBOX_VERSION: sandboxVersion, ONE_SCHEMA_VERSION: schemaVersion, NEXT_PUBLIC_BUILD_ID: process.env.VERCEL_GIT_COMMIT_SHA ?? "" },
   async headers() {
     return [{ source: "/sandbox/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] }];
   },
