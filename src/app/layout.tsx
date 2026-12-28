@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   // PNGs for browsers that don't show an SVG tab icon (Safari); /favicon.ico answers on our own hosts only.
   icons: {
     icon: [
-      { url: "/one-app-icon.svg", type: "image/svg+xml" },
+      { url: "/tw-mark.svg", type: "image/svg+xml" },
       { url: "/tw-icon-32.png", sizes: "32x32", type: "image/png" },
       { url: "/tw-icon-192.png", sizes: "192x192", type: "image/png" },
       { url: "/tw-icon-512.png", sizes: "512x512", type: "image/png" },
