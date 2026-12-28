@@ -816,7 +816,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
       "For a video, or any file too big to send as data, that sits on the computer you work on (a finished video for YouTube, a long clip, a big PDF): get a one-time link and send the file's bytes straight to Tailor Waves with your shell, so nothing passes through the chat. " +
       "Give the file's name and its exact size in bytes (stat, ls -l or wc -c), and attach_to { table, id, field } for the record's file field it belongs in (a post's Media). " +
       "Then run the returned curl command (an HTTP PUT of the file's bytes to upload.url, with its headers; it can take a few minutes for a big video), and when it succeeds call finish_upload with the returned path: that checks the file and puts it in the record. " +
-      `Videos (MP4, MOV, M4V, WebM) up to ${sizeLabel(MAX_STORED_VIDEO_BYTES)}; pictures and PDFs up to ${sizeLabel(MAX_FILE_BYTES)}. The link works once, for about 2 hours. ` +
+      `Videos (MP4, MOV, M4V, WebM) up to ${sizeLabel(MAX_STORED_VIDEO_BYTES)}; pictures and PDFs up to ${sizeLabel(MAX_FILE_BYTES)}. The link takes one file and lasts about 2 hours; if the upload fails, run the same command again. ` +
       "For a file that already has a public link (Drive, Dropbox), youtube_post_video takes the link itself; for pictures with a link, upload_pictures. Without a shell (no curl), you can't use this: ask the owner to drop the file into the record in Tailor Waves.",
     input: z.strictObject({
       name: z.string().trim().min(1).max(200).describe("The file's name, with its extension (Episode 4.mp4)."),
@@ -842,7 +842,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
         path: link.path,
         upload: { method: "PUT", url: link.url, headers, body: "the file's raw bytes", expires_at: link.expiresAt },
         curl: `curl --fail-with-body -sS -X PUT -H "content-type: ${mime}" -H "x-upsert: false" -T "<the file's full path>" "${link.url}"`,
-        then: `When the upload answers 200, call finish_upload with path "${link.path}"${i.attach_to ? " and the same attach_to" : ""}. Don't show the owner this link: it lets anyone who has it send a file into their Tailor Waves until it's used.`,
+        then: `When the upload answers 200, call finish_upload with path "${link.path}"${i.attach_to ? " and the same attach_to" : ""}. Don't show the owner this link: until a file is in, it lets anyone who has it send one into their Tailor Waves. An answer of 413 means the file is over the storage's upload limit: tell the owner the upload limit in Supabase (Storage settings) has to be raised.`,
       };
     },
   }),
@@ -862,7 +862,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
     run: async (b, i, fx) => {
       if (!b.files?.uploaded) throw new Error("Files sent with an upload link can't be read here.");
       const got = await b.files.uploaded(i.path);
-      if (!got) throw new Error("Nothing has arrived at that path yet. Check that the upload answered 200 (a 4xx answer says why), or make a new link with create_upload_link: each link works once.");
+      if (!got) throw new Error("Nothing has arrived at that path yet. Check that the upload answered 200: a 413 answer means the file is over the storage's upload limit (the owner raises it in Supabase's Storage settings); other answers say why. The same link can be tried again for about 2 hours.");
       const type = uploadedFileType(got.head);
       const limit = type?.kind === "video" ? MAX_STORED_VIDEO_BYTES : MAX_FILE_BYTES;
       if (!type || got.size > limit) {
