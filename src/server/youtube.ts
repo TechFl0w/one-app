@@ -4,7 +4,10 @@ import { alertConnectionBroken } from "./connectionAlerts";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { log } from "@/lib/log";
 import { emailFromIdToken, exchangeCode, GoogleError, refreshAccess } from "@/integrations/googleCalendar";
-import { channelDays, CHUNK_BYTES, checkVideoMeta, commentThreads, commentUrl, myChannel, QuotaError, recentUploads, replyToComment, sendChunk, setModeration, startUpload, UploadExpired, uploadProgress, videoStats, videoUrl, youtubeConfigured, type Comment, type VideoMeta } from "@/integrations/youtube";
+import { allUploads, channelDays, CHUNK_BYTES, manyVideoStats, checkVideoMeta, commentThreads, commentUrl, myChannel, QuotaError, recentUploads, replyToComment, sendChunk, setModeration, startUpload, UploadExpired, uploadProgress, videoStats, videoUrl, youtubeConfigured, type Comment, type VideoMeta } from "@/integrations/youtube";
+import { getCurrentBlueprint } from "./blueprints";
+import { createRecord, updateRecord } from "./records";
+import { findChannelRecord, planPosts, youtubePostTables, type Rec } from "@/integrations/youtubeRecords";
 import { FILES_BUCKET, isBusinessFilePath, isVideoFile, MAX_VIDEO_BYTES, sizeLabel } from "@/lib/files";
 import { LinkError, probeVideoLink, readLinkPiece, type LinkedVideo } from "@/integrations/videoLink";
 
@@ -492,8 +495,63 @@ async function syncStats(db: SupabaseClient, c: Conn): Promise<string | null> {
     if (e instanceof QuotaError || (e instanceof GoogleError && e.revoked)) throw e;
     problem = e instanceof Error ? e.message.slice(0, 300) : "Couldn’t read YouTube Analytics";
   }
-  await db.from("social_connections").update({ stats_synced_at: now(), account_name: ch.title, account_handle: ch.handle, details: { uploads: ch.uploads }, last_sync_error: problem }).eq("id", c.id);
+  let records: { updated: number; created: number } | null = null;
+  try {
+    records = await syncPostRecords(db, c, ch);
+  } catch (e) {
+    if (e instanceof QuotaError || (e instanceof GoogleError && e.revoked)) throw e;
+    log.error("youtube.records.failed", { businessId: c.business_id }, e);
+    problem = problem ?? `Couldn’t update your posts: ${e instanceof Error ? e.message.slice(0, 250) : "unknown error"}`;
+  }
+  await db.from("social_connections").update({ stats_synced_at: now(), account_name: ch.title, account_handle: ch.handle, details: { uploads: ch.uploads, ...(records ? { records: { ...records, at: now() } } : {}) }, last_sync_error: problem }).eq("id", c.id);
   return problem;
+}
+
+async function tableRows(db: SupabaseClient, businessId: string, tableId: string): Promise<Rec[]> {
+  const out: Rec[] = [];
+  for (let from = 0; from < 10_000; from += 1000) {
+    const { data, error } = await db.from("records").select("id, data").eq("business_id", businessId).eq("table_id", tableId).order("created_at").range(from, from + 999);
+    if (error) throw new Error(`Couldn’t load records: ${error.message}`);
+    out.push(...((data ?? []) as Rec[]));
+    if ((data ?? []).length < 1000) break;
+  }
+  return out;
+}
+
+/**
+ * The business's own posts and channels (when it keeps them: see integrations/youtubeRecords): every
+ * upload's views, likes and comments on its post, a new post for each video it doesn't have yet,
+ * and the channel's follower count. Runs with the daily stats. Null when there's nothing to fill.
+ */
+async function syncPostRecords(db: SupabaseClient, c: Conn, ch: Awaited<ReturnType<typeof myChannel>>): Promise<{ updated: number; created: number } | null> {
+  const bp = await getCurrentBlueprint(db, c.business_id).catch(() => null);
+  const t = bp && youtubePostTables(bp);
+  const uploads = c.details?.uploads ?? ch.uploads;
+  if (!t || !uploads) return null;
+  let updated = 0;
+  let channelRecord: string | null = null;
+  if (t.channels) {
+    const chRec = findChannelRecord(t.channels, await tableRows(db, c.business_id, t.channels.table), { title: ch.title, handle: ch.handle, id: ch.id, subscribers: ch.subscribers });
+    if (chRec) {
+      channelRecord = chRec.id;
+      if (Number(chRec.data[t.channels.followers]) !== ch.subscribers) {
+        await updateRecord(db, c.business_id, t.channels.table, chRec.id, { [t.channels.followers]: ch.subscribers });
+        updated++;
+      }
+    }
+  }
+  const ids = await withToken(db, c, (tk) => allUploads(tk, uploads, 500));
+  const videos = await withToken(db, c, (tk) => manyVideoStats(tk, ids));
+  const { data: sent } = await db.from("social_posts").select("external_id, record_id").eq("connection_id", c.id).eq("record_table", t.posts.table).not("external_id", "is", null).not("record_id", "is", null);
+  const uploadedFrom = new Map((sent ?? []).map((r) => [r.external_id as string, r.record_id as string]));
+  const plan = planPosts(t, await tableRows(db, c.business_id, t.posts.table), videos, { channelRecord, uploadedFrom });
+  for (const u of plan.update) {
+    await updateRecord(db, c.business_id, t.posts.table, u.id, u.data);
+    updated++;
+  }
+  // Oldest first, so the newest video is also the newest post.
+  for (const data of [...plan.create].reverse()) await createRecord(db, c.business_id, t.posts.table, data);
+  return { updated, created: plan.create.length };
 }
 
 export interface YoutubeStats {
