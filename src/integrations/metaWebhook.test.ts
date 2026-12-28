@@ -7,6 +7,9 @@ describe("verifySubscription", () => {
   it("echoes the challenge when the token matches", () => {
     expect(verifySubscription(q("hub.mode=subscribe&hub.verify_token=abc&hub.challenge=123"), "abc")).toBe("123");
   });
+  it("ignores a stray space or newline around the token set in the environment", () => {
+    expect(verifySubscription(q("hub.mode=subscribe&hub.verify_token=abc&hub.challenge=123"), " abc\n")).toBe("123");
+  });
   it("refuses a wrong token, a wrong mode or no token set", () => {
     expect(verifySubscription(q("hub.mode=subscribe&hub.verify_token=abd&hub.challenge=123"), "abc")).toBeNull();
     expect(verifySubscription(q("hub.mode=unsubscribe&hub.verify_token=abc&hub.challenge=123"), "abc")).toBeNull();
