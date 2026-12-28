@@ -7,7 +7,7 @@ import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
 import { toJpeg } from "html-to-image";
-import { createClickFeedback, type FbElement, type Outcome } from "@/lib/clickFeedback";
+import { createClickFeedback, unsavedMessage, type FbElement, type Outcome } from "@/lib/clickFeedback";
 import type { CallMethod, FrameToHost, HostToFrame, SandboxRecord, SandboxSchema, SiteData } from "./protocol";
 
 const { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } = React;
@@ -16,11 +16,14 @@ const { createContext, useCallback, useContext, useEffect, useMemo, useRef, useS
 
 const post = (m: FrameToHost) => window.parent.postMessage(m, "*");
 let nextId = 1;
-const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; method: CallMethod }>();
+/** Calls that save something: a refusal the screen doesn't handle itself is still shown (see below). */
+const SAVES = new Set<CallMethod>(["records.create", "records.update", "records.remove", "files.upload", "bookings.book"]);
+const UNSAVED = Symbol("unsaved");
 function call<T>(method: CallMethod, ...args: unknown[]): Promise<T> {
   const id = nextId++;
   const work = new Promise<T>((resolve, reject) => {
-    pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+    pending.set(id, { resolve: resolve as (v: unknown) => void, reject, method });
     post({ type: "call", id, method, args });
   });
   // The button that was just pressed spins until this ends, then ticks (or shakes if it was refused;
@@ -54,6 +57,15 @@ const clicks = createClickFeedback({
   },
   toast: (m) => void call("toast", m),
 });
+if (typeof window !== "undefined") {
+  // A save the screen fires without catching its error (no try/catch, no toast) would fail
+  // without a word: the owner thinks it saved. Every such refusal is shown, whatever the screen.
+  window.addEventListener("unhandledrejection", (e) => {
+    const r = e.reason as (Error & { [UNSAVED]?: true }) | undefined;
+    if (!r?.[UNSAVED] || /^cancelled\b/.test(r.message)) return;
+    void call("toast", unsavedMessage(r.message));
+  });
+}
 if (typeof document !== "undefined") {
   const asEl = (t: EventTarget | null) => (t instanceof Element ? (t as unknown as FbElement) : null);
   document.addEventListener("click", (e) => clicks.arm(asEl(e.target)), true);
@@ -1117,7 +1129,11 @@ window.addEventListener("message", (e: MessageEvent<HostToFrame>) => {
     if (!p) return;
     pending.delete(m.id);
     if (m.ok) p.resolve(m.value);
-    else p.reject(new Error(m.error));
+    else {
+      const err = new Error(m.error);
+      if (SAVES.has(p.method)) (err as Error & { [UNSAVED]?: true })[UNSAVED] = true;
+      p.reject(err);
+    }
   } else if (m?.type === "capture") {
     // A picture of the component for the assistant's self-check. Web fonts can't be fetched from
     // in here (no network), so the picture uses fallback fonts; layout and colours are exact.

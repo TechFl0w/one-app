@@ -257,3 +257,9 @@ export function actionRejected(flight: string): boolean {
   const r = a as { ok?: unknown; error?: unknown };
   return r.ok === false || (typeof r.error === "string" && r.error.trim() !== "");
 }
+
+/** What the owner reads when a screen's save was refused and the screen didn't say so itself. */
+export function unsavedMessage(error: string): string {
+  const why = error.replace(/^[a-z_]+:\s*/, "").trim().replace(/\.$/, "");
+  return why ? `That didn’t save: ${why}.` : "That didn’t save. Try again.";
+}
