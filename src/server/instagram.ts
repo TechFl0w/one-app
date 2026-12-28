@@ -16,24 +16,32 @@ const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
 export const instagramRedirectUri = (origin = appUrl()) => `${origin}/api/integrations/meta/callback`;
 
 type State = { businessId: string; userId: string; origin: string };
+/** Which connection a sign-in round trip is for; both share one callback URL. */
+export type MetaProduct = "instagram" | "facebook";
 
 /** The sign-in round trip carries who is connecting which business, signed with the app secret. */
-export function signInstagramState(v: State): string {
-  const body = Buffer.from(JSON.stringify({ ...v, p: "instagram", at: Date.now() })).toString("base64url");
+export function signInstagramState(v: State, p: MetaProduct = "instagram"): string {
+  const body = Buffer.from(JSON.stringify({ ...v, p, at: Date.now() })).toString("base64url");
   const sig = createHmac("sha256", process.env.META_APP_SECRET ?? "").update(body).digest("base64url");
   return `${body}.${sig}`;
 }
 
 export function readInstagramState(state: string): State | null {
+  const v = readMetaState(state);
+  return v?.p === "instagram" ? { businessId: v.businessId, userId: v.userId, origin: v.origin } : null;
+}
+
+/** The signed state of either sign-in (Instagram or Facebook Page), with which one it was. */
+export function readMetaState(state: string): (State & { p: MetaProduct }) | null {
   const [body, sig] = state.split(".");
   // No secret, no state: an HMAC with an empty key could be forged by anyone.
   if (!body || !sig || !process.env.META_APP_SECRET) return null;
   const want = createHmac("sha256", process.env.META_APP_SECRET).update(body).digest("base64url");
   if (sig.length !== want.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
   try {
-    const v = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as State & { p?: string; at: number };
-    if (v.p !== "instagram" || Date.now() - v.at > 15 * 60_000) return null;
-    return { businessId: v.businessId, userId: v.userId, origin: v.origin };
+    const v = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as State & { p?: MetaProduct; at: number };
+    if ((v.p !== "instagram" && v.p !== "facebook") || Date.now() - v.at > 15 * 60_000) return null;
+    return { businessId: v.businessId, userId: v.userId, origin: v.origin, p: v.p };
   } catch {
     return null;
   }

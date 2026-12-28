@@ -1,0 +1,69 @@
+import Link from "next/link";
+import { Flag } from "lucide-react";
+import type { FacebookPageStatus } from "@/server/facebookPage";
+
+const BADGE = "inline-flex items-center gap-1.5 rounded px-1.5 text-xs font-medium leading-[18px] whitespace-nowrap";
+const DOT = <span aria-hidden className="h-1.5 w-1.5 rounded-[2px] bg-current" />;
+const TONE = {
+  on: "bg-[color-mix(in_srgb,var(--ok)_11%,var(--card))] text-[color-mix(in_srgb,var(--ok)_85%,var(--ink))]",
+  attention: "bg-[color-mix(in_srgb,var(--warn)_13%,var(--card))] text-[color-mix(in_srgb,var(--warn)_85%,var(--ink))]",
+  off: "bg-line-soft text-muted",
+};
+const NOTE = { ok: "rounded-md bg-accent-tint px-3 py-2 text-[13px] text-accent", bad: "rounded-md bg-red-50 px-3 py-2 text-[13px] text-red-800", warn: "rounded-md bg-amber-50 px-3 py-2 text-[13px] text-amber-900" };
+
+function message(msg: string | undefined): { tone: keyof typeof NOTE; text: string } | null {
+  if (!msg) return null;
+  if (msg === "connected") return { tone: "ok", text: "Your Facebook Page is connected." };
+  if (msg === "connected_first") return { tone: "warn", text: "You shared more than one Page, so the first one is connected. To connect another, disconnect and share only that one." };
+  if (msg === "cancelled") return { tone: "warn", text: "Your Page wasn’t connected. You can try again any time." };
+  if (msg === "not_allowed") return { tone: "warn", text: "Only owners and admins can connect a Facebook Page." };
+  if (msg === "not_configured") return { tone: "warn", text: "Facebook Pages aren’t switched on for this app yet." };
+  if (msg === "no_account") return { tone: "warn", text: "No Page was shared. Connect again and tick your business’s Page on Facebook’s screen." };
+  return { tone: "bad", text: "Your Page couldn’t be connected. Try again, and allow everything on Facebook’s screen." };
+}
+
+/** Facebook in Settings › Integrations › Marketing: connect the business's Page. */
+export function FacebookPageCard(props: { configured: boolean; canManage: boolean; connectHref: string; statsHref: string; status: FacebookPageStatus | null; msg?: string; disconnect: () => Promise<void> }) {
+  const { status: s } = props;
+  const health = !props.configured || !s ? "off" : !s.ok || s.problem ? "attention" : "on";
+  const badge = !props.configured ? "Coming soon" : !s ? "Not connected" : !s.ok ? "Needs connecting again" : s.problem ? "Needs attention" : "Connected";
+  const note = message(props.msg);
+
+  return (
+    <div id="facebook-connect" className="card scroll-mt-24 p-4">
+      <div className="flex flex-wrap items-start gap-3">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-ground text-muted"><Flag className="h-4 w-4" /></span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-semibold">Facebook Page</p>
+            <span className={`${BADGE} ${TONE[health]}`}>{DOT}{badge}</span>
+          </div>
+          <p className="mt-0.5 text-[13px] text-muted">
+            {!props.configured
+              ? "Connect your business’s Facebook Page so its Messenger messages come into Tailor Waves. It isn’t switched on for this app yet."
+              : s
+                ? `Connected to ${s.name ?? "your Page"}.`
+                : "Connect your business’s Facebook Page to see how its posts are doing, and bring its Messenger messages into Tailor Waves. You pick the Page on Facebook’s screen."}
+          </p>
+          {s?.problem && <p className="mt-1 text-xs text-red-700">{s.problem}</p>}
+        </div>
+        {s?.ok && props.canManage && <Link href={props.statsHref} className="btn-ghost cursor-pointer px-3 py-1.5 text-sm">Stats</Link>}
+        {props.configured && props.canManage && (!s || !s.ok || !!s.problem) && (
+          <a className="btn-primary cursor-pointer px-3 py-1.5 text-sm" href={props.connectHref}>{s ? "Connect again" : "Connect Facebook Page"}</a>
+        )}
+      </div>
+
+      {note && <p className={`mt-3 ${NOTE[note.tone]}`}>{note.text}</p>}
+      {props.configured && !props.canManage && <p className="mt-3 text-xs text-muted">Only owners and admins can change this.</p>}
+
+      {s && props.canManage && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <form action={props.disconnect}>
+            <button className="btn-ghost cursor-pointer px-3 py-1.5 text-sm">Disconnect</button>
+          </form>
+          <span className="text-xs text-muted">Disconnecting removes the account from Tailor Waves; nothing changes on Facebook.</span>
+        </div>
+      )}
+    </div>
+  );
+}

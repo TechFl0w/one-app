@@ -8,11 +8,14 @@ import { MailchimpCard } from "@/components/settings/MailchimpCard";
 import { ListingGuides } from "@/components/settings/ListingGuides";
 import { listingProgress } from "@/integrations/listings";
 import { bookingPageUrl, ensureBookingPage } from "@/server/bookingPage";
-import { addMarketingConsentField, chooseMailchimpAudience, disconnectInstagramAccount, disconnectMailchimp, saveReviewLink, setListingDone, setMailchimpMode, syncMailchimpNow } from "../../../marketing-actions";
+import { addMarketingConsentField, chooseMailchimpAudience, disconnectFacebookPageAccount, disconnectInstagramAccount, disconnectMailchimp, saveReviewLink, setListingDone, setMailchimpMode, syncMailchimpNow } from "../../../marketing-actions";
 import { keepStaffOut } from "@/server/settingsAccess";
 import { instagramLoginConfigured } from "@/integrations/metaLogin";
 import { instagramStatus } from "@/server/instagram";
 import { InstagramConnectCard } from "@/components/settings/InstagramConnectCard";
+import { pageLoginConfigured } from "@/integrations/metaPages";
+import { facebookPageStatus } from "@/server/facebookPage";
+import { FacebookPageCard } from "@/components/settings/FacebookPageCard";
 
 /** Getting found and staying in touch: Google Business Profile, Instagram & Facebook, Mailchimp. */
 export default async function MarketingIntegrationsPage({ params, searchParams }: PageProps<"/b/[businessId]/settings/integrations/marketing">) {
@@ -21,6 +24,7 @@ export default async function MarketingIntegrationsPage({ params, searchParams }
   const sp = await searchParams;
   const mailchimpMsg = typeof sp.mailchimp === "string" ? sp.mailchimp : undefined;
   const instagramMsg = typeof sp.instagram === "string" ? sp.instagram : undefined;
+  const facebookMsg = typeof sp.facebook === "string" ? sp.facebook : undefined;
   const { supabase, blueprint: bp, userId } = await getBusinessContext(businessId);
   const base = `/b/${businessId}`;
   const { data: me } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId ?? "").maybeSingle();
@@ -35,6 +39,8 @@ export default async function MarketingIntegrationsPage({ params, searchParams }
   const listings = listingProgress(bp);
   const instagram = instagramLoginConfigured();
   const igStatus = instagram ? await instagramStatus(admin, businessId).catch(() => null) : null;
+  const facebook = pageLoginConfigured();
+  const fbStatus = facebook ? await facebookPageStatus(admin, businessId).catch(() => null) : null;
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -61,6 +67,15 @@ export default async function MarketingIntegrationsPage({ params, searchParams }
           status={igStatus}
           msg={instagramMsg}
           disconnect={disconnectInstagramAccount.bind(null, businessId)}
+        />
+        <FacebookPageCard
+          configured={facebook}
+          canManage={canManage}
+          connectHref={`/api/integrations/meta/page/start?business=${businessId}`}
+          statsHref={`${base}/facebook`}
+          status={fbStatus}
+          msg={facebookMsg}
+          disconnect={disconnectFacebookPageAccount.bind(null, businessId)}
         />
         <MailchimpCard
           configured={mailchimp}

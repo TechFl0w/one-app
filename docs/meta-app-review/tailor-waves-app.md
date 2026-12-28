@@ -11,13 +11,14 @@ Live window Twilio needs (WhatsApp, step 3 below).
 
 | Where | Value |
 |---|---|
-| Instagram › configuration | Unified Login, system-user access token, id `1158764410323816` (env `META_IG_CONFIG_ID`) |
+| Instagram › configuration | Unified Login, system-user access token, id `1158764410323816` (env `META_IG_CONFIG_ID`). Assets: Instagram accounts only. Permissions: the five `instagram_*` (incl. `instagram_manage_insights`) |
+| Facebook Login for Business › Configurations (Pages) | General, system-user access token (never expires). Assets: Pages (required). Permissions: `pages_show_list`, `pages_manage_metadata`, `pages_messaging`, `pages_read_engagement`, `read_insights`, `business_management`. Id goes in env `META_PAGE_CONFIG_ID`; same callback URL as Instagram |
 | Instagram › Redirect URL | `https://app.tailorwaves.com/api/integrations/meta/callback` (add the staging address's `/api/integrations/meta/callback` too, to test there) |
 | Instagram, Messenger, Page › Configure webhooks | Callback `https://<app>/api/webhooks/meta`, verify token = env `META_WEBHOOK_VERIFY_TOKEN` |
 | Instagram webhook fields | `messages`, `messaging_postbacks`, `comments`, `story_insights` (the app subscribes each account on connect) |
-| Messenger (Page) webhook fields | `messages`, `messaging_postbacks` (Page messaging isn't built yet) |
+| Messenger (Page) webhook fields | `messages`, `messaging_postbacks`, `feed` (the app subscribes each Page on connect) |
 | WhatsApp › Configure Webhooks | Leave empty. Twilio sets each sender's webhook (`/api/webhooks/twilio`). |
-| Env (Vercel) | `NEXT_PUBLIC_META_APP_ID`, `META_APP_SECRET`, `META_IG_CONFIG_ID`, `META_WEBHOOK_VERIFY_TOKEN` |
+| Env (Vercel) | `NEXT_PUBLIC_META_APP_ID`, `META_APP_SECRET`, `META_IG_CONFIG_ID`, `META_PAGE_CONFIG_ID`, `META_WEBHOOK_VERIFY_TOKEN` |
 
 ## 2. What to request, and when it can be recorded
 
@@ -33,8 +34,10 @@ The configuration's default `ads_management` and `ads_read` are **not** requeste
 | `instagram_manage_messages` | Instagram | Instagram DMs in the shop's inbox, and replies | After Instagram messages reach the inbox |
 | `instagram_manage_comments` | Instagram | Comments on the shop's posts, replies, hide | After comments are built |
 | `instagram_manage_insights` | Instagram | Post, Reel and story stats on the Instagram page; story_insights webhook | Now (Instagram › stats, after the stats PR) |
-| `pages_show_list` | Page / Messenger | Pick the Page to connect | After Connect Facebook Page is built |
-| `pages_manage_metadata` | Page / Messenger | Sign the Page up for message webhooks | Same |
+| `pages_show_list` | Page / Messenger | Pick the Page to connect | Now (Connect Facebook Page) |
+| `pages_manage_metadata` | Page / Messenger | Sign the Page up for message webhooks | Now (Connect Facebook Page) |
+| `pages_read_engagement` | Page | Read the Page's posts with reaction, comment and share counts | Now (Facebook Page › stats) |
+| `read_insights` | Page | Post views, viewers, reactions and clicks on the Facebook Page stats | Now (Facebook Page › stats) |
 | `pages_messaging` | Messenger | Messenger conversations in the inbox, and replies | Same |
 | Business Asset User Profile Access | Messenger | Show the customer's name and picture in the inbox | Same |
 | Human Agent | Messenger | Staff reply up to 7 days after the customer's message | Same |
@@ -109,6 +112,15 @@ choose which Page's messages come into Tailor Waves. We store only the chosen Pa
 After the business picks its Page, we use pages_manage_metadata to subscribe that Page to our webhook, so new
 Messenger messages reach the business's Tailor Waves inbox as they arrive. We unsubscribe it when the business
 disconnects.
+
+**pages_read_engagement**
+Tailor Waves shows a business how its own Facebook Page posts are doing. We use pages_read_engagement to read the
+Page's latest posts with their reaction, comment and share counts, shown on the Facebook Page screen in Tailor
+Waves. We only read the Page the business connected.
+
+**read_insights**
+We use read_insights to read the views, viewers, reactions and clicks of the business's own Page posts, shown next
+to each post on the Facebook Page screen, so the owner can see what works without leaving Tailor Waves.
 
 **pages_messaging**
 We use pages_messaging to receive the Messenger messages customers send to the business's Page and to send the
