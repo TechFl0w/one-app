@@ -68,6 +68,12 @@ Owners then connect in Settings › Integrations › YouTube and work in `/b/<id
   a reply 50, a comment page 1. The 5-minute job (`/api/cron/social`) sends waiting uploads, copies comments
   every 15 minutes and stats once a day, and stops for the day when YouTube says the quota is used up.
   Ask Google for more quota (the audit form) before many businesses use it.
+- **The business's own posts and channels** (`integrations/youtubeRecords.ts`): with the daily stats, every
+  upload's views, likes and comments go onto its post, each public video the business has no post for gets
+  one, and the YouTube channel record gets the subscriber count. Nothing is configured: posts are the table
+  with a "Views" number and a link field, channels the table with "Followers"/"Subscribers". A post matches
+  by the video link, by the upload it was sent from, or by title when it has no link yet. About 2 quota
+  units per 50 videos a day.
 - **Uploads** come from files already in a record (video fields, up to 200 MB), sent to YouTube's resumable
   upload in 16 MB pieces across job runs. A scheduled video goes up private with `publishAt`.
 - **Comments:** YouTube has no comment webhook, so they're polled. "Hide" holds a comment for review in

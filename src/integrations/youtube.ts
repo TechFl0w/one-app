@@ -241,15 +241,55 @@ export interface VideoStats {
   views: number;
   likes: number;
   comments: number;
+  /** Length in seconds (null when YouTube doesn't say). */
+  seconds: number | null;
+  /** public, unlisted or private (a scheduled video is private until its time); null when unknown. */
+  privacy: string | null;
+}
+
+/** "PT1H2M3S" → 3723 seconds (null when it isn't a duration). */
+export function isoSeconds(d: string | undefined | null): number | null {
+  const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(d ?? "");
+  if (!m || d === "P" || d === "PT") return null;
+  return Number(m[1] ?? 0) * 86_400 + Number(m[2] ?? 0) * 3600 + Number(m[3] ?? 0) * 60 + Number(m[4] ?? 0);
 }
 
 /** Titles and running totals for up to 50 videos. */
 export async function videoStats(token: string, ids: string[], fetcher: Fetch = fetch): Promise<VideoStats[]> {
   const list = [...new Set(ids)].slice(0, 50);
   if (!list.length) return [];
-  const q = new URLSearchParams({ part: "snippet,statistics", id: list.join(","), maxResults: "50" });
-  const j = await get<{ items?: { id: string; snippet?: { title?: string; publishedAt?: string }; statistics?: Record<string, string> }[] }>(token, `${API}/videos?${q}`, "Couldn’t read the videos", fetcher);
-  return (j.items ?? []).map((v) => ({ id: v.id, title: v.snippet?.title ?? "", publishedAt: v.snippet?.publishedAt ?? null, views: num(v.statistics?.viewCount), likes: num(v.statistics?.likeCount), comments: num(v.statistics?.commentCount) }));
+  const q = new URLSearchParams({ part: "snippet,statistics,contentDetails,status", id: list.join(","), maxResults: "50" });
+  const j = await get<{ items?: { id: string; snippet?: { title?: string; publishedAt?: string }; statistics?: Record<string, string>; contentDetails?: { duration?: string }; status?: { privacyStatus?: string } }[] }>(token, `${API}/videos?${q}`, "Couldn’t read the videos", fetcher);
+  return (j.items ?? []).map((v) => ({ id: v.id, title: v.snippet?.title ?? "", publishedAt: v.snippet?.publishedAt ?? null, views: num(v.statistics?.viewCount), likes: num(v.statistics?.likeCount), comments: num(v.statistics?.commentCount), seconds: isoSeconds(v.contentDetails?.duration), privacy: v.status?.privacyStatus ?? null }));
+}
+
+/** Every upload (video ids, newest first), up to `max`, page by page (1 quota unit a page of 50). */
+export async function allUploads(token: string, uploadsPlaylist: string, max = 500, fetcher: Fetch = fetch): Promise<string[]> {
+  const out: string[] = [];
+  let page: string | undefined;
+  do {
+    const q = new URLSearchParams({ part: "contentDetails", playlistId: uploadsPlaylist, maxResults: "50" });
+    if (page) q.set("pageToken", page);
+    const j = await get<{ nextPageToken?: string; items?: { contentDetails?: { videoId?: string } }[] }>(token, `${API}/playlistItems?${q}`, "Couldn’t read the uploads", fetcher);
+    for (const i of j.items ?? []) if (i.contentDetails?.videoId) out.push(i.contentDetails.videoId);
+    page = j.nextPageToken;
+  } while (page && out.length < max);
+  return out.slice(0, max);
+}
+
+/** Every video's stats, 50 per call. */
+export async function manyVideoStats(token: string, ids: string[], fetcher: Fetch = fetch): Promise<VideoStats[]> {
+  const list = [...new Set(ids)];
+  const out: VideoStats[] = [];
+  for (let i = 0; i < list.length; i += 50) out.push(...(await videoStats(token, list.slice(i, i + 50), fetcher)));
+  return out;
+}
+
+/** The video id in a YouTube link (watch, youtu.be, shorts, embed, live), or null. */
+export function videoIdFrom(text: unknown): string | null {
+  if (typeof text !== "string") return null;
+  const m = /(?:youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/i.exec(text);
+  return m ? m[1] : null;
 }
 
 /** The newest uploads (video ids), from the channel's uploads playlist. */
