@@ -84,11 +84,10 @@ Recordings (no audio, English, 1080p, captions on non-obvious clicks):
 ## 4. Instagram, Messenger and Page, round two (descriptions)
 
 **instagram_basic**
-After a business connects its Instagram professional account, we use instagram_basic to show which account is
-connected (name and username) and to read the account's ID, which we need to route its messages and comments
-into the right business's inbox in Tailor Waves. We store the account ID, name and username with the business
-and delete them when it disconnects. Without this permission the business couldn't see or confirm which
-Instagram account is connected.
+Tailor Waves is a workspace for small businesses. When a business connects its own Instagram professional
+account in Settings › Integrations › Marketing, we use instagram_basic to show which account is connected (name and
+username) and to read its posts and Reels, so the owner can see them with their stats and post updates from Tailor
+Waves. We only read the account the business connected, and delete what we stored when it disconnects.
 
 **instagram_manage_messages**
 Tailor Waves gathers a business's customer conversations in one inbox. We use instagram_manage_messages to
@@ -111,8 +110,8 @@ replies its staff write, and hide comments the business marks as spam or abusive
 business couldn't answer or moderate comments from Tailor Waves.
 
 **pages_show_list**
-When a business connects Facebook, we use pages_show_list to list the Pages the person manages so they can
-choose which Page's messages come into Tailor Waves. We store only the chosen Page's ID and name.
+When a business connects its Facebook Page, we use pages_show_list so the person can pick their business's Page
+in Meta's dialog. We store only the chosen Page's ID and name.
 
 **pages_manage_metadata**
 After the business picks its Page, we use pages_manage_metadata to subscribe that Page to our webhook, so new
@@ -123,6 +122,10 @@ disconnects.
 Tailor Waves shows a business how its own Facebook Page posts are doing. We use pages_read_engagement to read the
 Page's latest posts with their reaction, comment and share counts, shown on the Facebook Page screen in Tailor
 Waves. We only read the Page the business connected.
+
+**pages_read_user_content**
+We use pages_read_user_content to read how many comments each of the business's own Page posts has, shown with
+the post's other stats. We read the count only, not the comments themselves.
 
 **read_insights**
 We use read_insights to read the views, viewers, reactions and clicks of the business's own Page posts, shown next
@@ -151,6 +154,8 @@ for replies a staff member writes personally in the Tailor Waves inbox, up to 7 
 message. The assistant never uses it.
 
 ### Round one recordings (staging, Dec 2026)
+
+Recorded Dec 28, 2026 (test posts to Facebook and Instagram went through). The texts above are the ones submitted.
 
 No audio, English, 1080p, a short caption on any click that isn't obvious. Record on staging as the owner of a
 test business. Disconnect the account first, so Meta's dialog is on camera. Upload the same video to every
