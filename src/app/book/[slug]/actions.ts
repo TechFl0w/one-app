@@ -13,6 +13,7 @@ import { createCheckout, getAccount, stripeConfigured } from "@/server/payments"
 import { depositAmount, MIN_CHECKOUT_MINUTES } from "@/payments/core";
 import type { Blueprint } from "@/schema/blueprint";
 import { ensureBookingLink } from "@/server/bookingLinks";
+import { recordReminderConsent } from "@/server/staffTexts";
 import { googleBusy } from "@/server/googleCalendar";
 import { FILES_BUCKET, filePathFor, maxBytesFor, sizeLabel } from "@/lib/files";
 
@@ -89,6 +90,8 @@ export async function submitBooking(
     forValues?: Record<string, string | boolean | { path: string; name: string }>;
     clientValues?: Record<string, string | boolean | { path: string; name: string }>;
     optIn?: boolean;
+    /** Ticked "Text me reminders about my appointments". */
+    textReminders?: boolean;
   },
 ) {
   if (req.website) return { error: "Something went wrong. Please try again." }; // honeypot: bots fill hidden fields
@@ -144,6 +147,7 @@ export async function submitBooking(
       });
       checkoutUrl = checkout.url;
     }
+    if (req.textReminders === true && req.phone.trim() && "page" in r && !r.demo) await recordReminderConsent(r.page.businessId, req.phone);
     const manage = !r.demo && "page" in r ? `/book/${slug}/b/${await ensureBookingLink(tenantDb(r.page.businessId, "public"), r.page.businessId, booked.bookingId)}` : undefined;
     return { ok: true as const, start: booked.slot.start, end: booked.slot.end, practitionerId: booked.slot.practitionerId, confirmed: booked.state === "confirmed", demo: r.demo, checkoutUrl, manage, price: booked.price };
   } catch (e) {

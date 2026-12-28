@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { parseInbound } from "@/whatsapp/core";
 import { handleInboundWhatsApp } from "@/whatsapp/inbound";
 import { inboundDeps, signingToken, webhookUrl } from "@/server/whatsapp";
-import { handleStaffInbound } from "@/server/staffTexts";
+import { handleReminderInbound, handleStaffInbound } from "@/server/staffTexts";
 
 // The customer agent can take longer than Twilio's 15 s webhook timeout: answer Twilio right
 // away and do the work after the response.
@@ -30,6 +30,8 @@ export async function POST(request: NextRequest) {
         const admin = createAdminClient("public");
         // A shop's own staff (YES / STOP / replies to staff texts) never reach the customer assistant.
         if (await handleStaffInbound(admin, inbound)) return;
+        // Customers answering an appointment reminder (C to confirm, STOP, HELP).
+        if (await handleReminderInbound(admin, inbound)) return;
         await handleInboundWhatsApp(inbound, inboundDeps(admin));
       } catch (e) {
         console.error("whatsapp inbound failed", e);

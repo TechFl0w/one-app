@@ -10,6 +10,10 @@ import {
   batchOfKey,
   confirmText,
   helpText,
+  isConfirmReply,
+  reminderConfirmedText,
+  reminderConsentLabel,
+  reminderText,
   inviteText,
   parseStaffMessage,
   staffKey,
@@ -354,4 +358,99 @@ export async function setOwnNumberRegistered(businessId: string, registered: boo
   const now = new Date().toISOString();
   const { error } = await tenantDb(businessId).from("whatsapp_lines").update({ texts_registered_at: registered ? now : null, updated_at: now }).eq("business_id", businessId);
   if (error) throw new Error(error.message);
+}
+
+// ---------- appointment reminders to customers ----------
+
+/** The booking form's reminder box, when this business can text (else null: no box). */
+export async function reminderConsentFor(businessId: string, shop: string): Promise<string | null> {
+  const db = tenantDb(businessId, "public");
+  const ok = (await isTestBusiness(db, businessId)) || (await senderInfo(db, businessId)).kind !== "none";
+  return ok ? reminderConsentLabel(shop) : null;
+}
+
+/** A customer ticked the reminder box when booking (public booking page). */
+export async function recordReminderConsent(businessId: string, rawPhone: string): Promise<void> {
+  const phone = toE164(rawPhone);
+  if (!phone) return;
+  const now = new Date().toISOString();
+  const { error } = await tenantDb(businessId, "public")
+    .from("text_consents")
+    .upsert({ business_id: businessId, phone_e164: phone, status: "active", source: "booking", consented_at: now, opted_out_at: null, updated_at: now }, { onConflict: "business_id,phone_e164" });
+  if (error) log.error("text_consent.save_failed", { businessId }, error);
+}
+
+/**
+ * The day-before reminder by text, when the customer agreed (booking box) and the business can text.
+ * Returns why not, or null when it went (or was kept, for a test business).
+ */
+export async function sendReminderText(db: SupabaseClient, businessId: string, rawPhone: string, when: string | undefined, key: string): Promise<string | null> {
+  const phone = toE164(rawPhone);
+  if (!phone) return "No mobile number for this booking";
+  const { data } = await db.from("text_consents").select("status").eq("business_id", businessId).eq("phone_e164", phone).maybeSingle();
+  if (data?.status !== "active") return data ? "They replied STOP to reminder texts" : "They didn’t tick the reminder texts box";
+  if (!(await isTestBusiness(db, businessId)) && (await senderInfo(db, businessId)).kind === "none") return "Texts aren’t set up on this server";
+  const s = await deliver(db, businessId, phone, reminderText(await shopName(db, businessId), when ?? "soon"), `remind:${key}`);
+  return s === "failed" ? "The reminder text didn’t go out" : null;
+}
+
+/**
+ * Replies from customers who get reminder texts: C confirms, STOP/START/HELP as usual. On Tailor
+ * Waves' number anything else goes to the business as a notification; on a shop's own number it
+ * goes on to the normal Inbox flow (returns false).
+ */
+export async function handleReminderInbound(admin: SupabaseClient, msg: InboundWhatsApp): Promise<boolean> {
+  if (msg.channel !== "sms") return false;
+  const platform = platformStaffNumber();
+  const onPlatform = !!platform && msg.to === platform;
+  let rows: { business_id: string; status: string }[];
+  if (onPlatform) {
+    const { data } = await admin.from("text_consents").select("business_id, status").eq("phone_e164", msg.from);
+    rows = data ?? [];
+  } else {
+    const { data: line } = await admin.from("whatsapp_lines").select("business_id").eq("phone_e164", msg.to).maybeSingle();
+    if (!line) return false;
+    const { data } = await admin.from("text_consents").select("business_id, status").eq("business_id", line.business_id).eq("phone_e164", msg.from);
+    rows = data ?? [];
+  }
+  if (!rows.length) return false;
+  const now = new Date().toISOString();
+  const ids = rows.map((r) => r.business_id);
+  const keyword = staffKeyword(msg.body);
+  if (keyword === "stop" || keyword === "start") {
+    await admin
+      .from("text_consents")
+      .update(keyword === "stop" ? { status: "opted_out", opted_out_at: now, updated_at: now } : { status: "active", opted_out_at: null, updated_at: now })
+      .eq("phone_e164", msg.from)
+      .in("business_id", ids);
+    return true;
+  }
+  // The business that reminded them most recently.
+  const { data: last } = await admin
+    .from("outbound_messages")
+    .select("business_id, created_at")
+    .eq("to_address", msg.from)
+    .like("key", "remind:%")
+    .in("business_id", ids)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const businessId = (last?.business_id as string | undefined) ?? (onPlatform ? ids[0] : null);
+  if (!businessId) return false;
+  if (keyword === "help") {
+    await deliver(tenantDb(businessId), businessId, msg.from, helpText(company().supportEmail), `remind:help:${msg.messageSid}`);
+    return true;
+  }
+  const recent = !!last && Date.now() - Date.parse(last.created_at as string) < 3 * 86_400_000;
+  if (recent && isConfirmReply(msg.body)) {
+    const db = tenantDb(businessId);
+    await deliver(db, businessId, msg.from, reminderConfirmedText(await shopName(db, businessId)), `remind:ok:${msg.messageSid}`);
+    await db.from("notifications").upsert({ business_id: businessId, key: `remind-ok:${msg.messageSid}`, message: `${msg.from} confirmed their appointment by text.`, link: null }, { onConflict: "business_id,key", ignoreDuplicates: true });
+    return true;
+  }
+  if (!onPlatform) return false; // their own number: the Inbox and assistant handle it as usual
+  await tenantDb(businessId)
+    .from("notifications")
+    .upsert({ business_id: businessId, key: `remind-reply:${msg.messageSid}`, message: `Text from ${msg.from} (reply to a reminder): ${msg.body.slice(0, 300) || "[picture]"}`, link: null }, { onConflict: "business_id,key", ignoreDuplicates: true });
+  return true;
 }

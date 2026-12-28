@@ -15,6 +15,7 @@ import { ensureEmailSettings, sendEmail } from "./email";
 import { renderTemplate, resolveRecipient } from "@/email/compose";
 import { approvedTemplate, getLine, sendSms, sendWhatsApp, whatsappConfigured } from "./whatsapp";
 import { resolvePhone } from "@/whatsapp/recipient";
+import { sendReminderText } from "./staffTexts";
 import { templateVariables } from "@/whatsapp/core";
 import { formatDateTime } from "@/components/blocks/format";
 import { bookingPageUrl } from "./bookingPage";
@@ -159,7 +160,12 @@ export function supabaseAutomationIO(db: SupabaseClient): AutomationIO {
         })();
         if (!why) return { sent: true };
         if (step.channel === "whatsapp") return { sent: false, reason: why };
-        // "auto" falls back to email below.
+        // "auto": appointment reminders go by text next, to customers who ticked the booking box
+        // (reminders only, never marketing); then email below.
+        if (step.template === "tpl_reminder") {
+          const to = await resolvePhone(bp, record.tableId, record.data, step.toField, getRecord);
+          if (to && !(await sendReminderText(db, b, to.phone, whenOf(), key))) return { sent: true };
+        }
       }
       if (step.channel === "sms") {
         if (!whatsappConfigured()) return { sent: false, reason: "Texts aren’t set up on this server" };

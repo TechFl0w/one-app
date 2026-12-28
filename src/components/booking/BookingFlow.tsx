@@ -35,7 +35,7 @@ const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
  * variants) → who → day and time → details. A summary sits beside the steps on wide screens and
  * a sticky bar carries "Continue" on phones. In the business's theme; times in its time zone.
  */
-export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }: { slug: string; catalog: Catalog; shop: Shop; currency?: string; returned?: "paid" | "cancelled" }) {
+export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned, reminderLabel }: { slug: string; catalog: Catalog; shop: Shop; currency?: string; returned?: "paid" | "cancelled"; /** The "Text me reminders" box, when the business can text. */ reminderLabel?: string | null }) {
   const tz = catalog.timezone;
   const f = fmt(tz);
   const money = moneyFmt(currency);
@@ -138,6 +138,7 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
         ...(catalog.for ? { forName: String(form.get("for_name") ?? ""), forValues: pick("for:") } : {}),
         clientValues: pick("client:"),
         optIn: form.get("opt_in") === "true",
+        textReminders: form.get("text_reminders") === "true",
       });
       if ("error" in r) return setError(r.error ?? null);
       if (r.checkoutUrl) {
@@ -309,6 +310,12 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned }:
                     ),
                   )}
                 </div>
+              )}
+              {reminderLabel && (
+                <label className="flex cursor-pointer items-start gap-2 text-sm sm:col-span-2">
+                  <input type="checkbox" name="text_reminders" value="true" className="mt-0.5 h-4 w-4 cursor-pointer accent-[var(--accent)]" />
+                  {reminderLabel}
+                </label>
               )}
               {catalog.optIn && (
                 <label className="flex items-start gap-2 text-sm sm:col-span-2">
