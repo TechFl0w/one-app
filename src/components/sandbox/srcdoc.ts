@@ -7,6 +7,7 @@
 import type { SiteStyle, Theme } from "@/schema/blueprint";
 import { BUILT_IN_FONT, darkThemeVars, themeFontsHref } from "@/theme/theme";
 import { siteStyleFonts, siteStyleVars } from "@/engine/siteLibrary";
+import { clickFeedbackCss } from "@/lib/clickFeedbackCss";
 
 const LIGHT = { ground: "#fafaf8", card: "#ffffff", line: "#e7e5df", ink: "#18191a", muted: "#6a6862", faint: "#9b9890", accent: "#0e4f63", accentHover: "#0a3d4d", accentTint: "#e3eff2", onAccent: "#ffffff" };
 const DARK = { ground: "#111312", card: "#171a18", line: "#282c29", ink: "#e9eae6", muted: "#9a9e98", faint: "#6d716b", accent: "#5bb8cc", accentHover: "#7cc8d8", accentTint: "#12323c", onAccent: "#07161b" };
@@ -79,7 +80,8 @@ export const INTERACTION_CSS = `@layer base {
 :where(button, [role=button], [role=tab], [role=menuitem], [role=option], [role=link], [role=checkbox], [role=switch], a[href], summary, select, label:has(input), input[type=checkbox], input[type=radio], input[type=file], input[type=range], input[type=color], [data-clickable]) { cursor: pointer; }
 :where(button:disabled, [aria-disabled=true], select:disabled, input:disabled, label:has(input:disabled)) { cursor: not-allowed; }
 :where(button, [role=button], [role=tab], [role=link], a[href], summary, [data-clickable]):focus-visible { outline: 2px solid var(--one-accent); outline-offset: 2px; }
-}`;
+}
+${clickFeedbackCss("#b4352a")}`;
 
 /** The frame's tokens and base text styles, for its document (:root) or a shadow root (:host). */
 function baseCss(theme: Theme | undefined, dark: boolean, scope: string, body: string, style?: SiteStyle): string {

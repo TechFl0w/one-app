@@ -19,6 +19,10 @@ The owner can ask for something else; the rules are in the owner agent's prompt
   element with an `onClick` the hand, a not-allowed cursor when disabled and a focus ring by itself
   (`INTERACTION_CSS` in `src/components/sandbox/srcdoc.ts`, `markClickable` in the runtime); hover
   states are the screen's own job and are checked.
+- **Every press answers.** A button whose click starts work (kit calls, saving, a server request)
+  shows a spinner and can't be pressed twice until it ends, then a tick, or a red shake when it failed
+  or was refused; copying shows "Copied". This comes by itself, in the app and in the sandbox frame
+  (`src/lib/clickFeedback.ts`), so screens don't build their own; they still say why something was refused.
 - **Lists:** search when there can be more than ~10 items, a sensible default sort, a friendly
   empty state with the add button, a spinner while loading.
 - **Formatting:** statuses/choices as coloured badges (option colours), money with

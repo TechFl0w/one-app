@@ -4,6 +4,7 @@ import "./globals.css";
 import { MediaViewerProvider } from "@/components/media/Media";
 import { themeModeScript } from "@/theme/mode";
 import { AuthProvider } from "@/components/auth/AuthProvider";
+import { ClickFeedback } from "@/components/ui/ClickFeedback";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -49,6 +50,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col font-sans">
         <AuthProvider>
           <MediaViewerProvider>{children}</MediaViewerProvider>
+          <ClickFeedback />
         </AuthProvider>
       </body>
     </html>

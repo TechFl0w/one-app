@@ -7,6 +7,7 @@ import * as React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
 import { toJpeg } from "html-to-image";
+import { createClickFeedback, type FbElement, type Outcome } from "@/lib/clickFeedback";
 import type { CallMethod, FrameToHost, HostToFrame, SandboxRecord, SandboxSchema, SiteData } from "./protocol";
 
 const { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } = React;
@@ -18,10 +19,58 @@ let nextId = 1;
 const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
 function call<T>(method: CallMethod, ...args: unknown[]): Promise<T> {
   const id = nextId++;
-  return new Promise<T>((resolve, reject) => {
+  const work = new Promise<T>((resolve, reject) => {
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
     post({ type: "call", id, method, args });
   });
+  // The button that was just pressed spins until this ends, then ticks (or shakes if it was refused;
+  // the screen or the host says why, so no extra toast).
+  if (method !== "toast" && clicks.isArmed()) clicks.track(work.then((): Outcome => "ok", (): Outcome => "rejected"), (o) => o);
+  return work;
+}
+
+// ---------- click feedback (same as the app's: src/lib/clickFeedback.ts) ----------
+
+const clicks = createClickFeedback({
+  now: () => Date.now(),
+  setTimeout: (fn, ms) => window.setTimeout(fn, ms),
+  clearTimeout: (t) => window.clearTimeout(t as number),
+  prepare: (fe) => {
+    const el = fe as unknown as HTMLElement;
+    const cs = getComputedStyle(el);
+    el.style.setProperty("--fb-color", cs.color);
+    if (cs.position === "static") {
+      el.style.position = "relative";
+      el.dataset.fbPos = "1";
+    }
+  },
+  restore: (fe) => {
+    const el = fe as unknown as HTMLElement;
+    el.style.removeProperty("--fb-color");
+    if (el.dataset.fbPos) {
+      el.style.removeProperty("position");
+      delete el.dataset.fbPos;
+    }
+  },
+  toast: (m) => void call("toast", m),
+});
+if (typeof document !== "undefined") {
+  const asEl = (t: EventTarget | null) => (t instanceof Element ? (t as unknown as FbElement) : null);
+  document.addEventListener("click", (e) => clicks.arm(asEl(e.target)), true);
+  document.addEventListener("submit", (e) => clicks.arm(asEl((e as SubmitEvent).submitter ?? e.target)), true);
+  const clip = navigator.clipboard;
+  if (clip?.writeText) {
+    const write = clip.writeText.bind(clip);
+    try {
+      clip.writeText = (text: string) => {
+        const p = write(text);
+        p.then(() => clicks.copied(true), () => clicks.copied(false));
+        return p;
+      };
+    } catch {
+      /* read-only here */
+    }
+  }
 }
 
 // ---------- context ----------

@@ -499,3 +499,20 @@ html[data-still] .sv .sv-reveal {
   font-variant-numeric: tabular-nums;
   letter-spacing: normal;
 }
+
+/* Every click answers: spinner, tick, shake (src/lib/clickFeedback.ts). Same rules as clickFeedbackCss() in src/lib/clickFeedbackCss.ts. */
+:where(button, [role=button]):not(:disabled):not([aria-disabled=true]):active { transform: translateY(0.5px) scale(0.98); }
+[data-fb=busy], [data-fb=done] { color: transparent !important; }
+[data-fb=busy] > *, [data-fb=done] > * { visibility: hidden; }
+[data-fb=busy] { pointer-events: none; cursor: progress; }
+[data-fb=busy]::after, [data-fb=done]::after { content: ""; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; visibility: visible; }
+[data-fb=busy]::after { box-sizing: border-box; border-radius: 9999px; border: 2px solid var(--fb-color, currentColor); border-right-color: transparent; animation: fb-spin 0.7s linear infinite; }
+[data-fb=done]::after { background: var(--fb-color, currentColor); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / contain no-repeat; animation: fb-pop 0.25s ease-out; }
+[data-fb=error] { animation: fb-shake 0.35s; box-shadow: 0 0 0 2px var(--bad) !important; }
+@keyframes fb-spin { to { transform: rotate(360deg); } }
+@keyframes fb-pop { from { transform: scale(0.4); opacity: 0; } }
+@keyframes fb-shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { [data-fb=error], [data-fb=done]::after { animation: none; } [data-fb=busy]::after { animation-duration: 1.6s; } }
+#fb-nav-bar { position: fixed; inset: 0 0 auto 0; height: 2px; z-index: 1001; pointer-events: none; background: var(--accent); transform-origin: left; transform: scaleX(0); opacity: 0; transition: opacity 0.25s; }
+#fb-nav-bar[data-on=true] { opacity: 1; animation: fb-nav 8s cubic-bezier(0.1, 0.7, 0.2, 1) forwards; }
+@keyframes fb-nav { from { transform: scaleX(0.08); } to { transform: scaleX(0.92); } }
