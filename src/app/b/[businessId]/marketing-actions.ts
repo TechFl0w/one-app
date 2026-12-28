@@ -9,6 +9,7 @@ import { chooseAudience, removeConnection, setAudienceMode, syncAll } from "@/se
 import { contactSource } from "@/integrations/mailchimp";
 import { withListing, type Listing } from "@/integrations/listings";
 import { getClaims } from "@/lib/auth";
+import { disconnectInstagram } from "@/server/instagram";
 
 /** Owners/admins only — checked as the user before the service role touches the connection. */
 async function requireManager(businessId: string) {
@@ -115,4 +116,11 @@ export async function saveReviewLink(businessId: string, _prev: { ok?: boolean; 
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : "Couldn’t save" };
   }
+}
+
+/** Removes the Instagram account from Tailor Waves. Nothing changes on Instagram. */
+export async function disconnectInstagramAccount(businessId: string) {
+  await requireManager(businessId);
+  await disconnectInstagram(tenantDb(businessId), businessId);
+  revalidatePath(page(businessId));
 }
