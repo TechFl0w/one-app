@@ -119,6 +119,8 @@ type RawPost = {
 };
 
 const POST_FIELDS = "id,message,permalink_url,full_picture,created_time,shares,comments.summary(true).limit(0),reactions.summary(true).limit(0)";
+/** Without comments and reactions: comment counts need pages_read_user_content, which a Page may not have granted. */
+const BASIC_POST_FIELDS = "id,message,permalink_url,full_picture,created_time,shares";
 
 export function toPagePost(p: RawPost): PagePost {
   const counts: Record<string, number> = {};
@@ -130,8 +132,14 @@ export function toPagePost(p: RawPost): PagePost {
 
 /** The Page's latest posts, newest first, with reaction, comment and share counts. */
 export async function recentPagePosts(pageId: string, pageToken: string, limit = 25, f: Fetch = fetch): Promise<PagePost[]> {
-  const r = await graph<{ data?: RawPost[] }>(f, `${META_GRAPH}/${encodeURIComponent(pageId)}/published_posts?fields=${encodeURIComponent(POST_FIELDS)}&limit=${limit}`, bearer(pageToken));
-  return (r.data ?? []).map(toPagePost);
+  const ask = (fields: string) => graph<{ data?: RawPost[] }>(f, `${META_GRAPH}/${encodeURIComponent(pageId)}/published_posts?fields=${encodeURIComponent(fields)}&limit=${limit}`, bearer(pageToken));
+  try {
+    return ((await ask(POST_FIELDS)).data ?? []).map(toPagePost);
+  } catch (e) {
+    // Refused over the counts: read the posts without them (insights fill most of it in).
+    if (!(e instanceof MetaError && (e.code === 10 || e.code === 200 || e.code === 100))) throw e;
+    return ((await ask(BASIC_POST_FIELDS)).data ?? []).map(toPagePost);
+  }
 }
 
 type InsightRow = { name: string; values?: { value?: unknown }[]; total_value?: { value?: unknown } };
