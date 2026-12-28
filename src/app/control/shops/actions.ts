@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { parseInviteInput } from "@/engine/ownerInvite";
 import { createOwnerInvite, resendOwnerInvite, revokeOwnerInvite, type InviteResult } from "@/server/ownerInvites";
+import { setOwnNumberRegistered } from "@/server/staffTexts";
 
 /** Control center › Shops: invite a shop's owner, send a fresh link, or cancel. Platform admins only (checked in the server functions). */
 
@@ -35,5 +36,16 @@ export async function cancelInvite(inviteId: string): Promise<{ ok: boolean; err
     return r;
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Could not cancel the invite" };
+  }
+}
+
+/** Control center › Shops › Own numbers: mark a shop's own number registered with the carriers (staff texts move to it), or back. */
+export async function setNumberRegistered(businessId: string, registered: boolean): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await setOwnNumberRegistered(String(businessId), !!registered);
+    revalidatePath("/control/shops");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not change it" };
   }
 }

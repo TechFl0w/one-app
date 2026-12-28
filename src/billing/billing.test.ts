@@ -50,6 +50,13 @@ describe("entitlements", () => {
     expect(entitlementsFor(row({ status: "active", plan: "starter", addons: ["ai_apps"] }), on)).toMatchObject({ seats: PLANS.starter.seats, whatsapp: false });
   });
 
+  it("own local number: in Pro, an add-on on Starter, not in the trial", () => {
+    expect(entitlementsFor(row({ status: "active", plan: "pro" }), on).whatsapp).toBe(true);
+    expect(entitlementsFor(row({ status: "active", plan: "starter" }), on).whatsapp).toBe(false);
+    expect(entitlementsFor(row({ status: "active", plan: "starter", addons: ["local_number"] }), on)).toMatchObject({ whatsapp: true, aiApps: false, addons: ["local_number"] });
+    expect(entitlementsFor(null, on).whatsapp).toBe(false);
+  });
+
   it("treats an unknown plan id as the smallest plan", () => {
     expect(entitlementsFor(row({ status: "active", plan: "gold" }), on)).toMatchObject({ plan: "starter", seats: PLANS.starter.seats });
   });
@@ -61,6 +68,7 @@ describe("plans", () => {
     expect(planForLookupKey("other")).toBeNull();
     expect(addonForLookupKey("one_ai_apps_monthly")).toBe("ai_apps");
     expect(addonForLookupKey("one_pro_monthly")).toBeNull();
+    expect(addonForLookupKey("one_local_number_monthly")).toBe("local_number");
     expect(cleanAddons(["ai_apps", "ai_apps", 3, null])).toEqual(["ai_apps"]);
     expect(cleanAddons(null)).toEqual([]);
     expect(billingEnabled({ ONE_BILLING: "on", STRIPE_SECRET_KEY: "sk_test_x" })).toBe(true);

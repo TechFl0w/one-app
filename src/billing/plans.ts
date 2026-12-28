@@ -61,7 +61,7 @@ export const PLANS: Record<PlanId, Plan> = {
  * Add-ons: extra monthly lines on the same subscription (one card, one invoice). Each turns on a
  * feature the plan doesn't include. The price lives in Stripe under the lookup key, like the plans.
  */
-export const ADDON_IDS = ["ai_apps"] as const;
+export const ADDON_IDS = ["ai_apps", "local_number"] as const;
 export type AddonId = (typeof ADDON_IDS)[number];
 export const isAddonId = (v: unknown): v is AddonId => ADDON_IDS.includes(v as AddonId);
 
@@ -71,7 +71,7 @@ export interface Addon {
   blurb: string;
   lookupKey: string;
   /** The feature it turns on. */
-  feature: "aiApps";
+  feature: "aiApps" | "whatsapp";
 }
 
 export const ADDONS: Record<AddonId, Addon> = {
@@ -81,6 +81,16 @@ export const ADDONS: Record<AddonId, Addon> = {
     blurb: "Work on your business from Claude, ChatGPT and other AI apps (MCP). Their AI does the thinking, so it doesn’t use your assistant allowance.",
     lookupKey: "one_ai_apps_monthly",
     feature: "aiApps",
+  },
+  // Every shop texts its staff from Tailor Waves' shared number; this gives the shop its own local
+  // number (bought in Tailor Waves' Twilio account, under the shop's sub-account) for staff texts,
+  // customer texts and WhatsApp. Price: Stripe lookup key below (set it in Stripe, no deploy).
+  local_number: {
+    id: "local_number",
+    label: "Your own local number",
+    blurb: "A local phone number for your shop, in your own area code, for staff texts, customer texts and WhatsApp. Without it, staff texts go from Tailor Waves’ number with your shop’s name in front.",
+    lookupKey: "one_local_number_monthly",
+    feature: "whatsapp",
   },
 };
 
@@ -106,7 +116,7 @@ export function limitLines(l: PlanLimits): string[] {
     l.seats === null ? "Unlimited team members" : l.seats === 1 ? "Just you" : `Up to ${l.seats} people`,
     l.aiMonthlyUsd === null ? "Assistant included" : `$${l.aiMonthlyUsd} of assistant use a month`,
     l.customDomain ? "Your own website domain" : "Website on a Tailor Waves address",
-    l.whatsapp ? "WhatsApp and texts" : "Email only (no WhatsApp line)",
+    l.whatsapp ? "Your own number for texts and WhatsApp" : "Staff texts from Tailor Waves’ number (own number as an add-on)",
     l.aiApps ? "Connect Claude, ChatGPT and other AI apps" : "AI apps as an add-on",
   ];
 }

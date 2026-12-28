@@ -149,7 +149,7 @@ export default async function BillingPage({ params, searchParams }: PageProps<"/
                   <p className="mt-1 text-[13px] text-muted">{addon.blurb}</p>
                   <p className="mt-2 text-[13px]">
                     {inPlan ? (on ? "Your plan already includes this, so the add-on can go." : "Included in your plan.") : price ? <span className="num">{money(price)} / {price.interval}</span> : <span className="text-muted">Price not set up yet</span>}
-                    {e.standing === "trial" && !inPlan && <span className="text-muted"> · Included while you’re on the free trial.</span>}
+                    {e.standing === "trial" && !inPlan && e[addon.feature] && <span className="text-muted"> · Included while you’re on the free trial.</span>}
                   </p>
                 </div>
                 {(!inPlan || on) && subscribed && price && (

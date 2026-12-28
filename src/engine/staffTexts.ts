@@ -112,3 +112,24 @@ export function staffRecipients<T extends { id: string; status: StaffPhoneStatus
 /** One send in the owner's "Recent texts": the outbound key is `staff:<batch>:<phone id>`. */
 export const staffKey = (batch: string, phoneId: string) => `staff:${batch}:${phoneId}`;
 export const batchOfKey = (key: string) => (key.startsWith("staff:") ? key.split(":")[1] ?? null : null);
+
+/** Answer to HELP (also what Twilio's toll-free verification was told). */
+export const helpText = (supportEmail: string) => `Work texts from your employer, sent through Tailor Waves. Reply STOP to stop. Help: ${supportEmail}`;
+
+/** Ideas in the "Text staff" box, for the kind of business (its module), so owners start from something real. */
+const IDEAS: Record<string, string[]> = {
+  farm: [
+    "Harvest starts at 7 tomorrow. Meet at the north yard.",
+    "Rain today, so no field work. Shop jobs only.",
+    "Bin 3 is full. Switch the auger to bin 4.",
+    "Seeder is down for repairs. Hold off on the east quarter.",
+  ],
+  chiro: ["The clinic opens at 10 tomorrow.", "Staff meeting Friday at 8 before the first patient.", "The front desk is short today. Can anyone cover 1 to 5?"],
+  salon: ["We open at 10 tomorrow.", "Team meeting Monday at 9.", "Can anyone take a 3 pm client today?"],
+};
+const IDEAS_DEFAULT = ["Team meeting tomorrow at 9.", "We’re closed Monday for the holiday.", "Can anyone cover a shift on Saturday?"];
+
+export function staffTextIdeas(moduleId?: string): string[] {
+  const name = moduleId?.split("/")[1] ?? "";
+  return IDEAS[name] ?? IDEAS_DEFAULT;
+}

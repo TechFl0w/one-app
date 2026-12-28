@@ -2,25 +2,30 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { tenantDb } from "@/lib/supabase/tenant";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { log } from "@/lib/log";
+import { company } from "@/legal/company";
 import { toE164, type InboundWhatsApp } from "@/whatsapp/core";
 import {
   batchOfKey,
   confirmText,
+  helpText,
   inviteText,
   parseStaffMessage,
   staffKey,
   staffKeyword,
   staffRecipients,
   staffText,
+  staffTextIdeas,
   type StaffPhoneInput,
   type StaffPhoneStatus,
 } from "@/engine/staffTexts";
 import { requireRole } from "./access";
+import { assertSuperAdmin } from "./superAdmin";
 import { assertWritable } from "./billing";
 import { allow, LIMITS } from "./rateLimit";
 import { isTestBusiness } from "./testMode";
-import { businessTwilio, getLine, twilioClient, whatsappConfigured } from "./whatsapp";
+import { businessTwilio, twilioClient, whatsappConfigured } from "./whatsapp";
 
 /**
  * Staff texts (server side). A shop's owner or admin keeps the mobile numbers of the people who work
@@ -59,15 +64,27 @@ export interface StaffTexts {
   recent: StaffSend[];
   /** Where texts go out from: the shop's number, Tailor Waves' number, or nowhere yet. */
   sender: { kind: "shop" | "platform"; phone: string } | { kind: "none" };
+  /** The shop's own number (local number add-on), registered for texts or still waiting. */
+  ownNumber: { phone: string; registered: boolean } | null;
+  /** Ideas for the "Text staff" box, for this kind of business. */
+  ideas: string[];
   test: boolean;
 }
 
 type Row = { id: string; name: string; phone_e164: string; status: StaffPhoneStatus; invited_at: string | null; user_id: string | null };
 const toPhone = (r: Row): StaffPhone => ({ id: r.id, name: r.name, phone: r.phone_e164, status: r.status, invitedAt: r.invited_at, userId: r.user_id });
 
+/** The shop's own number (local number add-on) and whether carriers have registered it for texts. */
+async function ownNumber(admin: SupabaseClient, businessId: string): Promise<{ phone: string; registered: boolean } | null> {
+  if (!whatsappConfigured()) return null;
+  const { data } = await admin.from("whatsapp_lines").select("phone_e164, texts_registered_at").eq("business_id", businessId).maybeSingle();
+  return data?.phone_e164 ? { phone: data.phone_e164 as string, registered: !!data.texts_registered_at } : null;
+}
+
+/** The shop's own number once it's registered; until then (or without one) Tailor Waves' number. */
 async function senderInfo(admin: SupabaseClient, businessId: string): Promise<StaffTexts["sender"]> {
-  const line = whatsappConfigured() ? await getLine(admin, businessId) : null;
-  if (line?.phone) return { kind: "shop", phone: line.phone };
+  const own = await ownNumber(admin, businessId);
+  if (own?.registered) return { kind: "shop", phone: own.phone };
   const platform = platformStaffNumber();
   return platform ? { kind: "platform", phone: platform } : { kind: "none" };
 }
@@ -78,13 +95,14 @@ async function shopName(admin: SupabaseClient, businessId: string) {
 }
 
 /** Settings › Team › Staff texts, for the owner or an admin. */
-export async function loadStaffTexts(businessId: string): Promise<StaffTexts> {
+export async function loadStaffTexts(businessId: string, moduleId?: string): Promise<StaffTexts> {
   await requireRole(businessId, MANAGERS);
   const admin = tenantDb(businessId);
-  const [{ data: rows, error }, { data: sends }, sender, test] = await Promise.all([
+  const [{ data: rows, error }, { data: sends }, sender, own, test] = await Promise.all([
     admin.from("staff_phones").select("id, name, phone_e164, status, invited_at, user_id").eq("business_id", businessId).order("name"),
     admin.from("outbound_messages").select("key, body_text, status, created_at").eq("business_id", businessId).like("key", "staff:%").order("created_at", { ascending: false }).limit(200),
     senderInfo(admin, businessId),
+    ownNumber(admin, businessId),
     isTestBusiness(admin, businessId),
   ]);
   if (error) throw new Error(error.message);
@@ -98,7 +116,7 @@ export async function loadStaffTexts(businessId: string): Promise<StaffTexts> {
     else if (s.status === "failed") b.failed++;
     byBatch.set(batch, b);
   }
-  return { phones: ((rows ?? []) as Row[]).map(toPhone), recent: [...byBatch.values()].slice(0, 10), sender, test };
+  return { phones: ((rows ?? []) as Row[]).map(toPhone), recent: [...byBatch.values()].slice(0, 10), sender, ownNumber: own, ideas: staffTextIdeas(moduleId), test };
 }
 
 /**
@@ -117,13 +135,13 @@ async function deliver(admin: SupabaseClient, businessId: string, to: string, bo
   const mark = (patch: Record<string, unknown>) => admin.from("outbound_messages").update(patch).eq("business_id", businessId).eq("key", key);
   try {
     if (!(await allow(admin, businessId, "messages:day", LIMITS.messagesPerDay))) throw new Error(`This shop has sent its ${LIMITS.messagesPerDay.limit} texts for today.`);
-    const line = await getLine(admin, businessId);
-    const platform = platformStaffNumber();
-    const msg = line?.phone
-      ? await (await businessTwilio(admin, businessId)).messages.create({ from: line.phone, to, body })
-      : platform
-        ? await twilioClient().messages.create({ from: platform, to, body })
-        : null;
+    const sender = await senderInfo(admin, businessId);
+    const msg =
+      sender.kind === "shop"
+        ? await (await businessTwilio(admin, businessId)).messages.create({ from: sender.phone, to, body })
+        : sender.kind === "platform"
+          ? await twilioClient().messages.create({ from: sender.phone, to, body })
+          : null;
     if (!msg) throw new Error("Texts aren’t set up on this server yet");
     await mark({ status: "sent", provider_id: msg.sid, sent_at: new Date().toISOString(), error: null });
     return "sent";
@@ -271,7 +289,11 @@ export async function handleStaffInbound(admin: SupabaseClient, msg: InboundWhat
     await set(hits.filter((h) => h.status === "opted_out").map((h) => h.id), { status: "active", opted_out_at: null, confirmed_at: now });
     return true;
   }
-  if (keyword === "help") return true; // Twilio's own HELP answer.
+  if (keyword === "help") {
+    const h = hits[0];
+    await deliver(tenantDb(h.business_id), h.business_id, msg.from, helpText(company().supportEmail), staffKey("invite", `${h.id}:help:${msg.messageSid}`));
+    return true;
+  }
   if (keyword === "yes") {
     // The most recent invite is the one they're answering.
     const invite = hits.filter((h) => h.status === "invited").sort((a, b) => (b.invited_at ?? "").localeCompare(a.invited_at ?? ""))[0];
@@ -301,4 +323,35 @@ export async function handleStaffInbound(admin: SupabaseClient, msg: InboundWhat
     .from("notifications")
     .upsert({ business_id: businessId, key: `staff-reply:${msg.messageSid}`, message: `Text from ${who} (staff): ${msg.body.slice(0, 300) || "[picture]"}`, link: { page: "team" } }, { onConflict: "business_id,key", ignoreDuplicates: true });
   return true;
+}
+
+// ---------- Control center: shops' own numbers ----------
+
+export interface OwnNumberRow {
+  businessId: string;
+  shop: string;
+  phone: string;
+  registeredAt: string | null;
+}
+
+/** Shops with their own number, for super admins to mark registered once the carriers approve it. */
+export async function listOwnNumbers(): Promise<OwnNumberRow[]> {
+  await assertSuperAdmin();
+  const admin = createAdminClient("automation");
+  const { data } = await admin.from("whatsapp_lines").select("business_id, phone_e164, texts_registered_at").not("phone_e164", "is", null);
+  const rows = (data ?? []) as { business_id: string; phone_e164: string; texts_registered_at: string | null }[];
+  if (!rows.length) return [];
+  const { data: shops } = await admin.from("businesses").select("id, name").in("id", rows.map((r) => r.business_id));
+  const names = new Map(((shops ?? []) as { id: string; name: string }[]).map((b) => [b.id, b.name]));
+  return rows
+    .map((r) => ({ businessId: r.business_id, shop: names.get(r.business_id) ?? "Shop", phone: r.phone_e164, registeredAt: r.texts_registered_at }))
+    .sort((a, b) => Number(!!a.registeredAt) - Number(!!b.registeredAt) || a.shop.localeCompare(b.shop));
+}
+
+/** A super admin marks a shop's own number registered (staff texts move to it) or not (back to Tailor Waves' number). */
+export async function setOwnNumberRegistered(businessId: string, registered: boolean): Promise<void> {
+  await assertSuperAdmin();
+  const now = new Date().toISOString();
+  const { error } = await tenantDb(businessId).from("whatsapp_lines").update({ texts_registered_at: registered ? now : null, updated_at: now }).eq("business_id", businessId);
+  if (error) throw new Error(error.message);
 }

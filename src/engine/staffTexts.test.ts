@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { batchOfKey, confirmText, inviteText, MAX_STAFF_TEXT, parseStaffMessage, parseStaffPhones, shopLabel, staffKey, staffKeyword, staffRecipients, staffText } from "./staffTexts";
+import { batchOfKey, confirmText, helpText, staffTextIdeas, inviteText, MAX_STAFF_TEXT, parseStaffMessage, parseStaffPhones, shopLabel, staffKey, staffKeyword, staffRecipients, staffText } from "./staffTexts";
 
 describe("staff texts", () => {
   it("reads pasted lines in any common shape, once per number", () => {
@@ -65,5 +65,12 @@ describe("staff texts", () => {
   it("keys group a send", () => {
     expect(batchOfKey(staffKey("b1", "p1"))).toBe("b1");
     expect(batchOfKey("sms:1")).toBeNull();
+  });
+
+  it("answers HELP and offers ideas that fit the business", () => {
+    expect(helpText("hello@example.com")).toBe("Work texts from your employer, sent through Tailor Waves. Reply STOP to stop. Help: hello@example.com");
+    expect(staffTextIdeas("tailorwaves/farm")[0]).toMatch(/Harvest/);
+    expect(staffTextIdeas("tailorwaves/projects")).toContain("Team meeting tomorrow at 9.");
+    expect(staffTextIdeas(undefined).length).toBeGreaterThan(0);
   });
 });

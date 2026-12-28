@@ -153,4 +153,10 @@ name, or from the shop's own number once it has one (WhatsApp & texts). Each per
 text before they get anything; STOP/START are handled by the carrier and Twilio and mirrored in
 `staff_phones.status`. Replies from a staff phone go to the shop's notifications and never to the customer
 assistant. `staff_phones.user_id` links a phone to a team member, for roles and permissions later.
-Not yet: texting staff from automations or the assistant, and charging shops for their texts.
+Own number: the "Your own local number" add-on (Stripe lookup key `one_local_number_monthly`; Pro includes
+it) lets the shop buy a number in Settings › WhatsApp & texts, in its own sub-account. A local Canadian
+number needs Canada 10DLC registration (a US one, A2P 10DLC) in Twilio before carriers deliver its texts;
+a super admin marks it registered in Control center › Shops, and staff texts move to it then.
+Public consent page (Twilio's opt-in proof): `/legal/staff-texts`, built from the same texts the app sends.
+Not yet: texting staff from automations or the assistant, charging shops per text, and releasing a
+number when the add-on ends.
