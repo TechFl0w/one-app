@@ -57,3 +57,30 @@ export function nameFromUrl(url: string): string | undefined {
     return undefined;
   }
 }
+
+/**
+ * What a file sent with an upload link really is, read from its first bytes (at least 16): a
+ * picture, a video (MP4 / MOV / M4V / WebM) or a PDF. Null for anything else.
+ */
+export function uploadedFileType(b: Uint8Array): { mime: string; kind: "picture" | "video" | "pdf" } | null {
+  const pic = pictureType(b);
+  if (pic) return { mime: pic, kind: "picture" };
+  if (b.length < 12) return null;
+  const ascii = (i: number, n: number) => String.fromCharCode(...b.subarray(i, i + n));
+  if (ascii(4, 4) === "ftyp") {
+    const brand = ascii(8, 4);
+    if (/^(heic|heix|heim|heis|hevc|hevx|mif1|msf1)$/.test(brand)) return null; // HEIF stills
+    if (brand === "qt  ") return { mime: "video/quicktime", kind: "video" };
+    return { mime: "video/mp4", kind: "video" };
+  }
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return { mime: "video/webm", kind: "video" };
+  if (ascii(0, 5) === "%PDF-") return { mime: "application/pdf", kind: "pdf" };
+  return null;
+}
+
+/** The type a file name promises, for the upload's Content-Type (the bytes decide in the end). */
+export function mimeFromName(name: string): string {
+  const ext = /\.([a-z0-9]{1,5})$/i.exec(name)?.[1]?.toLowerCase() ?? "";
+  const map: Record<string, string> = { mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", avif: "image/avif", pdf: "application/pdf" };
+  return map[ext] ?? "application/octet-stream";
+}
