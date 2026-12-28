@@ -28,6 +28,9 @@ export function instagramLoginUrl(v: { appId: string; configId: string; redirect
     response_type: "code",
     override_default_response_type: "true",
     state: v.state,
+    // Without it, someone already signed in to Facebook in that browser isn't offered "Log in with
+    // Instagram", which is how a professional account with no Facebook connects (Meta's Unified Login docs).
+    prompt: "login",
   });
   return `https://www.facebook.com/dialog/oauth?${q}`;
 }
