@@ -3,14 +3,14 @@
 import { keepTyped } from "@/lib/keepTyped";
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
-import { Camera, Check, Copy, MapPin } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { looksLikeGoogleReviewLink, type Listing } from "@/integrations/listings";
+import { AppIcon } from "@/components/ui/AppIcon";
 
 const BADGE = "inline-flex items-center gap-1.5 rounded px-1.5 text-xs font-medium leading-[18px] whitespace-nowrap";
 const DOT = <span aria-hidden className="h-1.5 w-1.5 rounded-[2px] bg-current" />;
 const DONE = "bg-[color-mix(in_srgb,var(--ok)_11%,var(--card))] text-[color-mix(in_srgb,var(--ok)_85%,var(--ink))]";
 const TODO = "bg-line-soft text-muted";
-const ICON = "flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-ground text-muted";
 
 function CopyLink({ url }: { url: string }) {
   const [copied, setCopied] = useState(false);
@@ -110,7 +110,7 @@ export function ListingGuides(props: {
     <>
       <div id="google-business" className="card scroll-mt-24 p-4">
         <div className="flex items-start gap-3">
-          <span className={ICON}><MapPin className="h-4 w-4" /></span>
+          <AppIcon app="google" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-semibold">Google Business Profile</p>
@@ -158,7 +158,7 @@ export function ListingGuides(props: {
 
       <div id="instagram" className="card scroll-mt-24 p-4">
         <div className="flex items-start gap-3">
-          <span className={ICON}><Camera className="h-4 w-4" /></span>
+          <AppIcon app="instagram" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-semibold">Instagram &amp; Facebook</p>

@@ -17,6 +17,8 @@ import { youtubeStatus } from "@/server/youtube";
 import { keepStaffOut } from "@/server/settingsAccess";
 import { cnhConfigured, farmTables } from "@/integrations/cnhFieldOps";
 import { cnhStatus } from "@/server/cnhFieldOps";
+import { AppIcon } from "@/components/ui/AppIcon";
+import type { AppId } from "@/components/ui/appMarks";
 
 type Health = "on" | "off" | "attention" | "soon";
 const PILL: Record<Health, [string, string]> = {
@@ -27,9 +29,8 @@ const PILL: Record<Health, [string, string]> = {
 };
 const BADGE = "inline-flex items-center gap-1.5 rounded px-1.5 text-xs font-medium leading-[18px] whitespace-nowrap";
 const DOT = <span aria-hidden className="h-1.5 w-1.5 rounded-[2px] bg-current" />;
-const ICON = "flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-ground text-muted";
 
-type Row = { icon: typeof Plug; title: string; health: Health; text: string; href: string; download?: boolean };
+type Row = { icon: typeof Plug; app?: AppId; title: string; health: Health; text: string; href: string; download?: boolean };
 
 /**
  * Integrations, short: one line per connection, what needs the owner first, then what's connected,
@@ -74,7 +75,7 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
   const rows: Row[] = [
     {
       icon: CreditCard,
-      title: "Payments (Stripe)",
+      title: "Payments (Stripe)", app: "stripe" as AppId,
       health: !stripeConfigured() ? "soon" : account?.chargesEnabled ? "on" : account ? "attention" : "off",
       text: account?.chargesEnabled ? "Clients can pay invoices, deposits and payment links by card." : account ? "Finish your Stripe account to take card payments." : "Take card payments for invoices and deposits.",
       href: `${base}/settings/payments`,
@@ -104,7 +105,7 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
     },
     {
       icon: MessageCircle,
-      title: "WhatsApp & texts",
+      title: "WhatsApp & texts", app: "whatsapp" as AppId,
       health: !whatsappConfigured() ? "soon" : line?.status === "online" ? "on" : line?.lastError || line?.status === "offline" ? "attention" : "off",
       text: line?.status === "online" ? `Your business number ${line.phone ?? ""} is live.` : line?.lastError || line?.status === "offline" ? "Your business number is offline." : "A business number for reminders, confirmations and replies.",
       href: `${base}/settings/whatsapp`,
@@ -119,7 +120,7 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
     ...(youtube
       ? [{
           icon: Video,
-          title: "YouTube",
+          title: "YouTube", app: "youtube" as AppId,
           health: (ytStatus && (!ytStatus.ok || ytStatus.syncError) ? "attention" : ytStatus ? "on" : "off") as Health,
           text: ytStatus && !ytStatus.ok ? "Your channel needs connecting again." : ytStatus ? `${ytStatus.channel ?? "Your channel"}${ytStatus.newComments ? ` · ${ytStatus.newComments} new ${ytStatus.newComments === 1 ? "comment" : "comments"}` : ""}` : "Post videos, answer comments and see your stats.",
           href: `${s}/youtube`,
@@ -143,7 +144,7 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
     },
     {
       icon: Zap,
-      title: "Zapier",
+      title: "Zapier", app: "zapier" as AppId,
       health: zapierUsed ? "on" : "off",
       text: zapierUsed ? "Your Zaps are linked to this business." : zapierKeys.length ? "Key made. Finish connecting in Zapier." : "Send enquiries, bookings and records to thousands of other apps.",
       href: `${s}/zapier`,
@@ -178,7 +179,7 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
               {g.rows.map((r) => {
                 const inner = (
                   <>
-                    <span className={ICON}><r.icon className="h-4 w-4" /></span>
+                    <AppIcon app={r.app} fallback={r.icon} />
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold">{r.title}</span>

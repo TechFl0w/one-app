@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Check } from "lucide-react";
+import { AtSign, Bot, CalendarDays, Check, Code, FileSpreadsheet, Mail, MessageSquare, Plug, type LucideIcon } from "lucide-react";
+import { AppIcon } from "@/components/ui/AppIcon";
 
 export interface CatalogItem {
   id: string;
@@ -13,7 +14,12 @@ export interface CatalogItem {
   /** The button's words when there's a link ("Connect" by default; "Set up" for guided ones). */
   action?: string;
   requested?: boolean;
+  /** The app whose icon shows (defaults to `id`); see APP_MARKS. */
+  app?: string;
 }
+
+/** Icons for the entries that aren't one branded app. */
+const PLAIN: Record<string, LucideIcon> = { sms: MessageSquare, email: Mail, email_domain: AtSign, outlook_calendar: CalendarDays, accounting_csv: FileSpreadsheet, webhooks: Code, ai_apps: Bot };
 
 /** Every integration, by category: connect what's ready, ask for what isn't (so we build it next). */
 export function IntegrationCatalog({ items, request }: { items: CatalogItem[]; request: (id: string) => Promise<void> }) {
@@ -32,7 +38,7 @@ export function IntegrationCatalog({ items, request }: { items: CatalogItem[]; r
         {items.filter((i) => filter === "All" || i.category === filter).map((i) => (
           <div key={i.id} className="card flex flex-col gap-2 p-4">
             <div className="flex items-center gap-2">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent-tint text-sm font-semibold text-accent">{i.name.slice(0, 1)}</span>
+              <AppIcon app={i.app ?? i.id} fallback={PLAIN[i.id] ?? Plug} />
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">{i.name}</p>
                 <p className="text-xs text-muted">{i.category}</p>

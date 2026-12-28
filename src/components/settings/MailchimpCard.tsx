@@ -1,5 +1,5 @@
-import { Mail } from "lucide-react";
 import type { Audience, AudienceMode } from "@/integrations/mailchimp";
+import { AppIcon } from "@/components/ui/AppIcon";
 
 export interface MailchimpView {
   ok: boolean;
@@ -65,7 +65,7 @@ export function MailchimpCard(props: {
   return (
     <div id="mailchimp" className="card scroll-mt-24 p-4">
       <div className="flex flex-wrap items-start gap-3">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-ground text-muted"><Mail className="h-4 w-4" /></span>
+        <AppIcon app="mailchimp" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold">Mailchimp — mailing list</p>
