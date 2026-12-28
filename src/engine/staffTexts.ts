@@ -83,8 +83,8 @@ export const shopLabel = (name: string) => name.replace(/[\r\n]+/g, " ").replace
 export const inviteText = (shop: string) =>
   `${shopLabel(shop)} would like to send you work texts (shifts, schedules and team updates) through Tailor Waves. Reply YES to agree. Reply STOP at any time to stop. Msg & data rates may apply.`;
 
-/** Answer to YES. */
-export const confirmText = (shop: string) => `Thanks, you'll now get work texts from ${shopLabel(shop)}. Reply STOP at any time to stop.`;
+/** Answer to YES or START (the opt-in message registered with Twilio's toll-free verification). */
+export const confirmText = (shop: string) => `${shopLabel(shop)} via Tailor Waves: You're now opted in to texts from ${shopLabel(shop)}. For help, reply HELP. To opt out, reply STOP.`;
 
 /** A message from the shop to its staff. The shop's name goes in front so people know who it's from on a shared number. */
 export function staffText(shop: string, body: string): string {
@@ -114,7 +114,7 @@ export const staffKey = (batch: string, phoneId: string) => `staff:${batch}:${ph
 export const batchOfKey = (key: string) => (key.startsWith("staff:") ? key.split(":")[1] ?? null : null);
 
 /** Answer to HELP (also what Twilio's toll-free verification was told). */
-export const helpText = (supportEmail: string) => `Work texts from your employer, sent through Tailor Waves. Reply STOP to stop. Help: ${supportEmail}`;
+export const helpText = (supportEmail: string) => `You're receiving texts from your employer or provider through Tailor Waves. For assistance, reply HELP or email ${supportEmail}. To opt out, reply STOP.`;
 
 /** Ideas in the "Text staff" box, for the kind of business (its module), so owners start from something real. */
 const IDEAS: Record<string, string[]> = {

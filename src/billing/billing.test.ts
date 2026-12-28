@@ -99,7 +99,7 @@ describe("price catalog", () => {
 
   it("lists every plan and add-on by its lookup key, with a starting price", () => {
     expect(CATALOG.map((i) => i.lookupKey)).toEqual(["one_starter_monthly", "one_pro_monthly", "one_ai_apps_monthly", "one_local_number_monthly"]);
-    expect(CATALOG.map((i) => i.defaultCents)).toEqual([4900, 9900, 1900]);
+    expect(CATALOG.map((i) => i.defaultCents)).toEqual([4900, 9900, 1900, 1000]);
     expect(catalogItem("one_pro_monthly")?.kind).toBe("plan");
     expect(catalogItem("something_else")).toBeNull();
   });

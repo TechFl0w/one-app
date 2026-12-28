@@ -288,8 +288,11 @@ export async function handleStaffInbound(admin: SupabaseClient, msg: InboundWhat
     await set(hits.map((h) => h.id), { status: "opted_out", opted_out_at: now });
     return true; // Twilio / the carrier send the "you're unsubscribed" reply.
   }
-  if (keyword === "start") {
-    await set(hits.filter((h) => h.status === "opted_out").map((h) => h.id), { status: "active", opted_out_at: null, confirmed_at: now });
+  if (keyword === "start" && hits.some((h) => h.status === "opted_out")) {
+    // Back in after STOP, everywhere they had stopped; the registered opt-in message once.
+    const back = hits.filter((h) => h.status === "opted_out");
+    await set(back.map((h) => h.id), { status: "active", opted_out_at: null, confirmed_at: now });
+    await deliver(tenantDb(back[0].business_id), back[0].business_id, msg.from, confirmText(await shopName(admin, back[0].business_id)), staffKey("invite", `${back[0].id}:start:${msg.messageSid}`));
     return true;
   }
   if (keyword === "help") {
@@ -297,7 +300,7 @@ export async function handleStaffInbound(admin: SupabaseClient, msg: InboundWhat
     await deliver(tenantDb(h.business_id), h.business_id, msg.from, helpText(company().supportEmail), staffKey("invite", `${h.id}:help:${msg.messageSid}`));
     return true;
   }
-  if (keyword === "yes") {
+  if (keyword === "yes" || keyword === "start") {
     // The most recent invite is the one they're answering.
     const invite = hits.filter((h) => h.status === "invited").sort((a, b) => (b.invited_at ?? "").localeCompare(a.invited_at ?? ""))[0];
     if (invite) {
@@ -306,6 +309,7 @@ export async function handleStaffInbound(admin: SupabaseClient, msg: InboundWhat
       return true;
     }
   }
+  if (keyword === "start") return true; // already getting texts
 
   // A reply: to the shop that texted them last (or the only one).
   let businessId = hits[0].business_id;
@@ -401,6 +405,10 @@ export async function handleReminderInbound(admin: SupabaseClient, msg: InboundW
       .update(keyword === "stop" ? { status: "opted_out", opted_out_at: now, updated_at: now } : { status: "active", opted_out_at: null, updated_at: now })
       .eq("phone_e164", msg.from)
       .in("business_id", ids);
+    if (keyword === "start" && rows.some((r) => r.status === "opted_out")) {
+      const b = rows.find((r) => r.status === "opted_out")!.business_id;
+      await deliver(tenantDb(b), b, msg.from, confirmText(await shopName(admin, b)), `remind:start:${msg.messageSid}`);
+    }
     return true;
   }
   // The business that reminded them most recently.
