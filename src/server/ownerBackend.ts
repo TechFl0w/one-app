@@ -97,6 +97,21 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
         const { storePictures } = await import("./pictureUploads");
         return storePictures(supabase, businessId, items);
       },
+      uploadLink: async (input) => {
+        await manager();
+        const { createUploadLink } = await import("./uploadLinks");
+        return createUploadLink(supabase, businessId, input);
+      },
+      uploaded: async (path) => {
+        await manager();
+        const { readUploaded } = await import("./uploadLinks");
+        return readUploaded(supabase, businessId, path);
+      },
+      discard: async (path) => {
+        await manager();
+        const { discardUploaded } = await import("./uploadLinks");
+        return discardUploaded(supabase, businessId, path);
+      },
     },
     siteDomain: async () => {
       await manager();
