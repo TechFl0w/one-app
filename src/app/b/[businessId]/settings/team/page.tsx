@@ -1,6 +1,7 @@
 import { getBusinessContext } from "@/server/context";
 import { loadTeam } from "@/server/team";
 import { loadStaffTexts } from "@/server/staffTexts";
+import { moduleOf } from "@/modules/registry";
 import { TeamManager } from "@/components/settings/TeamManager";
 import { StaffTexts } from "@/components/settings/StaffTexts";
 import { cancelTeamInviteAction, changeRoleAction, inviteToTeam, removeMemberAction } from "../../team-actions";
@@ -13,7 +14,7 @@ import { addStaffPhonesAction, removeStaffPhoneAction, resendStaffInviteAction, 
 export default async function TeamPage({ params }: PageProps<"/b/[businessId]/settings/team">) {
   const { businessId } = await params;
   const [{ blueprint }, team] = await Promise.all([getBusinessContext(businessId), loadTeam(businessId)]);
-  const staffTexts = team.myRole === "staff" ? null : await loadStaffTexts(businessId);
+  const staffTexts = team.myRole === "staff" ? null : await loadStaffTexts(businessId, moduleOf(blueprint).module.id);
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <div>

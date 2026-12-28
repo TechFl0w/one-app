@@ -18,7 +18,7 @@ export interface CatalogItem {
   defaultCents: number;
 }
 
-const DEFAULT_CENTS: Record<PlanId | AddonId, number> = { starter: 4900, pro: 9900, ai_apps: 1900 };
+const DEFAULT_CENTS: Record<PlanId | AddonId, number> = { starter: 4900, pro: 9900, ai_apps: 1900, local_number: 1000 };
 
 export const CATALOG: CatalogItem[] = [
   ...PLAN_IDS.map((id) => ({ lookupKey: PLANS[id].lookupKey, name: `Tailor Waves ${PLANS[id].label}`, kind: "plan" as const, defaultCents: DEFAULT_CENTS[id] })),

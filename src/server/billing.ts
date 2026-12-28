@@ -64,8 +64,8 @@ export async function assertFeature(businessId: string, feature: "customDomain" 
   if (e.readOnly) throw new ReadOnlyError();
   if (e[feature]) return;
   const plan = cheapestWith(feature);
-  const what = feature === "customDomain" ? "Your own website domain" : "A WhatsApp line";
-  throw new PlanLimitError(`${what} comes with the ${plan ? PLANS[plan].label : "next"} plan. Upgrade in Settings › Billing.`);
+  if (feature === "whatsapp") throw new PlanLimitError(`Your own phone number comes with the ${plan ? PLANS[plan].label : "next"} plan, or add “Your own local number” to your plan in Settings › Billing.`);
+  throw new PlanLimitError(`Your own website domain comes with the ${plan ? PLANS[plan].label : "next"} plan. Upgrade in Settings › Billing.`);
 }
 
 /** Whether AI apps (MCP) may connect: the plan includes it, or the Connect AI apps add-on is on. */

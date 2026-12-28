@@ -83,8 +83,8 @@ export const shopLabel = (name: string) => name.replace(/[\r\n]+/g, " ").replace
 export const inviteText = (shop: string) =>
   `${shopLabel(shop)} would like to send you work texts (shifts, schedules and team updates) through Tailor Waves. Reply YES to agree. Reply STOP at any time to stop. Msg & data rates may apply.`;
 
-/** Answer to YES. */
-export const confirmText = (shop: string) => `Thanks, you'll now get work texts from ${shopLabel(shop)}. Reply STOP at any time to stop.`;
+/** Answer to YES or START (the opt-in message registered with Twilio's toll-free verification). */
+export const confirmText = (shop: string) => `${shopLabel(shop)} via Tailor Waves: You're now opted in to texts from ${shopLabel(shop)}. For help, reply HELP. To opt out, reply STOP.`;
 
 /** A message from the shop to its staff. The shop's name goes in front so people know who it's from on a shared number. */
 export function staffText(shop: string, body: string): string {
@@ -112,3 +112,40 @@ export function staffRecipients<T extends { id: string; status: StaffPhoneStatus
 /** One send in the owner's "Recent texts": the outbound key is `staff:<batch>:<phone id>`. */
 export const staffKey = (batch: string, phoneId: string) => `staff:${batch}:${phoneId}`;
 export const batchOfKey = (key: string) => (key.startsWith("staff:") ? key.split(":")[1] ?? null : null);
+
+/** Answer to HELP (also what Twilio's toll-free verification was told). */
+export const helpText = (supportEmail: string) => `You're receiving texts from your employer or provider through Tailor Waves. For assistance, reply HELP or email ${supportEmail}. To opt out, reply STOP.`;
+
+/** Ideas in the "Text staff" box, for the kind of business (its module), so owners start from something real. */
+const IDEAS: Record<string, string[]> = {
+  farm: [
+    "Harvest starts at 7 tomorrow. Meet at the north yard.",
+    "Rain today, so no field work. Shop jobs only.",
+    "Bin 3 is full. Switch the auger to bin 4.",
+    "Seeder is down for repairs. Hold off on the east quarter.",
+  ],
+  chiro: ["The clinic opens at 10 tomorrow.", "Staff meeting Friday at 8 before the first patient.", "The front desk is short today. Can anyone cover 1 to 5?"],
+  salon: ["We open at 10 tomorrow.", "Team meeting Monday at 9.", "Can anyone take a 3 pm client today?"],
+};
+const IDEAS_DEFAULT = ["Team meeting tomorrow at 9.", "We’re closed Monday for the holiday.", "Can anyone cover a shift on Saturday?"];
+
+export function staffTextIdeas(moduleId?: string): string[] {
+  const name = moduleId?.split("/")[1] ?? "";
+  return IDEAS[name] ?? IDEAS_DEFAULT;
+}
+
+// ---------- appointment reminders to a business's own customers ----------
+// Same number and the same rules: a customer agrees by ticking the box when they book, every text
+// starts with the business's name, STOP stops them. No marketing: reminders only.
+
+/** The box on the booking form (unticked). */
+export const reminderConsentLabel = (shop: string) => `Text me reminders about my appointments with ${shopLabel(shop)}. Msg & data rates may apply. Reply STOP to stop.`;
+
+/** The day-before reminder. */
+export const reminderText = (shop: string, when: string) => `${shopLabel(shop)}: Reminder of your appointment ${when}. Reply C to confirm. Reply STOP to opt out.`;
+
+/** Answer to C. */
+export const reminderConfirmedText = (shop: string) => `Thanks, your appointment with ${shopLabel(shop)} is confirmed. See you then.`;
+
+/** "C", "Confirm", "Confirmed", "Yes" (to a reminder) → confirm. */
+export const isConfirmReply = (body: string) => /^(c|confirm(ed)?|yes|y)[.!\s]*$/i.test(body.trim());

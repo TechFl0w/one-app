@@ -120,6 +120,7 @@ export function StaffTexts({
                 : data.sender.kind === "platform"
                   ? `Texts go out from Tailor Waves’ number, ${nice(data.sender.phone)}, starting with “${shopLabel(shopName)}:”.`
                   : "Texts aren’t switched on for Tailor Waves yet. You can add people now."}
+            {data.ownNumber && !data.ownNumber.registered && !data.test && ` Your own number, ${nice(data.ownNumber.phone)}, takes over once the phone companies approve it (usually a few business days).`}
           </p>
         </div>
         <div className="flex gap-2">
@@ -239,6 +240,15 @@ export function StaffTexts({
           </div>
           <div>
             <label className="label" htmlFor="staff-body">Message</label>
+            {!body && data.ideas.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {data.ideas.map((idea) => (
+                  <button key={idea} type="button" className="cursor-pointer rounded-full border border-line px-2.5 py-1 text-[12px] text-muted hover:border-accent hover:text-accent" onClick={() => setBody(idea)}>
+                    {idea}
+                  </button>
+                ))}
+              </div>
+            )}
             <textarea id="staff-body" className="input min-h-[100px]" maxLength={MAX_STAFF_TEXT} value={body} onChange={(e) => setBody(e.target.value)} placeholder="The clinic opens at 10 tomorrow." />
             <p className="mt-1 flex justify-between text-xs text-muted">
               <span>They’ll see: “{shopLabel(shopName)}: …”. Replies show up in your notifications.</span>

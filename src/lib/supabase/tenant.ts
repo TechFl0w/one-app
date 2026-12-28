@@ -68,6 +68,7 @@ const TENANT_TABLES: Record<string, string> = {
   social_posts: "business_id",
   social_stats: "business_id",
   staff_phones: "business_id",
+  text_consents: "business_id",
   twilio_subaccounts: "business_id",
   whatsapp_lines: "business_id",
   whatsapp_templates: "business_id",

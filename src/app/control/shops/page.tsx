@@ -2,6 +2,8 @@ import Link from "next/link";
 import { listShops } from "@/server/ownerInvites";
 import { INVITE_STATE_LABEL } from "@/engine/ownerInvite";
 import { InviteOwner, InviteActions } from "./InviteOwner";
+import { OwnNumbers } from "./OwnNumbers";
+import { listOwnNumbers } from "@/server/control";
 
 const when = (iso?: string | null) => (iso ? new Intl.DateTimeFormat("en-CA", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "—");
 
@@ -18,7 +20,7 @@ const TONE: Record<string, string> = {
  * the owner by email. They open the link, sign in as themselves and the shop becomes theirs.
  */
 export default async function ControlShops() {
-  const shops = await listShops();
+  const [shops, numbers] = await Promise.all([listShops(), listOwnNumbers()]);
   return (
     <main className="mx-auto w-full max-w-[1100px] flex-1 space-y-5 px-4 py-6 md:px-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -30,6 +32,8 @@ export default async function ControlShops() {
         </div>
         <Link href="/?new=1" className="btn-primary px-3 py-1.5 text-sm">+ New shop</Link>
       </div>
+
+      <OwnNumbers rows={numbers} />
 
       <InviteOwner shops={shops.filter((s) => s.invite?.state !== "accepted").map((s) => ({ id: s.id, name: s.name }))} />
 
