@@ -64,6 +64,16 @@ describe("recentPagePosts", () => {
   });
 });
 
+describe("recentPagePosts without the counts", () => {
+  it("reads the posts without comments and reactions when those are refused", async () => {
+    const f = vi.fn()
+      .mockResolvedValueOnce(json({ error: { message: "(#10) needs pages_read_user_content", code: 10 } }, 403))
+      .mockResolvedValueOnce(json({ data: [{ id: "1_3", message: "Plain", shares: { count: 2 } }] }));
+    await expect(recentPagePosts("1", "PT", 25, asFetch(f))).resolves.toEqual([{ id: "1_3", message: "Plain", permalink: null, picture: null, postedAt: null, counts: { shares: 2 } }]);
+    expect(new URL(f.mock.calls[1][0]).searchParams.get("fields")).toBe("id,message,permalink_url,full_picture,created_time,shares");
+  });
+});
+
 describe("pageInsightNumbers", () => {
   it("renames metrics and totals reactions by type", () => {
     expect(

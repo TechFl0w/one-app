@@ -89,7 +89,9 @@ async function tokenFor(db: SupabaseClient, c: Conn): Promise<string> {
 
 /** Meta's answer when a permission wasn't granted (read_insights or pages_read_engagement). */
 const noPermission = (e: unknown) => e instanceof MetaError && (e.code === 10 || e.code === 200 || /permission/i.test(e.message));
-const STATS_MISSING = "Stats aren’t allowed yet: Meta didn’t grant the Page insights permission. Disconnect, then connect the Page again and allow everything.";
+const STATS_MISSING = "Views and clicks aren’t allowed yet: Meta didn’t grant the Page insights permission (read_insights). Disconnect, then connect the Page again and allow everything.";
+/** A permission refusal, with Meta's own words so the missing permission can be seen. */
+const refused = (e: unknown, what: string) => `${what} Meta said: ${e instanceof Error ? e.message.slice(0, 200) : "no reason given"}`;
 
 function postRow(c: Conn, p: PagePost) {
   return { business_id: c.business_id, connection_id: c.id, post_id: p.id, message: p.message?.slice(0, 2000) ?? null, permalink: p.permalink, picture_url: p.picture, posted_at: p.postedAt, updated_at: new Date().toISOString() };
@@ -123,7 +125,7 @@ export async function syncFacebookPage(db: SupabaseClient, businessId: string, n
       count++;
     }
   } catch (e) {
-    problem = noPermission(e) ? STATS_MISSING : e instanceof Error ? e.message.slice(0, 300) : "Facebook sync failed";
+    problem = noPermission(e) ? refused(e, "Tailor Waves couldn’t read the Page’s posts.") : e instanceof Error ? e.message.slice(0, 300) : "Facebook sync failed";
   }
   await db.from("social_connections").update({ stats_synced_at: new Date(now).toISOString(), last_sync_error: problem }).eq("id", c.id);
   return { posts: count, error: problem };
