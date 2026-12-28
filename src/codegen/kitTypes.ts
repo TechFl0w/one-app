@@ -83,7 +83,8 @@ declare module "@one/kit" {
   export function plural(n: number, one: string, many?: string): string;
   /** Short message at the bottom of the screen. */
   export function toast(message: string): void;
-  export function formatMoney(amount: number | null | undefined): string;
+  /** An amount in the business's currency, or in currency (an ISO code such as "USD") for a record priced in another one. Empty (null/undefined) shows as "—", never 0. */
+  export function formatMoney(amount: number | null | undefined, currency?: string): string;
   export function formatDate(iso: string | null | undefined, style?: "date" | "datetime" | "time" | "relative"): string;
 
   // ---- Files (file fields: photos, leases, receipts…) ----

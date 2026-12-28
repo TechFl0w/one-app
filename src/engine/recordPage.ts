@@ -35,7 +35,7 @@ export function defaultRecordBlocks(bp: Blueprint, tableId: string): Block[] {
   if (!table) return [];
   const related = relatedLinks(bp, tableId);
   const fieldRows = Math.ceil(table.fields.length / 2);
-  const details: Block = { id: "blk_record_details", type: "details", x: 0, y: 0, w: related.length ? 5 : 12, h: Math.min(12, Math.max(4, fieldRows + 1)), source: { table: tableId } };
+  const details: Block = { id: "blk_record_details", type: "details", x: 0, y: 0, w: related.length ? 6 : 12, h: Math.min(12, Math.max(4, fieldRows + 1)), source: { table: tableId } };
   const sameTable = (t: Table) => related.filter((r) => r.table.id === t.id).length > 1;
   let y = 0;
   const lists = related.map(({ table: t, field }, i): Block => {
@@ -44,9 +44,9 @@ export function defaultRecordBlocks(bp: Blueprint, tableId: string): Block[] {
     const block: Block = {
       id: `blk_record_rel_${i}`,
       type: "table",
-      x: 5,
+      x: 6,
       y,
-      w: 7,
+      w: 6,
       h: 4,
       // A link that holds several records (a service's stylists) contains this one.
       source: { table: t.id, filters: [{ field: field.id, op: "multiple" in field && field.multiple ? "contains" : "eq", value: RECORD_TOKEN }], sort: [{ field: date?.id ?? "_created_at", dir: "desc" }] },

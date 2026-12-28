@@ -10,7 +10,9 @@
  *
  * Numbers, field ids, + - * / %, parentheses, comparisons (< <= > >= == !=, giving 1 or 0) and
  * the functions round, floor, ceil, abs, min, max, if, coalesce. An empty value counts as 0 in
- * arithmetic; division by zero gives no value. Nothing else can run: this is a parser, not eval.
+ * arithmetic, except that multiplying by an empty value gives no value (a part with no price has
+ * no total, not $0; use coalesce(fld_qty, 1) for "one unless a quantity is given"); division by
+ * zero gives no value. Nothing else can run: this is a parser, not eval.
  */
 
 type Node =
@@ -128,6 +130,12 @@ export function evaluateFormula(node: Node, data: Record<string, unknown>): numb
         return a === null ? null : -a;
       }
       case "bin": {
+        // Unknown × anything is unknown: an amount with no price shows empty, never as 0.
+        if (n.op === "*") {
+          const x = ev(n.a);
+          const y = ev(n.b);
+          return x === null || y === null ? null : x * y;
+        }
         const a = ev(n.a) ?? 0;
         const b = ev(n.b) ?? 0;
         switch (n.op) {
