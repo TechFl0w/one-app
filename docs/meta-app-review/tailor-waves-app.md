@@ -35,18 +35,21 @@ The configuration's default `ads_management` and `ads_read` are **not** requeste
 | `instagram_manage_comments` | Instagram | Comments on the shop's posts, replies, hide | After comments are built |
 | `instagram_manage_insights` | Instagram | Post, Reel and story stats on the Instagram page; story_insights webhook | Now (Instagram › stats, after the stats PR) |
 | `pages_show_list` | Page / Messenger | Pick the Page to connect | Now (Connect Facebook Page) |
-| `pages_manage_metadata` | Page / Messenger | Sign the Page up for message webhooks | Now (Connect Facebook Page) |
+| `pages_manage_metadata` | Page / Messenger | Sign the Page up for message webhooks | Round two, with Messenger in the inbox (the webhook can't be shown working before that) |
 | `pages_read_engagement` | Page | Read the Page's posts with reaction, comment and share counts | Now (Facebook Page › stats) |
 | `read_insights` | Page | Post views, viewers, reactions and clicks on the Facebook Page stats | Now (Facebook Page › stats) |
 | `pages_read_user_content` | Page | Comment counts on the Page's posts | Now (Facebook Page › stats) |
 | `pages_manage_posts` | Page | New post: publish text, link and photo posts to the business's Page | Now (New post) |
 | `instagram_content_publish` | Instagram | New post: publish photo posts to the business's Instagram | Now (New post) |
-| `pages_messaging` | Messenger | Messenger conversations in the inbox, and replies | Same |
-| Business Asset User Profile Access | Messenger | Show the customer's name and picture in the inbox | Same |
-| Human Agent | Messenger | Staff reply up to 7 days after the customer's message | Same |
+| `pages_messaging` | Messenger | Messenger conversations in the inbox, and replies | Round two, after Messenger reaches the inbox |
+| Business Asset User Profile Access | Messenger | Show the customer's name and picture in the inbox | Round two |
+| Human Agent | Messenger | Staff reply up to 7 days after the customer's message | Round two |
 
-Submit in two rounds: WhatsApp now,
-the rest when the inbox shows Instagram and Messenger conversations.
+Submit in two rounds. **Round one (now):** WhatsApp (2), `instagram_basic`, `instagram_manage_insights`,
+`instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `read_insights`,
+`pages_manage_posts`. **Round two (after the inbox shows Instagram and Messenger conversations):**
+`instagram_manage_messages`, `instagram_manage_comments`, `pages_manage_metadata`, `pages_messaging`, Business Asset
+User Profile Access, Human Agent. `business_management` isn't requested: the system-user token works without it.
 
 ## 3. WhatsApp (Twilio Tech Provider), round one
 
@@ -147,22 +150,60 @@ Some customers write late in the day and staff answer the next business day. We 
 for replies a staff member writes personally in the Tailor Waves inbox, up to 7 days after the customer's last
 message. The assistant never uses it.
 
-Recordings: start each with sign-in › Settings › Integrations › Marketing › Connect Instagram (or Connect
-Facebook Page) › Meta's dialog lists the permissions › Allow › the card shows "Connected to @handle". Then:
-`instagram_basic` the card and account; `instagram_manage_insights` open Instagram (the Stats button on the card) › a story's views, reach and replies › a post's views, likes and saves › Refresh now; `instagram_manage_messages` a DM from another account appears in the
-inbox › reply › show it in Instagram; `instagram_manage_comments` a comment appears › reply › hide one › show both
-on Instagram; `pages_show_list` the Page picker; `pages_manage_metadata` + `pages_messaging` a Messenger message
-appears › reply › show it in Messenger; profile access: the customer's name and picture in the conversation;
-Human Agent: a reply sent the day after the customer's message, labelled as a staff reply.
+### Round one recordings (staging, Dec 2026)
 
-## 5. Testing instructions for reviewers
+No audio, English, 1080p, a short caption on any click that isn't obvious. Record on staging as the owner of a
+test business. Disconnect the account first, so Meta's dialog is on camera. Upload the same video to every
+permission it covers. **Pressing Post publishes for real**, so use a photo and text that may be public.
 
-> 1. Go to https://app.tailorwaves.com/login and sign in with `<reviewer test login>` / `<password>`.
-> 2. Open Settings › Integrations › Marketing. Press Connect Instagram and sign in with your test account.
-> 3. Send a message to that Instagram account from another account. Open Inbox: it appears. Reply.
-> 4. Settings › Integrations › Marketing › Disconnect removes access. Data deletion: https://app.tailorwaves.com/legal/data-deletion
+1. **Instagram** (`instagram_basic`, `instagram_manage_insights`, `instagram_content_publish`): Settings ›
+   Integrations › Marketing › Connect Instagram › Meta's dialog lists the permissions › Save › the card shows
+   "Connected to @handle" › Stats › a Reel's views, reach, likes and saves › Refresh now › New post › text and a
+   photo › tick Instagram › Post › "Posted on Instagram" › Open it › the post on Instagram.
+2. **Facebook Page** (`pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `read_insights`,
+   `pages_manage_posts`): Connect Facebook Page › pick the Page in Meta's dialog › Confirm › the card shows
+   "Connected to <Page>" › Stats › a post's views, reactions and comments › New post › text (and a photo or link) ›
+   tick Facebook Page › Post › Open it › the post on the Page.
+3. **WhatsApp messaging** and 4. **WhatsApp management**: as in section 3.
 
-Make a separate reviewer login with a test business; never share your own Meta passwords.
+### Round two recordings (later)
+
+`instagram_manage_messages` a DM from another account appears in the inbox › reply › show it in Instagram;
+`instagram_manage_comments` a comment appears › reply › hide one › show both on Instagram;
+`pages_manage_metadata` + `pages_messaging` a Messenger message appears › reply › show it in Messenger; profile
+access: the customer's name and picture in the conversation; Human Agent: a reply sent the day after the
+customer's message, labelled as a staff reply.
+
+## 5. Testing instructions for reviewers (staging)
+
+Reviewers test on staging, so nothing has to go live first. Before submitting:
+
+- Open `https://one-app-git-staging-building-waves-tech.vercel.app` in a private window. If Vercel asks for a
+  login, turn off Deployment Protection for previews (Vercel › Settings › Deployment Protection) or make a
+  protection bypass link and use that address below.
+- Make a reviewer login on staging (sign up with a new email; staging uses Clerk's development instance, so a small
+  "development mode" note shows) and a test business for it. Never share your own logins.
+- Keep staging working for the whole review: nothing merged that breaks Connect Instagram, Connect Facebook Page,
+  the stats pages or New post.
+
+Paste into Meta's "testing instructions" (fill in the login):
+
+> Tailor Waves is a workspace for small businesses. The business owner connects their own Instagram professional
+> account and Facebook Page, sees how their posts are doing, and posts updates to their customers.
+>
+> 1. Go to https://one-app-git-staging-building-waves-tech.vercel.app/login and sign in with
+>    `<reviewer email>` / `<password>`. You land in the test business "<business name>".
+> 2. Open Settings › Integrations › Marketing.
+> 3. Instagram: press Connect Instagram, sign in with your Instagram test account (a professional account) and
+>    allow access. The card shows the connected account. Press Stats to see the posts, Reels and stories with their
+>    views, reach, likes, comments, saves and shares (instagram_basic, instagram_manage_insights).
+> 4. Facebook Page: press Connect Facebook Page, pick your test Page and confirm. Press Stats to see the Page's
+>    posts with views, reactions, comments and shares (pages_show_list, pages_read_engagement,
+>    pages_read_user_content, read_insights).
+> 5. Posting: press New post, write a short text, add a photo, tick Facebook Page and Instagram, and press Post.
+>    Each place shows "Posted" with a link to open it (pages_manage_posts, instagram_content_publish).
+> 6. Disconnect on either card removes the account and its data from Tailor Waves. Data deletion:
+>    https://app.tailorwaves.com/legal/data-deletion
 
 ## Sources
 
