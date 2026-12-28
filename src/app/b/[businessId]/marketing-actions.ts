@@ -11,6 +11,8 @@ import { withListing, type Listing } from "@/integrations/listings";
 import { getClaims } from "@/lib/auth";
 import { disconnectInstagram, syncInstagram } from "@/server/instagram";
 import { disconnectFacebookPage, syncFacebookPage } from "@/server/facebookPage";
+import { publishSocialPost, type PostResult, type PostTarget } from "@/server/socialPost";
+import { FILES_BUCKET, filePathFor, MAX_FILE_BYTES, sizeLabel } from "@/lib/files";
 
 /** Owners/admins only — checked as the user before the service role touches the connection. */
 async function requireManager(businessId: string) {
@@ -156,4 +158,32 @@ export async function syncFacebookPageNow(businessId: string) {
     msg = `error:${e instanceof Error ? e.message.slice(0, 300) : "Couldn’t reach Facebook"}`;
   }
   redirect(`/b/${businessId}/facebook?msg=${encodeURIComponent(msg)}`);
+}
+
+/** Where a New post photo is uploaded (the business's own folder), owners and admins only. */
+export async function socialPhotoTarget(businessId: string, name: string, size: number, mime: string): Promise<{ path: string; url: string } | { error: string }> {
+  try {
+    const { supabase } = await requireManager(businessId);
+    if (mime !== "image/jpeg") return { error: "Pick a photo." };
+    if (!(size > 0) || size > MAX_FILE_BYTES) return { error: `Photos can be up to ${sizeLabel(MAX_FILE_BYTES)}.` };
+    const path = filePathFor(businessId, "social", String(name ?? "photo.jpg").slice(0, 120));
+    const { data, error } = await supabase.storage.from(FILES_BUCKET).createSignedUploadUrl(path);
+    if (error || !data) return { error: "Couldn’t start the upload." };
+    return { path, url: data.signedUrl };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn’t start the upload." };
+  }
+}
+
+/** New post: sends it now to the picked places. Pressing Post is the owner's go-ahead. */
+export async function publishPost(businessId: string, v: { text: string; link?: string | null; photoPath?: string | null; targets: PostTarget[] }): Promise<{ results?: Partial<Record<PostTarget, PostResult>>; error?: string }> {
+  try {
+    await requireManager(businessId);
+    const { data: claims } = await getClaims();
+    const r = await publishSocialPost(tenantDb(businessId), businessId, { ...v, userId: (claims?.claims.sub as string) ?? null });
+    revalidatePath(`/b/${businessId}/post`);
+    return { results: r.results };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message.slice(0, 400) : "Couldn’t post" };
+  }
 }

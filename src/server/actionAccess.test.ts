@@ -186,6 +186,7 @@ const GUARDED: Record<string, Guarded> = {
   "marketing.syncInstagramNow": viaTenant(() => marketing.syncInstagramNow(BIZ)),
   "marketing.disconnectFacebookPageAccount": viaTenant(() => marketing.disconnectFacebookPageAccount(BIZ)),
   "marketing.syncFacebookPageNow": viaTenant(() => marketing.syncFacebookPageNow(BIZ)),
+  "marketing.publishPost": viaTenant(() => marketing.publishPost(BIZ, { text: "Hi", targets: ["facebook"] })),
   "mcp.createTokenAction": viaSpy(mcp.createToken, () => mcpActions.createTokenAction(BIZ, "Claude")),
   "mcp.revokeTokenAction": viaSpy(mcp.revokeToken, () => mcpActions.revokeTokenAction(BIZ, "tok_1")),
   "mcp.createZapierKeyAction": viaSpy(mcp.createToken, () => mcpActions.createZapierKeyAction(BIZ)),
@@ -227,6 +228,8 @@ const USER_CLIENT_ONLY = new Set([
   "marketing.addMarketingConsentField",
   "marketing.setListingDone",
   "marketing.saveReviewLink",
+  // Signed upload into the business folder with the person's own client (storage RLS).
+  "marketing.socialPhotoTarget",
   "mcp.resolveApproval",
   "payment.saveDepositRule",
   "settings.saveBusiness",
