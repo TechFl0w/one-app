@@ -21,7 +21,9 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { FieldId, TableId, type Blueprint } from "@/schema/blueprint";
 import { OP_RISK, Operation } from "@/schema/changeSet";
 import { FileList, FileValue, RecordFilter, RecordId } from "@/schema/records";
-import { isVideoFile } from "@/lib/files";
+import { isVideoFile, MAX_FILE_BYTES, MAX_STORED_VIDEO_BYTES, sizeLabel } from "@/lib/files";
+import { imageSize } from "@/engine/imageSize";
+import { mimeFromName, uploadedFileType } from "@/lib/pictures";
 import { previewChangeSet, type OpPreview } from "@/engine/changeSet";
 import { recordLabel } from "@/engine/blockData";
 import { makeInvoiceFromQuote, invoiceWork } from "@/engine/documents";
@@ -88,6 +90,8 @@ export interface OwnerTool<I = unknown> {
   report?: (result: unknown) => string | null;
   /** Only in the in-app chat (it acts on what the owner has open in the browser), not for AI apps. */
   chatOnly?: boolean;
+  /** Only for AI apps (the MCP server), not the in-app chat: e.g. upload links for a shell's curl. */
+  appsOnly?: boolean;
   /** Only for businesses whose module brings this group (or that connected its service): see src/modules. */
   group?: ToolGroup;
 }
@@ -806,12 +810,91 @@ export const OWNER_TOOLS: OwnerTool[] = [
   }),
 
   tool({
+    name: "create_upload_link",
+    appsOnly: true,
+    description:
+      "For a video, or any file too big to send as data, that sits on the computer you work on (a finished video for YouTube, a long clip, a big PDF): get a one-time link and send the file's bytes straight to Tailor Waves with your shell, so nothing passes through the chat. " +
+      "Give the file's name and its exact size in bytes (stat, ls -l or wc -c), and attach_to { table, id, field } for the record's file field it belongs in (a post's Media). " +
+      "Then run the returned curl command (an HTTP PUT of the file's bytes to upload.url, with its headers; it can take a few minutes for a big video), and when it succeeds call finish_upload with the returned path: that checks the file and puts it in the record. " +
+      `Videos (MP4, MOV, M4V, WebM) up to ${sizeLabel(MAX_STORED_VIDEO_BYTES)}; pictures and PDFs up to ${sizeLabel(MAX_FILE_BYTES)}. The link works once, for about 2 hours. ` +
+      "For a file that already has a public link (Drive, Dropbox), youtube_post_video takes the link itself; for pictures with a link, upload_pictures. Without a shell (no curl), you can't use this: ask the owner to drop the file into the record in Tailor Waves.",
+    input: z.strictObject({
+      name: z.string().trim().min(1).max(200).describe("The file's name, with its extension (Episode 4.mp4)."),
+      size: z.number().int().positive().describe("The file's exact size in bytes."),
+      attach_to: z.strictObject({ table: TableId, id: RecordId, field: FieldId }).optional().describe("The record and file field it goes in (finish_upload puts it there)."),
+      for_website: z.boolean().optional().describe("A file for the website: kept with the website's photos."),
+    }),
+    risk: "safe",
+    run: async (b, i) => {
+      if (!b.files?.uploadLink) throw new Error("Files can't be sent with an upload link here.");
+      const mime = mimeFromName(i.name);
+      const video = mime.startsWith("video/");
+      if (!video && !mime.startsWith("image/") && mime !== "application/pdf") throw new Error("Upload links take videos (MP4, MOV, M4V, WebM), pictures (JPEG, PNG, WebP, GIF, AVIF) and PDFs: give the file's name with its extension.");
+      const limit = video ? MAX_STORED_VIDEO_BYTES : MAX_FILE_BYTES;
+      if (i.size > limit) throw new Error(`That file is ${sizeLabel(i.size)}; ${video ? "videos" : "files like this"} can be up to ${sizeLabel(limit)}.${video ? " For a bigger video, put it in Google Drive or Dropbox and give youtube_post_video its share link." : ""}`);
+      if (i.attach_to) {
+        const problem = await fileTargetProblem(b, await b.blueprint(), i.attach_to, new Set());
+        if (problem) throw new Error(problem);
+      }
+      const link = await b.files.uploadLink({ folder: i.attach_to?.table ?? (i.for_website ? "site" : "files"), name: i.name });
+      const headers = { "content-type": mime, "x-upsert": "false" };
+      return {
+        path: link.path,
+        upload: { method: "PUT", url: link.url, headers, body: "the file's raw bytes", expires_at: link.expiresAt },
+        curl: `curl --fail-with-body -sS -X PUT -H "content-type: ${mime}" -H "x-upsert: false" -T "<the file's full path>" "${link.url}"`,
+        then: `When the upload answers 200, call finish_upload with path "${link.path}"${i.attach_to ? " and the same attach_to" : ""}. Don't show the owner this link: it lets anyone who has it send a file into their Tailor Waves until it's used.`,
+      };
+    },
+  }),
+
+  tool({
+    name: "finish_upload",
+    appsOnly: true,
+    description:
+      "After a file went up with create_upload_link's link: checks what arrived (its real type and size, read from the stored bytes) and returns its file { path, name, size, mime }. " +
+      "attach_to { table, id, field } puts it in a record's file field (a gallery field gets it added at the end, a one-file field gets it replaced). A video put in a record can then go to YouTube with youtube_post_video (table, record_id, field). " +
+      "A file that isn't a video, picture or PDF, or is over its size, is deleted again and comes back with a reason.",
+    input: z.strictObject({
+      path: z.string().min(1).max(400).describe("The path create_upload_link returned."),
+      attach_to: z.strictObject({ table: TableId, id: RecordId, field: FieldId }).optional(),
+    }),
+    risk: "safe",
+    run: async (b, i, fx) => {
+      if (!b.files?.uploaded) throw new Error("Files sent with an upload link can't be read here.");
+      const got = await b.files.uploaded(i.path);
+      if (!got) throw new Error("Nothing has arrived at that path yet. Check that the upload answered 200 (a 4xx answer says why), or make a new link with create_upload_link: each link works once.");
+      const type = uploadedFileType(got.head);
+      const limit = type?.kind === "video" ? MAX_STORED_VIDEO_BYTES : MAX_FILE_BYTES;
+      if (!type || got.size > limit) {
+        await b.files.discard?.(i.path).catch(() => undefined);
+        throw new Error(!type ? "That file isn't a video (MP4, MOV, M4V, WebM), a picture or a PDF, so it was deleted again." : `That file is ${sizeLabel(got.size)}, over the ${sizeLabel(limit)} a file like it can be, so it was deleted again.`);
+      }
+      const leaf = i.path.split("/").pop() ?? "file";
+      const dims = type.kind === "picture" ? imageSize(got.head) : null;
+      const file: FileValue = { path: i.path, name: leaf, size: got.size, mime: type.mime, ...(dims ? { width: dims.width, height: dims.height } : {}) };
+      const result: Record<string, unknown> = { file };
+      if (i.attach_to) {
+        const bp = await b.blueprint();
+        const problem = await fileTargetProblem(b, bp, i.attach_to, new Set());
+        if (problem) result.error = `Saved, but not put in the record: ${problem}`;
+        else await attachFiles(b, bp, [{ target: i.attach_to, file }], [result], fx);
+      }
+      return {
+        ...result,
+        next: result.attached
+          ? type.kind === "video" ? "To post it to YouTube, call youtube_post_video with this record's table, record_id and field." : "It's in the record."
+          : "Put the file in a record's file field with update_record or create_record (a gallery field takes a list).",
+      };
+    },
+  }),
+
+  tool({
     name: "upload_pictures",
     description:
       "Upload pictures into the business's files, from a public link or from the picture's data (base64, or a data: URL), and get each one's file { path, name, size, mime, width, height } back. " +
       "attach_to { table, id, field } puts a picture straight into a record's file field (a storyboard shot's picture, a product photo): a gallery field (multiple) gets it added at the end, a one-picture field gets it replaced. " +
       "Without attach_to, use the returned file in create_record / update_record, or (with for_website: true) as a website image in edit_site_section or change_setup putSitePage. " +
-      "Up to 12 pictures per call; JPEG, PNG, WebP, GIF or AVIF; up to 15 MB from a link. Data counts toward the request's size (about 4 MB per call): send big pictures as links, or one per call. " +
+      "Up to 12 pictures per call; JPEG, PNG, WebP, GIF or AVIF; up to 15 MB from a link. Data counts toward the request's size (about 4 MB per call): send big pictures as links, or one per call. Videos, and files on your own computer that are too big to send as data, go up with create_upload_link instead (curl straight to storage). " +
       "Links must be public and open the picture itself: a link that needs a sign-in, or a share page (Google Drive, Dropbox) instead of the file, comes back with a reason. A picture that fails doesn't stop the others.",
     input: z.strictObject({
       pictures: z
@@ -836,23 +919,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
       // Every target is checked first, so nothing is stored for a record or field that isn't there.
       const problems: (string | null)[] = [];
       const single = new Set<string>();
-      for (const p of i.pictures) {
-        const a = p.attach_to;
-        if (!a) {
-          problems.push(null);
-          continue;
-        }
-        const table = bp.tables.find((t) => t.id === a.table);
-        const field = table?.fields.find((f) => f.id === a.field);
-        if (!table) problems.push(`There's no table ${a.table} (get_setup lists them).`);
-        else if (!field || field.type !== "file") problems.push(`${table.label} has no file field ${a.field} (get_setup lists its fields).`);
-        else if (!(await b.getRecord(a.table, a.id).then(() => true, () => false))) problems.push(`There's no ${singular(table.label).toLowerCase()} record ${a.id}.`);
-        else if (!(field as { multiple?: boolean }).multiple && single.has(`${a.table}/${a.id}/${a.field}`)) problems.push(`${field.label} holds one picture, and this call already gives that record one.`);
-        else {
-          single.add(`${a.table}/${a.id}/${a.field}`);
-          problems.push(null);
-        }
-      }
+      for (const p of i.pictures) problems.push(p.attach_to ? await fileTargetProblem(b, bp, p.attach_to, single) : null);
       const todo = i.pictures.flatMap((p, k) => (problems[k] ? [] : [{ k, item: { url: p.url, data: p.data, name: p.name, folder: p.attach_to?.table ?? (i.for_website ? "site" : "files") } }]));
       const stored = todo.length ? await b.files.uploadPictures(todo.map((t) => t.item)) : [];
       const results: Record<string, unknown>[] = i.pictures.map((p, k) => ({ picture: k + 1, ...(p.url ? { url: p.url.slice(0, 300) } : {}), ...(problems[k] ? { error: problems[k] } : {}) }));
@@ -864,34 +931,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
           results[t.k].file = s.file;
         } else results[t.k].error = s?.error ?? "It couldn't be saved.";
       });
-      // Attach, one update per record field, in the order the pictures were given.
-      const groups = new Map<string, { table: string; id: string; field: string; ks: number[] }>();
-      i.pictures.forEach((p, k) => {
-        if (!p.attach_to || !files[k]) return;
-        const key = `${p.attach_to.table}/${p.attach_to.id}/${p.attach_to.field}`;
-        const g = groups.get(key) ?? { ...p.attach_to, ks: [] };
-        g.ks.push(k);
-        groups.set(key, g);
-      });
-      for (const g of groups.values()) {
-        const table = bp.tables.find((t) => t.id === g.table)!;
-        const field = table.fields.find((f) => f.id === g.field)!;
-        const added = g.ks.map((k) => files[k]!);
-        try {
-          let value: FileValue | FileValue[] = added[0];
-          if ((field as { multiple?: boolean }).multiple) {
-            const cur = (await b.getRecord(g.table, g.id)).data[g.field];
-            value = [...(Array.isArray(cur) ? cur : cur ? [cur] : []), ...added] as FileValue[];
-            if (value.length > 100) throw new Error(`${field.label} holds up to 100 files.`);
-          }
-          const r = await b.updateRecord(g.table, g.id, { [g.field]: value }, { confirmed: false });
-          fx.changed = true;
-          const where = `${field.label} of ${singular(table.label).toLowerCase()} “${recordLabel(table, r)}”`;
-          for (const k of g.ks) results[k].attached = where;
-        } catch (e) {
-          for (const k of g.ks) results[k].error = `Saved, but not put in the record: ${e instanceof Error ? e.message : String(e)}. Put the file in with update_record.`;
-        }
-      }
+      await attachFiles(b, bp, i.pictures.map((p, k) => ({ target: p.attach_to, file: files[k] })), results, fx);
       const loose = i.pictures.some((p, k) => files[k] && !p.attach_to);
       const failed = results.filter((r) => r.error).length;
       return {
@@ -1173,7 +1213,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
     name: "youtube_post_video",
     group: "youtube",
     description:
-      "Upload a video to the business's YouTube channel. The video comes from video_url — a Google Drive or Dropbox share link, or any direct https download link, of any size YouTube takes (Drive and Dropbox files must be shared so anyone with the link can view them) — or from a record's file field (table, record_id, field; files stored in the app are up to 200 MB, and a field holding a link works like video_url). Nothing needs uploading to the app first: for a big video, use its link. privacy: public, unlisted or private; publish_at (ISO time with offset) schedules it — YouTube keeps it private and publishes it then. Title up to 100 characters, no < or >. Only set made_for_kids when the owner said whether it's made for kids. The link is checked first; it then goes up a piece at a time, starting within 5 minutes (a few GB takes a few runs). Always needs the owner's confirmation.",
+      "Upload a video to the business's YouTube channel. The video comes from video_url — a Google Drive or Dropbox share link, or any direct https download link, of any size YouTube takes (Drive and Dropbox files must be shared so anyone with the link can view them) — or from a record's file field (table, record_id, field; videos stored in the app are up to 2 GB, and a field holding a link works like video_url). A video on the computer you work on goes into the record first with create_upload_link and finish_upload; a video with a link needs no upload. privacy: public, unlisted or private; publish_at (ISO time with offset) schedules it — YouTube keeps it private and publishes it then. Title up to 100 characters, no < or >. Only set made_for_kids when the owner said whether it's made for kids. The link is checked first; it then goes up a piece at a time, starting within 5 minutes (a few GB takes a few runs). Always needs the owner's confirmation.",
     input: z.strictObject({
       video_url: z.string().max(2000).optional(),
       table: TableId.optional(),
@@ -1280,7 +1320,7 @@ export const ownerTool = (name: string) => byName.get(name);
  * Without `groups` every tool is listed.
  */
 export function ownerToolDefinitions(opts: { chat?: boolean; groups?: ReadonlySet<ToolGroup> } = {}): Anthropic.Beta.BetaTool[] {
-  return OWNER_TOOLS.filter((t) => (opts.chat || !t.chatOnly) && (!t.group || !opts.groups || opts.groups.has(t.group))).map((t) => {
+  return OWNER_TOOLS.filter((t) => (opts.chat ? !t.appsOnly : !t.chatOnly) && (!t.group || !opts.groups || opts.groups.has(t.group))).map((t) => {
     const schema = z.toJSONSchema(t.input, { io: "input", unrepresentable: "any" }) as Record<string, unknown>;
     delete schema.$schema;
     return { name: t.name, description: t.description, input_schema: schema as Anthropic.Beta.BetaTool["input_schema"] };
@@ -1362,6 +1402,54 @@ export function keepSiteStyle<O extends { op: string }>(bp: Blueprint, ops: O[])
     void _empty;
     return { ...o, site: rest } as O;
   });
+}
+
+/** Why a file can't go in this record's field (no table, not a file field, no record, a one-file field already given one); null when it can. */
+async function fileTargetProblem(b: OwnerBackend, bp: Blueprint, a: { table: string; id: string; field: string }, single: Set<string>): Promise<string | null> {
+  const table = bp.tables.find((t) => t.id === a.table);
+  const field = table?.fields.find((f) => f.id === a.field);
+  if (!table) return `There's no table ${a.table} (get_setup lists them).`;
+  if (!field || field.type !== "file") return `${table.label} has no file field ${a.field} (get_setup lists its fields).`;
+  if (!(await b.getRecord(a.table, a.id).then(() => true, () => false))) return `There's no ${singular(table.label).toLowerCase()} record ${a.id}.`;
+  const key = `${a.table}/${a.id}/${a.field}`;
+  if (!(field as { multiple?: boolean }).multiple && single.has(key)) return `${field.label} holds one picture, and this call already gives that record one.`;
+  single.add(key);
+  return null;
+}
+
+/**
+ * Puts stored files in records' file fields, one update per record field, in the order given:
+ * a gallery field keeps what it has and gets them at the end, a one-file field gets replaced.
+ * Each result says where its file went (`attached`) or why it didn't (`error`).
+ */
+async function attachFiles(b: OwnerBackend, bp: Blueprint, items: { target?: { table: string; id: string; field: string }; file: FileValue | null }[], results: Record<string, unknown>[], fx: ToolEffects) {
+  const groups = new Map<string, { table: string; id: string; field: string; ks: number[] }>();
+  items.forEach((it, k) => {
+    if (!it.target || !it.file) return;
+    const key = `${it.target.table}/${it.target.id}/${it.target.field}`;
+    const g = groups.get(key) ?? { ...it.target, ks: [] };
+    g.ks.push(k);
+    groups.set(key, g);
+  });
+  for (const g of groups.values()) {
+    const table = bp.tables.find((t) => t.id === g.table)!;
+    const field = table.fields.find((f) => f.id === g.field)!;
+    const added = g.ks.map((k) => items[k].file!);
+    try {
+      let value: FileValue | FileValue[] = added[0];
+      if ((field as { multiple?: boolean }).multiple) {
+        const cur = (await b.getRecord(g.table, g.id)).data[g.field];
+        value = [...(Array.isArray(cur) ? cur : cur ? [cur] : []), ...added] as FileValue[];
+        if (value.length > 100) throw new Error(`${field.label} holds up to 100 files.`);
+      }
+      const r = await b.updateRecord(g.table, g.id, { [g.field]: value }, { confirmed: false });
+      fx.changed = true;
+      const where = `${field.label} of ${singular(table.label).toLowerCase()} “${recordLabel(table, r)}”`;
+      for (const k of g.ks) results[k].attached = where;
+    } catch (e) {
+      for (const k of g.ks) results[k].error = `Saved, but not put in the record: ${e instanceof Error ? e.message : String(e)}. Put the file in with update_record.`;
+    }
+  }
 }
 
 /** Where youtube_post_video's video comes from: a link (given, or held in the record's field) or a stored file. */

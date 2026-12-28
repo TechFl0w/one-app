@@ -8,7 +8,7 @@ import { allUploads, channelDays, CHUNK_BYTES, manyVideoStats, checkVideoMeta, c
 import { getCurrentBlueprint } from "./blueprints";
 import { createRecord, updateRecord } from "./records";
 import { findChannelRecord, planPosts, youtubePostTables, type Rec } from "@/integrations/youtubeRecords";
-import { FILES_BUCKET, isBusinessFilePath, isVideoFile, MAX_VIDEO_BYTES, sizeLabel } from "@/lib/files";
+import { FILES_BUCKET, isBusinessFilePath, isVideoFile, MAX_STORED_VIDEO_BYTES, sizeLabel } from "@/lib/files";
 import { LinkError, probeVideoLink, readLinkPiece, type LinkedVideo } from "@/integrations/videoLink";
 
 /**
@@ -252,7 +252,7 @@ export async function queueVideo(db: SupabaseClient, businessId: string, input: 
   const stored = listed?.find((f) => f.name === leaf) as { metadata?: { size?: number; mimetype?: string } } | undefined;
   const size = Number(stored?.metadata?.size ?? input.file.size ?? 0);
   if (!stored || !size) throw new Error("The video file can’t be found any more — upload it again.");
-  if (size > MAX_VIDEO_BYTES) throw new Error("The video is bigger than 200 MB.");
+  if (size > MAX_STORED_VIDEO_BYTES) throw new Error(`The video is bigger than ${sizeLabel(MAX_STORED_VIDEO_BYTES)}.`);
   const { data, error } = await db
     .from("social_posts")
     .insert({
@@ -267,7 +267,7 @@ export async function queueVideo(db: SupabaseClient, businessId: string, input: 
       file_path: input.file.path,
       file_name: input.file.name,
       file_size: size,
-      file_mime: stored.metadata?.mimetype ?? input.file.mime ?? "video/mp4",
+      file_mime: [stored.metadata?.mimetype, input.file.mime].find((m) => m?.startsWith("video/")) ?? "video/mp4",
       record_table: input.recordTable ?? null,
       record_id: input.recordId ?? null,
       created_by: input.userId ?? null,

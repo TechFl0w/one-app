@@ -211,4 +211,82 @@ describe("OAuth discovery", () => {
     const both = await client.callTool({ name: "upload_pictures", arguments: { pictures: [{ url: "https://example.com/a.png", data: "AAAA" }] } });
     expect(both.isError).toBe(true);
   });
+
+  it("sends a big video with an upload link (curl), checks it and puts it in a post's media", async () => {
+    const { backend } = memoryBackend({ blueprint: demoBlueprint, records: demoRecords() });
+    const store = new Map<string, Uint8Array>();
+    const sizes = new Map<string, number>();
+    const links: { folder: string; name: string }[] = [];
+    backend.files = {
+      uploadPictures: async () => [],
+      uploadLink: async (input) => {
+        links.push(input);
+        const path = `biz/${input.folder}/id-${links.length}/${input.name.replace(/ /g, "-")}`;
+        return { path, url: `https://store.example/upload/sign/${path}?token=t`, expiresAt: "2026-12-28T20:00:00Z" };
+      },
+      uploaded: async (path) => (store.has(path) ? { size: sizes.get(path)!, head: store.get(path)! } : null),
+      discard: async (path) => void store.delete(path),
+    };
+    const server = buildMcpServer({ backend, requestApproval: async () => ({ approvalUrl: "https://app/approvals" }) });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "test", version: "1" });
+    await Promise.all([server.connect(a), client.connect(b)]);
+    const names = (await client.listTools()).tools.map((t) => t.name);
+    expect(names).toEqual(expect.arrayContaining(["create_upload_link", "finish_upload"]));
+
+    await client.callTool({ name: "change_setup", arguments: { summary: "Posts", ops: [{ op: "addTable", table: { id: "tbl_posts", label: "Posts", fields: [
+      { id: "fld_p_title", label: "Title", type: "text" },
+      { id: "fld_p_media", label: "Media", type: "file", multiple: true },
+    ] } }] } });
+    const post = await backend.createRecord("tbl_posts", { fld_p_title: "The Last Bear" });
+    const target = { table: "tbl_posts", id: post.id, field: "fld_p_media" };
+
+    // 159 MB video: a link, with the curl to send it.
+    const big = 159 * 1024 * 1024;
+    const r = body(await client.callTool({ name: "create_upload_link", arguments: { name: "The Last Bear.mp4", size: big, attach_to: target } }));
+    expect(r.path).toBe("biz/tbl_posts/id-1/The-Last-Bear.mp4");
+    expect(r.upload).toMatchObject({ method: "PUT", headers: { "content-type": "video/mp4" } });
+    expect(r.curl).toContain('-T "<the file\'s full path>"');
+    expect(r.curl).toContain(r.upload.url);
+    expect(r.then).toMatch(/finish_upload/);
+
+    // Nothing arrived yet.
+    const early = await client.callTool({ name: "finish_upload", arguments: { path: r.path, attach_to: target } });
+    expect(early.isError).toBe(true);
+
+    // The bytes arrive (an MP4 starts with an ftyp box): it goes in the post's media.
+    const mp4 = new Uint8Array(64);
+    mp4.set([0, 0, 0, 0x20, ...Array.from("ftypisom", (c) => c.charCodeAt(0))]);
+    store.set(r.path, mp4);
+    sizes.set(r.path, big);
+    const done = body(await client.callTool({ name: "finish_upload", arguments: { path: r.path, attach_to: target } }));
+    expect(done.file).toMatchObject({ path: r.path, name: "The-Last-Bear.mp4", size: big, mime: "video/mp4" });
+    expect(done.attached).toBe("Media of post “The Last Bear”");
+    expect(done.next).toMatch(/youtube_post_video/);
+    expect((await backend.getRecord("tbl_posts", post.id)).data.fld_p_media).toEqual([done.file]);
+
+    // Too big, wrong kind, bad target: refused before a link is made.
+    expect((await client.callTool({ name: "create_upload_link", arguments: { name: "huge.mp4", size: 3 * 1024 ** 3 } })).isError).toBe(true);
+    expect((await client.callTool({ name: "create_upload_link", arguments: { name: "notes.zip", size: 100 } })).isError).toBe(true);
+    expect((await client.callTool({ name: "create_upload_link", arguments: { name: "a.mp4", size: 100, attach_to: { ...target, field: "fld_p_title" } } })).isError).toBe(true);
+    expect(links).toHaveLength(1);
+
+    // A file that isn't what it says is deleted again.
+    const fake = body(await client.callTool({ name: "create_upload_link", arguments: { name: "clip.mp4", size: 100 } }));
+    store.set(fake.path, new TextEncoder().encode("#!/bin/sh\necho not a video at all"));
+    sizes.set(fake.path, 100);
+    const bad = await client.callTool({ name: "finish_upload", arguments: { path: fake.path } });
+    expect(bad.isError).toBe(true);
+    expect(store.has(fake.path)).toBe(false);
+  });
+
+  it("keeps upload links out of the in-app chat", async () => {
+    const { ownerToolDefinitions } = await import("@/agent/ownerTools");
+    const chat = ownerToolDefinitions({ chat: true }).map((t) => t.name);
+    const apps = ownerToolDefinitions().map((t) => t.name);
+    expect(chat).not.toContain("create_upload_link");
+    expect(apps).toContain("create_upload_link");
+    expect(chat).toContain("edit_site_setup");
+    expect(apps).not.toContain("edit_site_setup");
+  });
 });
