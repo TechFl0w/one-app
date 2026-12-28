@@ -249,7 +249,7 @@ export function StaffTexts({
                 ))}
               </div>
             )}
-            <textarea id="staff-body" className="input min-h-[100px]" maxLength={MAX_STAFF_TEXT} value={body} onChange={(e) => setBody(e.target.value)} placeholder="The clinic opens at 10 tomorrow." />
+            <textarea id="staff-body" className="input min-h-[100px]" maxLength={MAX_STAFF_TEXT} value={body} onChange={(e) => setBody(e.target.value)} placeholder={data.ideas[0] ?? "Team meeting tomorrow at 9."} />
             <p className="mt-1 flex justify-between text-xs text-muted">
               <span>They’ll see: “{shopLabel(shopName)}: …”. Replies show up in your notifications.</span>
               <span className="font-mono">
