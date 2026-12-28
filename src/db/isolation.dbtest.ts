@@ -159,7 +159,7 @@ const OVERRIDES: Record<string, Record<string, V>> = {
   site_snapshots: { section_id: "sec_test", key: () => hex(64), html: "" },
   social_comments: { platform: "youtube" },
   social_connections: { platform: "youtube" },
-  social_posts: { platform: "youtube", title: "Test video", file_size: 1 },
+  social_posts: { platform: "youtube", title: "Test video", file_size: 1, file_path: "p" },
   social_stats: { platform: "youtube", subject: "channel" },
   twilio_subaccounts: { account_sid: () => `AC${hex(32)}` },
   whatsapp_lines: { status: "none", phone_e164: () => `+1555${hex(7).replace(/[a-f]/g, "2")}` },

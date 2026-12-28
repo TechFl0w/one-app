@@ -68,8 +68,14 @@ Owners then connect in Settings › Integrations › YouTube and work in `/b/<id
   a reply 50, a comment page 1. The 5-minute job (`/api/cron/social`) sends waiting uploads, copies comments
   every 15 minutes and stats once a day, and stops for the day when YouTube says the quota is used up.
   Ask Google for more quota (the audit form) before many businesses use it.
-- **Uploads** come from files already in a record (video fields, up to 200 MB), sent to YouTube's resumable
-  upload in 16 MB pieces across job runs. A scheduled video goes up private with `publishAt`.
+- **Uploads** come from a file in a record (video fields, up to 200 MB) or from a link (`youtube_post_video`'s
+  `video_url`, or a record field holding one): a Google Drive or Dropbox share link, or any direct https download
+  link, up to YouTube's own 256 GB. Either way they go to YouTube's resumable upload in 16 MB pieces across job
+  runs; a link is read a piece at a time with Range requests (`src/integrations/videoLink.ts`) and never stored.
+  The link is checked before the owner confirms (a video, size known, Range works; Drive files must be shared
+  "Anyone with the link"). Every hop must be https on port 443 and connect to a public address (checked at
+  connect time). A scheduled video goes up private with `publishAt`. Videos on a channel that isn't
+  phone-verified are capped at 15 minutes by YouTube.
 - **Comments:** YouTube has no comment webhook, so they're polled. "Hide" holds a comment for review in
   YouTube Studio (it can be approved again); nothing here deletes comments.
 - The assistant has `youtube_overview`, `youtube_comments`, `youtube_comment_action`, `youtube_post_video`

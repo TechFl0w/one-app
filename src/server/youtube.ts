@@ -5,7 +5,8 @@ import { tenantDb } from "@/lib/supabase/tenant";
 import { log } from "@/lib/log";
 import { emailFromIdToken, exchangeCode, GoogleError, refreshAccess } from "@/integrations/googleCalendar";
 import { channelDays, CHUNK_BYTES, checkVideoMeta, commentThreads, commentUrl, myChannel, QuotaError, recentUploads, replyToComment, sendChunk, setModeration, startUpload, UploadExpired, uploadProgress, videoStats, videoUrl, youtubeConfigured, type Comment, type VideoMeta } from "@/integrations/youtube";
-import { FILES_BUCKET, isBusinessFilePath, isVideoFile, MAX_VIDEO_BYTES } from "@/lib/files";
+import { FILES_BUCKET, isBusinessFilePath, isVideoFile, MAX_VIDEO_BYTES, sizeLabel } from "@/lib/files";
+import { LinkError, probeVideoLink, readLinkPiece, type LinkedVideo } from "@/integrations/videoLink";
 
 /**
  * YouTube for a business (one channel): connect, upload videos a piece at a time from the
@@ -185,6 +186,55 @@ export interface PostRow {
 }
 const POST_COLS = "id, status, title, privacy, publish_at, file_name, file_size, uploaded_bytes, external_url, error, created_at, uploaded_at";
 
+export interface LinkPostInput extends VideoMeta {
+  url: string;
+  recordTable?: string;
+  recordId?: string;
+  userId?: string | null;
+}
+
+/** Opens a video link and says what's there (name and size), or why it can't be used. */
+export async function checkVideoLink(url: string): Promise<LinkedVideo & { sizeText: string }> {
+  const v = await probeVideoLink(url);
+  return { ...v, sizeText: v.size >= 1024 ** 3 ? `${(v.size / 1024 ** 3).toFixed(1)} GB` : sizeLabel(v.size) };
+}
+
+/**
+ * Queues a video from a link (Google Drive, Dropbox, a direct download link). Nothing is stored in
+ * the app: the 5-minute job reads it from the link a piece at a time, so any size YouTube takes works.
+ * Only after the owner confirmed.
+ */
+export async function queueVideoLink(db: SupabaseClient, businessId: string, input: LinkPostInput): Promise<PostRow> {
+  const c = await connected(db, businessId);
+  const problems = checkVideoMeta(input);
+  if (problems.length) throw new Error(problems.join(" "));
+  const v = await probeVideoLink(input.url);
+  const { data, error } = await db
+    .from("social_posts")
+    .insert({
+      connection_id: c.id,
+      platform: "youtube",
+      title: input.title.trim(),
+      description: input.description ?? "",
+      tags: input.tags ?? [],
+      privacy: input.privacy,
+      publish_at: input.publishAt ? new Date(input.publishAt).toISOString() : null,
+      made_for_kids: typeof input.madeForKids === "boolean" ? input.madeForKids : null,
+      source_url: v.url,
+      file_path: null,
+      file_name: v.name,
+      file_size: v.size,
+      file_mime: v.mime,
+      record_table: input.recordTable ?? null,
+      record_id: input.recordId ?? null,
+      created_by: input.userId ?? null,
+    })
+    .select(POST_COLS)
+    .single();
+  if (error || !data) throw new Error(`Couldn’t queue the video: ${error?.message ?? "no row"}`);
+  return data as PostRow;
+}
+
 /** Puts a video in the upload queue (the 5-minute job sends it). Only after the owner confirmed. */
 export async function queueVideo(db: SupabaseClient, businessId: string, input: PostInput): Promise<PostRow> {
   const c = await connected(db, businessId);
@@ -237,7 +287,7 @@ export async function listPosts(db: SupabaseClient, businessId: string, limit = 
   return (data ?? []) as PostRow[];
 }
 
-type PostJob = { id: string; title: string; description: string; tags: string[]; privacy: VideoMeta["privacy"]; publish_at: string | null; made_for_kids: boolean | null; file_path: string; file_size: number; file_mime: string; upload_url: string | null; uploaded_bytes: number; attempts: number };
+type PostJob = { id: string; title: string; description: string; tags: string[]; privacy: VideoMeta["privacy"]; publish_at: string | null; made_for_kids: boolean | null; file_path: string | null; source_url: string | null; file_size: number; file_mime: string; upload_url: string | null; uploaded_bytes: number; attempts: number };
 
 /** Reads bytes [start, end] of a stored file (a signed link with a Range request: no full download). */
 async function readPiece(db: SupabaseClient, path: string, start: number, end: number): Promise<Uint8Array> {
@@ -278,7 +328,7 @@ async function sendVideo(db: SupabaseClient, c: Conn, p: PostJob, deadline: numb
   }
   while (offset < p.file_size && Date.now() < deadline) {
     const end = Math.min(offset + CHUNK_BYTES, p.file_size) - 1;
-    const piece = await readPiece(db, p.file_path, offset, end);
+    const piece = p.source_url ? await readLinkPiece(p.source_url, offset, end, p.file_size) : await readPiece(db, p.file_path ?? "", offset, end);
     const step = await sendChunk(p.upload_url, piece, offset, p.file_size);
     if (step.done) return done(step.videoId);
     offset = step.next;
@@ -288,7 +338,7 @@ async function sendVideo(db: SupabaseClient, c: Conn, p: PostJob, deadline: numb
 }
 
 async function sendWaiting(db: SupabaseClient, c: Conn, deadline: number) {
-  const { data } = await db.from("social_posts").select("id, title, description, tags, privacy, publish_at, made_for_kids, file_path, file_size, file_mime, upload_url, uploaded_bytes, attempts").eq("connection_id", c.id).in("status", ["queued", "uploading"]).order("created_at").limit(3);
+  const { data } = await db.from("social_posts").select("id, title, description, tags, privacy, publish_at, made_for_kids, file_path, source_url, file_size, file_mime, upload_url, uploaded_bytes, attempts").eq("connection_id", c.id).in("status", ["queued", "uploading"]).order("created_at").limit(3);
   for (const p of (data ?? []) as PostJob[]) {
     if (Date.now() > deadline) return;
     try {
@@ -297,7 +347,7 @@ async function sendWaiting(db: SupabaseClient, c: Conn, deadline: number) {
       if (e instanceof QuotaError || (e instanceof GoogleError && e.revoked)) throw e;
       const why = e instanceof Error ? e.message.slice(0, 300) : "Couldn’t upload the video";
       const attempts = p.attempts + 1;
-      const gone = why.includes("can’t be found");
+      const gone = why.includes("can’t be found") || (e instanceof LinkError && e.gone);
       await db.from("social_posts").update({ attempts, error: why, ...(gone || attempts >= MAX_ATTEMPTS ? { status: "failed", upload_url: null } : {}), updated_at: now() }).eq("id", p.id);
       log.error("youtube.upload.failed", { businessId: c.business_id, postId: p.id }, e);
     }
