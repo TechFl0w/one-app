@@ -19,6 +19,13 @@ describe("formulas", () => {
     expect(ev("0.1 + 0.2")).toBe(0.3);
   });
 
+  it("gives no total for an item with no price, and counts an empty quantity as one with coalesce", () => {
+    expect(ev("round(fld_qty * fld_cost, 2)", { fld_qty: 5 })).toBeNull();
+    expect(ev("round(coalesce(fld_qty, 1) * fld_cost, 2)", { fld_cost: 341.45 })).toBe(341.45);
+    expect(ev("round(coalesce(fld_qty, 1) * fld_cost, 2)", { fld_qty: 5, fld_cost: 341.45 })).toBe(1707.25);
+    expect(ev("fld_qty * 0", { fld_qty: 3 })).toBe(0);
+  });
+
   it("rejects anything that isn't a formula", () => {
     for (const bad of ["", "fld_a +", "alert(1)", "fld_a; fld_b", "round()", "process.exit", "(1"]) expect(() => parseFormula(bad), bad).toThrow(FormulaError);
     expect([...formulaFields(parseFormula("fld_a * (fld_b + fld_a)"))]).toEqual(["fld_a", "fld_b"]);

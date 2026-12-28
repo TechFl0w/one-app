@@ -4,6 +4,7 @@ import { groupField, recordLabel, type Group, type LinkLabels } from "@/engine/b
 import { FieldValue, formatMoney, Pill, valueText, type FormatCtx } from "./format";
 import { EditRecordButton, OpenRecord, RecordFile, RecordRowLink } from "./RecordOpener";
 import { HeroPhoto, StageStepper } from "./RecordHero";
+import { asFiles } from "@/components/sandbox/files";
 import { QuickSet } from "./QuickSet";
 import { singular } from "@/lib/words";
 import { recordPath } from "@/engine/recordPage";
@@ -434,9 +435,14 @@ export function DetailsBlock({ table, record, labels, ctx, basePath, options = {
     return <FieldValue field={f} value={v} labels={labels} ctx={ctx} />;
   };
 
+  // The big photo only when there is one: an empty grey box beside the name squeezed long names
+  // into a narrow column (the photo field below takes new photos). The photo sits beside the name
+  // only when the card is wide enough; in a narrow card it goes on top.
+  const hasCover = !!cover && asFiles(record.data[cover.id]).length > 0;
   const hero = (
-    <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:p-5">
-      {cover && <HeroPhoto value={record.data[cover.id]} label={titleText} />}
+    <div className="@container">
+      <div className="flex flex-col gap-4 p-4 sm:p-5 @xl:flex-row @xl:items-start">
+      {hasCover && cover && <HeroPhoto value={record.data[cover.id]} label={titleText} />}
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -449,7 +455,7 @@ export function DetailsBlock({ table, record, labels, ctx, basePath, options = {
                 </span>
               ))}
             </p>
-            <h1 className="mt-0.5 text-[22px] font-semibold leading-tight tracking-[-0.02em]">{titleText}</h1>
+            <h1 className="mt-0.5 text-[22px] font-semibold leading-tight tracking-[-0.02em] text-pretty [overflow-wrap:anywhere]">{titleText}</h1>
           </div>
           <EditRecordButton table={table.id} recordId={record.id} label={`Edit ${singular(table.label).toLowerCase()}`} />
         </div>
@@ -472,6 +478,7 @@ export function DetailsBlock({ table, record, labels, ctx, basePath, options = {
             steps={pipeline.options.map((o, i) => ({ id: o.id, label: o.label, color: o.color ?? COLUMN_COLORS[i % COLUMN_COLORS.length] }))}
           />
         )}
+      </div>
       </div>
     </div>
   );
@@ -509,8 +516,9 @@ export function DetailsBlock({ table, record, labels, ctx, basePath, options = {
       <div className="border-b border-line">{hero}</div>
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:px-5">
         {files.length > 1 || (files.length === 1 && files[0] !== cover) || files.some((f) => "multiple" in f && f.multiple) ? <div className="mb-5 flex flex-col gap-4">{photos}</div> : null}
-        {files.length === 1 && !("multiple" in files[0] && files[0].multiple) && !record.data[files[0].id] && <div className="mb-5">{photos}</div>}
         {factList}
+        {/* A single empty photo: the facts come first, the place to add one after them. */}
+        {files.length === 1 && !("multiple" in files[0] && files[0].multiple) && !hasCover && <div className="mt-5">{photos}</div>}
       </div>
     </div>
   );
