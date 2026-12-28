@@ -48,6 +48,7 @@ const TABLES: Record<string, "members" | "server"> = {
   integration_requests: "members",
   mailchimp_connections: "server",
   memberships: "members",
+  meta_webhook_events: "server",
   notifications: "members",
   outbound_messages: "members",
   owner_invites: "server",
@@ -84,7 +85,7 @@ const TABLES: Record<string, "members" | "server"> = {
 };
 
 /** Tables with no business_id: who may see them. */
-const PLATFORM_TABLES = new Set(["businesses", "platform_learnings", "public_ai_usage", "system_heartbeats", "deletion_log", "platform_admins", "platform_settings", "platform_bug_reports"]);
+const PLATFORM_TABLES = new Set(["businesses", "platform_learnings", "public_ai_usage", "system_heartbeats", "deletion_log", "platform_admins", "platform_settings", "platform_bug_reports", "meta_webhook_events"]);
 
 /**
  * SECURITY DEFINER functions (they bypass RLS) that signed-in users or visitors may call, and why
