@@ -12,7 +12,7 @@ export function HeroPhoto({ value, label }: { value: unknown; label: string }) {
   const viewer = useMediaViewer();
   const bridge = useSandbox()?.bridge;
   const files = asFiles(value);
-  const img = <CoverImage value={value} label={label} className="h-44 w-full rounded-lg sm:h-40 sm:w-60" />;
+  const img = <CoverImage value={value} label={label} className="h-44 w-full rounded-lg @xl:h-40 @xl:w-60" />;
   if (!files.length) return <div className="shrink-0">{img}</div>;
   return (
     <button type="button" className="relative shrink-0 text-left" onClick={() => viewer?.open(files, 0, bridge)} aria-label={`Photos of ${label}`}>

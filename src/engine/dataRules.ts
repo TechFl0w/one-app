@@ -31,6 +31,16 @@ export function checkDataRules(bp: Blueprint): string[] {
       out.push(`${t.label} has no readable title${title ? ` (${title.label} is a ${title.type})` : ""}. Add a short text field people recognise it by (e.g. “Maya — Room 1”) and make it the title field.`);
   }
 
+  // 5. Things bought or used up in amounts (parts, materials, supplies) need a quantity and a total:
+  // "5 gallons of paint" can't be written on a list that only has one price per row.
+  const ITEMS = /\b(parts?|materials?|supplies|supply|consumables?|ingredients?|purchases?|shopping|order (items|lines)|bill of materials)\b/i;
+  for (const t of bp.tables) {
+    if (!ITEMS.test(t.label)) continue;
+    const price = t.fields.find((f) => f.type === "money");
+    if (!price || t.fields.some((f) => f.type === "number")) continue;
+    out.push(`${t.label} has a price (${price.label}) but no quantity, so the owner can't say how many they need (5 gallons, 2 sets). Add Quantity (number, min 0), Unit (text: gallon, quart, set, each) and Total (formula, money: round(coalesce(fld_qty, 1) * ${price.id}, 2) with your quantity's id), and make totals add up Total.`);
+  }
+
   for (const a of bp.automations) {
     if (!a.enabled) continue;
     const t = table(a.trigger.table);
