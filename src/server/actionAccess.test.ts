@@ -182,6 +182,7 @@ const GUARDED: Record<string, Guarded> = {
   "marketing.setMailchimpMode": viaTenant(() => marketing.setMailchimpMode(BIZ, form({ mode: "all" }))),
   "marketing.syncMailchimpNow": viaSpy(mailchimp.syncAll, () => marketing.syncMailchimpNow(BIZ)),
   "marketing.disconnectMailchimp": viaTenant(() => marketing.disconnectMailchimp(BIZ)),
+  "marketing.disconnectInstagramAccount": viaTenant(() => marketing.disconnectInstagramAccount(BIZ)),
   "mcp.createTokenAction": viaSpy(mcp.createToken, () => mcpActions.createTokenAction(BIZ, "Claude")),
   "mcp.revokeTokenAction": viaSpy(mcp.revokeToken, () => mcpActions.revokeTokenAction(BIZ, "tok_1")),
   "mcp.createZapierKeyAction": viaSpy(mcp.createToken, () => mcpActions.createZapierKeyAction(BIZ)),
