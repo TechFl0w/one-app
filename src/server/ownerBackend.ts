@@ -15,7 +15,7 @@ import { createRecord, deleteRecord, getRecord, listRecords, updateRecord } from
 import { functionsAvailable, runFunction } from "./functions";
 import { getClaims } from "@/lib/auth";
 import { youtubeConfigured } from "@/integrations/youtube";
-import { cancelPost, getComment, hideComment, listComments, listPosts, markCommentsDone, queueVideo, replyComment, youtubeStats, youtubeStatus } from "./youtube";
+import { cancelPost, checkVideoLink, getComment, hideComment, listComments, listPosts, markCommentsDone, queueVideo, queueVideoLink, replyComment, youtubeStats, youtubeStatus } from "./youtube";
 
 const youtubeStatsOrNull = (db: SupabaseClient, businessId: string, days: number) => youtubeStats(db, businessId, days).catch(() => null);
 
@@ -199,6 +199,16 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
             await manager();
             const { data: claims } = await getClaims();
             return queueVideo(tenantDb(businessId), businessId, { ...input, userId: (claims?.claims.sub as string | undefined) ?? null });
+          },
+          async queueVideoLink(input) {
+            await manager();
+            const { data: claims } = await getClaims();
+            return queueVideoLink(tenantDb(businessId), businessId, { ...input, userId: (claims?.claims.sub as string | undefined) ?? null });
+          },
+          async checkVideoLink(url) {
+            await manager();
+            const v = await checkVideoLink(url);
+            return { name: v.name, size: v.size, sizeText: v.sizeText };
           },
           async cancelUpload(postId) {
             await manager();

@@ -1172,11 +1172,13 @@ export const OWNER_TOOLS: OwnerTool[] = [
   tool({
     name: "youtube_post_video",
     group: "youtube",
-    description: "Upload a video to the business's YouTube channel from a record's file field (the video must already be in the app). privacy: public, unlisted or private; publish_at (ISO time with offset) schedules it — YouTube keeps it private and publishes it then. Title up to 100 characters, no < or >. Only set made_for_kids when the owner said whether it's made for kids. It goes up within minutes, a piece at a time. Always needs the owner's confirmation.",
+    description:
+      "Upload a video to the business's YouTube channel. The video comes from video_url — a Google Drive or Dropbox share link, or any direct https download link, of any size YouTube takes (Drive and Dropbox files must be shared so anyone with the link can view them) — or from a record's file field (table, record_id, field; files stored in the app are up to 200 MB, and a field holding a link works like video_url). Nothing needs uploading to the app first: for a big video, use its link. privacy: public, unlisted or private; publish_at (ISO time with offset) schedules it — YouTube keeps it private and publishes it then. Title up to 100 characters, no < or >. Only set made_for_kids when the owner said whether it's made for kids. The link is checked first; it then goes up a piece at a time, starting within 5 minutes (a few GB takes a few runs). Always needs the owner's confirmation.",
     input: z.strictObject({
-      table: TableId,
-      record_id: RecordId,
-      field: FieldId,
+      video_url: z.string().max(2000).optional(),
+      table: TableId.optional(),
+      record_id: RecordId.optional(),
+      field: FieldId.optional(),
       title: z.string().min(1).max(100),
       description: z.string().max(5000).optional(),
       tags: z.array(z.string().min(1).max(100)).max(30).optional(),
@@ -1185,21 +1187,29 @@ export const OWNER_TOOLS: OwnerTool[] = [
       made_for_kids: z.boolean().optional(),
     }),
     risk: "risky",
+    precheck: async (i, _bp, b) => {
+      if (!b.youtube) throw new Error("YouTube isn’t available here.");
+      const src = await youtubeVideoSource(b, i);
+      if (src.url) await b.youtube.checkVideoLink(src.url);
+    },
+    describeWith: async (i, bp, b) => {
+      const src = b.youtube ? await youtubeVideoSource(b, i) : {};
+      const v = src.url && b.youtube ? await b.youtube.checkVideoLink(src.url) : null;
+      const what = i.publish_at ? `a video that goes public ${localLabel(i.publish_at, bp.business.timezone)}` : i.privacy === "public" ? "a public video, right away" : `an ${i.privacy === "unlisted" ? "unlisted" : "private"} video`;
+      return [`Upload “${i.title}” to YouTube as ${what}${v ? `, from the link (${v.name}, ${v.sizeText})` : ""}`];
+    },
     describe: (i, bp) => [
       `Upload “${i.title}” to YouTube as ${i.publish_at ? `a video that goes public ${localLabel(i.publish_at, bp.business.timezone)}` : i.privacy === "public" ? "a public video, right away" : `an ${i.privacy === "unlisted" ? "unlisted" : "private"} video`}`,
     ],
     run: async (b, i, fx) => {
       if (!b.youtube) throw new Error("YouTube isn’t available here.");
-      const r = await b.getRecord(i.table, i.record_id);
-      const v = r.data[i.field];
-      const files = FileList.safeParse(v).success ? (v as FileValue[]) : FileValue.safeParse(v).success ? [v as FileValue] : [];
-      const file = [...files].reverse().find((f) => isVideoFile(f));
-      if (!file) throw new Error("That field has no video. Add the video to the record first.");
-      const post = await b.youtube.queueVideo({ title: i.title, description: i.description, tags: i.tags, privacy: i.privacy, publishAt: i.publish_at ?? null, madeForKids: i.made_for_kids ?? null, file, recordTable: i.table, recordId: i.record_id });
+      const src = await youtubeVideoSource(b, i);
+      const meta = { title: i.title, description: i.description, tags: i.tags, privacy: i.privacy, publishAt: i.publish_at ?? null, madeForKids: i.made_for_kids ?? null, recordTable: i.table, recordId: i.record_id };
+      const post = src.url ? await b.youtube.queueVideoLink({ ...meta, url: src.url }) : await b.youtube.queueVideo({ ...meta, file: src.file! });
       fx.changed = true;
-      return { queued: post.id, status: post.status, note: "It uploads within minutes; youtube_overview shows when it's on YouTube, with its link." };
+      return { queued: post.id, status: post.status, note: "It starts going up within 5 minutes, a piece at a time; youtube_overview shows its progress, and its link once it's on YouTube." };
     },
-    report: () => "The video is queued and goes up to YouTube within a few minutes.",
+    report: () => "The video is queued and starts going up to YouTube within 5 minutes.",
   }),
 
   tool({
@@ -1352,4 +1362,17 @@ export function keepSiteStyle<O extends { op: string }>(bp: Blueprint, ops: O[])
     void _empty;
     return { ...o, site: rest } as O;
   });
+}
+
+/** Where youtube_post_video's video comes from: a link (given, or held in the record's field) or a stored file. */
+async function youtubeVideoSource(b: OwnerBackend, i: { video_url?: string; table?: string; record_id?: string; field?: string }): Promise<{ url?: string; file?: FileValue }> {
+  if (i.video_url?.trim()) return { url: i.video_url.trim() };
+  if (!i.table || !i.record_id || !i.field) throw new Error("Give the video's link (video_url), or the record and field that hold it (table, record_id, field).");
+  const r = await b.getRecord(i.table, i.record_id);
+  const v = r.data[i.field];
+  if (typeof v === "string" && /^https:\/\//i.test(v.trim())) return { url: v.trim() };
+  const files = FileList.safeParse(v).success ? (v as FileValue[]) : FileValue.safeParse(v).success ? [v as FileValue] : [];
+  const file = [...files].reverse().find((f) => isVideoFile(f));
+  if (!file) throw new Error("That field has no video or video link. Give the video's link as video_url, or add the video to the record first.");
+  return { file };
 }

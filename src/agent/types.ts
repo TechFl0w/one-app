@@ -79,6 +79,10 @@ export interface YoutubeBackend {
   markDone(commentIds: string[]): Promise<number>;
   /** Only called after the owner confirmed (it publishes a video). */
   queueVideo(input: { title: string; description?: string; tags?: string[]; privacy: "public" | "unlisted" | "private"; publishAt?: string | null; madeForKids?: boolean | null; file: { path: string; name: string; size?: number; mime?: string }; recordTable?: string; recordId?: string }): Promise<{ id: string; status: string }>;
+  /** A video from a link (Drive, Dropbox, a direct download link), read straight from the link: any size YouTube takes. */
+  queueVideoLink(input: { title: string; description?: string; tags?: string[]; privacy: "public" | "unlisted" | "private"; publishAt?: string | null; madeForKids?: boolean | null; url: string; recordTable?: string; recordId?: string }): Promise<{ id: string; status: string }>;
+  /** Opens a video link and says what's there, or throws why it can't be used. */
+  checkVideoLink(url: string): Promise<{ name: string; size: number; sizeText: string }>;
   cancelUpload(postId: string): Promise<{ id: string; status: string }>;
 }
 
