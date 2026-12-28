@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { clickFeedbackCss } from "./clickFeedbackCss";
-import { actionRejected, createClickFeedback, type FbElement, type FeedbackHost } from "./clickFeedback";
+import { actionRejected, createClickFeedback, unsavedMessage, type FbElement, type FeedbackHost } from "./clickFeedback";
 
 function el(tag = "BUTTON", attrs: Record<string, string> = {}, parent?: FbElement): FbElement & { attrs: Record<string, string>; connected: boolean } {
   const e = {
@@ -189,5 +189,13 @@ describe("click feedback styles", () => {
   it("globals.css carries the same rules as the sandbox", () => {
     const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
     for (const line of clickFeedbackCss("var(--bad)").trim().split("\n")) expect(css).toContain(line);
+  });
+});
+
+describe("a refused save the screen didn't handle", () => {
+  it("says it didn't save, and why, without the error code", () => {
+    expect(unsavedMessage("invalid: Until must be on or after the start")).toBe("That didn’t save: Until must be on or after the start.");
+    expect(unsavedMessage("Changing a price or amount needs confirmation.")).toBe("That didn’t save: Changing a price or amount needs confirmation.");
+    expect(unsavedMessage("")).toBe("That didn’t save. Try again.");
   });
 });
