@@ -17,10 +17,14 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const secret = process.env.META_APP_SECRET;
-  if (!secret) return NextResponse.json({ error: "not configured" }, { status: 503 });
+  // Meta signs with the app secret; Instagram's own webhooks can be signed with the Instagram app
+  // secret (Instagram use case › API setup), so either is accepted when both are set.
+  const secrets = [process.env.META_APP_SECRET, process.env.META_INSTAGRAM_APP_SECRET].map((x) => x?.trim()).filter((x): x is string => !!x);
+  if (!secrets.length) return NextResponse.json({ error: "not configured" }, { status: 503 });
   const raw = await request.text();
-  if (!verifySignature(raw, request.headers.get("x-hub-signature-256"), secret)) {
+  const signature = request.headers.get("x-hub-signature-256");
+  if (!secrets.some((secret) => verifySignature(raw, signature, secret))) {
+    console.warn("meta webhook: signature didn't match META_APP_SECRET or META_INSTAGRAM_APP_SECRET");
     return NextResponse.json({ error: "invalid signature" }, { status: 403 });
   }
   let body: unknown;

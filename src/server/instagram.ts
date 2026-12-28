@@ -2,7 +2,7 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { tenantDb } from "@/lib/supabase/tenant";
-import { exchangeInstagramCode, liveStories, mediaInsights, MetaError, recentMedia, sharedInstagramAccounts, storyInsightsChange, subscribeInstagram, type IgMedia, type MediaKind } from "@/integrations/metaLogin";
+import { exchangeInstagramCode, tokenGrant, liveStories, mediaInsights, MetaError, recentMedia, sharedInstagramAccounts, storyInsightsChange, subscribeInstagram, type IgMedia, type MediaKind } from "@/integrations/metaLogin";
 
 /**
  * Instagram for a business (one professional account), through the Tailor Waves Meta app:
@@ -47,6 +47,8 @@ const INSIGHTS_MISSING = "Stats aren’t allowed yet: Meta didn’t grant the in
 /** After Facebook's dialog: the shared account, its token (in Vault) and the webhook subscription. */
 export async function connectInstagram(db: SupabaseClient, v: { businessId: string; userId: string; code: string; redirectUri: string }): Promise<{ account: string; others: number }> {
   const token = await exchangeInstagramCode(v.code, v.redirectUri);
+  // Which permissions Meta actually granted (names only), so a missing one can be told apart.
+  const grant = await tokenGrant(token).catch(() => null);
   const accounts = await sharedInstagramAccounts(token);
   const acc = accounts[0];
   if (!acc) throw new NoInstagramAccount("No Instagram account was shared");
@@ -67,7 +69,7 @@ export async function connectInstagram(db: SupabaseClient, v: { businessId: stri
     account_id: acc.id,
     account_name: acc.name ?? acc.username,
     account_handle: acc.username ? `@${acc.username}` : null,
-    details: { shared: accounts.length },
+    details: { shared: accounts.length, ...(grant ? { token_type: grant.type, scopes: grant.scopes } : {}) },
     access_token: null,
     expires_at: null,
     status: "ok",
@@ -103,10 +105,10 @@ const STATS_EVERY_MS = 60 * 60_000;
 /** Posts older than this keep their last numbers. */
 const POST_STATS_DAYS = 30;
 
-type Conn = { id: string; business_id: string; account_id: string };
+type Conn = { id: string; business_id: string; account_id: string; details?: { scopes?: string[] } | null };
 
 async function instagramConnection(db: SupabaseClient, businessId: string): Promise<Conn | null> {
-  const { data } = await db.from("social_connections").select("id, business_id, account_id").eq("business_id", businessId).eq("platform", "instagram").eq("status", "ok").maybeSingle();
+  const { data } = await db.from("social_connections").select("id, business_id, account_id, details").eq("business_id", businessId).eq("platform", "instagram").eq("status", "ok").maybeSingle();
   return (data as Conn | null) ?? null;
 }
 
@@ -131,6 +133,11 @@ export async function syncInstagram(db: SupabaseClient, businessId: string, now 
   let count = 0;
   try {
     const token = await tokenFor(db, c);
+    // Accounts connected before the permission names were kept: read them once (names only).
+    if (!c.details?.scopes) {
+      const grant = await tokenGrant(token).catch(() => null);
+      if (grant) await db.from("social_connections").update({ details: { ...(c.details ?? {}), token_type: grant.type, scopes: grant.scopes } }).eq("id", c.id);
+    }
     const [posts, stories] = await Promise.all([recentMedia(c.account_id, token), liveStories(c.account_id, token)]);
     const all = [...stories, ...posts];
     if (all.length) {
