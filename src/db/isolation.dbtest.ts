@@ -45,6 +45,7 @@ const TABLES: Record<string, "members" | "server"> = {
   document_links: "members",
   function_runs: "members",
   inbox_messages: "members",
+  facebook_posts: "server",
   instagram_media: "server",
   integration_requests: "members",
   mailchimp_connections: "server",

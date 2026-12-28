@@ -48,6 +48,7 @@ const TENANT_TABLES: Record<string, string> = {
   document_links: "business_id",
   function_runs: "business_id",
   inbox_messages: "business_id",
+  facebook_posts: "business_id",
   instagram_media: "business_id",
   integration_requests: "business_id",
   mailchimp_connections: "business_id",

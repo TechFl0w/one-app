@@ -10,6 +10,7 @@ import { contactSource } from "@/integrations/mailchimp";
 import { withListing, type Listing } from "@/integrations/listings";
 import { getClaims } from "@/lib/auth";
 import { disconnectInstagram, syncInstagram } from "@/server/instagram";
+import { disconnectFacebookPage, syncFacebookPage } from "@/server/facebookPage";
 
 /** Owners/admins only — checked as the user before the service role touches the connection. */
 async function requireManager(businessId: string) {
@@ -136,4 +137,23 @@ export async function syncInstagramNow(businessId: string) {
     msg = `error:${e instanceof Error ? e.message.slice(0, 300) : "Couldn’t reach Instagram"}`;
   }
   redirect(`/b/${businessId}/instagram?msg=${encodeURIComponent(msg)}`);
+}
+
+export async function disconnectFacebookPageAccount(businessId: string) {
+  await requireManager(businessId);
+  await disconnectFacebookPage(tenantDb(businessId), businessId);
+  revalidatePath(page(businessId));
+}
+
+/** Reads the Page's latest posts and their stats now, instead of waiting for the hourly job. */
+export async function syncFacebookPageNow(businessId: string) {
+  await requireManager(businessId);
+  let msg = "synced";
+  try {
+    const r = await syncFacebookPage(tenantDb(businessId), businessId);
+    if (r.error) msg = `error:${r.error}`;
+  } catch (e) {
+    msg = `error:${e instanceof Error ? e.message.slice(0, 300) : "Couldn’t reach Facebook"}`;
+  }
+  redirect(`/b/${businessId}/facebook?msg=${encodeURIComponent(msg)}`);
 }
