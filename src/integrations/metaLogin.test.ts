@@ -61,6 +61,17 @@ describe("subscribeInstagram", () => {
     expect(url).toBe("https://graph.facebook.com/v26.0/1784/subscribed_apps");
     expect(String(init.body)).toBe("subscribed_fields=messages%2Cmessaging_postbacks%2Ccomments%2Cstory_insights");
   });
+  it("still subscribes messages and comments when the insights permission is missing", async () => {
+    const f = vi.fn()
+      .mockResolvedValueOnce(json({ error: { message: "(#200) Requires instagram_manage_insights permission to manage the object", code: 200 } }, 403))
+      .mockResolvedValueOnce(json({ success: true }));
+    await expect(subscribeInstagram("1784", "tok", f as unknown as typeof fetch)).resolves.toEqual({ insights: false });
+    expect(String((f.mock.calls[1] as unknown as [string, RequestInit])[1].body)).toBe("subscribed_fields=messages%2Cmessaging_postbacks%2Ccomments");
+  });
+  it("passes other errors on", async () => {
+    const f = vi.fn(async () => json({ error: { message: "Invalid OAuth access token", code: 190 } }, 400));
+    await expect(subscribeInstagram("1784", "tok", f as unknown as typeof fetch)).rejects.toThrow("Invalid OAuth access token");
+  });
 });
 
 describe("posts, stories and stats", () => {

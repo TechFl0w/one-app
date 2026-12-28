@@ -48,7 +48,7 @@ export function InstagramConnectCard(props: { configured: boolean; canManage: bo
           {s?.problem && <p className="mt-1 text-xs text-red-700">{s.problem}</p>}
         </div>
         {s?.ok && props.canManage && <Link href={props.statsHref} className="btn-ghost cursor-pointer px-3 py-1.5 text-sm">Stats</Link>}
-        {props.configured && props.canManage && (!s || !s.ok) && (
+        {props.configured && props.canManage && (!s || !s.ok || !!s.problem) && (
           <a className="btn-primary cursor-pointer px-3 py-1.5 text-sm" href={props.connectHref}>{s ? "Connect again" : "Connect Instagram"}</a>
         )}
       </div>

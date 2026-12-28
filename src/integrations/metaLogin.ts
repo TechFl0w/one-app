@@ -66,11 +66,28 @@ export async function sharedInstagramAccounts(token: string, f: Fetch = fetch): 
   return out;
 }
 
-/** Signs the account up for our webhook (messages and comments arrive at /api/webhooks/meta). */
-export async function subscribeInstagram(accountId: string, token: string, f: Fetch = fetch): Promise<void> {
-  const body = new URLSearchParams({ subscribed_fields: INSTAGRAM_WEBHOOK_FIELDS.join(",") });
-  const r = await graph<{ success?: boolean }>(f, `${META_GRAPH}/${encodeURIComponent(accountId)}/subscribed_apps`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body });
-  if (!r.success) throw new MetaError("Meta didn’t confirm the webhook subscription");
+/** Webhook fields that need instagram_manage_insights; the rest work without it. */
+const INSIGHTS_FIELDS = new Set<string>(["story_insights"]);
+
+/**
+ * Signs the account up for our webhook (messages and comments arrive at /api/webhooks/meta).
+ * Each call replaces the account's whole field list, and one field the token may not use fails it,
+ * so when the insights permission is missing it signs up for the other fields and says so.
+ */
+export async function subscribeInstagram(accountId: string, token: string, f: Fetch = fetch): Promise<{ insights: boolean }> {
+  const send = async (fields: readonly string[]) => {
+    const body = new URLSearchParams({ subscribed_fields: fields.join(",") });
+    const r = await graph<{ success?: boolean }>(f, `${META_GRAPH}/${encodeURIComponent(accountId)}/subscribed_apps`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body });
+    if (!r.success) throw new MetaError("Meta didn’t confirm the webhook subscription");
+  };
+  try {
+    await send(INSTAGRAM_WEBHOOK_FIELDS);
+    return { insights: true };
+  } catch (e) {
+    if (!(e instanceof MetaError && /insights/i.test(e.message))) throw e;
+    await send(INSTAGRAM_WEBHOOK_FIELDS.filter((x) => !INSIGHTS_FIELDS.has(x)));
+    return { insights: false };
+  }
 }
 
 // ---------- Posts, Reels and stories, with their stats (instagram_manage_insights) ----------

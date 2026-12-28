@@ -41,6 +41,9 @@ export function readInstagramState(state: string): State | null {
 
 export class NoInstagramAccount extends Error {}
 
+/** Shown when the account's sign-in didn't grant instagram_manage_insights. */
+const INSIGHTS_MISSING = "Stats aren’t allowed yet: Meta didn’t grant the insights permission. Disconnect, then connect Instagram again and allow everything.";
+
 /** After Facebook's dialog: the shared account, its token (in Vault) and the webhook subscription. */
 export async function connectInstagram(db: SupabaseClient, v: { businessId: string; userId: string; code: string; redirectUri: string }): Promise<{ account: string; others: number }> {
   const token = await exchangeInstagramCode(v.code, v.redirectUri);
@@ -53,7 +56,8 @@ export async function connectInstagram(db: SupabaseClient, v: { businessId: stri
   // Without the subscription nothing arrives, so a failure here is kept on the connection.
   let problem: string | null = null;
   try {
-    await subscribeInstagram(acc.id, token);
+    const sub = await subscribeInstagram(acc.id, token);
+    if (!sub.insights) problem = INSIGHTS_MISSING;
   } catch (e) {
     problem = e instanceof MetaError ? e.message.slice(0, 300) : "Couldn’t sign the account up for messages";
   }
@@ -141,7 +145,7 @@ export async function syncInstagram(db: SupabaseClient, businessId: string, now 
         count++;
       } catch (e) {
         if (noInsightsPermission(e)) {
-          problem = "Stats need one more permission: connect Instagram again and allow everything.";
+          problem = INSIGHTS_MISSING;
           break;
         }
         // One media can fail (e.g. a story that just ended); the rest still count.
@@ -154,7 +158,7 @@ export async function syncInstagram(db: SupabaseClient, businessId: string, now 
     const ended = (open ?? []).filter((r) => !liveIds.has(r.media_id as string)).map((r) => r.media_id as string);
     if (ended.length) await db.from("instagram_media").update({ final: true }).eq("connection_id", c.id).in("media_id", ended);
   } catch (e) {
-    problem = noInsightsPermission(e) ? "Stats need one more permission: connect Instagram again and allow everything." : e instanceof Error ? e.message.slice(0, 300) : "Instagram sync failed";
+    problem = noInsightsPermission(e) ? INSIGHTS_MISSING : e instanceof Error ? e.message.slice(0, 300) : "Instagram sync failed";
   }
   await db.from("social_connections").update({ stats_synced_at: new Date(now).toISOString(), last_sync_error: problem }).eq("id", c.id);
   return { media: count, error: problem };
