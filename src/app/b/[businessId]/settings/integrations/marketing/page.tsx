@@ -64,6 +64,7 @@ export default async function MarketingIntegrationsPage({ params, searchParams }
           canManage={canManage}
           connectHref={`/api/integrations/meta/start?business=${businessId}`}
           statsHref={`${base}/instagram`}
+          postHref={`${base}/post`}
           status={igStatus}
           msg={instagramMsg}
           disconnect={disconnectInstagramAccount.bind(null, businessId)}
@@ -73,6 +74,7 @@ export default async function MarketingIntegrationsPage({ params, searchParams }
           canManage={canManage}
           connectHref={`/api/integrations/meta/page/start?business=${businessId}`}
           statsHref={`${base}/facebook`}
+          postHref={`${base}/post`}
           status={fbStatus}
           msg={facebookMsg}
           disconnect={disconnectFacebookPageAccount.bind(null, businessId)}

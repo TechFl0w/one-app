@@ -38,11 +38,14 @@ The configuration's default `ads_management` and `ads_read` are **not** requeste
 | `pages_manage_metadata` | Page / Messenger | Sign the Page up for message webhooks | Now (Connect Facebook Page) |
 | `pages_read_engagement` | Page | Read the Page's posts with reaction, comment and share counts | Now (Facebook Page › stats) |
 | `read_insights` | Page | Post views, viewers, reactions and clicks on the Facebook Page stats | Now (Facebook Page › stats) |
+| `pages_read_user_content` | Page | Comment counts on the Page's posts | Now (Facebook Page › stats) |
+| `pages_manage_posts` | Page | New post: publish text, link and photo posts to the business's Page | Now (New post) |
+| `instagram_content_publish` | Instagram | New post: publish photo posts to the business's Instagram | Now (New post) |
 | `pages_messaging` | Messenger | Messenger conversations in the inbox, and replies | Same |
 | Business Asset User Profile Access | Messenger | Show the customer's name and picture in the inbox | Same |
 | Human Agent | Messenger | Staff reply up to 7 days after the customer's message | Same |
 
-`instagram_content_publish` stays out until posting to Instagram is built. Submit in two rounds: WhatsApp now,
+Submit in two rounds: WhatsApp now,
 the rest when the inbox shows Instagram and Messenger conversations.
 
 ## 3. WhatsApp (Twilio Tech Provider), round one
@@ -121,6 +124,15 @@ Waves. We only read the Page the business connected.
 **read_insights**
 We use read_insights to read the views, viewers, reactions and clicks of the business's own Page posts, shown next
 to each post on the Facebook Page screen, so the owner can see what works without leaving Tailor Waves.
+
+**pages_manage_posts**
+Small businesses use Tailor Waves to keep their customers up to date. On the New post screen the owner writes a
+post once, adds a photo or link if they want, and picks their Facebook Page. We use pages_manage_posts to publish
+that post to the business's own Page when the owner presses Post. We never post on our own.
+
+**instagram_content_publish**
+On the same New post screen the owner can also pick their Instagram account. We use instagram_content_publish to
+publish the photo and caption to the business's own Instagram account when the owner presses Post.
 
 **pages_messaging**
 We use pages_messaging to receive the Messenger messages customers send to the business's Page and to send the

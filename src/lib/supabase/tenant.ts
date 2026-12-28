@@ -54,6 +54,7 @@ const TENANT_TABLES: Record<string, string> = {
   mailchimp_connections: "business_id",
   cnh_connections: "business_id",
   memberships: "business_id",
+  meta_posts: "business_id",
   notifications: "business_id",
   outbound_messages: "business_id",
   // Team invites (Settings › Team); the shop-owner handover uses the raw client in the control center.

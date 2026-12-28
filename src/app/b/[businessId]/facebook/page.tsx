@@ -33,6 +33,7 @@ export default async function FacebookPage({ params, searchParams }: PageProps<"
     <div className="mb-5 flex items-center gap-2.5">
       <Flag className="h-5 w-5 text-accent" />
       <h1 className="flex-1 text-[22px] font-semibold tracking-[-0.02em]">Facebook Page</h1>
+      <Link href={`${base}/post`} className="btn-primary cursor-pointer px-3 py-1.5 text-sm">New post</Link>
       <Link href={`${base}/settings/integrations/marketing#facebook-connect`} className="btn-ghost cursor-pointer px-3 py-1.5 text-sm">Settings</Link>
     </div>
   );

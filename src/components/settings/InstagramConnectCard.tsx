@@ -23,7 +23,7 @@ function message(msg: string | undefined): { tone: keyof typeof NOTE; text: stri
 }
 
 /** Instagram in Settings › Integrations › Marketing: connect the business's professional account. */
-export function InstagramConnectCard(props: { configured: boolean; canManage: boolean; connectHref: string; statsHref: string; status: InstagramStatus | null; msg?: string; disconnect: () => Promise<void> }) {
+export function InstagramConnectCard(props: { configured: boolean; canManage: boolean; connectHref: string; statsHref: string; postHref?: string; status: InstagramStatus | null; msg?: string; disconnect: () => Promise<void> }) {
   const { status: s } = props;
   const health = !props.configured || !s ? "off" : !s.ok || s.problem ? "attention" : "on";
   const badge = !props.configured ? "Coming soon" : !s ? "Not connected" : !s.ok ? "Needs connecting again" : s.problem ? "Needs attention" : "Connected";
@@ -47,6 +47,7 @@ export function InstagramConnectCard(props: { configured: boolean; canManage: bo
           </p>
           {s?.problem && <p className="mt-1 text-xs text-red-700">{s.problem}</p>}
         </div>
+        {s?.ok && props.canManage && props.postHref && <Link href={props.postHref} className="btn-ghost cursor-pointer px-3 py-1.5 text-sm">New post</Link>}
         {s?.ok && props.canManage && <Link href={props.statsHref} className="btn-ghost cursor-pointer px-3 py-1.5 text-sm">Stats</Link>}
         {props.configured && props.canManage && (!s || !s.ok || !!s.problem) && (
           <a className="btn-primary cursor-pointer px-3 py-1.5 text-sm" href={props.connectHref}>{s ? "Connect again" : "Connect Instagram"}</a>
