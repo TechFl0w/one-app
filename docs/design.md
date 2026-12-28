@@ -51,6 +51,12 @@ Tokens live in `src/app/globals.css`; use them (`bg-card`, `text-muted`, `border
   Instagram or Stripe at a glance. These are the only fixed colours allowed. A new integration adds its
   mark to `appMarks.ts` (from simple-icons); things with no brand (Email, Website, an export) pass a plain
   `fallback` icon.
+- **Every click answers.** Press a button and it shows it's working (a spinner in its place, no double
+  presses), then a tick when it worked or a red shake when it didn't; a network or server error also gets
+  a toast. Copy buttons tick and toast "Copied". Links light a thin bar at the top while the page loads.
+  `ClickFeedback` (root layout) does this for every button by watching the requests a click starts
+  (`src/lib/clickFeedback.ts`), so new screens get it for free. Opt out with `data-no-feedback` only where
+  a screen shows its own progress. For a note after an action, call `toast()` from `@/components/ui/ClickFeedback`.
 
 ## Brand: mark and fabric
 `src/components/brand/Brand.tsx`, drawn from `src/brand/` (the mark's paths come from the approved design).
