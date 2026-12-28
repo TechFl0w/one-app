@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { eventRows, verifySignature, verifySubscription } from "@/integrations/metaWebhook";
+import { eventRows, subscriptionProblem, verifySignature, verifySubscription } from "@/integrations/metaWebhook";
 
 /**
  * Meta webhooks for Instagram, Messenger and Facebook Pages (Tailor Waves Meta app).
@@ -10,9 +10,13 @@ import { eventRows, verifySignature, verifySubscription } from "@/integrations/m
 
 /** Meta's "Verify and save": echo hub.challenge when the verify token matches. */
 export async function GET(request: NextRequest) {
-  const challenge = verifySubscription(request.nextUrl.searchParams, process.env.META_WEBHOOK_VERIFY_TOKEN);
-  if (challenge === null) return new NextResponse("Forbidden", { status: 403 });
-  return new NextResponse(challenge, { headers: { "content-type": "text/plain" } });
+  const params = request.nextUrl.searchParams;
+  const challenge = verifySubscription(params, process.env.META_WEBHOOK_VERIFY_TOKEN);
+  if (challenge === null) {
+    const why = subscriptionProblem(params, process.env.META_WEBHOOK_VERIFY_TOKEN) ?? "refused";
+    return new NextResponse(`Forbidden: ${why}`, { status: 403, headers: { "content-type": "text/plain", "cache-control": "no-store" } });
+  }
+  return new NextResponse(challenge, { headers: { "content-type": "text/plain", "cache-control": "no-store" } });
 }
 
 export async function POST(request: NextRequest) {

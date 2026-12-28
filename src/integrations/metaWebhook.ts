@@ -19,6 +19,20 @@ export function verifySubscription(params: URLSearchParams, verifyToken: string 
   return params.get("hub.challenge");
 }
 
+/**
+ * Why a subscribe handshake was refused, in words that never show the token: shown to whoever runs
+ * "Verify and save" (or tests the link) so a missing variable and a mismatch can be told apart.
+ */
+export function subscriptionProblem(params: URLSearchParams, verifyToken: string | undefined): string | null {
+  if (!verifyToken?.trim()) return "META_WEBHOOK_VERIFY_TOKEN isn't set on this deployment (set it, then redeploy)";
+  if (params.get("hub.mode") !== "subscribe") return "hub.mode must be subscribe";
+  if (!params.has("hub.challenge")) return "hub.challenge is missing";
+  const given = (params.get("hub.verify_token") ?? "").trim();
+  if (!given) return "hub.verify_token is missing";
+  if (verifySubscription(params, verifyToken) === null) return `hub.verify_token doesn't match META_WEBHOOK_VERIFY_TOKEN (the token sent has ${given.length} characters)`;
+  return null;
+}
+
 /** Every event POST is signed with the app secret: X-Hub-Signature-256: sha256=<hex of HMAC-SHA256(raw body)>. */
 export function verifySignature(rawBody: string, header: string | null, appSecret: string): boolean {
   if (!header?.startsWith("sha256=")) return false;

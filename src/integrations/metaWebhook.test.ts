@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { eventRows, verifySignature, verifySubscription } from "./metaWebhook";
+import { eventRows, subscriptionProblem, verifySignature, verifySubscription } from "./metaWebhook";
 
 describe("verifySubscription", () => {
   const q = (s: string) => new URLSearchParams(s);
@@ -48,5 +48,17 @@ describe("eventRows", () => {
     expect(eventRows({ object: "whatsapp_business_account", entry: [{ id: "1" }] })).toEqual([]);
     expect(eventRows(null)).toEqual([]);
     expect(eventRows({ object: "page", entry: [{ time: 1 }] })).toEqual([]);
+  });
+});
+
+describe("subscriptionProblem", () => {
+  const q = (s: string) => new URLSearchParams(s);
+  it("tells a missing variable from a mismatch, without the token", () => {
+    expect(subscriptionProblem(q("hub.mode=subscribe&hub.verify_token=abc&hub.challenge=1"), undefined)).toMatch(/isn't set/);
+    const m = subscriptionProblem(q("hub.mode=subscribe&hub.verify_token=abcd&hub.challenge=1"), "secret-token");
+    expect(m).toMatch(/doesn't match.*4 characters/);
+    expect(m).not.toContain("secret-token");
+    expect(subscriptionProblem(q("hub.mode=subscribe&hub.challenge=1"), "abc")).toMatch(/verify_token is missing/);
+    expect(subscriptionProblem(q("hub.mode=subscribe&hub.verify_token=abc&hub.challenge=1"), "abc")).toBeNull();
   });
 });
