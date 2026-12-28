@@ -10,10 +10,12 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * Returns the challenge to echo back, or null when the token doesn't match.
  */
 export function verifySubscription(params: URLSearchParams, verifyToken: string | undefined): string | null {
-  if (!verifyToken) return null;
+  // A value pasted into Vercel can carry a stray space or newline; Meta's field doesn't.
+  const want = verifyToken?.trim();
+  if (!want) return null;
   if (params.get("hub.mode") !== "subscribe") return null;
-  const given = params.get("hub.verify_token") ?? "";
-  if (!sameText(given, verifyToken)) return null;
+  const given = (params.get("hub.verify_token") ?? "").trim();
+  if (!sameText(given, want)) return null;
   return params.get("hub.challenge");
 }
 
