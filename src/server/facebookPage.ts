@@ -24,13 +24,14 @@ export async function connectFacebookPage(db: SupabaseClient, v: { businessId: s
   const now = new Date().toISOString();
   const { data: old } = await db.from("social_connections").select("id, account_id").eq("business_id", v.businessId).eq("platform", "facebook").maybeSingle();
   if (old && old.account_id !== p.id) await db.from("social_connections").delete().eq("id", old.id);
-  let problem: string | null = null;
+  // Messenger in the inbox isn't built yet, so a refused webhook sign-up (no pages_manage_metadata or
+  // pages_messaging approved) is kept in details for later, not shown as a problem on the card.
   let fields: string[] = [];
+  let webhookError: string | null = null;
   try {
     fields = (await subscribePage(p.id, p.token)).fields;
-    if (!fields.includes("messages")) problem = "Messenger messages aren’t coming in: Meta didn’t allow the messaging permission. Disconnect, then connect the Page again and allow everything.";
   } catch (e) {
-    problem = e instanceof MetaError ? e.message.slice(0, 300) : "Couldn’t sign the Page up for messages";
+    webhookError = e instanceof MetaError ? e.message.slice(0, 300) : "Couldn’t sign the Page up for messages";
   }
   const row = {
     business_id: v.businessId,
@@ -38,12 +39,12 @@ export async function connectFacebookPage(db: SupabaseClient, v: { businessId: s
     account_id: p.id,
     account_name: p.name,
     account_handle: null,
-    details: { shared: pages.length, link: p.link, webhook_fields: fields, ...(grant ? { token_type: grant.type, scopes: grant.scopes } : {}) },
+    details: { shared: pages.length, link: p.link, webhook_fields: fields, ...(webhookError ? { webhook_error: webhookError } : {}), ...(grant ? { token_type: grant.type, scopes: grant.scopes } : {}) },
     access_token: null,
     expires_at: null,
     status: "ok",
     last_error: null,
-    last_sync_error: problem,
+    last_sync_error: null,
     connected_by: v.userId,
     updated_at: now,
   };
