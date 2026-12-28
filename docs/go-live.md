@@ -116,6 +116,12 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 - [ ] Meta: app on the production domain (App domains, privacy policy URL), WhatsApp Embedded Signup
       configuration → `NEXT_PUBLIC_META_APP_ID`, `NEXT_PUBLIC_META_CONFIG_ID` (+ Twilio partner solution id).
 - [ ] Daily cap: `ONE_MAX_MESSAGES_PER_DAY` (default 300).
+- [ ] Staff texts (Settings › Team): one toll-free number in the main Twilio account (paid account; trial
+      accounts can't send from toll-free). Submit Toll-Free Verification (Twilio Console → the number →
+      Regulatory information; 3–5 business days; unverified numbers can't text the US or Canada at all).
+      Set the number's "A message comes in" webhook to `https://<app>/api/webhooks/twilio` (POST), then
+      `TWILIO_STAFF_FROM=+1…` in that Vercel environment. Staging and production can share the number only
+      if both point the webhook at one app, so use one number per environment or staging first.
 
 ## 7. Google Calendar, YouTube and Mailchimp
 - [ ] Google Cloud: OAuth client (web), redirect URI `https://app.tailorwaves.com/api/integrations/google/callback`,

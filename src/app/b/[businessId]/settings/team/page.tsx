@@ -1,12 +1,19 @@
 import { getBusinessContext } from "@/server/context";
 import { loadTeam } from "@/server/team";
+import { loadStaffTexts } from "@/server/staffTexts";
 import { TeamManager } from "@/components/settings/TeamManager";
+import { StaffTexts } from "@/components/settings/StaffTexts";
 import { cancelTeamInviteAction, changeRoleAction, inviteToTeam, removeMemberAction } from "../../team-actions";
+import { addStaffPhonesAction, removeStaffPhoneAction, resendStaffInviteAction, sendStaffTextAction } from "../../staff-text-actions";
 
-/** Settings › Team: who can use this shop and what they can do. The owner invites and changes people. */
+/**
+ * Settings › Team: who can use this shop and what they can do (the owner invites and changes people),
+ * and Staff texts for the owner and admins (staff never see colleagues' phone numbers).
+ */
 export default async function TeamPage({ params }: PageProps<"/b/[businessId]/settings/team">) {
   const { businessId } = await params;
   const [{ blueprint }, team] = await Promise.all([getBusinessContext(businessId), loadTeam(businessId)]);
+  const staffTexts = team.myRole === "staff" ? null : await loadStaffTexts(businessId);
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <div>
@@ -20,6 +27,16 @@ export default async function TeamPage({ params }: PageProps<"/b/[businessId]/se
         changeRole={changeRoleAction.bind(null, businessId)}
         remove={removeMemberAction.bind(null, businessId)}
       />
+      {staffTexts && (
+        <StaffTexts
+          data={staffTexts}
+          shopName={blueprint.business.name}
+          add={addStaffPhonesAction.bind(null, businessId)}
+          resend={resendStaffInviteAction.bind(null, businessId)}
+          remove={removeStaffPhoneAction.bind(null, businessId)}
+          send={sendStaffTextAction.bind(null, businessId)}
+        />
+      )}
     </div>
   );
 }

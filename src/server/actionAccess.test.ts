@@ -146,6 +146,7 @@ import * as importActions from "@/app/b/[businessId]/import-actions";
 import * as notification from "@/app/b/[businessId]/notification-actions";
 import * as billing from "@/app/b/[businessId]/billing-actions";
 import * as teamActions from "@/app/b/[businessId]/team-actions";
+import * as staffTexts from "@/app/b/[businessId]/staff-text-actions";
 
 const form = (o: Record<string, string>) => {
   const f = new FormData();
@@ -167,6 +168,11 @@ const GUARDED: Record<string, Guarded> = {
   // Team invites: the owner only (admins and staff see the team, they don't change it).
   "team.inviteToTeam": viaTenant(() => teamActions.inviteToTeam(BIZ, { email: "sam@shop.com", role: "staff" }), ["owner"]),
   "team.cancelTeamInviteAction": viaTenant(() => teamActions.cancelTeamInviteAction(BIZ, "inv_1"), ["owner"]),
+  // Staff texts: owners and admins (staff never see colleagues' phone numbers or text the team).
+  "staffTexts.addStaffPhonesAction": viaTenant(() => staffTexts.addStaffPhonesAction(BIZ, "Sam Lee, 204 555 0101")),
+  "staffTexts.resendStaffInviteAction": viaTenant(() => staffTexts.resendStaffInviteAction(BIZ, "row_1")),
+  "staffTexts.removeStaffPhoneAction": viaTenant(() => staffTexts.removeStaffPhoneAction(BIZ, "row_1")),
+  "staffTexts.sendStaffTextAction": viaTenant(() => staffTexts.sendStaffTextAction(BIZ, { to: "all", body: "Clinic opens at 10 tomorrow" })),
   "code.removeApiKey": viaTenant(() => code.removeApiKey(BIZ, "SHIPPO")),
   "email.sendTestEmailAction": viaTenant(() => emailActions.sendTestEmailAction(BIZ)),
   "email.addDomainAction": viaSpy(emailDomain.addDomain, () => emailActions.addDomainAction(BIZ, "example.com", "hello")),
@@ -235,7 +241,7 @@ const USER_CLIENT_ONLY = new Set([
   ...Object.keys(sandbox).filter((k) => k !== "sandboxDocumentLink").map((k) => `sandbox.${k}`),
 ]);
 
-const MODULES = { team: teamActions, billing, code, email: emailActions, marketing, mcp: mcpActions, payment, settings, whatsapp: wa, chat, sandbox, appearance, documents: documentActions, import: importActions, notification };
+const MODULES = { team: teamActions, staffTexts, billing, code, email: emailActions, marketing, mcp: mcpActions, payment, settings, whatsapp: wa, chat, sandbox, appearance, documents: documentActions, import: importActions, notification };
 
 describe("owner server actions", () => {
   beforeEach(() => {

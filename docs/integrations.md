@@ -139,3 +139,12 @@ gated (card processing + approval). Fresha has no public API (reporting-only dat
 - **Owner line**: not in v1. Owners use in-app chat. If added later: one shared platform number, routed by
   verified phone; note Meta's Jan 2026 rule against AI-as-primary-product on the Business API.
 - Test a Canadian Twilio number end to end before committing to them.
+
+## Staff texts (Twilio)
+A shop texts its own employees from Settings › Team (`src/server/staffTexts.ts`). Every shop has it with no
+setup: texts go from Tailor Waves' verified toll-free number (`TWILIO_STAFF_FROM`) starting with the shop's
+name, or from the shop's own number once it has one (WhatsApp & texts). Each person replies YES to an invite
+text before they get anything; STOP/START are handled by the carrier and Twilio and mirrored in
+`staff_phones.status`. Replies from a staff phone go to the shop's notifications and never to the customer
+assistant. `staff_phones.user_id` links a phone to a team member, for roles and permissions later.
+Not yet: texting staff from automations or the assistant, and charging shops for their texts.

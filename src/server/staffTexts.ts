@@ -1,0 +1,304 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { tenantDb } from "@/lib/supabase/tenant";
+import { log } from "@/lib/log";
+import { toE164, type InboundWhatsApp } from "@/whatsapp/core";
+import {
+  batchOfKey,
+  confirmText,
+  inviteText,
+  parseStaffMessage,
+  staffKey,
+  staffKeyword,
+  staffRecipients,
+  staffText,
+  type StaffPhoneInput,
+  type StaffPhoneStatus,
+} from "@/engine/staffTexts";
+import { requireRole } from "./access";
+import { assertWritable } from "./billing";
+import { allow, LIMITS } from "./rateLimit";
+import { isTestBusiness } from "./testMode";
+import { businessTwilio, getLine, twilioClient, whatsappConfigured } from "./whatsapp";
+
+/**
+ * Staff texts (server side). A shop's owner or admin keeps the mobile numbers of the people who work
+ * there and texts them from Settings › Team. Texts go from the shop's own number when it has one,
+ * otherwise from Tailor Waves' number (TWILIO_STAFF_FROM, in the platform's Twilio account) with the
+ * shop's name in front, so every shop has staff texts without buying or registering a number.
+ * Replies from a staff phone never reach the customer assistant (handleStaffInbound runs first).
+ * Test shops keep texts in the log ("captured") and never send.
+ */
+
+const MANAGERS = ["owner", "admin"] as const;
+
+/** Tailor Waves' own number for staff texts, if this server has one. */
+export const platformStaffNumber = () => (whatsappConfigured() ? toE164(process.env.TWILIO_STAFF_FROM ?? "") : null);
+
+export interface StaffPhone {
+  id: string;
+  name: string;
+  phone: string;
+  status: StaffPhoneStatus;
+  invitedAt: string | null;
+  userId: string | null;
+}
+
+export interface StaffSend {
+  batch: string;
+  body: string;
+  at: string;
+  sent: number;
+  failed: number;
+  captured: number;
+}
+
+export interface StaffTexts {
+  phones: StaffPhone[];
+  recent: StaffSend[];
+  /** Where texts go out from: the shop's number, Tailor Waves' number, or nowhere yet. */
+  sender: { kind: "shop" | "platform"; phone: string } | { kind: "none" };
+  test: boolean;
+}
+
+type Row = { id: string; name: string; phone_e164: string; status: StaffPhoneStatus; invited_at: string | null; user_id: string | null };
+const toPhone = (r: Row): StaffPhone => ({ id: r.id, name: r.name, phone: r.phone_e164, status: r.status, invitedAt: r.invited_at, userId: r.user_id });
+
+async function senderInfo(admin: SupabaseClient, businessId: string): Promise<StaffTexts["sender"]> {
+  const line = whatsappConfigured() ? await getLine(admin, businessId) : null;
+  if (line?.phone) return { kind: "shop", phone: line.phone };
+  const platform = platformStaffNumber();
+  return platform ? { kind: "platform", phone: platform } : { kind: "none" };
+}
+
+async function shopName(admin: SupabaseClient, businessId: string) {
+  const { data } = await admin.from("businesses").select("name").eq("id", businessId).maybeSingle();
+  return (data?.name as string | undefined) ?? "Your workplace";
+}
+
+/** Settings › Team › Staff texts, for the owner or an admin. */
+export async function loadStaffTexts(businessId: string): Promise<StaffTexts> {
+  await requireRole(businessId, MANAGERS);
+  const admin = tenantDb(businessId);
+  const [{ data: rows, error }, { data: sends }, sender, test] = await Promise.all([
+    admin.from("staff_phones").select("id, name, phone_e164, status, invited_at, user_id").eq("business_id", businessId).order("name"),
+    admin.from("outbound_messages").select("key, body_text, status, created_at").eq("business_id", businessId).like("key", "staff:%").order("created_at", { ascending: false }).limit(200),
+    senderInfo(admin, businessId),
+    isTestBusiness(admin, businessId),
+  ]);
+  if (error) throw new Error(error.message);
+  const byBatch = new Map<string, StaffSend>();
+  for (const s of (sends ?? []) as { key: string; body_text: string; status: string; created_at: string }[]) {
+    const batch = batchOfKey(s.key);
+    if (!batch || batch === "invite") continue;
+    const b = byBatch.get(batch) ?? { batch, body: s.body_text, at: s.created_at, sent: 0, failed: 0, captured: 0 };
+    if (s.status === "sent") b.sent++;
+    else if (s.status === "captured") b.captured++;
+    else if (s.status === "failed") b.failed++;
+    byBatch.set(batch, b);
+  }
+  return { phones: ((rows ?? []) as Row[]).map(toPhone), recent: [...byBatch.values()].slice(0, 10), sender, test };
+}
+
+/**
+ * Sends one text to one phone and logs it once per key (a retry with the same key doesn't send
+ * again). Test shops: logged as "captured", nothing sent. Returns the log status.
+ */
+async function deliver(admin: SupabaseClient, businessId: string, to: string, body: string, key: string): Promise<"sent" | "captured" | "failed" | "skipped"> {
+  const test = await isTestBusiness(admin, businessId);
+  const ins = await admin
+    .from("outbound_messages")
+    .upsert({ business_id: businessId, key, channel: "sms", to_address: to, body_text: body.slice(0, 2000), status: test ? "captured" : "queued" }, { onConflict: "business_id,key", ignoreDuplicates: true })
+    .select("id");
+  if (ins.error) throw new Error(ins.error.message);
+  if (!ins.data?.length) return "skipped";
+  if (test) return "captured";
+  const mark = (patch: Record<string, unknown>) => admin.from("outbound_messages").update(patch).eq("business_id", businessId).eq("key", key);
+  try {
+    if (!(await allow(admin, businessId, "messages:day", LIMITS.messagesPerDay))) throw new Error(`This shop has sent its ${LIMITS.messagesPerDay.limit} texts for today.`);
+    const line = await getLine(admin, businessId);
+    const platform = platformStaffNumber();
+    const msg = line?.phone
+      ? await (await businessTwilio(admin, businessId)).messages.create({ from: line.phone, to, body })
+      : platform
+        ? await twilioClient().messages.create({ from: platform, to, body })
+        : null;
+    if (!msg) throw new Error("Texts aren’t set up on this server yet");
+    await mark({ status: "sent", provider_id: msg.sid, sent_at: new Date().toISOString(), error: null });
+    return "sent";
+  } catch (e) {
+    const error = e instanceof Error ? e.message.slice(0, 300) : "Could not send";
+    log.error("staff_text.send_failed", { businessId }, e);
+    await mark({ status: "failed", error });
+    return "failed";
+  }
+}
+
+async function ready(admin: SupabaseClient, businessId: string) {
+  await assertWritable(businessId);
+  if (!(await isTestBusiness(admin, businessId)) && (await senderInfo(admin, businessId)).kind === "none") {
+    throw new Error("Texts aren’t set up on this server yet, so nothing was sent.");
+  }
+}
+
+export interface AddStaffPhonesResult {
+  added: number;
+  already: number;
+  invited: number;
+  failed: number;
+}
+
+/**
+ * Adds people to Staff texts (many at once) and texts each new one the invite. A number that's
+ * already there keeps its status; a person who stopped texts is never invited again from here.
+ */
+export async function addStaffPhones(businessId: string, people: StaffPhoneInput[]): Promise<AddStaffPhonesResult> {
+  const { userId } = await requireRole(businessId, MANAGERS, "Only the owner or an admin can add staff phones.");
+  const admin = tenantDb(businessId);
+  await ready(admin, businessId);
+  const list = people.slice(0, 100);
+  const { data: existing } = await admin.from("staff_phones").select("phone_e164").eq("business_id", businessId).in("phone_e164", list.map((p) => p.phone));
+  const have = new Set(((existing ?? []) as { phone_e164: string }[]).map((r) => r.phone_e164));
+  const fresh = list.filter((p) => !have.has(p.phone));
+  let invited = 0;
+  let failed = 0;
+  if (fresh.length) {
+    const now = new Date().toISOString();
+    const { data: rows, error } = await admin
+      .from("staff_phones")
+      .upsert(fresh.map((p) => ({ business_id: businessId, name: p.name, phone_e164: p.phone, status: "invited", invited_at: now, created_by: userId })), { onConflict: "business_id,phone_e164", ignoreDuplicates: true })
+      .select("id, phone_e164");
+    if (error) throw new Error(`Couldn’t save the phones: ${error.message}`);
+    const shop = await shopName(admin, businessId);
+    for (const r of (rows ?? []) as { id: string; phone_e164: string }[]) {
+      const s = await deliver(admin, businessId, r.phone_e164, inviteText(shop), staffKey("invite", `${r.id}:${Date.now()}`));
+      if (s === "failed") failed++;
+      else invited++;
+    }
+  }
+  return { added: fresh.length, already: list.length - fresh.length, invited, failed };
+}
+
+/** Texts the invite again to someone who hasn't replied YES yet. */
+export async function resendStaffInvite(businessId: string, phoneId: string): Promise<void> {
+  await requireRole(businessId, MANAGERS);
+  const admin = tenantDb(businessId);
+  await ready(admin, businessId);
+  const { data } = await admin.from("staff_phones").select("id, phone_e164, status").eq("business_id", businessId).eq("id", phoneId).maybeSingle();
+  if (!data) throw new Error("That phone isn’t on the list anymore.");
+  if (data.status !== "invited") throw new Error(data.status === "active" ? "They already get texts." : "They texted STOP, so only they can turn texts back on (by texting START).");
+  const s = await deliver(admin, businessId, data.phone_e164 as string, inviteText(await shopName(admin, businessId)), staffKey("invite", `${data.id}:${Date.now()}`));
+  if (s === "failed") throw new Error("The invite text didn’t go out. Check the number and try again.");
+  await admin.from("staff_phones").update({ invited_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("business_id", businessId).eq("id", phoneId);
+}
+
+/** Takes a phone off Staff texts (they get no more texts from this shop). */
+export async function removeStaffPhone(businessId: string, phoneId: string): Promise<void> {
+  await requireRole(businessId, MANAGERS);
+  const { error } = await tenantDb(businessId).from("staff_phones").delete().eq("business_id", businessId).eq("id", phoneId);
+  if (error) throw new Error(error.message);
+}
+
+export interface StaffSendResult {
+  sent: number;
+  failed: number;
+  captured: number;
+  waiting: number;
+  stopped: number;
+}
+
+/** "Text staff": one message to everyone picked who has agreed (YES). */
+export async function sendStaffText(businessId: string, input: { to: "all" | string[]; body: string }): Promise<StaffSendResult> {
+  await requireRole(businessId, MANAGERS, "Only the owner or an admin can text staff.");
+  const parsed = parseStaffMessage(input.body);
+  if (!parsed.ok) throw new Error(parsed.error);
+  const admin = tenantDb(businessId);
+  await ready(admin, businessId);
+  const { data } = await admin.from("staff_phones").select("id, name, phone_e164, status, invited_at, user_id").eq("business_id", businessId);
+  const { send, waiting, stopped } = staffRecipients(((data ?? []) as Row[]).map(toPhone), input.to);
+  if (!send.length) throw new Error(waiting ? "Nobody you picked has replied YES yet, so nothing was sent." : "Pick at least one person who gets texts.");
+  const text = staffText(await shopName(admin, businessId), parsed.body);
+  const batch = randomUUID().slice(0, 12);
+  const out: StaffSendResult = { sent: 0, failed: 0, captured: 0, waiting, stopped };
+  for (const p of send) {
+    const s = await deliver(admin, businessId, p.phone, text, staffKey(batch, p.id));
+    if (s === "sent") out.sent++;
+    else if (s === "captured") out.captured++;
+    else if (s === "failed") out.failed++;
+  }
+  await admin.from("audit_log").insert({ business_id: businessId, source: "ui", action: "staff.text_sent", summary: `Texted ${send.length} staff`, details: { batch, recipients: send.length } }).then(
+    () => undefined,
+    () => undefined,
+  );
+  return out;
+}
+
+// ---------- replies ----------
+
+type Hit = { id: string; business_id: string; name: string; status: StaffPhoneStatus; invited_at: string | null };
+
+/**
+ * A text from someone on a shop's Staff texts list: YES/STOP/START change their status, anything
+ * else is passed to the shop as a notification. Returns false when the sender isn't staff (then
+ * it's a customer and the normal Inbox / assistant flow runs). Runs before any model sees the text.
+ */
+export async function handleStaffInbound(admin: SupabaseClient, msg: InboundWhatsApp): Promise<boolean> {
+  if (msg.channel !== "sms") return false;
+  const platform = platformStaffNumber();
+  let hits: Hit[];
+  if (platform && msg.to === platform) {
+    // Tailor Waves' number: any shop that texts from it.
+    const { data } = await admin.from("staff_phones").select("id, business_id, name, status, invited_at").eq("phone_e164", msg.from);
+    hits = (data ?? []) as Hit[];
+  } else {
+    const { data: line } = await admin.from("whatsapp_lines").select("business_id").eq("phone_e164", msg.to).maybeSingle();
+    if (!line) return false;
+    const { data } = await admin.from("staff_phones").select("id, business_id, name, status, invited_at").eq("business_id", line.business_id).eq("phone_e164", msg.from);
+    hits = (data ?? []) as Hit[];
+  }
+  if (!hits.length) return false;
+
+  const now = new Date().toISOString();
+  const set = (ids: string[], patch: Record<string, unknown>) => (ids.length ? admin.from("staff_phones").update({ ...patch, updated_at: now }).in("id", ids) : Promise.resolve());
+  const keyword = staffKeyword(msg.body);
+
+  if (keyword === "stop") {
+    await set(hits.map((h) => h.id), { status: "opted_out", opted_out_at: now });
+    return true; // Twilio / the carrier send the "you're unsubscribed" reply.
+  }
+  if (keyword === "start") {
+    await set(hits.filter((h) => h.status === "opted_out").map((h) => h.id), { status: "active", opted_out_at: null, confirmed_at: now });
+    return true;
+  }
+  if (keyword === "help") return true; // Twilio's own HELP answer.
+  if (keyword === "yes") {
+    // The most recent invite is the one they're answering.
+    const invite = hits.filter((h) => h.status === "invited").sort((a, b) => (b.invited_at ?? "").localeCompare(a.invited_at ?? ""))[0];
+    if (invite) {
+      await set([invite.id], { status: "active", confirmed_at: now });
+      await deliver(tenantDb(invite.business_id), invite.business_id, msg.from, confirmText(await shopName(admin, invite.business_id)), staffKey("invite", `${invite.id}:yes:${msg.messageSid}`));
+      return true;
+    }
+  }
+
+  // A reply: to the shop that texted them last (or the only one).
+  let businessId = hits[0].business_id;
+  if (hits.length > 1) {
+    const { data: last } = await admin
+      .from("outbound_messages")
+      .select("business_id")
+      .eq("to_address", msg.from)
+      .like("key", "staff:%")
+      .in("business_id", hits.map((h) => h.business_id))
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (last?.business_id) businessId = last.business_id as string;
+  }
+  const who = hits.find((h) => h.business_id === businessId)?.name ?? msg.from;
+  await tenantDb(businessId)
+    .from("notifications")
+    .upsert({ business_id: businessId, key: `staff-reply:${msg.messageSid}`, message: `Text from ${who} (staff): ${msg.body.slice(0, 300) || "[picture]"}`, link: { page: "team" } }, { onConflict: "business_id,key", ignoreDuplicates: true });
+  return true;
+}
