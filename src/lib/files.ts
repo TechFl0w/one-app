@@ -10,7 +10,13 @@ export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 /** Videos straight from a phone. Also the bucket's limit (migration record_media). */
 export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 export const maxBytesFor = (mime: string | undefined) => (mime?.startsWith("video/") ? MAX_VIDEO_BYTES : MAX_FILE_BYTES);
-export const sizeLabel = (bytes: number) => (bytes >= 1024 * 1024 ? `${Math.round(bytes / 1024 / 1024)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+/**
+ * Videos sent straight to storage with an upload link (an AI app with a shell, curl): a finished
+ * video for YouTube can be far bigger than a phone clip. Also the bucket's limit (migration
+ * agent_upload_links). The browser keeps MAX_VIDEO_BYTES.
+ */
+export const MAX_STORED_VIDEO_BYTES = 2 * 1024 * 1024 * 1024;
+export const sizeLabel = (bytes: number) => (bytes >= 1024 * 1024 * 1024 ? `${Math.round((bytes / 1024 / 1024 / 1024) * 10) / 10} GB` : bytes >= 1024 * 1024 ? `${Math.round(bytes / 1024 / 1024)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
 /** Keeps a readable name but only characters that are safe in a storage path. */
 export function safeFileName(name: string): string {

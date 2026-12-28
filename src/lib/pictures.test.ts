@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodePictureData, nameFromUrl, pictureFileName, pictureType } from "./pictures";
+import { decodePictureData, mimeFromName, nameFromUrl, pictureFileName, pictureType, uploadedFileType } from "./pictures";
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 2, 0, 0, 0, 3, 8, 6, 0, 0, 0]);
 const b64 = Buffer.from(png).toString("base64");
@@ -34,5 +34,20 @@ describe("pictures from outside", () => {
     expect(pictureFileName("", undefined, 4, "image/gif")).toBe("picture-5.gif");
     expect(nameFromUrl("https://example.com/a/My%20photo.jpg?x=1")).toBe("My photo.jpg");
     expect(nameFromUrl("not a url")).toBeUndefined();
+  });
+});
+
+describe("uploadedFileType", () => {
+  const box = (brand: string) => new Uint8Array([0, 0, 0, 0x20, ...Array.from(`ftyp${brand}`, (c) => c.charCodeAt(0)), 0, 0, 0, 0]);
+  it("reads videos, PDFs and pictures from their bytes", () => {
+    expect(uploadedFileType(box("isom"))).toEqual({ mime: "video/mp4", kind: "video" });
+    expect(uploadedFileType(box("qt  "))).toEqual({ mime: "video/quicktime", kind: "video" });
+    expect(uploadedFileType(box("heic"))).toBeNull();
+    expect(uploadedFileType(box("avif"))?.kind).toBe("picture");
+    expect(uploadedFileType(new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0, 0, 0, 0, 0]))).toEqual({ mime: "video/webm", kind: "video" });
+    expect(uploadedFileType(new TextEncoder().encode("%PDF-1.7 rest of it"))).toEqual({ mime: "application/pdf", kind: "pdf" });
+    expect(uploadedFileType(new TextEncoder().encode("<html><body>nope</body></html>"))).toBeNull();
+    expect(mimeFromName("Short - The Bear.MOV")).toBe("video/quicktime");
+    expect(mimeFromName("notes.zip")).toBe("application/octet-stream");
   });
 });

@@ -40,6 +40,15 @@ export interface OwnerBackend {
    */
   files?: {
     uploadPictures(items: PictureUpload[]): Promise<PictureUploadResult[]>;
+    /**
+     * A one-time link to PUT one file straight into the business's files (bytes never pass through
+     * the AI app's chat): stored at `path` under `folder`. Valid for about 2 hours.
+     */
+    uploadLink?(input: { folder: string; name: string }): Promise<{ path: string; url: string; expiresAt: string }>;
+    /** A file sent with an upload link: its stored size and first bytes; null when nothing is there yet. */
+    uploaded?(path: string): Promise<{ size: number; head: Uint8Array } | null>;
+    /** Deletes a file sent with an upload link that turned out not to be allowed. */
+    discard?(path: string): Promise<void>;
   };
   /** The owner's connected domain as Website › Domain sees it (fresh from the hosting); null when none. */
   siteDomain?(): Promise<DomainSnapshot | null>;
