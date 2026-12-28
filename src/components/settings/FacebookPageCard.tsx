@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { Flag } from "lucide-react";
 import type { FacebookPageStatus } from "@/server/facebookPage";
+import { AppIcon } from "@/components/ui/AppIcon";
 
 const BADGE = "inline-flex items-center gap-1.5 rounded px-1.5 text-xs font-medium leading-[18px] whitespace-nowrap";
 const DOT = <span aria-hidden className="h-1.5 w-1.5 rounded-[2px] bg-current" />;
@@ -32,7 +32,7 @@ export function FacebookPageCard(props: { configured: boolean; canManage: boolea
   return (
     <div id="facebook-connect" className="card scroll-mt-24 p-4">
       <div className="flex flex-wrap items-start gap-3">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-line bg-ground text-muted"><Flag className="h-4 w-4" /></span>
+        <AppIcon app="facebook" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm font-semibold">Facebook Page</p>

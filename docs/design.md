@@ -46,6 +46,11 @@ Tokens live in `src/app/globals.css`; use them (`bg-card`, `text-muted`, `border
   palette and carries only the accent over, lifted so it reads on dark. Every screen must therefore use
   tokens, never fixed colours, fonts or radii.
 - No purple, no gradients, no accent bars on cards.
+- **Connected apps show their own icon.** Every integration card, list row and catalog tile uses
+  `AppIcon` (`src/components/ui/AppIcon.tsx`): the brand's mark on its brand colour, so owners spot
+  Instagram or Stripe at a glance. These are the only fixed colours allowed. A new integration adds its
+  mark to `appMarks.ts` (from simple-icons); things with no brand (Email, Website, an export) pass a plain
+  `fallback` icon.
 
 ## Brand: mark and fabric
 `src/components/brand/Brand.tsx`, drawn from `src/brand/` (the mark's paths come from the approved design).
