@@ -14,7 +14,7 @@ Live window Twilio needs (WhatsApp, step 3 below).
 | Instagram › configuration | Unified Login, system-user access token, id `1158764410323816` (env `META_IG_CONFIG_ID`) |
 | Instagram › Redirect URL | `https://app.tailorwaves.com/api/integrations/meta/callback` (add the staging address's `/api/integrations/meta/callback` too, to test there) |
 | Instagram, Messenger, Page › Configure webhooks | Callback `https://<app>/api/webhooks/meta`, verify token = env `META_WEBHOOK_VERIFY_TOKEN` |
-| Instagram webhook fields | `messages`, `messaging_postbacks`, `comments` (the app subscribes each account on connect) |
+| Instagram webhook fields | `messages`, `messaging_postbacks`, `comments`, `story_insights` (the app subscribes each account on connect) |
 | Messenger (Page) webhook fields | `messages`, `messaging_postbacks` (Page messaging isn't built yet) |
 | WhatsApp › Configure Webhooks | Leave empty. Twilio sets each sender's webhook (`/api/webhooks/twilio`). |
 | Env (Vercel) | `NEXT_PUBLIC_META_APP_ID`, `META_APP_SECRET`, `META_IG_CONFIG_ID`, `META_WEBHOOK_VERIFY_TOKEN` |
@@ -32,6 +32,7 @@ The configuration's default `ads_management` and `ads_read` are **not** requeste
 | `instagram_basic` | Instagram | Show the connected account; list shared accounts | Now (Connect Instagram, after #201) |
 | `instagram_manage_messages` | Instagram | Instagram DMs in the shop's inbox, and replies | After Instagram messages reach the inbox |
 | `instagram_manage_comments` | Instagram | Comments on the shop's posts, replies, hide | After comments are built |
+| `instagram_manage_insights` | Instagram | Post, Reel and story stats on the Instagram page; story_insights webhook | Now (Instagram › stats, after the stats PR) |
 | `pages_show_list` | Page / Messenger | Pick the Page to connect | After Connect Facebook Page is built |
 | `pages_manage_metadata` | Page / Messenger | Sign the Page up for message webhooks | Same |
 | `pages_messaging` | Messenger | Messenger conversations in the inbox, and replies | Same |
@@ -87,6 +88,14 @@ staff write (or approve from a draft by our assistant). We only reply within Met
 message people who haven't written first. Without this permission the business would have to leave Tailor Waves
 to answer customers on Instagram.
 
+**instagram_manage_insights**
+Tailor Waves shows a business how its own Instagram content is doing, next to the rest of its work. We use
+instagram_manage_insights to read the views, reach, likes, comments, saves and shares of the business's own posts
+and Reels, and the views, reach, replies, shares, profile visits and follows of its stories. Because Instagram keeps
+story stats for 24 hours only, we also use the story_insights webhook to keep a story's final numbers when it ends.
+The stats are shown only to the business's owners and admins, and deleted when it disconnects. Without this
+permission the business couldn't see how its posts and stories perform inside Tailor Waves.
+
 **instagram_manage_comments**
 We use instagram_manage_comments to bring new comments on the business's own posts into its inbox, post the
 replies its staff write, and hide comments the business marks as spam or abusive. Without this permission the
@@ -116,7 +125,7 @@ message. The assistant never uses it.
 
 Recordings: start each with sign-in › Settings › Integrations › Marketing › Connect Instagram (or Connect
 Facebook Page) › Meta's dialog lists the permissions › Allow › the card shows "Connected to @handle". Then:
-`instagram_basic` the card and account; `instagram_manage_messages` a DM from another account appears in the
+`instagram_basic` the card and account; `instagram_manage_insights` open Instagram (the Stats button on the card) › a story's views, reach and replies › a post's views, likes and saves › Refresh now; `instagram_manage_messages` a DM from another account appears in the
 inbox › reply › show it in Instagram; `instagram_manage_comments` a comment appears › reply › hide one › show both
 on Instagram; `pages_show_list` the Page picker; `pages_manage_metadata` + `pages_messaging` a Messenger message
 appears › reply › show it in Messenger; profile access: the customer's name and picture in the conversation;

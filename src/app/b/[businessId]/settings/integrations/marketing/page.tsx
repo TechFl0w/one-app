@@ -57,6 +57,7 @@ export default async function MarketingIntegrationsPage({ params, searchParams }
           configured={instagram}
           canManage={canManage}
           connectHref={`/api/integrations/meta/start?business=${businessId}`}
+          statsHref={`${base}/instagram`}
           status={igStatus}
           msg={instagramMsg}
           disconnect={disconnectInstagramAccount.bind(null, businessId)}
