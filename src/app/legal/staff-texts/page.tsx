@@ -6,7 +6,7 @@ import { confirmText, helpText, inviteText, reminderConfirmedText, reminderConse
 export const metadata = { title: "Text messages — Tailor Waves" };
 
 const EXAMPLE_SHOP = "Dauphin Valley Farms";
-const EXAMPLE_CLINIC = "Denman Chiro";
+const EXAMPLE_CLINIC = "Riverbend Wellness";
 
 /** One text bubble in the example conversation. */
 function Bubble({ from, children }: { from: "shop" | "person"; children: string }) {
@@ -36,8 +36,8 @@ export default function StaffTextsPage() {
         items={[
           "The employer adds the employee’s name and mobile number in Tailor Waves (Settings › Team › Staff texts).",
           "Tailor Waves sends the employee one invitation text. It says who it’s from, what the texts are for, and how to agree or stop.",
-          "Nothing else is sent unless the employee replies YES.",
-          "The employee can reply STOP at any time to stop all texts from that employer, and START to turn them back on. HELP sends contact details.",
+          "Nothing else is sent unless the employee replies YES or START.",
+          "The employee can reply STOP at any time to stop all texts, and START or YES to opt back in. HELP sends contact details.",
         ]}
       />
 
