@@ -290,9 +290,10 @@ function setPicking(on: boolean) {
   document.documentElement.style.cursor = on ? "crosshair" : "";
 }
 
-function formatMoney(n: number | null | undefined) {
+function formatMoney(n: number | null | undefined, currency?: string) {
   if (n == null || Number.isNaN(n)) return "—";
-  return new Intl.NumberFormat(undefined, { style: "currency", currency: currentSchema.business.currency || "CAD" }).format(n);
+  const code = typeof currency === "string" && /^[A-Za-z]{3}$/.test(currency) ? currency.toUpperCase() : currentSchema.business.currency || "CAD";
+  return new Intl.NumberFormat(undefined, { style: "currency", currency: code }).format(n);
 }
 function formatDate(iso: string | null | undefined, style: "date" | "datetime" | "time" | "relative" = "date") {
   if (!iso) return "—";

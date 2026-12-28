@@ -1,4 +1,5 @@
-import type { Field } from "@/schema/blueprint";
+import type { Blueprint, Field } from "@/schema/blueprint";
+import { formulaFields, parseFormula } from "@/engine/formula";
 import type { LinkLabels } from "@/engine/blockData";
 import { Check } from "lucide-react";
 import { FileCell } from "@/components/media/Media";
@@ -10,6 +11,31 @@ export interface FormatCtx {
   timezone: string;
   currency?: string;
   locale?: string;
+  /** Money worked out from fields priced in another currency (a total of US$ prices) shows in it. */
+  computedCurrency?: Record<string, string>;
+}
+
+/**
+ * The currency of each money formula whose money fields all share one other than the business's
+ * (Total = quantity × a US$ price is US$), so a total never shows in the wrong currency.
+ */
+export function computedCurrencies(bp: Blueprint): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const t of bp.tables) {
+    for (const f of t.fields) {
+      if (f.type !== "formula" || f.format !== "money") continue;
+      let used: Set<string>;
+      try {
+        used = formulaFields(parseFormula(f.expression));
+      } catch {
+        continue;
+      }
+      const currencies = new Set(t.fields.filter((x) => used.has(x.id) && x.type === "money").map((x) => (x.type === "money" ? x.currency : undefined) ?? ""));
+      const [only] = [...currencies];
+      if (currencies.size === 1 && only) out[f.id] = only;
+    }
+  }
+  return out;
 }
 
 const DEFAULT_LOCALE = "en-CA";
@@ -67,7 +93,7 @@ export function valueText(field: Field, value: unknown, labels: LinkLabels, ctx:
       // Computed numbers show as money / percent / number (format), else as they are.
       if (typeof value !== "number") return String(value);
       const fmt = field.format ?? "number";
-      if (fmt === "money") return formatMoney(value, ctx.currency, ctx.locale);
+      if (fmt === "money") return formatMoney(value, ctx.computedCurrency?.[field.id] ?? ctx.currency, ctx.locale);
       if (fmt === "percent") return new Intl.NumberFormat(ctx.locale ?? DEFAULT_LOCALE, { style: "percent", maximumFractionDigits: 1 }).format(value / 100);
       return new Intl.NumberFormat(ctx.locale ?? DEFAULT_LOCALE, { maximumFractionDigits: 2 }).format(value);
     }

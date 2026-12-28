@@ -5,6 +5,7 @@ import { blockQuery, DATE_FILTERS, filterableFields, matchingLinks, type Params 
 import { buildRecordQuery } from "@/engine/records";
 import { BlockSearch, type FilterField } from "./BlockSearch";
 import { BlockFrame } from "./BlockFrame";
+import { computedCurrencies } from "./format";
 import { BoardBlock, DetailsBlock, Empty, GalleryBlock, ListBlock, NotesBlock, NumberBlock, TableBlock } from "./RecordBlocks";
 import { displayTable } from "@/engine/blockData";
 import { blockAddForm } from "@/engine/recordPage";
@@ -81,7 +82,7 @@ async function filterOptions(bp: Blueprint, store: BlockEnv["store"], table: Tab
 
 export async function BlockView({ block, env, fullPage = false }: { block: Block; env: BlockEnv; fullPage?: boolean }) {
   const { blueprint, store, now } = env;
-  const ctx: FormatCtx = { timezone: blueprint.business.timezone, currency: blueprint.business.currency ?? process.env.DEFAULT_CURRENCY ?? "CAD" };
+  const ctx: FormatCtx = { timezone: blueprint.business.timezone, currency: blueprint.business.currency ?? process.env.DEFAULT_CURRENCY ?? "CAD", computedCurrency: computedCurrencies(blueprint) };
   const title = blockTitle(block, blueprint);
 
   if (block.type === "custom") {

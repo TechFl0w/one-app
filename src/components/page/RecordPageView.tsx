@@ -10,7 +10,6 @@ import { parentFieldOf } from "@/engine/hierarchy";
 import { InvoiceWork } from "@/components/documents/InvoiceWork";
 import { BlockView, type BlockEnv } from "@/components/blocks/BlockView";
 import { PageView } from "./PageView";
-import { ROW_HEIGHT } from "./EditablePage";
 
 /**
  * A record's own page: everything about one car, job or customer. The table's designed record
@@ -67,20 +66,26 @@ export async function RecordPageView({ tableId, recordId, device, userId, env }:
       </div>
     );
   }
-  // Default layout: details left, linked lists right (stacked on phones).
-  const blocks = found.page.layout.blocks;
+  // Default layout: details left, linked lists right, each as tall as its content (stacked on
+  // phones). Half and half on wide screens so a long name and its facts have room to breathe;
+  // with nothing linked, the details stay a readable width.
+  const [details, ...lists] = found.page.layout.blocks;
+  const show = (b: (typeof lists)[number]) => (
+    <Suspense key={b.id} fallback={<BlockLoading block={b} blueprint={scoped.blueprint} />}>
+      <BlockView block={b} env={scoped} />
+    </Suspense>
+  );
   return (
     <div className="mx-auto max-w-[1400px]">
       {header}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-12" style={{ gridAutoRows: `${ROW_HEIGHT}px` }}>
-        {blocks.map((b) => (
-          <div key={b.id} className="min-h-0 md:[grid-column:var(--col)] md:[grid-row:var(--row)]" style={{ "--col": `${b.x + 1} / span ${b.w}`, "--row": `${b.y + 1} / span ${b.h}`, gridRow: `span ${b.h}` } as React.CSSProperties}>
-            <Suspense fallback={<BlockLoading block={b} blueprint={scoped.blueprint} />}>
-              <BlockView block={b} env={scoped} />
-            </Suspense>
-          </div>
-        ))}
-      </div>
+      {lists.length ? (
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <div className="min-w-0">{details && show(details)}</div>
+          <div className="flex min-w-0 flex-col gap-4">{lists.map(show)}</div>
+        </div>
+      ) : (
+        <div className="max-w-3xl">{details && show(details)}</div>
+      )}
     </div>
   );
 }

@@ -36,4 +36,26 @@ describe("data rules", () => {
     const safe = { ...late, conditions: [{ field: "fld_state", op: "eq", value: "opt_active" }] };
     expect(checkDataRules(bp(true, [safe]))).toEqual([]);
   });
+
+  it("asks for a quantity on parts and materials that only have a price", () => {
+    const parts = (withQty: boolean) =>
+      Blueprint.parse({
+        ...demoBlueprint,
+        automations: [],
+        tables: [
+          ...demoBlueprint.tables,
+          { id: "tbl_parts", label: "Parts", primaryField: "fld_pt_name", fields: [
+            { id: "fld_pt_name", label: "Part", type: "text" },
+            { id: "fld_pt_cost", label: "Cost", type: "money" },
+            ...(withQty ? [{ id: "fld_pt_qty", label: "Quantity", type: "number" }] : []),
+          ] },
+          // A price list isn't bought by the gallon: no quantity asked.
+          { id: "tbl_fees", label: "Fees", fields: [{ id: "fld_f_name", label: "Fee", type: "text" }, { id: "fld_f_price", label: "Price", type: "money" }] },
+        ],
+      });
+    const found = checkDataRules(parts(false));
+    expect(found.join("\n")).toMatch(/Parts has a price \(Cost\) but no quantity/);
+    expect(found.join("\n")).not.toMatch(/Fees/);
+    expect(checkDataRules(parts(true))).toEqual([]);
+  });
 });

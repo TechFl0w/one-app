@@ -23,6 +23,13 @@ The owner can ask for something else; the rules are in the owner agent's prompt
   empty state with the add button, a spinner while loading.
 - **Formatting:** statuses/choices as coloured badges (option colours), money with
   `formatMoney`, dates with `formatDate`, links with `recordLabel` — never raw ids.
+  An amount that isn't known yet shows as — / "No price yet", never 0 (`formatMoney(null)` gives
+  —; `formatMoney(amount, "USD")` for a record priced in another currency).
+- **Quantities:** things bought, used up or sold in amounts (parts, materials, supplies, order
+  lines) have Quantity, Unit when amounts vary, a price each and a Total formula
+  (`round(coalesce(qty, 1) * price, 2)`); totals add up Total. Shown as "5 gallon" beside the
+  price each and the total. The data-rule check flags a parts or materials table with a price
+  and no quantity.
 - **Real data:** totals and counts from records, never hardcoded; sample data goes in records.
 - **Safe changes:** deleting via `records.remove` (Tailor Waves confirms); feedback via toast; lists
   refresh themselves.
