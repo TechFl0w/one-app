@@ -5,6 +5,9 @@ Checked against Meta's docs on 2026-12-12 (sources at the end). Nothing here has
 
 Business verification: done (Building Waves).
 
+> **Tailor Waves Meta app (Dec 28):** see `tailor-waves-app.md`. It adds WhatsApp and Messenger, moves Instagram
+> to Unified Login and brings messages into scope; this file stays as the One App plan.
+
 ## 0. Before you start
 
 - **The Instagram and Facebook connection has to exist in the app before you can record.** Meta wants a screen
