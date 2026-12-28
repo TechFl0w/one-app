@@ -2,7 +2,6 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { tenantDb } from "@/lib/supabase/tenant";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { log } from "@/lib/log";
 import { company } from "@/legal/company";
 import { toE164, type InboundWhatsApp } from "@/whatsapp/core";
@@ -330,27 +329,6 @@ export async function handleStaffInbound(admin: SupabaseClient, msg: InboundWhat
 }
 
 // ---------- Control center: shops' own numbers ----------
-
-export interface OwnNumberRow {
-  businessId: string;
-  shop: string;
-  phone: string;
-  registeredAt: string | null;
-}
-
-/** Shops with their own number, for super admins to mark registered once the carriers approve it. */
-export async function listOwnNumbers(): Promise<OwnNumberRow[]> {
-  await assertSuperAdmin();
-  const admin = createAdminClient("automation");
-  const { data } = await admin.from("whatsapp_lines").select("business_id, phone_e164, texts_registered_at").not("phone_e164", "is", null);
-  const rows = (data ?? []) as { business_id: string; phone_e164: string; texts_registered_at: string | null }[];
-  if (!rows.length) return [];
-  const { data: shops } = await admin.from("businesses").select("id, name").in("id", rows.map((r) => r.business_id));
-  const names = new Map(((shops ?? []) as { id: string; name: string }[]).map((b) => [b.id, b.name]));
-  return rows
-    .map((r) => ({ businessId: r.business_id, shop: names.get(r.business_id) ?? "Shop", phone: r.phone_e164, registeredAt: r.texts_registered_at }))
-    .sort((a, b) => Number(!!a.registeredAt) - Number(!!b.registeredAt) || a.shop.localeCompare(b.shop));
-}
 
 /** A super admin marks a shop's own number registered (staff texts move to it) or not (back to Tailor Waves' number). */
 export async function setOwnNumberRegistered(businessId: string, registered: boolean): Promise<void> {

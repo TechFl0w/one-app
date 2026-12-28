@@ -3,7 +3,7 @@ import { listShops } from "@/server/ownerInvites";
 import { INVITE_STATE_LABEL } from "@/engine/ownerInvite";
 import { InviteOwner, InviteActions } from "./InviteOwner";
 import { OwnNumbers } from "./OwnNumbers";
-import { listOwnNumbers } from "@/server/staffTexts";
+import { listOwnNumbers } from "@/server/control";
 
 const when = (iso?: string | null) => (iso ? new Intl.DateTimeFormat("en-CA", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso)) : "—");
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import type { OwnNumberRow } from "@/server/staffTexts";
+import type { OwnNumberRow } from "@/server/control";
 import { setNumberRegistered } from "./actions";
 
 const nice = (e164: string) => (/^\+1\d{10}$/.test(e164) ? `(${e164.slice(2, 5)}) ${e164.slice(5, 8)}-${e164.slice(8)}` : e164);
