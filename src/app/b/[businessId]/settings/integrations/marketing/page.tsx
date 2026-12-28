@@ -54,7 +54,7 @@ export default async function MarketingIntegrationsPage({ params, searchParams }
           bookingUrl={bookingPage ? bookingPageUrl(bookingPage.slug) : null}
           bookingSettingsHref={`${base}/settings/booking`}
           reviewUrl={bp.business.reviewUrl ?? null}
-          listings={{ google: listings.google.bookingLink, instagram: listings.social.instagram, facebook: listings.social.facebook }}
+          listings={{ google: listings.google.bookingLink }}
           canManage={canManage}
           setDone={setListingDone.bind(null, businessId)}
           saveReview={saveReviewLink.bind(null, businessId)}

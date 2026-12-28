@@ -60,7 +60,7 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
   ]);
   const invoices = bp.documents?.some((d) => d.kind === "invoice");
   const listings = listingProgress(bp);
-  const listed = [listings.google.bookingLink, listings.social.instagram, listings.social.facebook].filter(Boolean).length;
+  const listed = [listings.google.bookingLink].filter(Boolean).length;
   const zapierKeys = zapier.data ?? [];
   const zapierUsed = zapierKeys.some((k) => k.last_used_at);
   const aiApps = Math.max(0, (tokens.count ?? 0) - zapierKeys.length) + clients.length;

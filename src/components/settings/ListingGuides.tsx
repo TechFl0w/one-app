@@ -85,21 +85,21 @@ function Steps({ items }: { items: React.ReactNode[] }) {
 const ext = (href: string, text: string) => <a className="font-medium text-accent underline" href={href} target="_blank" rel="noopener noreferrer">{text}</a>;
 
 /**
- * Guided set-ups with no outside connection: put the booking link on the Google Business
- * Profile (and set the review link), and on Instagram and Facebook — with exact steps and a tick.
+ * Guided set-up with no outside connection: put the booking link on the Google Business Profile
+ * (and set the review link), with exact steps and a tick. Instagram and Facebook have real
+ * connections (InstagramConnectCard, FacebookPageCard).
  */
 export function ListingGuides(props: {
   bookingUrl: string | null;
   bookingSettingsHref: string;
   reviewUrl: string | null;
-  listings: { google: boolean; instagram: boolean; facebook: boolean };
+  listings: { google: boolean };
   canManage: boolean;
   setDone: (which: Listing, done: boolean) => Promise<{ ok: boolean; error?: string }>;
   saveReview: (prev: { ok?: boolean; message?: string }, form: FormData) => Promise<{ ok?: boolean; message?: string }>;
 }) {
   const [review, saveReview, saving] = useActionState(props.saveReview, {});
   const googleDone = props.listings.google && !!props.reviewUrl;
-  const socialDone = props.listings.instagram && props.listings.facebook;
   const noLink = (
     <p className="rounded-md bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
       You need a booking page first. <Link className="font-medium underline" href={props.bookingSettingsHref}>Set up online booking</Link>
@@ -156,47 +156,6 @@ export function ListingGuides(props: {
         </div>
       </div>
 
-      <div id="instagram" className="card scroll-mt-24 p-4">
-        <div className="flex items-start gap-3">
-          <AppIcon app="instagram" />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-semibold">Instagram &amp; Facebook</p>
-              <span className={`${BADGE} ${socialDone ? DONE : TODO}`}>{DOT}{socialDone ? "Done" : props.listings.instagram || props.listings.facebook ? "Half done" : "To do"}</span>
-            </div>
-            <p className="mt-0.5 text-[13px] text-muted">Let people book from your profile and your page. Messages in your inbox are coming later.</p>
-          </div>
-        </div>
-
-        <div className="mt-4 space-y-4 rounded-md border border-line-soft bg-ground p-4">
-          {props.bookingUrl ? <CopyLink url={props.bookingUrl} /> : noLink}
-          <div className="space-y-2">
-            <p className="text-sm font-semibold">Instagram</p>
-            <Steps
-              items={[
-                <>In the Instagram app, go to your profile and tap <b>Edit profile</b>.</>,
-                <>Tap <b>Links</b> › <b>Add external link</b>, paste your booking link, title it “Book now”, and tap <b>Done</b>.</>,
-                <>Business account? Also tap <b>Action buttons</b> (or <b>Contact options</b>) › <b>Book now</b>, and paste the same link.</>,
-              ]}
-            />
-            <Tick which="instagram" done={props.listings.instagram} label="I’ve added it on Instagram" canManage={props.canManage} save={props.setDone} />
-          </div>
-          <div className="space-y-2 border-t border-line-soft pt-4">
-            <p className="text-sm font-semibold">Facebook page</p>
-            <Steps
-              items={[
-                <>Open your page on {ext("https://www.facebook.com", "facebook.com")} (switch into it if you use the new Pages experience).</>,
-                <>Click <b>+ Add action button</b> under the cover photo (or <b>Edit</b> on the current button).</>,
-                <>Choose <b>Book now</b> › <b>Link to website</b>, paste your booking link, and <b>Save</b>.</>,
-              ]}
-            />
-            <Tick which="facebook" done={props.listings.facebook} label="I’ve added it on Facebook" canManage={props.canManage} save={props.setDone} />
-          </div>
-          <p className="flex flex-wrap items-center gap-2 border-t border-line-soft pt-4 text-xs text-muted">
-            <span className={`${BADGE} ${TODO}`}>{DOT}Coming</span> Instagram and Facebook messages in your inbox.
-          </p>
-        </div>
-      </div>
     </>
   );
 }
