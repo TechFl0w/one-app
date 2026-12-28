@@ -133,3 +133,19 @@ export function staffTextIdeas(moduleId?: string): string[] {
   const name = moduleId?.split("/")[1] ?? "";
   return IDEAS[name] ?? IDEAS_DEFAULT;
 }
+
+// ---------- appointment reminders to a business's own customers ----------
+// Same number and the same rules: a customer agrees by ticking the box when they book, every text
+// starts with the business's name, STOP stops them. No marketing: reminders only.
+
+/** The box on the booking form (unticked). */
+export const reminderConsentLabel = (shop: string) => `Text me reminders about my appointments with ${shopLabel(shop)}. Msg & data rates may apply. Reply STOP to stop.`;
+
+/** The day-before reminder. */
+export const reminderText = (shop: string, when: string) => `${shopLabel(shop)}: Reminder of your appointment ${when}. Reply C to confirm. Reply STOP to opt out.`;
+
+/** Answer to C. */
+export const reminderConfirmedText = (shop: string) => `Thanks, your appointment with ${shopLabel(shop)} is confirmed. See you then.`;
+
+/** "C", "Confirm", "Confirmed", "Yes" (to a reminder) → confirm. */
+export const isConfirmReply = (body: string) => /^(c|confirm(ed)?|yes|y)[.!\s]*$/i.test(body.trim());

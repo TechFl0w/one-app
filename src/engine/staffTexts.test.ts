@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { batchOfKey, confirmText, helpText, staffTextIdeas, inviteText, MAX_STAFF_TEXT, parseStaffMessage, parseStaffPhones, shopLabel, staffKey, staffKeyword, staffRecipients, staffText } from "./staffTexts";
+import { batchOfKey, confirmText, helpText, isConfirmReply, reminderConfirmedText, reminderConsentLabel, reminderText, staffTextIdeas, inviteText, MAX_STAFF_TEXT, parseStaffMessage, parseStaffPhones, shopLabel, staffKey, staffKeyword, staffRecipients, staffText } from "./staffTexts";
 
 describe("staff texts", () => {
   it("reads pasted lines in any common shape, once per number", () => {
@@ -72,5 +72,13 @@ describe("staff texts", () => {
     expect(staffTextIdeas("tailorwaves/farm")[0]).toMatch(/Harvest/);
     expect(staffTextIdeas("tailorwaves/projects")).toContain("Team meeting tomorrow at 9.");
     expect(staffTextIdeas(undefined).length).toBeGreaterThan(0);
+  });
+
+  it("appointment reminders: consent box, reminder, confirm reply", () => {
+    expect(reminderConsentLabel("Denman Chiro")).toBe("Text me reminders about my appointments with Denman Chiro. Msg & data rates may apply. Reply STOP to stop.");
+    expect(reminderText("Denman Chiro", "tomorrow at 2:30 PM")).toBe("Denman Chiro: Reminder of your appointment tomorrow at 2:30 PM. Reply C to confirm. Reply STOP to opt out.");
+    expect(reminderConfirmedText("Denman Chiro")).toContain("confirmed");
+    expect(["C", "c", " confirm ", "Confirmed!", "yes"].every(isConfirmReply)).toBe(true);
+    expect(isConfirmReply("can I come at 3 instead")).toBe(false);
   });
 });
