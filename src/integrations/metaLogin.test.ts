@@ -58,6 +58,35 @@ describe("subscribeInstagram", () => {
     await subscribeInstagram("1784", "tok", f as unknown as typeof fetch);
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://graph.facebook.com/v26.0/1784/subscribed_apps");
-    expect(String(init.body)).toBe("subscribed_fields=messages%2Cmessaging_postbacks%2Ccomments");
+    expect(String(init.body)).toBe("subscribed_fields=messages%2Cmessaging_postbacks%2Ccomments%2Cstory_insights");
+  });
+});
+
+describe("posts, stories and stats", () => {
+  it("names the kind from Meta's product type", async () => {
+    const { mediaKind } = await import("./metaLogin");
+    expect(mediaKind({ media_product_type: "STORY" })).toBe("story");
+    expect(mediaKind({ media_product_type: "REELS", media_type: "VIDEO" })).toBe("reel");
+    expect(mediaKind({ media_product_type: "FEED", media_type: "CAROUSEL_ALBUM" })).toBe("post");
+  });
+  it("asks only the story metrics for a story, and reads both value shapes", async () => {
+    const { mediaInsights } = await import("./metaLogin");
+    const f = vi.fn(async () => json({ data: [{ name: "views", values: [{ value: 120 }] }, { name: "reach", total_value: { value: 90 } }, { name: "replies", values: [{ value: "x" }] }] }));
+    await expect(mediaInsights("179", "story", "tok", f as unknown as typeof fetch)).resolves.toEqual({ views: 120, reach: 90 });
+    const url = new URL((f.mock.calls[0] as unknown as [string])[0]);
+    expect(url.pathname).toBe("/v26.0/179/insights");
+    expect(url.searchParams.get("metric")).toBe("views,reach,replies,shares,follows,profile_visits,total_interactions");
+  });
+  it("reads live stories as stories", async () => {
+    const { liveStories } = await import("./metaLogin");
+    const f = vi.fn(async () => json({ data: [{ id: "1", media_type: "IMAGE", media_url: "https://cdn/x.jpg", timestamp: "2026-12-28T01:00:00+0000" }] }));
+    await expect(liveStories("1784", "tok", f as unknown as typeof fetch)).resolves.toEqual([
+      { id: "1", kind: "story", mediaType: "IMAGE", caption: null, permalink: null, thumbnail: "https://cdn/x.jpg", postedAt: "2026-12-28T01:00:00+0000" },
+    ]);
+  });
+  it("reads a story_insights change", async () => {
+    const { storyInsightsChange } = await import("./metaLogin");
+    expect(storyInsightsChange({ media_id: "1795", reach: 44, replies: 1, taps_forward: 9, exits: "?" })).toEqual({ mediaId: "1795", metrics: { reach: 44, replies: 1, taps_forward: 9 } });
+    expect(storyInsightsChange({ reach: 1 })).toBeNull();
   });
 });

@@ -9,7 +9,7 @@ import { chooseAudience, removeConnection, setAudienceMode, syncAll } from "@/se
 import { contactSource } from "@/integrations/mailchimp";
 import { withListing, type Listing } from "@/integrations/listings";
 import { getClaims } from "@/lib/auth";
-import { disconnectInstagram } from "@/server/instagram";
+import { disconnectInstagram, syncInstagram } from "@/server/instagram";
 
 /** Owners/admins only — checked as the user before the service role touches the connection. */
 async function requireManager(businessId: string) {
@@ -123,4 +123,17 @@ export async function disconnectInstagramAccount(businessId: string) {
   await requireManager(businessId);
   await disconnectInstagram(tenantDb(businessId), businessId);
   revalidatePath(page(businessId));
+}
+
+/** Reads the latest posts, stories and their stats now, instead of waiting for the hourly job. */
+export async function syncInstagramNow(businessId: string) {
+  await requireManager(businessId);
+  let msg = "synced";
+  try {
+    const r = await syncInstagram(tenantDb(businessId), businessId);
+    if (r.error) msg = `error:${r.error}`;
+  } catch (e) {
+    msg = `error:${e instanceof Error ? e.message.slice(0, 300) : "Couldn’t reach Instagram"}`;
+  }
+  redirect(`/b/${businessId}/instagram?msg=${encodeURIComponent(msg)}`);
 }

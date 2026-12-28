@@ -8,7 +8,7 @@
 export const META_GRAPH = "https://graph.facebook.com/v26.0";
 
 /** Webhook fields each connected Instagram account is subscribed to. */
-export const INSTAGRAM_WEBHOOK_FIELDS = ["messages", "messaging_postbacks", "comments"] as const;
+export const INSTAGRAM_WEBHOOK_FIELDS = ["messages", "messaging_postbacks", "comments", "story_insights"] as const;
 
 export class MetaError extends Error {
   constructor(message: string, readonly code?: number) {
@@ -68,4 +68,79 @@ export async function subscribeInstagram(accountId: string, token: string, f: Fe
   const body = new URLSearchParams({ subscribed_fields: INSTAGRAM_WEBHOOK_FIELDS.join(",") });
   const r = await graph<{ success?: boolean }>(f, `${META_GRAPH}/${encodeURIComponent(accountId)}/subscribed_apps`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body });
   if (!r.success) throw new MetaError("Meta didn’t confirm the webhook subscription");
+}
+
+// ---------- Posts, Reels and stories, with their stats (instagram_manage_insights) ----------
+
+export type MediaKind = "post" | "reel" | "story";
+export type IgMedia = { id: string; kind: MediaKind; mediaType: string | null; caption: string | null; permalink: string | null; thumbnail: string | null; postedAt: string | null };
+
+/** Metrics asked for each kind. One unknown metric fails the whole call, so only ones Meta lists for that kind. */
+export const MEDIA_METRICS: Record<MediaKind, string[]> = {
+  post: ["views", "reach", "likes", "comments", "saved", "shares", "total_interactions"],
+  reel: ["views", "reach", "likes", "comments", "saved", "shares", "total_interactions", "ig_reels_avg_watch_time"],
+  story: ["views", "reach", "replies", "shares", "follows", "profile_visits", "total_interactions"],
+};
+
+type RawMedia = { id: string; media_type?: string; media_product_type?: string; caption?: string; permalink?: string; thumbnail_url?: string; media_url?: string; timestamp?: string };
+const MEDIA_FIELDS = "id,media_type,media_product_type,caption,permalink,thumbnail_url,media_url,timestamp";
+
+export function mediaKind(m: { media_type?: string; media_product_type?: string }): MediaKind {
+  if (m.media_product_type === "STORY") return "story";
+  if (m.media_product_type === "REELS") return "reel";
+  return "post";
+}
+
+const toMedia = (m: RawMedia, kind = mediaKind(m)): IgMedia => ({
+  id: String(m.id),
+  kind,
+  mediaType: m.media_type ?? null,
+  caption: m.caption ?? null,
+  permalink: m.permalink ?? null,
+  // Videos have a thumbnail; photos only their own address.
+  thumbnail: m.thumbnail_url ?? (m.media_type === "VIDEO" ? null : m.media_url ?? null),
+  postedAt: m.timestamp ?? null,
+});
+
+/** The account's latest posts and Reels (newest first). */
+export async function recentMedia(accountId: string, token: string, limit = 25, f: Fetch = fetch): Promise<IgMedia[]> {
+  const r = await graph<{ data?: RawMedia[] }>(f, `${META_GRAPH}/${encodeURIComponent(accountId)}/media?fields=${MEDIA_FIELDS}&limit=${limit}`, { headers: { authorization: `Bearer ${token}` } });
+  return (r.data ?? []).map((m) => toMedia(m));
+}
+
+/** Stories that are live now (the last 24 hours). */
+export async function liveStories(accountId: string, token: string, f: Fetch = fetch): Promise<IgMedia[]> {
+  const r = await graph<{ data?: RawMedia[] }>(f, `${META_GRAPH}/${encodeURIComponent(accountId)}/stories?fields=${MEDIA_FIELDS}`, { headers: { authorization: `Bearer ${token}` } });
+  return (r.data ?? []).map((m) => toMedia(m, "story"));
+}
+
+type InsightRow = { name: string; values?: { value?: unknown }[]; total_value?: { value?: unknown } };
+
+/** Reads one media's stats as metric → number. */
+export async function mediaInsights(mediaId: string, kind: MediaKind, token: string, f: Fetch = fetch): Promise<Record<string, number>> {
+  const r = await graph<{ data?: InsightRow[] }>(f, `${META_GRAPH}/${encodeURIComponent(mediaId)}/insights?metric=${MEDIA_METRICS[kind].join(",")}`, { headers: { authorization: `Bearer ${token}` } });
+  return insightNumbers(r.data ?? []);
+}
+
+export function insightNumbers(rows: InsightRow[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const row of rows) {
+    const v = row.total_value?.value ?? row.values?.[0]?.value;
+    if (typeof v === "number" && Number.isFinite(v)) out[row.name] = v;
+  }
+  return out;
+}
+
+/**
+ * A story_insights webhook change: { media_id, reach, replies, … } → the media id and its numbers.
+ * Anything that isn't a number (or the id) is dropped.
+ */
+export function storyInsightsChange(value: unknown): { mediaId: string; metrics: Record<string, number> } | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const id = v.media_id;
+  if (typeof id !== "string" && typeof id !== "number") return null;
+  const metrics: Record<string, number> = {};
+  for (const [k, n] of Object.entries(v)) if (k !== "media_id" && typeof n === "number" && Number.isFinite(n)) metrics[k] = n;
+  return { mediaId: String(id), metrics };
 }

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { eventRows, verifySignature, verifySubscription } from "@/integrations/metaWebhook";
+import { applyStoryInsights } from "@/server/instagram";
 
 /**
  * Meta webhooks for Instagram, Messenger and Facebook Pages (Tailor Waves Meta app).
@@ -36,6 +37,9 @@ export async function POST(request: NextRequest) {
       // 500 makes Meta retry.
       return NextResponse.json({ error: "failed" }, { status: 500 });
     }
+    // A story's final numbers (Meta keeps story stats for 24 hours only).
+    const stories = rows.filter((r) => r.object === "instagram" && r.fields.includes("story_insights"));
+    if (stories.length) await applyStoryInsights(createAdminClient("public"), stories).catch((e) => console.error("story insights failed", e));
   }
   return NextResponse.json({ ok: true, stored: rows.length });
 }
