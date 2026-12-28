@@ -8,8 +8,11 @@ import { MailchimpCard } from "@/components/settings/MailchimpCard";
 import { ListingGuides } from "@/components/settings/ListingGuides";
 import { listingProgress } from "@/integrations/listings";
 import { bookingPageUrl, ensureBookingPage } from "@/server/bookingPage";
-import { addMarketingConsentField, chooseMailchimpAudience, disconnectMailchimp, saveReviewLink, setListingDone, setMailchimpMode, syncMailchimpNow } from "../../../marketing-actions";
+import { addMarketingConsentField, chooseMailchimpAudience, disconnectInstagramAccount, disconnectMailchimp, saveReviewLink, setListingDone, setMailchimpMode, syncMailchimpNow } from "../../../marketing-actions";
 import { keepStaffOut } from "@/server/settingsAccess";
+import { instagramLoginConfigured } from "@/integrations/metaLogin";
+import { instagramStatus } from "@/server/instagram";
+import { InstagramConnectCard } from "@/components/settings/InstagramConnectCard";
 
 /** Getting found and staying in touch: Google Business Profile, Instagram & Facebook, Mailchimp. */
 export default async function MarketingIntegrationsPage({ params, searchParams }: PageProps<"/b/[businessId]/settings/integrations/marketing">) {
@@ -17,6 +20,7 @@ export default async function MarketingIntegrationsPage({ params, searchParams }
   await keepStaffOut(businessId);
   const sp = await searchParams;
   const mailchimpMsg = typeof sp.mailchimp === "string" ? sp.mailchimp : undefined;
+  const instagramMsg = typeof sp.instagram === "string" ? sp.instagram : undefined;
   const { supabase, blueprint: bp, userId } = await getBusinessContext(businessId);
   const base = `/b/${businessId}`;
   const { data: me } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", userId ?? "").maybeSingle();
@@ -29,6 +33,8 @@ export default async function MarketingIntegrationsPage({ params, searchParams }
   const consentLabel = contacts?.consent ? bp.tables.find((t) => t.id === contacts.table)?.fields.find((f) => f.id === contacts.consent)?.label ?? null : null;
   const bookingPage = bp.scheduling ? await ensureBookingPage(supabase, businessId, bp.business.name).catch(() => null) : null;
   const listings = listingProgress(bp);
+  const instagram = instagramLoginConfigured();
+  const igStatus = instagram ? await instagramStatus(admin, businessId).catch(() => null) : null;
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -46,6 +52,14 @@ export default async function MarketingIntegrationsPage({ params, searchParams }
           canManage={canManage}
           setDone={setListingDone.bind(null, businessId)}
           saveReview={saveReviewLink.bind(null, businessId)}
+        />
+        <InstagramConnectCard
+          configured={instagram}
+          canManage={canManage}
+          connectHref={`/api/integrations/meta/start?business=${businessId}`}
+          status={igStatus}
+          msg={instagramMsg}
+          disconnect={disconnectInstagramAccount.bind(null, businessId)}
         />
         <MailchimpCard
           configured={mailchimp}
