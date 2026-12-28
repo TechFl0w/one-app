@@ -23,4 +23,18 @@ export function recordUpdateIsRisky(table: Table, patch: Record<string, unknown>
   return Object.keys(patch).some((k) => money.has(k) && (!current || !sameAmount(patch[k], current[k])));
 }
 
+/** The money fields a form's save would change, with the amount each has now (null when empty). */
+export function amountChanges(table: { fields: { id: string; type: string }[] }, patch: Record<string, unknown>, current: Record<string, unknown> | null | undefined): { field: string; from: number | null; to: number | null }[] {
+  const amount = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
+  return table.fields
+    .filter((f) => f.type === "money" && f.id in patch && !sameAmount(patch[f.id], current?.[f.id]))
+    .map((f) => ({ field: f.id, from: amount(current?.[f.id]), to: amount(patch[f.id]) }));
+}
+
+/**
+ * The owner typing a first amount into an empty field (a machine's purchase price) changes no
+ * price, so their own form doesn't ask about it. Changing or clearing an amount still asks.
+ */
+export const onlyFirstAmounts = (changes: { from: number | null }[]) => changes.every((c) => c.from === null);
+
 export const RECORD_DELETE_IS_RISKY = true;

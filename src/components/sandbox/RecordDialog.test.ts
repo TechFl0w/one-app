@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newRecordDefaults, parseFormRequest } from "./RecordDialog";
+import { amountText, newRecordDefaults, parseFormRequest } from "./RecordDialog";
 import { TEMPLATES } from "@/templates";
 import { sandboxSchema } from "@/sandbox/schema";
 import { tableOrThrow, validateRecordInput } from "@/engine/records";
@@ -48,5 +48,14 @@ describe("a new record's starting values", () => {
       { id: "fld_p", label: "Project", type: "link", to: "tbl_p" },
     ] } as SandboxSchema["tables"][number];
     expect(newRecordDefaults(t, { fld_s: "opt_on_track", fld_p: "p1" })).toEqual({ fld_p: "p1" });
+  });
+});
+
+describe("the amount question in the form's footer", () => {
+  const t = { fields: [{ id: "fld_price", label: "Purchase price" }] };
+  it("names the field and both amounts", () => {
+    expect(amountText(t, [{ field: "fld_price", from: 850000, to: 890000 }], "CAD")).toMatch(/^Purchase price changes from .*850,000.* to .*890,000.*\.$/);
+    expect(amountText(t, [{ field: "fld_price", from: 10, to: null }], "CAD")).toMatch(/^Purchase price gets cleared/);
+    expect(amountText(t, [], "CAD")).toBe("This changes an amount.");
   });
 });

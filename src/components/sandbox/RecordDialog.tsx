@@ -15,6 +15,8 @@ import type { Field as BpField } from "@/schema/blueprint";
 import { Check, Scissors } from "lucide-react";
 import { singular } from "@/lib/words";
 import { belongsTo, impliedParent, narrowings, parentFieldOf } from "@/engine/hierarchy";
+import { amountChanges, onlyFirstAmounts } from "@/engine/risk";
+import { formatMoney } from "@/components/blocks/format";
 export { singular };
 
 type Table = SandboxSchema["tables"][number];
@@ -107,7 +109,8 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
   const [filled, setFilled] = useState<Record<string, unknown>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmAmount, setConfirmAmount] = useState<"no" | "asking">("no");
+  // The amounts a save would change, asked about in the footer (always in view) before saving.
+  const [confirmAmount, setConfirmAmount] = useState<ReturnType<typeof amountChanges> | null>(null);
   const [deleting, setDeleting] = useState<"no" | "asking" | "busy">("no");
   const remove = async () => {
     setDeleting("busy");
@@ -308,11 +311,13 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
       if (!editing) return onDone(unwrap(await bridge.create(t.id, data)));
       // The OK comes with the press of "Yes, save" itself: a state set in that click isn't
       // seen by this submit yet, which made the first confirmed save ask again and drop it.
-      const confirmed = form.get(CONFIRM_KEY) === "yes";
+      // A first amount typed into an empty field changes no price: no question for that.
+      const changes = amountChanges(t, data, values);
+      const confirmed = form.get(CONFIRM_KEY) === "yes" || (changes.length > 0 && onlyFirstAmounts(changes));
       const r = await bridge.update(t.id, request.recordId!, data, confirmed);
-      // Amount changes: ask once, inline, then save with the owner's OK.
+      // Amount changes: ask once, in the footer next to Save, then save with the owner's OK.
       if (!r.ok && r.code === "needs_confirmation") {
-        setConfirmAmount("asking");
+        setConfirmAmount(changes);
         return setBusy(false);
       }
       onDone(unwrap(r));
@@ -342,7 +347,7 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
   );
   return (
     // Two columns on wider screens; long text, photos, opening hours and multi-choices get a full row.
-    <form onSubmit={keepTyped(submit)} className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+    <form onSubmit={keepTyped(submit)} onChange={() => confirmAmount && setConfirmAmount(null)} className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
       {shown.map((f) => (
         <div key={f.id} className={fullRow(f) || shown.length < 4 || askRemove?.id === f.id ? "sm:col-span-2" : undefined}>
           {f.type === "checkbox" ? (
@@ -422,31 +427,59 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
           </button>
         )}
       </div>
-      {error && <p className="sm:col-span-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-      {confirmAmount === "asking" && (
-        <p className="sm:col-span-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          This changes an amount. Save it?{" "}
-          <button type="submit" name={CONFIRM_KEY} value="yes" className="font-medium underline" disabled={busy}>Yes, save</button>
-        </p>
-      )}
-      {deleting === "asking" && (
-        <p className="sm:col-span-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
-          Delete this {t.label.replace(/s$/, "").toLowerCase()}? It’s kept in the activity log.{" "}
-          <button type="button" className="font-medium underline" onClick={() => void remove()}>Yes, delete</button>
-        </p>
-      )}
-      {/* Always in view at the bottom of the dialog, however long the form. */}
-      <div className="sticky -bottom-4 -mx-5 -mb-4 flex items-center justify-end gap-2 border-t border-line bg-card px-5 py-3 sm:col-span-2">
-        {editing && (
-          <button type="button" className="mr-auto text-sm font-medium text-red-700 hover:underline" disabled={deleting === "busy"} onClick={() => setDeleting("asking")}>
-            {deleting === "busy" ? "Deleting…" : "Delete"}
-          </button>
+      {/* Always in view at the bottom of the dialog, however long the form: the buttons, and every
+          error or question a save or delete raises. Below the fields they were scrolled out of
+          sight, so a save that stopped to ask looked like a Save button that did nothing. */}
+      <div className="sticky -bottom-4 -mx-5 -mb-4 border-t border-line bg-card px-5 py-3 sm:col-span-2">
+        {error && <p role="alert" className="mb-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        {confirmAmount && (
+          <p role="alert" className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            {amountText(t, confirmAmount, schema.business.currency)} Save it?
+          </p>
         )}
-        <button type="button" className="btn-ghost" onClick={() => onDone(null)}>Cancel</button>
-        <button className="btn-primary" disabled={busy}>{busy ? "Saving…" : (request.submitLabel ?? (editing ? "Save" : "Add"))}</button>
+        {deleting === "asking" && (
+          <p role="alert" className="mb-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+            Delete this {singular(t.label).toLowerCase()}? It’s kept in the activity log.
+          </p>
+        )}
+        <div className="flex items-center justify-end gap-2">
+          {deleting === "asking" ? (
+            <>
+              <button type="button" className="btn-ghost" onClick={() => setDeleting("no")}>Keep it</button>
+              <button type="button" className="btn bg-bad text-on-accent hover:opacity-90" onClick={() => void remove()}>Yes, delete</button>
+            </>
+          ) : (
+            <>
+              {editing && (
+                <button type="button" className="mr-auto text-sm font-medium text-red-700 hover:underline" disabled={deleting === "busy"} onClick={() => setDeleting("asking")}>
+                  {deleting === "busy" ? "Deleting…" : "Delete"}
+                </button>
+              )}
+              <button type="button" className="btn-ghost" onClick={() => (confirmAmount ? setConfirmAmount(null) : onDone(null))}>{confirmAmount ? "Not yet" : "Cancel"}</button>
+              {confirmAmount ? (
+                <button className="btn-primary" name={CONFIRM_KEY} value="yes" disabled={busy}>{busy ? "Saving…" : "Yes, save"}</button>
+              ) : (
+                <button className="btn-primary" disabled={busy}>{busy ? "Saving…" : (request.submitLabel ?? (editing ? "Save" : "Add"))}</button>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </form>
   );
+}
+
+/** "Purchase price changes from $850,000.00 to $890,000.00." — what the owner is asked to OK. */
+export function amountText(t: { fields: { id: string; label: string }[] }, changes: { field: string; from: number | null; to: number | null }[], currency: string): string {
+  if (!changes.length) return "This changes an amount.";
+  return changes
+    .map((c) => {
+      const label = t.fields.find((f) => f.id === c.field)?.label ?? "An amount";
+      if (c.to === null) return `${label} gets cleared (was ${formatMoney(c.from ?? 0, currency)}).`;
+      if (c.from === null) return `${label} is set to ${formatMoney(c.to, currency)}.`;
+      return `${label} changes from ${formatMoney(c.from, currency)} to ${formatMoney(c.to, currency)}.`;
+    })
+    .join(" ");
 }
 
 /** Fields that need the form's full width. */
