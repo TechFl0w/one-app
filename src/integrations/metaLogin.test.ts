@@ -20,6 +20,7 @@ describe("instagramLoginUrl", () => {
       response_type: "code",
       override_default_response_type: "true",
       state: "s.t",
+      prompt: "login",
     });
   });
 });
