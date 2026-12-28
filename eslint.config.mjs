@@ -22,6 +22,7 @@ const RAW_ADMIN_CLIENT = [
   "src/app/api/test/businesses/\\[id\\]/outbox/route.ts",
   "src/app/api/test/businesses/\\[id\\]/route.ts",
   "src/app/api/test/businesses/route.ts",
+  "src/app/api/webhooks/meta/route.ts",
   "src/app/api/webhooks/resend/route.ts",
   "src/app/api/webhooks/stripe/route.ts",
   "src/app/api/webhooks/twilio/route.ts",
