@@ -52,6 +52,17 @@ export async function exchangeInstagramCode(code: string, redirectUri: string, f
   return t.access_token;
 }
 
+/**
+ * What Meta granted a token: its type and permission names (debug_token, read with the app's own
+ * id|secret on the server). Only the names are kept, never the token.
+ */
+export async function tokenGrant(token: string, f: Fetch = fetch): Promise<{ type: string | null; scopes: string[] }> {
+  const app = `${metaAppId()}|${process.env.META_APP_SECRET ?? ""}`;
+  const q = new URLSearchParams({ input_token: token, access_token: app });
+  const r = await graph<{ data?: { type?: string; scopes?: string[] } }>(f, `${META_GRAPH}/debug_token?${q}`);
+  return { type: r.data?.type ?? null, scopes: [...(r.data?.scopes ?? [])].sort() };
+}
+
 export type InstagramAccount = { id: string; username: string | null; name: string | null };
 
 /** The Instagram accounts the owner shared in the dialog (not /me: that's the system user). */

@@ -102,3 +102,14 @@ describe("posts, stories and stats", () => {
     expect(storyInsightsChange({ reach: 1 })).toBeNull();
   });
 });
+
+describe("tokenGrant", () => {
+  it("reads the type and permission names with the app's id|secret", async () => {
+    const { tokenGrant } = await import("./metaLogin");
+    const f = vi.fn(async () => json({ data: { type: "SYSTEM_USER", scopes: ["instagram_manage_messages", "instagram_basic"], app_id: "1" } }));
+    await expect(tokenGrant("tok", f as unknown as typeof fetch)).resolves.toEqual({ type: "SYSTEM_USER", scopes: ["instagram_basic", "instagram_manage_messages"] });
+    const url = new URL((f.mock.calls[0] as unknown as [string])[0]);
+    expect(url.pathname).toBe("/v26.0/debug_token");
+    expect(url.searchParams.get("access_token")).toBe("1809368330296888|sekret");
+  });
+});
