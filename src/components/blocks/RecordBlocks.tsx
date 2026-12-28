@@ -4,7 +4,6 @@ import { groupField, recordLabel, type Group, type LinkLabels } from "@/engine/b
 import { FieldValue, formatMoney, Pill, valueText, type FormatCtx } from "./format";
 import { EditRecordButton, OpenRecord, RecordFile, RecordRowLink } from "./RecordOpener";
 import { HeroPhoto, StageStepper } from "./RecordHero";
-import { asFiles } from "@/components/sandbox/files";
 import { QuickSet } from "./QuickSet";
 import { singular } from "@/lib/words";
 import { recordPath } from "@/engine/recordPage";
@@ -393,6 +392,9 @@ export function NotesBlock({ block }: { block: Block }) {
 }
 
 /** The status a record moves through in order (a job's stage): options.stepper, else the first status people set with 4+ steps. */
+/** Whether a file field holds at least one file (server side; the sandbox helpers are client-only). */
+const hasFile = (v: unknown): boolean => (Array.isArray(v) ? v : v ? [v] : []).some((f) => !!f && typeof f === "object" && typeof (f as { path?: unknown }).path === "string");
+
 function pipelineField(table: Table, wanted: unknown): (Field & { type: "status" }) | undefined {
   const ok = (f: Field): f is Field & { type: "status" } => f.type === "status" && !("derive" in f && f.derive) && f.options.length >= 3;
   const explicit = table.fields.find((f) => f.id === wanted);
@@ -438,7 +440,7 @@ export function DetailsBlock({ table, record, labels, ctx, basePath, options = {
   // The big photo only when there is one: an empty grey box beside the name squeezed long names
   // into a narrow column (the photo field below takes new photos). The photo sits beside the name
   // only when the card is wide enough; in a narrow card it goes on top.
-  const hasCover = !!cover && asFiles(record.data[cover.id]).length > 0;
+  const hasCover = !!cover && hasFile(record.data[cover.id]);
   const hero = (
     <div className="@container">
       <div className="flex flex-col gap-4 p-4 sm:p-5 @xl:flex-row @xl:items-start">
