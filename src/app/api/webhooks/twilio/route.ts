@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { parseInbound } from "@/whatsapp/core";
 import { handleInboundWhatsApp } from "@/whatsapp/inbound";
 import { inboundDeps, signingToken, webhookUrl } from "@/server/whatsapp";
+import { handleStaffInbound } from "@/server/staffTexts";
 
 // The customer agent can take longer than Twilio's 15 s webhook timeout: answer Twilio right
 // away and do the work after the response.
@@ -11,7 +12,7 @@ export const maxDuration = 60;
 
 const EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
 
-/** Inbound WhatsApp messages (and status callbacks) from Twilio. */
+/** Inbound WhatsApp messages and texts (and status callbacks) from Twilio, to shop numbers and Tailor Waves' staff texts number. */
 export async function POST(request: NextRequest) {
   if (!process.env.TWILIO_AUTH_TOKEN || !process.env.NEXT_PUBLIC_APP_URL) return NextResponse.json({ error: "not configured" }, { status: 503 });
   const params = Object.fromEntries(new URLSearchParams(await request.text())) as Record<string, string>;
@@ -26,7 +27,10 @@ export async function POST(request: NextRequest) {
   if (inbound && (inbound.body || inbound.numMedia)) {
     after(async () => {
       try {
-        await handleInboundWhatsApp(inbound, inboundDeps(createAdminClient("public")));
+        const admin = createAdminClient("public");
+        // A shop's own staff (YES / STOP / replies to staff texts) never reach the customer assistant.
+        if (await handleStaffInbound(admin, inbound)) return;
+        await handleInboundWhatsApp(inbound, inboundDeps(admin));
       } catch (e) {
         console.error("whatsapp inbound failed", e);
       }

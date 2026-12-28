@@ -10,6 +10,7 @@ describe("notification links", () => {
     expect(notificationHref(base, { tableId: "tbl_jobs", recordId: uuid })).toBe(`/b/biz/r/tbl_jobs/${uuid}`);
     expect(notificationHref(base, { page: "settings" })).toBe("/b/biz/settings");
     expect(notificationHref(base, { page: "enquiries" })).toBe("/b/biz/enquiries");
+    expect(notificationHref(base, { page: "team" })).toBe("/b/biz/settings/team");
   });
 
   it("ignores missing or odd links", () => {
