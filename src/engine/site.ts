@@ -1,3 +1,4 @@
+import { cleanOrder } from "@/sandbox/siteItems";
 import { isoDate, localToday } from "@/engine/dates";
 import { SITE_FACT_IDS, type SiteFactId } from "./siteFacts";
 import { RESERVED_PAGE_SLUGS, type Blueprint, type Component, type Site, type SitePage, type SiteSection } from "@/schema/blueprint";
@@ -60,7 +61,7 @@ export function defaultSite(bp: Blueprint): Site {
 // ---------- editing words in place ----------
 
 /** Which words of a section can be typed over on the page: "title", "subtitle", "quote.2.name"… */
-export type SiteTextKey = "title" | "subtitle" | "intro" | "text" | "button" | `quote.${number}.text` | `quote.${number}.name` | `item.${number}.title` | `item.${number}.text` | `item.${number}.price` | `fact.${SiteFactId}` | `content.${string}`;
+export type SiteTextKey = "title" | "subtitle" | "intro" | "text" | "button" | `quote.${number}.text` | `quote.${number}.name` | `item.${number}.title` | `item.${number}.text` | `item.${number}.price` | `fact.${SiteFactId}` | `content.${string}` | `order.${string}`;
 
 const LIMITS: Record<string, number> = { button: 40, title: 120, subtitle: 300, intro: 500, text: 3000, banner: 300, quoteText: 600, quoteName: 80, itemTitle: 80, itemText: 300, workText: 2000 };
 
@@ -74,6 +75,18 @@ export function setSectionText(sections: SiteSection[], id: string, key: SiteTex
     if (s.id !== id) return s;
     // A fact under the opening: "hide" takes it off, anything else puts it back.
     // A custom section's own words (<SiteText id="…">): emptied, the words in the code show again.
+    // A custom section's repeating part (useSiteItems): the item keys, comma separated; empty, the code's items show again.
+    const order = /^order\.([a-z][a-z0-9_]{0,48})$/.exec(key);
+    if (order) {
+      if (s.type !== "custom") return s;
+      const keys = cleanOrder(raw.split(","));
+      const { [order[1]]: _old, ...rest } = s.order ?? {};
+      void _old;
+      const next = keys ? { ...rest, [order[1]]: keys } : rest;
+      const { order: _o, ...base } = s;
+      void _o;
+      return Object.keys(next).length ? { ...base, order: next } : base;
+    }
     const own = /^content\.([a-z][a-z0-9_]{0,48})$/.exec(key);
     if (own) {
       if (s.type !== "custom") return s;
@@ -218,7 +231,7 @@ export function siteData(
   bp: Blueprint,
   cat: { services: { id: string; name: string; description?: string; category?: string; price: number | null; durationMin: number; photo?: string }[]; practitioners: { id: string; name: string; photo?: string }[] } | null,
   photos: Record<string, string>,
-  o: { booking: boolean; contact: boolean; currency: string; images?: { path: string }[]; lists?: SiteLists | null; content?: Record<string, string>; slots?: Record<string, { path: string }> },
+  o: { booking: boolean; contact: boolean; currency: string; images?: { path: string }[]; lists?: SiteLists | null; content?: Record<string, string>; slots?: Record<string, { path: string }>; order?: Record<string, string[]> },
 ): SiteData {
   const b = bp.business;
   const url = (p?: string) => (p ? photos[p] : undefined);
@@ -238,6 +251,7 @@ export function siteData(
     lists: siteListsForSite(o.lists, photos),
     content: o.content ?? {},
     slots: Object.fromEntries(Object.entries(o.slots ?? {}).flatMap(([k, i]) => (photos[i.path] ? [[k, photos[i.path]]] : []))),
+    order: o.order ?? {},
   };
 }
 
@@ -271,6 +285,7 @@ function placeSection<T extends { sections: SiteSection[]; chrome?: "standard" |
     // The owner's own words and photos (typed over in the editor) stay when the code is written again.
     ...(keep?.content ? { content: keep.content } : {}),
     ...(keep?.slots ? { slots: keep.slots } : {}),
+    ...(keep?.order ? { order: keep.order } : {}),
   } as SiteSection;
   if (at.wholePage) return { ...holder, sections: [section], chrome: "none" };
   const rest = holder.sections.filter((s) => s.id !== at.section);

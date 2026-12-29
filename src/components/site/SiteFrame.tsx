@@ -34,7 +34,7 @@ function scroller(el: HTMLElement | null): HTMLElement | null {
  * section fails); the live frame covers it once it's running. `capture`: in the editor, the
  * rendered HTML is handed over to be saved as the new snapshot.
  */
-export function SiteFrame({ componentId, title, compiled, css, library, props, site, theme, style, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos, pageId, pick, editText, editPhoto }: {
+export function SiteFrame({ componentId, title, compiled, css, library, props, site, theme, style, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos, pageId, pick, editText, editPhoto, editItems }: {
   componentId: string;
   title: string;
   compiled: string;
@@ -64,6 +64,8 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
   editText?: (id: string, value: string) => void;
   /** Editor, typing mode: the owner clicked a <SitePhoto id> part (open the photo picker). */
   editPhoto?: (id: string) => void;
+  /** Website editor: the owner added, removed or moved an item of a repeating part (useSiteItems id); the new order of item keys. */
+  editItems?: (id: string, order: string[]) => void;
 }) {
   // Full screen only on the live site; the editor shows a full page in a scrolling box of its own.
   const screen = fullPage && !preview;
@@ -89,13 +91,15 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
   const pickRef = useRef(pick);
   const textRef = useRef(editText);
   const photoRef = useRef(editPhoto);
+  const itemsRef = useRef(editItems);
   useEffect(() => {
     captureRef.current = capture;
     photosRef.current = photos;
     pickRef.current = pick;
     textRef.current = editText;
     photoRef.current = editPhoto;
-  }, [capture, photos, pick, editText, editPhoto]);
+    itemsRef.current = editItems;
+  }, [capture, photos, pick, editText, editPhoto, editItems]);
   // Typing mode follows the editor (off while commenting); sent again whenever the frame (re)starts.
   const typing = !!editText && !pick;
   const typingRef = useRef(typing);
@@ -104,7 +108,7 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
     frame.current?.contentWindow?.postMessage({ type: "edit", on: typing } satisfies HostToFrame, "*");
   }, [typing]);
   // A new photo (or words changed elsewhere) shows in the running frame.
-  const ownKey = JSON.stringify([site.content ?? null, site.slots ?? null]);
+  const ownKey = JSON.stringify([site.content ?? null, site.slots ?? null, site.order ?? null]);
   const firstOwn = useRef(ownKey);
   useEffect(() => {
     if (ownKey === firstOwn.current) return;
@@ -149,6 +153,7 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
       }
       if (m?.type === "text") return typeof m.id === "string" && typeof m.value === "string" ? textRef.current?.(m.id, m.value) : undefined;
       if (m?.type === "photo") return typeof m.id === "string" ? photoRef.current?.(m.id) : undefined;
+      if (m?.type === "items") return typeof m.id === "string" && Array.isArray(m.order) ? itemsRef.current?.(m.id, m.order.filter((k): k is string => typeof k === "string").slice(0, 60)) : undefined;
       if (m?.type === "resize") return setHeight(Math.min(Math.max(m.height, 40), 40_000));
       if (m?.type === "crash") {
         crashRef.current = String(m.message).slice(0, 300);
