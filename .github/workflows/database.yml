@@ -40,7 +40,8 @@ jobs:
       - name: Apply
         env:
           # Settings → Environments → <env> → secrets: the database connection string (session pooler, port 5432).
+          # --yes: newer CLI versions ask before applying and stop in CI without it.
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           test -n "$SUPABASE_DB_URL" || { echo "SUPABASE_DB_URL is not set for this environment"; exit 1; }
-          supabase db push --db-url "$SUPABASE_DB_URL" --include-all
+          supabase db push --db-url "$SUPABASE_DB_URL" --include-all --yes
