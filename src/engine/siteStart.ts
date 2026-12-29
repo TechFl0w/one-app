@@ -3,6 +3,7 @@ import { areaSection, ctaSection, faqSection, offerSection, pointsSection, reaso
 import type { Blueprint, Site, SiteSection, Theme, WeeklyHours } from "@/schema/blueprint";
 import { accentSet } from "@/theme/theme";
 import { takesBookings } from "@/engine/bookingLinks";
+import type { SiteFilled } from "@/engine/siteFill";
 
 /** What the website is for: it picks the parts it starts with and what the main button does. */
 export const SITE_KINDS = [
@@ -209,9 +210,11 @@ export function startLists(bp: Blueprint): Required<SiteLists> {
 /** Cards and hours from the owner's current website, used in place of the starter ones. */
 export type SiteExtra = { services?: { title: string; text: string; image?: { path: string; name: string }; points?: string[] }[]; team?: { title: string; text: string; image?: { path: string; name: string } }[]; faq?: { title: string; text: string }[]; reviews?: { text: string; name: string }[]; hours?: WeeklyHours };
 
-export function partSection(bp: Blueprint, kind: SiteKind, part: SitePart, o: { about: string; cta: "book" | "contact" | "call" | undefined; photos?: { path: string; name: string }[]; extra?: SiteExtra; lists?: SiteLists }): SiteSection | null {
+export function partSection(bp: Blueprint, kind: SiteKind, part: SitePart, o: { about: string; cta: "book" | "contact" | "call" | undefined; photos?: { path: string; name: string }[]; extra?: SiteExtra; lists?: SiteLists; filled?: SiteFilled }): SiteSection | null {
   const set = stockSetFor(bp);
   const x = o.extra;
+  // Words and titles the AI wrote from the business's own records, in place of the starter ones.
+  const f = o.filled;
   switch (part) {
     case "services": {
       // Booked services come live from the app; otherwise what the business does, as cards:
@@ -223,10 +226,10 @@ export function partSection(bp: Blueprint, kind: SiteKind, part: SitePart, o: { 
     }
     case "work": {
       const items = cleanWork(o.lists?.work ?? []);
-      return items.length ? { id: "sec_work", type: "work", title: kind === "creator" ? "My recent work" : "Recent work", items } : null;
+      return items.length ? { id: "sec_work", type: "work", title: f?.workTitle || (kind === "creator" ? "My recent work" : "Recent work"), items } : null;
     }
     case "reasons":
-      return reasonsSection(set, bp);
+      return f?.reasons ? { id: "sec_reasons", type: "features", title: f.reasons.title, items: f.reasons.items.map((i) => ({ ...i })) } : reasonsSection(set, bp);
     case "area":
       return areaSection(set, bp);
     case "faq": {
@@ -238,15 +241,19 @@ export function partSection(bp: Blueprint, kind: SiteKind, part: SitePart, o: { 
       // The opening hours their own site gave, when kept (else, with bookings, the booking hours show).
       return { id: "sec_hours", type: "hours", title: PART_TITLES.hours(kind, bp), ...(x?.hours && Object.keys(x.hours).length ? { opening: x.hours } : {}) };
     case "about":
-      return { id: "sec_about", type: "about", title: PART_TITLES.about(kind, bp), text: o.about, image: stockImage(set.about) };
+      return { id: "sec_about", type: "about", title: PART_TITLES.about(kind, bp), text: o.about, image: f?.aboutImage ?? stockImage(set.about) };
     case "highlights":
-      return pointsSection(set, kind);
+      return f?.highlights ? { id: "sec_points", type: "features", title: f.highlights.title, items: f.highlights.items.map((i) => ({ ...i })) } : pointsSection(set, kind);
     case "steps":
-      return stepsSection(set, kind, o.cta);
-    case "photos":
-      return stockGallery(set, kind, o.photos?.length ? o.photos.slice(0, 24) : undefined);
-    case "cta":
-      return ctaSection(set, kind, o.cta);
+      return f?.steps ? { id: "sec_steps", type: "features", title: f.steps.title, numbered: true, items: f.steps.items.map((i) => ({ ...i })) } : stepsSection(set, kind, o.cta);
+    case "photos": {
+      const g = stockGallery(set, kind, o.photos?.length ? o.photos.slice(0, 24) : undefined);
+      return f?.galleryTitle ? { ...g, title: f.galleryTitle } : g;
+    }
+    case "cta": {
+      const c = ctaSection(set, kind, o.cta);
+      return c && f?.cta ? { ...c, title: f.cta.title, ...(f.cta.text ? { text: f.cta.text } : {}), ...(f.cta.button ? { button: f.cta.button } : {}) } : c;
+    }
     default:
       return { id: `sec_${part}`, type: part, title: PART_TITLES[part](kind, bp) };
   }

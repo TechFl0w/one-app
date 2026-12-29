@@ -77,6 +77,8 @@ export function publishOps(bp: Blueprint): Operation[] {
     if (bp.site[k] === undefined) delete next[k];
     else next[k] = bp.site[k];
   }
+  // The "check these words" mark ends once the owner publishes what they checked.
+  delete next.aiWords;
   const site = next as SiteContent;
   return [
     ...(d.components ?? []).map((component): Operation => ({ op: "putComponent", component })),
