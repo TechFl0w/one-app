@@ -21,6 +21,8 @@ export interface EditContextValue {
   confirm: Confirm | null;
   lastSaved: { summary: string; undo: UndoToken } | null;
   local: boolean;
+  /** Owners and admins change the setup (pages, fields, choices); staff only do the work. */
+  canChangeSetup: boolean;
   start(): void;
   discard(): void;
   /** Adds ops to the pending change set. Returns false (and sets `error`) if they don't apply. */

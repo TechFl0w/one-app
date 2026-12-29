@@ -43,7 +43,7 @@ export function StaffAccessPanel({ data, save }: { data: StaffAccessSummary; sav
   };
 
   const { suggested } = data;
-  const suggestions = [...suggested.tables.map((t) => t.label), ...suggested.fields.map((f) => `${f.label} (${f.tableLabel})`)];
+  const suggestions = [...suggested.tables.map((t) => t.label), ...suggested.fields.map((f) => `${f.label} on ${f.tableLabel}`)];
   const applySuggested = () => {
     const byTable = new Map<string, Change>();
     for (const t of suggested.tables) byTable.set(t.id, { tableId: t.id, access: "hidden" });
@@ -91,7 +91,7 @@ export function StaffAccessPanel({ data, save }: { data: StaffAccessSummary; sav
               <li key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{t.label}</p>
-                  <p className="truncate text-[13px] text-muted">
+                  <p className="text-[13px] text-muted">
                     {t.access === "hidden" ? "Staff don’t see this." : kept.length ? `Kept from staff: ${list(kept)}` : "Staff see every detail."}
                   </p>
                 </div>
@@ -100,7 +100,7 @@ export function StaffAccessPanel({ data, save }: { data: StaffAccessSummary; sav
                     Choose details
                   </button>
                 )}
-                <div className="flex w-44 items-center gap-1.5">
+                <div className="flex w-52 items-center gap-1.5">
                   {busy === t.id && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-muted" aria-label="Saving" />}
                   <Select
                     size="sm"

@@ -203,7 +203,8 @@ export function Select({
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{o.label}</span>
-                    {o.hint && <span className="block truncate text-xs font-normal text-muted">{o.hint}</span>}
+                    {/* A hint wraps rather than being cut off: it explains the choice, so all of it should show. */}
+                    {o.hint && <span className="block text-xs font-normal text-muted">{o.hint}</span>}
                   </span>
                   {on && <Check className="h-4 w-4 shrink-0" />}
                 </li>

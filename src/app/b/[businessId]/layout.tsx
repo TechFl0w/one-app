@@ -11,6 +11,7 @@ import { SetupCard, SideGroup, SideLink } from "@/components/shell/SideLinks";
 import { ensureBookingPage } from "@/server/bookingPage";
 import { forBrowser } from "@/server/clientBlueprint";
 import { getBusinessContext } from "@/server/context";
+import { myRole } from "@/server/settingsAccess";
 import { planBanner } from "@/server/billing";
 import { supabaseStore } from "@/server/store";
 import { withComputed } from "@/engine/computed";
@@ -34,7 +35,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
   // Things a new business still needs (shown as "Finish setting up" until done).
   const takesMoney = blueprint.documents?.some((d) => d.kind === "invoice") || !!blueprint.scheduling?.deposit;
   // Everything the menu shows loads side by side: one wait instead of one per count.
-  const [inboxUnread, waUnread, alerts, approvals, newEnquiries, counts, booking, account, conversation, plan] = await Promise.all([
+  const [inboxUnread, waUnread, alerts, approvals, newEnquiries, counts, booking, account, conversation, plan, role] = await Promise.all([
     unreadOf("inbox_messages", (q) => q.is("read_at", null)),
     unreadOf("conversations", (q) => q.gt("unread", 0)),
     unreadOf("notifications", (q) => q.is("read_at", null)),
@@ -53,7 +54,10 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
     userId ? loadConversation(supabase, businessId, userId).catch(() => ({ id: null, transcript: [] })) : { id: null, transcript: [] },
     // The plan: a lapsed or failing plan, a stop date, or a trial in its last days.
     planBanner(businessId),
+    myRole(businessId),
   ]);
+  // Staff do the day-to-day work: no setup, website, automations, assistant or setup checklist.
+  const staff = role === "staff";
   const unread = inboxUnread + waUnread;
   const bookingUrl = booking?.enabled ? `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}/book/${booking.slug}` : null;
   const qrSvg = bookingUrl ? await QRCode.toString(bookingUrl, { type: "svg", margin: 1, color: { dark: "#1f1b14", light: "#ffffff" } }) : "";
@@ -81,14 +85,15 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
         loadComponent: sandboxComponent.bind(null, businessId),
       }}
       blueprint={forBrowser(blueprint)}
-      mode={{ kind: "server", businessId }}
+      mode={{ kind: "server", businessId, staff }}
+      chat={!staff}
       counts={counts}
       basePath={`/b/${businessId}`}
       businesses={businesses}
       transcript={transcript}
       chatId={chatId}
       sideBottom={<SideLink href={`${base}/settings`} icon={<Spool className="h-4 w-4 shrink-0" />}>Settings</SideLink>}
-      sideTop={<SetupCard href={`${base}/welcome`} left={todo} />}
+      sideTop={staff ? undefined : <SetupCard href={`${base}/welcome`} left={todo} />}
       footer={
         <div className="space-y-2">
           <SideGroup label="Messages">
@@ -99,6 +104,14 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
               <SideLink href={`${base}/approvals`} icon={<ShieldCheck className="h-4 w-4 shrink-0" />} badge={BADGE(approvals)}>Approvals</SideLink>
             )}
           </SideGroup>
+          {staff ? (
+            bookingUrl && (
+              <SideGroup label="Online">
+                <ShareBooking url={bookingUrl} qrSvg={qrSvg} business={blueprint.business.name} accent={blueprint.theme?.colors?.accent} />
+              </SideGroup>
+            )
+          ) : (
+          <>
           <SideGroup label="Online">
             <SideLink href={`${base}/website`} icon={<Globe className="h-4 w-4 shrink-0" />}>Website</SideLink>
             <SideLink
@@ -115,6 +128,8 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
             <SideLink href={`${base}/automations`} icon={<Zap className="h-4 w-4 shrink-0" />}>Automations</SideLink>
             <SideLink href={`${base}/activity`} icon={<History className="h-4 w-4 shrink-0" />}>Activity</SideLink>
           </SideGroup>
+          </>
+          )}
         </div>
       }
     >

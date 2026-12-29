@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ownersOnlyPage } from "@/server/settingsAccess";
 import { AskedCard } from "@/components/onboarding/AskedCard";
 import { ArrowLeft, ArrowRight, CalendarDays, Check, CreditCard, Globe, PartyPopper } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -23,6 +24,7 @@ type StepId = "website" | "payments" | "calendar";
  */
 export default async function WelcomePage({ params, searchParams }: { params: Promise<{ businessId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { businessId } = await params;
+  await ownersOnlyPage(businessId);
   const sp = await searchParams;
   const { supabase, blueprint: bp, userId } = await getBusinessContext(businessId);
   const base = `/b/${businessId}`;

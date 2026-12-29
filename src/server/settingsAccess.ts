@@ -22,3 +22,11 @@ export const myRole = cache(async (businessId: string): Promise<Role | null> => 
 export async function keepStaffOut(businessId: string) {
   if ((await myRole(businessId)) === "staff") redirect(`/b/${businessId}/settings`);
 }
+
+/**
+ * Pages for running the business itself (website, landing pages, automations, activity, analytics,
+ * setup checklist, approvals) are for owners and admins. Staff who open one land on the app's home.
+ */
+export async function ownersOnlyPage(businessId: string) {
+  if ((await myRole(businessId)) === "staff") redirect(`/b/${businessId}`);
+}

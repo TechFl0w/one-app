@@ -1,4 +1,5 @@
 import { getBusinessContext } from "@/server/context";
+import { ownersOnlyPage } from "@/server/settingsAccess";
 import { linkedTitleIds, listRuns, samplesFrom } from "@/server/automationPage";
 import { supabaseStore } from "@/server/store";
 import { listRecords } from "@/server/records";
@@ -7,6 +8,7 @@ import type { RecordRow } from "@/schema/records";
 
 export default async function AutomationsPage({ params }: PageProps<"/b/[businessId]/automations">) {
   const { businessId } = await params;
+  await ownersOnlyPage(businessId);
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const tables = [...new Set(blueprint.automations.map((a) => a.trigger.table).filter((t): t is string => !!t))];
   const byTable = new Map<string, RecordRow[]>();

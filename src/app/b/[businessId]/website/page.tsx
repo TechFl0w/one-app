@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { ownersOnlyPage } from "@/server/settingsAccess";
 import { revalidatePath } from "next/cache";
 import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
@@ -54,6 +55,7 @@ type SettingsId = (typeof SETTINGS)[number]["id"];
  */
 export default async function WebsiteSettingsPage({ params, searchParams }: { params: Promise<{ businessId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { businessId } = await params;
+  await ownersOnlyPage(businessId);
   const sp = await searchParams;
   const v = typeof sp.view === "string" ? sp.view : "";
   // Pages: edited on the page itself (click words, cards and sections; + adds; photos and icons from a picker).

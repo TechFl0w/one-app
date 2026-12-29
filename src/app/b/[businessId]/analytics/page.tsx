@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ownersOnlyPage } from "@/server/settingsAccess";
 import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
 import { siteActivityRows } from "@/server/siteStats";
@@ -8,6 +9,7 @@ import { AnalyticsView } from "@/components/site/AnalyticsView";
 /** Website analytics: what visitors do on the website and landing pages (visits, leads, clicks). */
 export default async function AnalyticsPage({ params, searchParams }: { params: Promise<{ businessId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { businessId } = await params;
+  await ownersOnlyPage(businessId);
   const sp = await searchParams;
   const days = [7, 30, 90].includes(Number(sp.days)) ? Number(sp.days) : 30;
   const { supabase, blueprint } = await getBusinessContext(businessId);

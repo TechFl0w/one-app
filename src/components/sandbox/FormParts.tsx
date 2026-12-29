@@ -22,7 +22,7 @@ export function ChoiceInput({ id, name, required, initial, options, table, field
   const [extra, setExtra] = useState<{ value: string; label: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const bpField = edit?.blueprint.tables.find((t) => t.id === table)?.fields.find((f) => f.id === field.id);
-  const canAdd = !!edit && !!bpField && (bpField.type === "choice" || bpField.type === "status") && !("derive" in bpField && bpField.derive);
+  const canAdd = !!edit?.canChangeSetup && !!bpField && (bpField.type === "choice" || bpField.type === "status") && !("derive" in bpField && bpField.derive);
   const onAdd = canAdd
     ? async (label: string) => {
         if (!bpField || !("options" in bpField)) return null;
@@ -147,7 +147,7 @@ export function AddField({ table, onAdded }: { table: string; onAdded: (f: Field
   const [onDoc, setOnDoc] = useState(true);
   const [secret, setSecret] = useState(false);
   const [unique, setUnique] = useState(false);
-  if (!edit || !t) return null;
+  if (!edit || !t || !edit.canChangeSetup) return null;
   if (!open)
     return (
       <div className="grid gap-1">

@@ -17,7 +17,8 @@ import { saveBlueprintChanges, undoBlueprintChange } from "@/app/b/[businessId]/
  * mode "server" persists through server actions; "local" (demo) keeps changes in the browser.
  */
 
-export type EditMode = { kind: "server"; businessId: string } | { kind: "local" };
+/** `staff`: the signed-in person is staff, who do day-to-day work but can't change the setup. */
+export type EditMode = { kind: "server"; businessId: string; staff?: boolean } | { kind: "local" };
 
 export function EditProvider({ blueprint: fromServer, mode, children }: { blueprint: Blueprint; mode: EditMode; children: React.ReactNode }) {
   const router = useRouter();
@@ -138,6 +139,7 @@ export function EditProvider({ blueprint: fromServer, mode, children }: { bluepr
       confirm,
       lastSaved,
       local: mode.kind === "local",
+      canChangeSetup: mode.kind === "local" || !mode.staff,
       start: () => {
         reset();
         setLastSaved(null);
