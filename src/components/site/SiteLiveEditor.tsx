@@ -205,7 +205,7 @@ export function SiteLiveEditor({ bp, site, catalog, lists, photos: saved, bookHr
     setBusy(false);
     if (err) return setMsg({ text: err, bad: true });
     setDirty(false);
-    setMsg({ text: inDraft ? "Saved in your draft. Visitors see it once you publish." : "Saved — your website is updated." });
+    setMsg({ text: inDraft ? "Saved in the preview. Visitors see it once you publish." : "Saved — your website is updated." });
   };
 
   const change = (next: (x: typeof sections) => typeof sections) => {

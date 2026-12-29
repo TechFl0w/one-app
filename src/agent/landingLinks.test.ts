@@ -14,9 +14,9 @@ function run(siteLinks?: OwnerBackend["siteLinks"]) {
 }
 
 describe("landing page links for AI apps", () => {
-  it("returns the page's full public address and its editor link", async () => {
+  it("returns the page's full public address and its editor link; on a published site it works once the preview is published", async () => {
     const { out, page } = await run(async () => ({ home: "https://app.example/s/van", landing: (s) => `https://app.example/s/van/${s}`, edit: (id) => `https://app.example/b/biz/website?page=${id}` }));
-    expect(out).toMatchObject({ kind: "result", value: { landing_pages: [{ id: page.id, link: "https://app.example/s/van/low-back-pain", edit_in_tailor_waves: `https://app.example/b/biz/website?page=${page.id}` }] } });
+    expect(out).toMatchObject({ kind: "result", value: { in_preview: true, landing_pages: [{ id: page.id, link_once_published: "https://app.example/s/van/low-back-pain", edit_in_tailor_waves: `https://app.example/b/biz/website?page=${page.id}` }] } });
   });
 
   it("doesn't offer the public address as the link while the website is off", async () => {
