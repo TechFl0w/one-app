@@ -361,6 +361,24 @@ describe("editing part of a long website component", () => {
   });
 });
 
+describe("a website preview keeps what's already waiting in it", () => {
+  const src = (word: string) => `import { SiteText } from "@one/kit";\nexport default function S() { return <section><h2><SiteText id="title">${word}</SiteText></h2></section>; }`;
+  it("adds a second section to the preview without dropping the first", async () => {
+    const { backend, state } = setup();
+    const { model } = scripted(
+      call("write_component", { id: "cmp_a", label: "A", source: src("First"), summary: "A", site: { section: "sec_a" } }, "t1"),
+      call("write_component", { id: "cmp_b", label: "B", source: src("Second"), summary: "B", site: { section: "sec_b" } }, "t2"),
+      call("write_component", { id: "cmp_c", label: "C", source: src("Third"), summary: "C", site: { section: "sec_c" } }, "t3"),
+      say("Done."),
+    );
+    await runOwnerTurn({ backend, history: [], message: "three banners", model });
+    const ids = (s: { id: string }[] | undefined) => (s ?? []).map((x) => x.id);
+    expect(ids(state.blueprint.site?.sections)).toContain("sec_a");
+    expect(ids(state.blueprint.site?.sections)).not.toContain("sec_b");
+    expect(ids(draftBlueprint(state.blueprint).site?.sections)).toEqual(expect.arrayContaining(["sec_a", "sec_b", "sec_c"]));
+  });
+});
+
 describe("website words the owner can edit", () => {
   it("refuses a website section with words written straight into the code", async () => {
     const { backend, state } = setup();
