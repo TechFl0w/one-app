@@ -35,6 +35,6 @@ export function siteTextError(source: string): string | null {
   if (!words.length) return null;
   return (
     `Owners change a website's words themselves in the editor, so every heading, paragraph, label and button text goes in <SiteText id="…"> (import it from "@one/kit"; each id unique in the section, like "hero_title"), and every photo in <SitePhoto id="…" src={…} alt="…">. ` +
-    `Words written straight into the code here: ${words.map((w) => `"${w}"`).join(", ")}. Text in arrays (cards, seasons) goes in SiteText too: <SiteText id={"season_" + i + "_text"}>{s.text}</SiteText>. Fix them and call write_component again.`
+    `Words written straight into the code here: ${words.map((w) => `"${w}"`).join(", ")}. Repeating items (cards, seasons) go through useSiteItems with their words in SiteText: const seasons = useSiteItems("seasons", SEASONS), then <div {...siteItem("seasons", s.key)}><SiteText id={"season_" + s.key + "_text"}>{s.text}</SiteText></div>. Fix them and call write_component again.`
   );
 }

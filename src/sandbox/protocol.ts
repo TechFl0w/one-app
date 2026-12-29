@@ -58,6 +58,8 @@ export interface SiteData {
   content?: Record<string, string>;
   /** The owner's photos for <SitePhoto id> parts, by id, as addresses (else the photo in the code). */
   slots?: Record<string, string>;
+  /** The owner's order of repeating parts (useSiteItems), by id: item keys (else the code's items). */
+  order?: Record<string, string[]>;
 }
 
 /** What a file field holds (schema/records FileValue). */
@@ -85,7 +87,9 @@ export type FrameToHost =
   /** Website editor: the owner typed over a <SiteText id> part. */
   | { type: "text"; id: string; value: string }
   /** Website editor: the owner clicked a <SitePhoto id> part, to pick another photo. */
-  | { type: "photo"; id: string };
+  | { type: "photo"; id: string }
+  /** Website editor: the owner added, removed or moved an item of a repeating part (useSiteItems id); the items' keys in their new order. */
+  | { type: "items"; id: string; order: string[] };
 
 /** What the owner clicked in comment mode: enough for the assistant to find it in the component's source. */
 export interface PickedElement {

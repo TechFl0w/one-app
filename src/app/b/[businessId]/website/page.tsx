@@ -121,7 +121,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
           ...(code.library ? { library: code.library } : {}),
           props: s.props ?? {},
           ...(s.fonts ? { fonts: s.fonts } : {}),
-          site: siteData(blueprint, cat, photos, { booking: !!(blueprint.scheduling && page.enabled) || !!blueprint.business.bookingUrl, contact: !!site.contact, currency: siteCurrency(blueprint), images: s.images, lists: liveLists, content: s.content, slots: s.slots }),
+          site: siteData(blueprint, cat, photos, { booking: !!(blueprint.scheduling && page.enabled) || !!blueprint.business.bookingUrl, contact: !!site.contact, currency: siteCurrency(blueprint), images: s.images, lists: liveLists, content: s.content, slots: s.slots, order: s.order }),
         });
       }
   }
