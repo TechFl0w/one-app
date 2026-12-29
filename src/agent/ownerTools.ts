@@ -125,6 +125,14 @@ async function landingLinks(b: OwnerBackend, after: Blueprint, ops: Op[]): Promi
   };
 }
 
+
+/**
+ * The website a change builds on: on a published site with changes waiting in the preview, the
+ * preview's own version, so a section or page added now keeps the changes already waiting there
+ * (the change itself lands in the preview: server/blueprints routes it).
+ */
+const siteBase = (bp: Blueprint): Blueprint => (bp.site?.enabled && bp.site.draft ? draftBlueprint(bp) : bp);
+
 const tool = <I>(t: OwnerTool<I>) => t as unknown as OwnerTool<unknown>;
 
 /** What to tell the owner after a website change: on a published site it waits in the preview (the chat shows the link and Publish). */
@@ -433,9 +441,9 @@ export const OWNER_TOOLS: OwnerTool[] = [
         ops.push({ op: "addPage", page: { id: i.newPage.id, label: i.newPage.label, ...(i.newPage.icon ? { icon: i.newPage.icon } : {}), menuOrder: order, hidden: false, layout: { columns: GRID_COLUMNS, blocks: [block(0, 0, GRID_COLUMNS, 8)] } } });
       } else if (i.site?.page) {
         if (!bp.site) ops.push({ op: "setSite", site: defaultSite(bp) });
-        ops.push({ op: "putSitePage", page: withLandingSection(bp, i.id, { ...i.site, page: i.site.page }, i.props) });
+        ops.push({ op: "putSitePage", page: withLandingSection(siteBase(bp), i.id, { ...i.site, page: i.site.page }, i.props) });
       } else if (i.site) {
-        ops.push({ op: "setSite", site: withSiteSection(bp, i.id, i.site, i.props) });
+        ops.push({ op: "setSite", site: withSiteSection(siteBase(bp), i.id, i.site, i.props) });
       } else if (i.page) {
         const page = bp.pages.find((p) => p.id === i.page);
         if (!page) throw new Error(`Unknown page ${i.page}`);

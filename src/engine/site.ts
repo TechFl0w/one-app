@@ -268,6 +268,9 @@ function placeSection<T extends { sections: SiteSection[]; chrome?: "standard" |
     ...(props ? { props } : keep?.props ? { props: keep.props } : {}),
     ...(at.images ? { images: at.images } : keep?.images ? { images: keep.images } : {}),
     ...(at.fonts ? { fonts: at.fonts } : keep?.fonts ? { fonts: keep.fonts } : {}),
+    // The owner's own words and photos (typed over in the editor) stay when the code is written again.
+    ...(keep?.content ? { content: keep.content } : {}),
+    ...(keep?.slots ? { slots: keep.slots } : {}),
   } as SiteSection;
   if (at.wholePage) return { ...holder, sections: [section], chrome: "none" };
   const rest = holder.sections.filter((s) => s.id !== at.section);

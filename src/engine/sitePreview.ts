@@ -86,10 +86,87 @@ export function routeSiteChanges(current: Blueprint, cs: ChangeSet): RoutedChang
   const mid = rest.length ? applyChangeSet(current, { ...cs, ops: rest }, { confirmed: true }).blueprint : current;
   const draft = mid.site?.draft ?? startDraft(mid);
   const base = draftBlueprint({ ...mid, site: { ...mid.site!, draft } });
-  const virtual = applyChangeSet(base, { baseVersion: base.version, source: cs.source, ops: siteOps }, { confirmed: true }).blueprint;
+  // A whole website or page sent as live plus one change (the style or icon forms, the editor,
+  // an AI app that read the live site) takes only that change into a preview already open,
+  // so what's waiting there isn't lost.
+  const onDraft = mid.site?.draft ? siteOps.map((o) => rebaseOnDraft(o, liveContent(mid.site!), mid.site!.draft!.site)) : siteOps;
+  const virtual = applyChangeSet(base, { baseVersion: base.version, source: cs.source, ops: onDraft }, { confirmed: true }).blueprint;
   const next = draftFromVirtual(mid, virtual, draft);
   // A change that leaves the website as it is opens no draft.
   if (!mid.site?.draft && !next.components && !next.theme && JSON.stringify(next.site) === JSON.stringify(liveContent(mid.site!)))
     return rest.length ? { changeSet: { ...cs, ops: rest }, drafted: false } : same;
   return { changeSet: { ...cs, ops: [...rest, { op: "setSiteDraft", draft: next }] }, drafted: true };
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+type Section = Site["sections"][number];
+
+/**
+ * Sections as `sent`, merged onto the draft's: when `sent` was made from the live site (more of
+ * its sections match the live ones than the draft's), only what it changed from the live site is
+ * taken (a changed, added or removed section); the draft's own changes stay. When it was made
+ * from the draft, it's taken as it is.
+ */
+export function mergeSections(live: Section[], draft: Section[], sent: Section[]): Section[] {
+  const byId = (xs: Section[]) => new Map(xs.map((x) => [x.id, x]));
+  const L = byId(live);
+  const D = byId(draft);
+  const differs = sent.filter((x) => D.has(x.id) && L.has(x.id) && !same(D.get(x.id), L.get(x.id)));
+  const fromLive = differs.filter((x) => same(x, L.get(x.id))).length;
+  const fromDraft = differs.filter((x) => same(x, D.get(x.id))).length;
+  const draftOnly = draft.filter((x) => !L.has(x.id)).map((x) => x.id);
+  const knowsDraft = sent.some((x) => draftOnly.includes(x.id)) || live.some((x) => !D.has(x.id) && !sent.some((y) => y.id === x.id));
+  if (fromDraft > fromLive || (fromLive === 0 && knowsDraft)) return sent;
+  const S = byId(sent);
+  const out = draft.filter((x) => !(L.has(x.id) && !S.has(x.id))).map((x) => (L.has(x.id) && S.has(x.id) && !same(S.get(x.id), L.get(x.id)) ? S.get(x.id)! : x));
+  // New sections go after the section they follow in what was sent.
+  sent.forEach((x, i) => {
+    if (L.has(x.id) || out.some((y) => y.id === x.id)) return;
+    const before = sent.slice(0, i).reverse().find((y) => out.some((z) => z.id === y.id));
+    const at = before ? out.findIndex((z) => z.id === before.id) + 1 : 0;
+    out.splice(at, 0, x);
+  });
+  return out;
+}
+
+/** A website op sent as live-plus-a-change, rebased onto the open draft (see mergeSections). */
+export function rebaseOnDraft(o: Operation, live: Omit<Site, "draft">, draft: Omit<Site, "draft">): Operation {
+  if (o.op === "setSite" && o.site) {
+    const sent = o.site as Record<string, unknown>;
+    const l = live as Record<string, unknown>;
+    const d = draft as Record<string, unknown>;
+    const next: Record<string, unknown> = { ...d };
+    for (const k of new Set([...Object.keys(sent), ...Object.keys(l), ...Object.keys(d)])) {
+      if (k === "draft") continue;
+      if (k === "sections") next.sections = mergeSections(live.sections, draft.sections, o.site.sections);
+      else if (k === "pages") {
+        const lp = live.pages ?? [];
+        const dp = draft.pages ?? [];
+        const sp = o.site.pages ?? [];
+        const pages = mergeSections(lp as never, dp as never, sp as never) as unknown as NonNullable<Site["pages"]>;
+        if (pages.length) next.pages = pages;
+        else delete next.pages;
+      } else if (!same(sent[k], l[k])) {
+        if (sent[k] === undefined) delete next[k];
+        else next[k] = sent[k];
+      }
+    }
+    return { ...o, site: { ...(next as Site), ...(o.site.draft ? { draft: o.site.draft } : {}) } };
+  }
+  if (o.op === "putSitePage") {
+    const lp = live.pages?.find((p) => p.id === o.page.id);
+    const dp = draft.pages?.find((p) => p.id === o.page.id);
+    if (!lp || !dp) return o;
+    const page: Record<string, unknown> = { ...dp };
+    for (const k of new Set([...Object.keys(o.page), ...Object.keys(lp)])) {
+      if (k === "sections") page.sections = mergeSections(lp.sections, dp.sections, o.page.sections);
+      else if (!same((o.page as Record<string, unknown>)[k], (lp as Record<string, unknown>)[k])) {
+        const v = (o.page as Record<string, unknown>)[k];
+        if (v === undefined) delete page[k];
+        else page[k] = v;
+      }
+    }
+    return { ...o, page: page as typeof o.page };
+  }
+  return o;
 }
