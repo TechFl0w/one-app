@@ -194,6 +194,37 @@ export async function startWebsite(businessId: string, choice: { kind: string; p
 }
 
 /**
+ * Website › setup › Fill from my records: the AI reads a short summary of the business's own
+ * tables, records and picture names and fills the setup (parts, words, lists and photos), within
+ * the $2-per-site cap of free setup. Nothing is saved here: the setup shows the result, and Build
+ * makes the website from it. Owners and admins only.
+ */
+export async function fillWebsite(businessId: string): Promise<{ ok: true; fill: import("@/engine/siteFill").SiteFill; urls: Record<string, string> } | { ok: false; message: string }> {
+  const db = await ownerDb(businessId);
+  if (!db) return { ok: false, message: "Only owners and admins can make the website." };
+  const { getCurrentBlueprint } = await import("@/server/blueprints");
+  const bp = await getCurrentBlueprint(db, businessId);
+  let services: string[] = [];
+  if (bp.scheduling) {
+    const t = bp.tables.find((x) => x.id === bp.scheduling!.services.table);
+    if (t) {
+      const { listRecords } = await import("@/server/records");
+      const { recordLabel } = await import("@/engine/blockData");
+      const rows = await listRecords(db, businessId, { table: t.id, limit: 20 }, bp).catch(() => ({ records: [] }));
+      services = rows.records.map((r) => recordLabel(t, r));
+    }
+  }
+  const { fillSiteFromApp } = await import("@/server/siteFill");
+  const got = await fillSiteFromApp(db, businessId, bp, services);
+  if (!got.ok) return { ok: false, message: got.message };
+  const f = got.fill;
+  const paths = [f.cover?.path, f.filled.aboutImage?.path, ...f.gallery.map((x) => x.path), ...f.lists.work.map((x) => x.image?.path), ...f.lists.services.map((x) => x.image?.path)];
+  const { signPhotos } = await import("@/server/site");
+  const urls = await signPhotos(businessId, paths).catch(() => ({}) as Record<string, string>);
+  return { ok: true, fill: f, urls };
+}
+
+/**
  * Pictures the owner kept from their current website, copied into the website's own folder (so the
  * new site never depends on the old one), with a preview address for each. Lines up with `urls`;
  * null where one couldn't be copied.
@@ -260,6 +291,9 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
     return path && isBusinessFilePath(businessId, path) && ["site", "chat"].includes(path.split("/")[1]) ? { path, name: str(p?.name, 255) || "photo" } : null;
   };
   const lists = readLists(c.lists, workPhoto);
+  // Words, titles and pictures the AI took from the business's records (Fill from my records).
+  const { readFilled } = await import("@/engine/siteFill");
+  const filled = readFilled(c.filled, photo);
   const address = str(c.address, 300).trim();
   const phone = str(c.phone, 40).trim();
   // Booking on another site (Jane App…): the Book buttons open it. An empty box keeps what's saved.
@@ -310,7 +344,7 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   const people = imported && c.layout !== "one" ? await detailPlan(db, businessId, bp, imported, file) : null;
   if (people && Object.keys(people.bookingUrls).length) Object.assign(details, { bookingUrls: { ...(bp.business.bookingUrls ?? {}), ...people.bookingUrls } });
   const business = { ...bp.business, ...details };
-  const choice = { template, kind, parts, ...(hidden.length ? { hidden } : {}), words, design: { accent, background, fonts, corners, ...(textColour ? { text: textColour } : {}), ...(buttons ? { buttons } : {}) }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}), ...(lists ? { lists } : {}), ...(oldPages.length ? { pages: oldPages } : {}), ...(people?.details.length ? { details: people.details, refs: people.refs } : {}) };
+  const choice = { template, kind, parts, ...(hidden.length ? { hidden } : {}), words, design: { accent, background, fonts, corners, ...(textColour ? { text: textColour } : {}), ...(buttons ? { buttons } : {}) }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}), ...(lists ? { lists } : {}), ...(oldPages.length ? { pages: oldPages } : {}), ...(people?.details.length ? { details: people.details, refs: people.refs } : {}), ...(filled ? { filled } : {}) };
   const built = buildSite({ ...bp, business }, choice);
   const theme = designTheme(choice.design, bp.theme);
   // A published website keeps going while the new one waits in a draft; one nobody sees yet (made at

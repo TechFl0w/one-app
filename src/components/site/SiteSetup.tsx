@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChevronLeft, File, Files, ImagePlus, Loader2, MessageSquareText, Monitor, Smartphone, X } from "lucide-react";
+import { Check, ChevronLeft, File, Files, ImagePlus, Loader2, MessageSquareText, Monitor, Smartphone, Sparkles, X } from "lucide-react";
+import type { SiteFill, SiteFilled } from "@/engine/siteFill";
 import type { Catalog } from "@/booking/service";
 import type { Blueprint } from "@/schema/blueprint";
 import { askAssistant } from "@/components/chat/askAssistant";
@@ -54,7 +55,7 @@ const fontsHref = `https://fonts.googleapis.com/css2?${[...new Set(SITE_FONT_PAI
  * live preview on a computer or a phone, then the words and parts. Build makes the whole website
  * from it: hidden until published, or as a draft when there's a live website already.
  */
-export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency, likely, parts: baseParts, own, existing, upload, build, copyPhotos, after, saved }: {
+export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency, likely, parts: baseParts, own, existing, upload, build, copyPhotos, fill, after, saved }: {
   businessId: string;
   bp: Blueprint;
   catalog: Catalog | null;
@@ -72,6 +73,8 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   build: (choice: unknown) => Promise<{ ok?: boolean; message?: string; draft?: boolean }>;
   /** Copies pictures kept from the owner's current website into the website's folder. */
   copyPhotos?: (urls: string[]) => Promise<({ path: string; name: string; url: string } | null)[] | { error: string }>;
+  /** Fills the setup from the business's own records with AI (free setup, capped per site). */
+  fill?: () => Promise<{ ok: true; fill: SiteFill; urls: Record<string, string> } | { ok: false; message: string }>;
   /** Where to go once a new website is built (setup's website step), instead of Website. */
   after?: string;
   /** Their current website as read in onboarding (photos already copied): a new website starts from it. */
@@ -84,7 +87,12 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const designOf = (id: SiteTemplateId): SiteDesign => ({ ...templateFor(id).design, ...(own ? { accent: own.accent } : {}) });
   const [design, setDesign] = useState<SiteDesign>(own ?? designOf(template));
   // The kind of website follows from what the business is (bookings, a business site, or one person's work): never asked.
-  const kind: SiteKind = likely;
+  // Filling from the records can pick another kind that fits better (a channel's own content: a creator site).
+  const [kind, setKind] = useState<SiteKind>(likely);
+  // What the AI took from the business's own records: its words, titles and pictures for the starter parts.
+  const [filled, setFilled] = useState<SiteFilled | null>(null);
+  const [filling, setFilling] = useState<"idle" | "busy" | "done" | "off">("idle");
+  const [fillNote, setFillNote] = useState<string | null>(null);
   // What the owner kept from their current website: its services, people, questions and hours.
   const [imported, setImported] = useState<SiteImport | null>(null);
   // Copies of their site's pictures in the website folder, by their address on the old site.
@@ -129,7 +137,7 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
   const [layout, setLayout] = useState<SiteLayout>(existing ? layoutOf(bp.site?.draft?.site ?? bp.site) : saved ? "pages" : "one");
   const oldPages = imported?.pages ?? [];
   const keptPages = layout === "one" ? [] : oldPages.length ? oldPages.filter((p) => !ownPages || ownPages.includes(p.kind)) : STANDARD_PAGES;
-  const choice: SiteSetupChoice = { template, design, kind, parts: picked, ...(offParts.length ? { hidden: offParts } : {}), words, lists: liveServices ? { faq: lists.faq, work: lists.work } : lists, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra ? { extra } : {}), ...(keptPages.length ? { pages: keptPages.map((p) => ("image" in p && p.image && images[p.image] ? { ...p, photo: images[p.image] } : p)) } : {}) };
+  const choice: SiteSetupChoice = { template, design, kind, ...(filled ? { filled } : {}), parts: picked, ...(offParts.length ? { hidden: offParts } : {}), words, lists: liveServices ? { faq: lists.faq, work: lists.work } : lists, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra ? { extra } : {}), ...(keptPages.length ? { pages: keptPages.map((p) => ("image" in p && p.image && images[p.image] ? { ...p, photo: images[p.image] } : p)) } : {}) };
   // The assistant sees this setup while it's open, and can change it (it shows here at once).
   const latest = useRef<SiteSetupState | null>(null);
   useEffect(() => {
@@ -244,6 +252,77 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
     }
   };
 
+  /** What the setup held before the fill, so the owner can go back to the usual parts. */
+  const beforeFill = useRef<{ kind: SiteKind; picked: SitePart[]; words: SiteWords; lists: Required<SiteLists>; cover: Img | null; gallery: Img[] } | null>(null);
+  /** Fills the setup from the business's own records: parts that fit, words from its records, its own pictures. */
+  const fillFromRecords = async () => {
+    if (!fill || filling === "busy") return;
+    setFilling("busy");
+    setFillNote(null);
+    try {
+      const r = await fill();
+      if (!r.ok) {
+        setFilling("off");
+        setFillNote(r.message);
+        return;
+      }
+      const f = r.fill;
+      beforeFill.current ??= { kind, picked, words, lists, cover, gallery };
+      setKind(f.kind);
+      setPicked(f.parts);
+      setWords(f.words);
+      setLists((l) => ({ faq: f.lists.faq.length ? f.lists.faq : l.faq, services: liveServices ? l.services : f.lists.services, work: f.lists.work }));
+      if (f.cover) setCover(f.cover);
+      if (f.gallery.length) setGallery(f.gallery);
+      setLocal((m) => ({ ...m, ...r.urls }));
+      setFilled(f.filled);
+      setFilling("done");
+      const own = new Set([f.cover?.path, f.filled.aboutImage?.path, ...f.gallery.map((g) => g.path), ...f.lists.work.map((w) => w.image?.path)].filter(Boolean)).size;
+      setFillNote(`Filled from your records: ${f.parts.length} parts${own ? `, ${own} of your own ${own === 1 ? "picture" : "pictures"}` : ""}. The AI wrote the words, so they’re marked for you to check before you publish.`);
+    } catch {
+      setFilling("off");
+      setFillNote("Couldn’t fill the website from your records just now. It starts from the usual parts.");
+    }
+  };
+  const undoFill = () => {
+    const b = beforeFill.current;
+    if (!b) return;
+    setKind(b.kind);
+    setPicked(b.picked);
+    setWords(b.words);
+    setLists(b.lists);
+    setCover(b.cover);
+    setGallery(b.gallery);
+    setFilled(null);
+    setFilling("idle");
+    setFillNote(null);
+    beforeFill.current = null;
+  };
+  // A brand-new website (no current site to read) fills itself from the records once, on arrival.
+  const autoFilled = useRef(false);
+  useEffect(() => {
+    if (autoFilled.current || !fill || existing || saved) return;
+    autoFilled.current = true;
+    void fillFromRecords();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
+  const fillCard = fill ? (
+    <div className="flex flex-wrap items-start gap-3 rounded-lg border border-line bg-card px-4 py-3 text-sm">
+      {filling === "busy" ? <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-muted" /> : <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-accent" />}
+      <div className="min-w-0 flex-1">
+        <p className="font-medium">{filling === "busy" ? "Filling your website from your records…" : filling === "done" ? "Filled from your records" : "Fill it from your records"}</p>
+        <p className="mt-0.5 text-[13px] text-muted" role="status">
+          {filling === "busy" ? "The AI picks the parts that fit, writes the words from your records and picks your own pictures. This takes about half a minute." : fillNote ?? "The AI picks the parts that fit your business, writes the words from your records and uses your own pictures instead of stock ones."}
+        </p>
+      </div>
+      {filling === "done" ? (
+        <button type="button" className="btn-ghost px-3 py-1.5 text-[13px]" onClick={undoFill}>Use the usual parts</button>
+      ) : filling !== "busy" ? (
+        <button type="button" className={`${filling === "off" ? "btn-ghost" : "btn-primary"} px-3 py-1.5 text-[13px]`} onClick={() => void fillFromRecords()}>{filling === "off" ? "Try again" : "Fill from my records"}</button>
+      ) : null}
+    </div>
+  ) : null;
+
   // A new website starts from what onboarding read on their current one (its photos already copied).
   const fromSaved = useRef(false);
   /* eslint-disable react-hooks/set-state-in-effect -- once, on arrival: the reading kept at onboarding */
@@ -353,6 +432,8 @@ export function SiteSetup({ businessId, bp, catalog, photos, bookHref, currency,
         {stepper}
         {existing && bp.site?.enabled && <p className="text-[13px] text-muted">Your live website stays as it is. The new one goes into a draft for you to check and publish.</p>}
       </div>
+
+      {fillCard}
 
       {step === 0 ? (
         <section className="space-y-4">

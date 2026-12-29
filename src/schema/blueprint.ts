@@ -1107,6 +1107,8 @@ export const SiteContent = z.strictObject({
   tracking: SiteTracking.optional(),
   /** Tables the website reads live (practitioners, fees…): edits in the app show on the site. */
   lists: z.array(SiteList).max(12).optional(),
+  /** Sections whose words the AI wrote from the business's records at setup: marked for the owner to check before publishing. */
+  aiWords: z.array(z.string().regex(/^sec_[a-z0-9_]{1,40}$/)).max(24).optional(),
   /** Where the contact form's messages go: a record in this table (a lead or client). */
   contact: z
     .strictObject({ table: TableId, name: FieldId, email: FieldId.optional(), phone: FieldId.optional(), message: FieldId.optional() })

@@ -320,7 +320,7 @@ export async function loadPlatformAiSpend(month?: unknown) {
   const [spend, credits, publicUse, platformMarkup, shopMarkups, allShops] = await Promise.all([
     admin.rpc("platform_ai_spend", { p_since: since, p_until: until }),
     admin.from("ai_credits").select("business_id, amount_usd, stripe_session_id").gte("created_at", since).lt("created_at", until).limit(20000),
-    admin.from("public_ai_usage").select("kind, cost_usd, calls").gte("day", since.slice(0, 10)).lt("day", until.slice(0, 10)).limit(50000),
+    admin.from("public_ai_usage").select("kind, visitor, cost_usd, calls").gte("day", since.slice(0, 10)).lt("day", until.slice(0, 10)).limit(50000),
     readPlatformMarkup(admin),
     admin.from("ai_markups").select("business_id, markup").limit(5000),
     admin.from("businesses").select("id, name").order("name").limit(2000),
@@ -343,11 +343,18 @@ export async function loadPlatformAiSpend(month?: unknown) {
   const nameOf = new Map<string, string>((allShops.data ?? []).map((b) => [String(b.id), String(b.name)] as const));
   const ids = [...new Set([...businesses.map((b) => b.businessId), ...bought.keys(), ...granted.keys()])];
 
-  const pub = { demo: { cost: 0, calls: 0 }, pick: { cost: 0, calls: 0 } };
+  const pub = { demo: { cost: 0, calls: 0 }, pick: { cost: 0, calls: 0 }, setup: { cost: 0, calls: 0 } };
+  // Website setup's AI step (free setup, capped per business): what each business's setup cost.
+  const setupBy = new Map<string, { cost: number; calls: number }>();
   for (const p of publicUse.data ?? []) {
-    const k = p.kind === "demo" ? "demo" : "pick";
+    const k = p.kind === "demo" ? "demo" : p.kind === "setup" ? "setup" : "pick";
     pub[k].cost += Number(p.cost_usd ?? 0);
     pub[k].calls += Number(p.calls ?? 0);
+    if (k === "setup") {
+      const id = String(p.visitor ?? "").replace(/^b_/, "");
+      const was = setupBy.get(id) ?? { cost: 0, calls: 0 };
+      setupBy.set(id, { cost: was.cost + Number(p.cost_usd ?? 0), calls: was.calls + Number(p.calls ?? 0) });
+    }
   }
 
   const priced = <T extends { businessId: string; cost: number }>(b: T) => {
@@ -382,6 +389,8 @@ export async function loadPlatformAiSpend(month?: unknown) {
     businesses: withCredits,
     models: spendByModel(rows),
     publicUse: pub,
+    /** Website setup's AI step this month, per business (Tailor Waves pays; capped at $2 a site). */
+    setupUse: [...setupBy].map(([businessId, u]) => ({ businessId, name: nameOf.get(businessId) ?? "(deleted business)", ...u })).sort((a, b) => b.cost - a.cost),
     markup: { ...forAll, setHere: platformMarkup },
     /** Every shop, for setting a markup on one that hasn't used the assistant this month. */
     shops: (allShops.data ?? []).map((b) => ({ id: String(b.id), name: String(b.name), markup: ownMarkup.get(String(b.id)) ?? null })),

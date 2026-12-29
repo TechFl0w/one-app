@@ -19,7 +19,7 @@ const SOURCE: Record<string, string> = {
  * AI credit sold and given, and the public demo. Costs are Anthropic's prices, counted per request.
  */
 export default async function AiSpend({ searchParams }: PageProps<"/control/ai">) {
-  const { range, businesses, models, publicUse, totals, markup, shops } = await loadPlatformAiSpend((await searchParams).month);
+  const { range, businesses, models, publicUse, setupUse, totals, markup, shops } = await loadPlatformAiSpend((await searchParams).month);
   const share = (part: number) => (totals.cost > 0 ? `${Math.round((part / totals.cost) * 100)}%` : "");
   return (
     <main className="mx-auto w-full max-w-[1200px] flex-1 space-y-5 px-4 py-6 md:px-8">
@@ -67,6 +67,7 @@ export default async function AiSpend({ searchParams }: PageProps<"/control/ai">
           ["Building and running apps", usd(totals.ownerCost), share(totals.ownerCost)],
           ["Answering customers", usd(totals.customerCost), share(totals.customerCost)],
           ["Public demo and template pick", usd(totals.publicCost), `your cost, not charged · ${publicUse.demo.calls + publicUse.pick.calls} calls`],
+          ["Website setup AI", usd(publicUse.setup.cost), `your cost, free setup · ${setupUse.length} ${setupUse.length === 1 ? "site" : "sites"}`],
           ["AI credit bought", usd(totals.creditBought), `of your cost · shops paid about ${usd(totals.creditPaid)}`],
           ["AI credit given", usd(totals.creditGranted), "of your cost, given free"],
           ["Answered by a fallback model", String(totals.fallbackRequests), totals.requests ? `${((totals.fallbackRequests / totals.requests) * 100).toFixed(1)}% of calls` : ""],
@@ -125,6 +126,33 @@ export default async function AiSpend({ searchParams }: PageProps<"/control/ai">
                   </td>
                   <td className="num px-3 py-2 text-right">{b.creditBought ? usd(b.creditBought) : ""}</td>
                   <td className="num px-4 py-2 text-right">{b.creditGranted ? usd(b.creditGranted) : ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {setupUse.length > 0 && (
+        <section className="card overflow-x-auto">
+          <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Website setup AI, per site</h2>
+          <p className="px-4 pt-3 text-xs text-muted">Filling a first website from the shop’s own records. Free for the shop, capped at $2 of your cost per site, all runs together.</p>
+          <table className="w-full text-sm">
+            <thead className="border-b border-line text-left text-xs text-muted">
+              <tr>
+                <th className="px-4 py-2 font-medium">Business</th>
+                <th className="px-3 py-2 text-right font-medium">Your cost this month</th>
+                <th className="px-4 py-2 text-right font-medium">Runs</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line-soft">
+              {setupUse.map((b) => (
+                <tr key={b.businessId} className="hover:bg-ink/[0.025]">
+                  <td className="px-4 py-2">
+                    <Link className="font-medium text-accent hover:underline" href={`/control/apps/${b.businessId}`}>{b.name}</Link>
+                  </td>
+                  <td className="num px-3 py-2 text-right font-medium">{usd(b.cost)}</td>
+                  <td className="num px-4 py-2 text-right">{b.calls}</td>
                 </tr>
               ))}
             </tbody>
