@@ -381,6 +381,13 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                   </details>
                   {editing && <div className="[&>div]:mb-0 [&>div]:border-0 [&>div]:py-1"><SitePageMenu key={`menu:${blueprint.version}:${editing.id}`} site={vsite} page={editing} /></div>}
                 </div>
+                {/* After a setup the AI filled, owners land here: the same reminder the other tabs show. */}
+                {aiChecks.length > 0 && !current.id && (
+                  <p className="shrink-0 border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-[13px]">
+                    <span className="font-medium text-ink">Check the words the AI wrote.</span>{" "}
+                    <span className="text-muted">It filled {andList(aiChecks)} from your records. Read them over and change anything that isn’t right before you publish.</span>
+                  </p>
+                )}
                 <div className="min-h-0 flex-1">{editor}</div>
               </>,
             )}
