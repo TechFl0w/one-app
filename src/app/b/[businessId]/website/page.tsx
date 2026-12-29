@@ -64,6 +64,10 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const site = blueprint.site;
   // A draft: Pages and Design show and change it; visitors keep the live site until it's published.
   const draft = site?.draft;
+  // Sections whose words the AI wrote at setup, until the owner publishes what they checked.
+  const checkSite = draft ? draft.site : site && !site.enabled ? site : null;
+  const aiChecks = (checkSite?.aiWords ?? []).map((id) => checkSite!.sections.find((x) => x.id === id && !x.hidden)).filter((x): x is NonNullable<typeof x> => !!x).map((x) => (x.type === "hero" ? "the opening" : x.title?.trim() ? `“${x.title.trim()}”` : "a section"));
+  const andList = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
   const view = draftBlueprint(blueprint);
   const vsite = view.site;
   // Settings needs none of the page data, so it opens fast.
@@ -491,6 +495,13 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                 {!site.enabled && <DraftAction label="Start a draft" action={startSiteDraft.bind(null, businessId)} />}
               </div>
             ))}
+
+          {tab !== "settings" && tab !== "search" && aiChecks.length > 0 && (
+            <div className="mb-5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[13px]">
+              <span className="font-medium text-ink">Check the words the AI wrote.</span>{" "}
+              <span className="text-muted">It filled {andList(aiChecks)} from your records. Read them over and change anything that isn’t right before you publish.</span>
+            </div>
+          )}
 
           {tab === "design" ? (
             <>
