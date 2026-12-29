@@ -3,6 +3,7 @@ import { assertWritable } from "./billing";
 import { componentsOn, restorePageOps, touchesPage } from "@/engine/pageHistory";
 import { checkReferences } from "@/codegen/references";
 import { restoreSiteOps, touchesSite } from "@/engine/siteDraft";
+import { routeSiteChanges } from "@/engine/sitePreview";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Blueprint, emptyBlueprint } from "@/schema/blueprint";
 import { BLUEPRINT_FORMAT, formatOf } from "@/schema/blueprintFormat";
@@ -56,14 +57,17 @@ export async function commitChangeSet(
   supabase: SupabaseClient,
   businessId: string,
   changeSet: unknown,
-  opts: { confirmed?: boolean } = {},
-): Promise<ChangeSetResult & { historyId: string; conversions: FieldConversions }> {
+  /** live: the owner's own rollback of the live website (Website › Versions), not a change to preview. */
+  opts: { confirmed?: boolean; live?: boolean } = {},
+): Promise<ChangeSetResult & { historyId: string; conversions: FieldConversions; drafted: boolean }> {
   const current = await getCurrentBlueprint(supabase, businessId);
-  const cs = ChangeSet.parse(changeSet);
+  // A published website changes only when the owner publishes: website changes go in its draft.
+  const parsed = ChangeSet.parse(changeSet);
+  const { changeSet: cs, drafted } = opts.live ? { changeSet: parsed, drafted: false } : routeSiteChanges(current, parsed);
   const result = applyChangeSet(current, cs, opts);
   const conv = await loadFieldConversions(supabase, businessId, current, result.blueprint);
   const historyId = await commit(supabase, businessId, current.version, result, cs, undefined, conv.changes);
-  return { ...result, notes: conversionNotes(conv, result.blueprint), conversions: conv, historyId };
+  return { ...result, notes: conversionNotes(conv, result.blueprint), conversions: conv, historyId, drafted };
 }
 
 /** Undoes a history entry by applying its stored inverse to the current blueprint. */
@@ -264,7 +268,7 @@ export async function restoreSite(supabase: SupabaseClient, businessId: string, 
     if (missing.length) throw new ChangeSetError("invalid", `That version of “${op.component.label}” uses things that have been removed since, so it can't come back as it was.`);
   }
   const when = new Date(data.created_at as string).toISOString().slice(0, 16).replace("T", " ");
-  return commitChangeSet(supabase, businessId, { baseVersion: current.version, source: "ui", summary: `Restore the website to the version of ${when}`, ops });
+  return commitChangeSet(supabase, businessId, { baseVersion: current.version, source: "ui", summary: `Restore the website to the version of ${when}`, ops }, { live: true });
 }
 
 /**

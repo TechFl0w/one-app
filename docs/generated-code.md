@@ -111,7 +111,17 @@ lands everywhere at once.
 
 ### Website drafts
 
-Changes worked out before they go live (Website › Start a draft), for sites people already visit.
+Changes worked out before they go live, for sites people already visit.
+
+- **Preview first:** once a website is published, every change to its words, pages, lists or website
+  components waits in the draft, whoever makes it (the editors, the assistant, AI apps).
+  `routeSiteChanges` (`engine/sitePreview.ts`) runs in `commitChangeSet`, the one path every change
+  takes: it starts a draft when there's none and moves the website part of the change into it; app
+  changes in the same change set apply live. Not routed: a hidden website, settings (published or
+  hidden, tracking, icon), undo, system changes, changes that already manage the draft (publish,
+  drop) and Website › Versions restores (`{ live: true }`). The assistant says the change is in the
+  preview; the chat shows the preview link and Publish (`SitePreviewCard`), and `publish_website`
+  (risky: the owner confirms) publishes when the owner asks in words.
 
 - **Where:** `site.draft` (`SiteDraft`): a full copy of the site content, the website components that
   differ from the live ones, the theme when it changes, `from` (the version it started from), `rev`
@@ -119,8 +129,8 @@ Changes worked out before they go live (Website › Start a draft), for sites pe
   undoable); `setSite` keeps an open draft, so the assistant's changes don't wipe it.
 - **Editing:** Pages and Design show `draftBlueprint(bp)` (the draft laid over the live setup). The
   editors send their usual ops; `saveSiteDraft` applies them to that virtual setup (checked like any
-  change) and folds the result back with `draftFromVirtual`. Only site and page ops
-  are allowed (components and theme in a draft are for later). Settings (published or hidden, tracking, icon, domain) always change the live site.
+  change) and folds the result back with `draftFromVirtual`. Website components changed while a
+  draft is open live in `draft.components`; `read_component` and `edit_component` read that version. Settings (published or hidden, tracking, icon, domain) always change the live site.
 - **Check and publish:** every page the draft adds, changes or removes, shown as the draft makes it
   and as it is live; each changed page needs "Looks good" (changing it again needs a new look). A
   style or theme change touches every page. `publishOps` makes it live in one change set (one undo

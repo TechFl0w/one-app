@@ -155,7 +155,7 @@ export async function saveSiteStyle(businessId: string, style: unknown): Promise
   }
   const { revalidatePath } = await import("next/cache");
   revalidatePath(`/b/${businessId}`, "layout");
-  return { ok: true, message: "Saved. Every page that uses the style shows it now." };
+  return { ok: true, message: bp.site.enabled ? "Saved in the preview. Visitors see it once you publish." : "Saved. Every page that uses the style shows it now." };
 }
 
 /**
@@ -438,7 +438,7 @@ export async function saveDraftStyle(businessId: string, style: unknown): Promis
     if (JSON.stringify(site) === JSON.stringify(virtual.site)) return null;
     return { draft: draftFromVirtual(bp, { ...virtual, site }, d), summary: "Draft: website style" };
   });
-  return r.ok ? { ok: true, message: "Saved in the draft. Visitors see it once you publish." } : r;
+  return r.ok ? { ok: true, message: "Saved in the preview. Visitors see it once you publish." } : r;
 }
 
 /** Website › Check: marks one page as looked over, as the draft shows it now. */

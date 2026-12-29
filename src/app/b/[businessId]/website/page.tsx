@@ -240,7 +240,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
       "Add a page for our service area",
     ];
     const editor = (
-      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} bp={forBrowser(view)} site={vsite} catalog={cat} lists={lists} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} upload={siteImageTarget.bind(null, businessId)} linkBase={setupHref("")} commentsInto="setup-comments" fill />
+      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft || !!site?.enabled} page={editing} bp={forBrowser(view)} site={vsite} catalog={cat} lists={lists} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} upload={siteImageTarget.bind(null, businessId)} linkBase={setupHref("")} commentsInto="setup-comments" fill />
     );
     const seg = (on: boolean) => `inline-flex items-center rounded-[4px] px-2.5 py-1 text-xs font-medium ${on ? "bg-card text-ink shadow-[0_0_0_1px_var(--line)]" : "text-muted hover:text-ink"}`;
     return (
@@ -297,7 +297,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
       "Check every page for missing photos",
     ];
     const editor = (
-      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft} page={editing} bp={forBrowser(view)} site={vsite} catalog={cat} lists={lists} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} upload={siteImageTarget.bind(null, businessId)} linkBase={pageHref("")} commentsInto="site-comments" fill />
+      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft || !!site?.enabled} page={editing} bp={forBrowser(view)} site={vsite} catalog={cat} lists={lists} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} upload={siteImageTarget.bind(null, businessId)} linkBase={pageHref("")} commentsInto="site-comments" fill />
     );
     const other = (to: string, label: string) => <Link href={`${base}?view=${to}`} className="shrink-0 rounded-md px-2 py-1.5 text-[13px] text-muted hover:bg-ink/[0.04] hover:text-ink">{label}</Link>;
     return (
@@ -321,9 +321,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {draft ? (
               <DraftAction label="Drop the draft" question="Drop the draft? Visitors keep the live site, and undo brings the draft back." action={discardSiteDraft.bind(null, businessId)} />
-            ) : (
-              site.enabled && <DraftAction label="Start a draft" action={startSiteDraft.bind(null, businessId)} />
-            )}
+            ) : null}
             {site.enabled ? liveUrl && <CopyButton key={liveUrl} text={liveUrl} label="Copy link" /> : previewUrl && <CopyButton key={previewUrl} text={previewUrl} label="Copy preview link" />}
             <a className="btn-ghost px-3 py-1.5 text-sm" href={`/site-preview/${businessId}?v=${draft ? "draft" : "live"}&full=1${editing ? `&page=${editing.id}` : ""}`} target="_blank" rel="noopener noreferrer"><Eye className="h-4 w-4" /> Preview</a>
             {draft ? (
@@ -470,7 +468,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
             (draft ? (
               <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-sand/40 px-4 py-3">
                 <p className="min-w-0 flex-1 text-[13px]">
-                  <span className="font-medium text-ink">You’re working on a draft.</span>{" "}
+                  <span className="font-medium text-ink">Changes are waiting in the preview.</span>{" "}
                   <span className="text-muted">Visitors see the live site until you publish. Started {when.format(new Date(draft.started)).replace(/\.$/, "")}.</span>
                 </p>
                 <Link href={`${base}?view=preview${editing ? `&page=${editing.id}` : ""}`} className={`${tab === "check" ? "btn-primary" : "btn-ghost"} px-3 py-1.5 text-sm`}>
@@ -487,10 +485,10 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
               <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line px-4 py-2.5">
                 <p className="min-w-0 flex-1 text-[13px] text-muted">
                   {site.enabled
-                    ? "Changes here go live as soon as you save. Start a draft to work on them first and look over every page before visitors see them."
+                    ? "Your website is live. Changes you make here, or ask the assistant for, wait in a preview until you publish them."
                     : "Your website is hidden, so changes here are safe to make. A draft still lets you look over every page before you publish."}
                 </p>
-                <DraftAction label="Start a draft" primary={site.enabled} action={startSiteDraft.bind(null, businessId)} />
+                {!site.enabled && <DraftAction label="Start a draft" action={startSiteDraft.bind(null, businessId)} />}
               </div>
             ))}
 
@@ -526,10 +524,9 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                 <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line px-4 py-2.5">
                   <p className="min-w-0 flex-1 text-[13px] text-muted">
                     {site.enabled
-                      ? "There are no unpublished changes. Start a draft to change the website privately, then preview it here and publish when you’re happy."
+                      ? "Nothing is waiting to be published. Changes you make wait here until you publish them."
                       : "Your website is hidden, so only you can see it here. Publish it when you’re happy and it opens at its public address."}
                   </p>
-                  <DraftAction label="Start a draft" primary action={startSiteDraft.bind(null, businessId)} />
                 </div>
               )}
               <SitePreview
