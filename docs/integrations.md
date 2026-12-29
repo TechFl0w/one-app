@@ -57,7 +57,7 @@ Uses the same Google Cloud project and OAuth client as Google Calendar (`GOOGLE_
    Both are **sensitive**: Google has to verify the app before strangers can connect (a demo video of the
    flow, up to ~10 days). Until then add each tester under Test users (100 max).
 4. Vercel → that environment (Preview for staging, Production for live): set `YOUTUBE_ENABLED=true` and redeploy.
-   Until then YouTube is hidden from Integrations (the card says "Coming soon") while Calendar keeps working,
+   Until then YouTube shows as "Coming soon" with no Connect button while Calendar keeps working,
    so shops never see a Connect button that ends on Google's `redirect_uri_mismatch` page. Set it per
    environment, only after that environment's redirect URI from step 2 is added.
 Owners then connect in Settings › Integrations › YouTube (or Marketing, beside Instagram and Facebook) and work in `/b/<id>/youtube` (or ask the assistant).
