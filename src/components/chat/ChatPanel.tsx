@@ -127,7 +127,9 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   // Self-check: after the assistant writes a component, picture it and send it back (max 2 rounds).
   const round = useRef(0);
   const designs = useRef<ChatImage[]>([]);
-  const checked = useRef(new Set<string>());
+  // Replies already in the chat when the page loads have had their checks: a reload never runs them
+  // again (it used to pull the owner back to the website page on every visit).
+  const checked = useRef(new Set<string>(initialTranscript.map((i) => i.id)));
   const basePath = mode.kind === "server" ? `/b/${mode.businessId}` : "/demo";
   // Only the latest reply that left website changes waiting shows the preview link and Publish.
   const lastSitePreview = [...transcript].reverse().find((i) => i.role === "assistant" && i.response?.sitePreview)?.id;
