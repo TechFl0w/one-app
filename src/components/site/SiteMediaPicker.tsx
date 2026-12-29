@@ -5,6 +5,7 @@ import { ImagePlus, Search, Shapes, Upload, X } from "lucide-react";
 import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
 import { toWebImage } from "@/lib/heic";
 import { iconMatches } from "@/engine/siteIconSearch";
+import { isStockPath } from "@/engine/siteStock";
 
 type Img = { path: string; name: string };
 export type UploadTarget = (name: string, size: number, mime: string) => Promise<{ path: string; url: string } | { error: string }>;
@@ -117,9 +118,10 @@ export function SiteMediaPicker({ title, icons, many, hint, current, used, uploa
                   <p className="mt-5 text-[13px] font-semibold text-[#5b6468]">Photos already on your website</p>
                   <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
                     {used.map((p) => (
-                      <button key={p.path} type="button" onClick={() => onPhotos([p])} aria-label={`Use ${p.name}`} className={`overflow-hidden rounded-lg border-2 ${current?.image === p.path ? "border-[#0f6f7c]" : "border-transparent hover:border-[#0f6f7c]/60"}`}>
+                      <button key={p.path} type="button" onClick={() => onPhotos([p])} aria-label={`Use ${p.name}${isStockPath(p.path) ? " (stock photo)" : ""}`} className={`relative overflow-hidden rounded-lg border-2 ${current?.image === p.path ? "border-[#0f6f7c]" : "border-transparent hover:border-[#0f6f7c]/60"}`}>
                         {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL or a local preview */}
                         <img src={p.url} alt="" className="aspect-square w-full object-cover" />
+                        {isStockPath(p.path) && <span aria-hidden className="absolute bottom-1 left-1 rounded-full bg-[#1d2427]/85 px-2 py-0.5 text-[11px] font-medium text-white">Stock</span>}
                       </button>
                     ))}
                   </div>
