@@ -114,6 +114,22 @@ describe("staff access", () => {
     expect(hours.alsoHidden.sort()).toEqual(["Cost", "Crew pay", "Payroll run"]);
   });
 
+  it("hides totals over a table where staff see only their own records", () => {
+    const bp = shop();
+    bp.tables[0].fields.push({ id: "fld_logged", label: "Hours logged", type: "rollup", from: "tbl_hours", via: "fld_who", field: "fld_hours", agg: "sum" } as never);
+    expect(staffHiddenFields(Blueprint.parse(bp)).get("tbl_crew")!.has("fld_logged")).toBe(true);
+    bp.tables[1].staffAccess = "edit";
+    expect(staffHiddenFields(Blueprint.parse(bp)).get("tbl_crew")!.has("fld_logged")).toBe(false);
+  });
+
+  it("leaves the change history off staff pages and suggests a payments list", () => {
+    const bp = shop();
+    bp.pages[0].layout.blocks.push({ id: "blk_act", type: "activity", x: 0, y: 4, w: 12, h: 4 } as never);
+    expect(blueprintForStaff(Blueprint.parse(bp)).pages[0].layout.blocks.map((b) => b.id)).toEqual(["blk_crew"]);
+    bp.tables.push({ id: "tbl_payments", label: "Payments", primaryField: "fld_name", fields: [{ id: "fld_name", label: "Ref", type: "text" }] } as never);
+    expect(suggestedStaffHiding(Blueprint.parse(bp)).tables).toContain("tbl_payments");
+  });
+
   it("every template still gives staff a valid setup", () => {
     for (const tpl of TEMPLATES) {
       const answers = Object.fromEntries(tpl.questions.map((q) => [q.id, (q as { default?: unknown }).default]));

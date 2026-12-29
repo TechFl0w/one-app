@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ownersOnlyPage } from "@/server/settingsAccess";
 import { ChevronLeft } from "lucide-react";
 import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
@@ -20,6 +21,7 @@ import { buildWebsite, copyImportedPhotos, fillWebsite, siteImageTarget } from "
  */
 export default async function WebsiteSetupPage({ params, searchParams }: { params: Promise<{ businessId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { businessId } = await params;
+  await ownersOnlyPage(businessId);
   // From the app's setup steps: back there once it's built, to publish it and go on to payments.
   const fromSetup = (await searchParams).then === "welcome";
   const { supabase, blueprint } = await getBusinessContext(businessId);

@@ -421,7 +421,7 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
       ))}
       <div className="flex flex-wrap items-start gap-x-5 gap-y-2 sm:col-span-2">
         <AddField table={t.id} onAdded={(f) => setAdded((x) => [...x, f])} />
-        {edit && shown.some((f) => f.id !== t.primaryField) && (
+        {edit?.canChangeSetup && shown.some((f) => f.id !== t.primaryField) && (
           <button type="button" className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-ink hover:underline" onClick={() => { setRemoving((r) => !r); setAskRemove(null); }}>
             {removing ? <><Check className="h-4 w-4" /> Done removing</> : <><Scissors className="h-4 w-4" /> Remove fields</>}
           </button>

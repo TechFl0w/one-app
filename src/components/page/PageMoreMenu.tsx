@@ -11,7 +11,7 @@ import { useEdit } from "@/components/edit/EditProvider";
  * where they can't be mistaken for editing the record.
  */
 export function PageMoreMenu({ commenting, onComment }: { commenting: boolean; onComment: () => void }) {
-  const { editing, start } = useEdit();
+  const { editing, start, canChangeSetup } = useEdit();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -27,7 +27,7 @@ export function PageMoreMenu({ commenting, onComment }: { commenting: boolean; o
       document.removeEventListener("keydown", esc);
     };
   }, [open]);
-  if (editing) return null;
+  if (editing || !canChangeSetup) return null;
   const pick = (fn: () => void) => () => {
     setOpen(false);
     fn();

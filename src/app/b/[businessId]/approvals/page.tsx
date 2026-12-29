@@ -1,4 +1,5 @@
 import { ShieldCheck } from "lucide-react";
+import { ownersOnlyPage } from "@/server/settingsAccess";
 import { getBusinessContext } from "@/server/context";
 import { Approvals, type ApprovalRow } from "@/components/mcp/Approvals";
 import { resolveApproval } from "../mcp-actions";
@@ -7,6 +8,7 @@ import { resolvePending } from "@/server/ownerChat";
 
 export default async function ApprovalsPage({ params }: PageProps<"/b/[businessId]/approvals">) {
   const { businessId } = await params;
+  await ownersOnlyPage(businessId);
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const { data } = await supabase
     .from("agent_pending_actions")

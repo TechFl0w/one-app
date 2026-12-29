@@ -50,6 +50,8 @@ function sameTableRefs(f: Field): string[] {
 export function staffHiddenFields(bp: Blueprint): Map<string, Set<string>> {
   const tables = new Map(bp.tables.map((t) => [t.id, t]));
   const hiddenTable = (id: string | undefined) => !id || !tables.has(id) || tableStaffAccess(tables.get(id)!) === "hidden";
+  // Staff see only their own records there, so a total over that table would be wrong for them.
+  const partTable = (id: string | undefined) => hiddenTable(id) || tableStaffAccess(tables.get(id!)!) === "own";
   const out = new Map<string, Set<string>>(bp.tables.map((t) => [t.id, new Set<string>()]));
   const isHidden = (table: string, field: string) => out.get(table)?.has(field) ?? true;
   for (const t of bp.tables) {
@@ -66,11 +68,11 @@ export function staffHiddenFields(bp: Blueprint): Map<string, Set<string>> {
         if (set.has(f.id) || !isComputedField(f)) continue;
         let hide = sameTableRefs(f).some((id) => set.has(id));
         if (!hide && f.type === "rollup") {
-          if (f.from) hide = hiddenTable(f.from) || isHidden(f.from, f.via) || isHidden(f.from, f.field) || (f.where ?? []).some((w) => isHidden(f.from!, w.field));
+          if (f.from) hide = partTable(f.from) || isHidden(f.from, f.via) || isHidden(f.from, f.field) || (f.where ?? []).some((w) => isHidden(f.from!, w.field));
           else {
             const via = t.fields.find((x) => x.id === f.via);
             const to = via?.type === "link" ? via.to : undefined;
-            hide = hiddenTable(to) || isHidden(to!, f.field) || (f.where ?? []).some((w) => isHidden(to!, w.field));
+            hide = partTable(to) || isHidden(to!, f.field) || (f.where ?? []).some((w) => isHidden(to!, w.field));
           }
         }
         if (hide) {
@@ -104,6 +106,9 @@ const sourceTable = (b: Block) => b.source?.table ?? (typeof b.options?.table ==
 
 /** A block as staff see it, or null when it only shows hidden things. */
 function blockForStaff(b: Block, hiddenTables: Set<string>, hidden: Map<string, Set<string>>): Block | null {
+  // The change history is for owners and admins (it would show changes to hidden details), so staff
+  // would only ever see an empty box.
+  if (b.type === "activity") return null;
   const table = sourceTable(b);
   if (table && hiddenTables.has(table)) return null;
   const src = b.source;
@@ -152,8 +157,11 @@ const MONEYISH = /\b(pay|payroll|paycheques?|paychecks?|wages?|salary|salaries|c
  * What we'd keep from staff in a typical small business: pay, payroll, expenses and books tables,
  * and pay rates, costs and margins. Shown as suggestions; the owner decides.
  */
+/** Whole tables of money matters (a payments list is the money coming in, so it's suggested too). */
+const MONEY_TABLE = /\b(payments?|refunds?|deposits?)\b/i;
+
 export function suggestedStaffHiding(bp: Blueprint): { tables: string[]; fields: { table: string; field: string }[] } {
-  const tables = bp.tables.filter((t) => MONEYISH.test(t.label)).map((t) => t.id);
+  const tables = bp.tables.filter((t) => tableStaffAccess(t) !== "hidden" && (MONEYISH.test(t.label) || MONEY_TABLE.test(t.label))).map((t) => t.id);
   const fields: { table: string; field: string }[] = [];
   for (const t of bp.tables) {
     if (tables.includes(t.id)) continue;

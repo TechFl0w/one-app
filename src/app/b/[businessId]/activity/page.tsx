@@ -1,4 +1,5 @@
 import { History } from "lucide-react";
+import { ownersOnlyPage } from "@/server/settingsAccess";
 import { getBusinessContext } from "@/server/context";
 import { listAudit } from "@/server/audit";
 import { auditLine } from "@/engine/auditText";
@@ -9,6 +10,7 @@ import { undoSetupChange } from "../actions";
 /** Who changed what: records, setup and assistant confirmations (owners/admins). */
 export default async function ActivityPage({ params }: PageProps<"/b/[businessId]/activity">) {
   const { businessId } = await params;
+  await ownersOnlyPage(businessId);
   const { supabase, blueprint, userId } = await getBusinessContext(businessId);
   const rows = await listAudit(supabase, businessId);
   const lines = rows.map((r) => auditLine(blueprint, r, userId));

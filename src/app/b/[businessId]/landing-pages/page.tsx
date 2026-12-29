@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ownersOnlyPage } from "@/server/settingsAccess";
 import { getBusinessContext } from "@/server/context";
 import { ensureBookingPage } from "@/server/bookingPage";
 import { forBrowser } from "@/server/clientBlueprint";
@@ -14,6 +15,7 @@ import { siteImageTarget } from "../website/actions";
 /** Every landing page (one per offer, campaign or ad) with its live link, visits, leads and what visitors clicked. */
 export default async function LandingPagesPage({ params }: { params: Promise<{ businessId: string }> }) {
   const { businessId } = await params;
+  await ownersOnlyPage(businessId);
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const page = await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null);
   const site = blueprint.site;
