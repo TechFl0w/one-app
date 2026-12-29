@@ -3,6 +3,7 @@
 import { assertWritable } from "@/server/billing";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { requireRole } from "@/server/access";
 import { commitChangeSet, getCurrentBlueprint } from "@/server/blueprints";
 import { listRecords } from "@/server/records";
 import { buildRecords, inferField, MAX_IMPORT_ROWS, type DateOrder, type RowProblem } from "@/import/csv";
@@ -30,6 +31,8 @@ export async function importSpreadsheet(businessId: string, req: ImportRequest):
     if (req.rows.length > MAX_IMPORT_ROWS) return { ok: false, error: `Up to ${MAX_IMPORT_ROWS.toLocaleString()} rows at a time — split the file.` };
     const rows = req.rows.map((r) => (Array.isArray(r) ? r.map((c) => String(c ?? "").slice(0, 20_000)) : []));
     const dateOrder: DateOrder = req.dateOrder === "dmy" ? "dmy" : "mdy";
+    // Importing adds tables and lots of records at once: owners and admins.
+    await requireRole(businessId, ["owner", "admin"], "Only the owner or an admin can import spreadsheets.");
     const supabase = await createClient({ source: "import" });
     let bp = await getCurrentBlueprint(supabase, businessId);
     await assertWritable(businessId);

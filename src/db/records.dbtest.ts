@@ -132,8 +132,12 @@ describe.skipIf(!testDbUrl)("records", () => {
 
   it("staff can create and update but not delete", async () => {
     await t.as(staff, async (c) => {
-      const id = await insert(c, salon, "tbl_clients", { fld_name: "Walk-in" });
-      expect(id).toBeTruthy();
+      // Staff never select records themselves (staff access: they read through get_records & co.),
+      // so they add without RETURNING and read back by id.
+      const id = (await c.query("select gen_random_uuid() as id")).rows[0].id as string;
+      await c.query("insert into public.records (id, business_id, table_id, data) values ($1, $2, 'tbl_clients', $3)", [id, salon, JSON.stringify({ fld_name: "Walk-in" })]);
+      const back = await c.query("select data from public.get_records($1, 'tbl_clients', $2::uuid[])", [salon, [id]]);
+      expect(back.rows).toEqual([{ data: { fld_name: "Walk-in" } }]);
       expect((await c.query("delete from public.records where id = $1", [ids.c2])).rowCount).toBe(0);
     });
   });
@@ -147,6 +151,7 @@ describe.skipIf(!testDbUrl)("records", () => {
         ["fld_practitioner"],
       ]);
       expect(r.rows[0].data).toEqual({ fld_note: "b1", fld_start: "2026-12-01T17:00:00.000Z", fld_amount: 50, fld_status: "opt_booked" });
+      await c.query("reset role");
       const meta = await c.query("select updated_by, updated_at > created_at as touched from public.records where id = $1", [ids.b1]);
       expect(meta.rows[0]).toEqual({ updated_by: staff, touched: true });
     });

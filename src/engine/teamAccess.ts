@@ -5,7 +5,8 @@ import { INVITE_VALID_DAYS, normalizeEmail } from "./ownerInvite";
  * Who can do what in a shop, and the team invite (pure parts). Roles inside a business:
  * - owner: everything, including the team, billing and deleting the business (one per shop);
  * - admin: runs the business and its setup, but not the team, billing or deleting it;
- * - staff: day-to-day work (records, bookings, messages), not settings or payments.
+ * - staff: day-to-day work (records, bookings, messages), not settings or payments, and only the
+ *   tables and fields the owner allows (src/engine/staffAccess.ts).
  * The owner manages the team in Settings › Team. Ownership itself moves only through the
  * control center's owner invite. Super admins (Tailor Waves itself) are separate: src/server/superAdmin.ts.
  */
@@ -17,7 +18,7 @@ export const ROLE_LABEL: Record<Role, string> = { owner: "Owner", admin: "Admin"
 export const ROLE_HINT: Record<Role, string> = {
   owner: "Everything, including the team, billing and deleting the shop.",
   admin: "Runs the shop and its setup. Not the team, billing or deleting the shop.",
-  staff: "Day-to-day work: clients, bookings and messages. No settings or payments.",
+  staff: "Day-to-day work: clients, bookings and messages. No settings, payments or books, and only what you allow under What staff can see.",
 };
 
 export const isTeamRole = (v: unknown): v is TeamRole => v === "admin" || v === "staff";

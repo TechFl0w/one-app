@@ -40,7 +40,9 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
     unreadOf("notifications", (q) => q.is("read_at", null)),
     unreadOf("agent_pending_actions", (q) => q.eq("origin", "mcp").eq("status", "pending")),
     // Website enquiries nobody has answered yet.
-    unreadOf("records", (q) => q.eq("table_id", ENQUIRY_TABLE).filter(`data->>${EQ.status}`, "eq", NEW_ENQUIRY)),
+    supabase
+      .rpc("aggregate_records", { p_business_id: businessId, p_table_id: ENQUIRY_TABLE, p_filters: [{ field: EQ.status, op: "eq", value: NEW_ENQUIRY, kind: "text" }], p_agg: "count" })
+      .then((r) => Number(r.data ?? 0), () => 0),
     // A broken count never takes the app down.
     menuCounts(blueprint, withComputed(supabaseStore(supabase, businessId), blueprint)).catch(() => ({})),
     // Every business that takes online bookings has a public booking page (made on first visit).

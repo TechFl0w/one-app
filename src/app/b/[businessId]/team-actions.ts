@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { isTeamRole, parseTeamInvite } from "@/engine/teamAccess";
+import { saveStaffAccess, type StaffAccessChange } from "@/server/staffAccess";
 import { cancelTeamInvite, changeMemberRole, inviteTeamMember, removeMember, type TeamInviteResult } from "@/server/team";
 
 /** Settings › Team: the owner invites people, changes roles and removes them (owner checks in src/server/team.ts). */
@@ -46,6 +47,16 @@ export async function removeMemberAction(businessId: string, memberId: string): 
   try {
     await removeMember(businessId, String(memberId));
     revalidatePath(page(businessId));
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function saveStaffAccessAction(businessId: string, changes: StaffAccessChange[]): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await saveStaffAccess(businessId, changes);
+    revalidatePath(`/b/${businessId}`, "layout");
     return { ok: true };
   } catch (e) {
     return fail(e);

@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { requireRole } from "@/server/access";
 import { getCurrentBlueprint } from "@/server/blueprints";
 import { listRecords } from "@/server/records";
 import { invoicesCsv } from "@/engine/accountingExport";
@@ -11,7 +11,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ business
   const from = url.searchParams.get("from") ?? "";
   const to = url.searchParams.get("to") ?? "";
   if (![from, to].every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))) return new Response("from and to must be dates", { status: 400 });
-  const supabase = await createClient(); // the signed-in member; row-level security limits it to their business
+  // The books are for owners and admins (staff never get money exports).
+  const supabase = await requireRole(businessId, ["owner", "admin"]).then((r) => r.supabase, () => null);
+  if (!supabase) return new Response("Only the owner or an admin can export the books.", { status: 403 });
   const bp = await getCurrentBlueprint(supabase, businessId).catch(() => null);
   const def = bp?.documents?.find((d) => d.kind === "invoice");
   if (!bp || !def) return new Response("No invoices here", { status: 404 });

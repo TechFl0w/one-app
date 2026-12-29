@@ -9,6 +9,7 @@ import { Blueprint, emptyBlueprint } from "@/schema/blueprint";
 import { BLUEPRINT_FORMAT, formatOf } from "@/schema/blueprintFormat";
 import { changedFields, convertRecords, type RecordChange, type Unconvertible } from "@/engine/convert";
 import { ChangeSet } from "@/schema/changeSet";
+import { blueprintForStaff } from "@/engine/staffAccess";
 import { applyChangeSet, ChangeSetError, previewChangeSet, undoChangeSet, type ChangeSetResult } from "@/engine/changeSet";
 
 /**
@@ -37,7 +38,8 @@ export async function createBusiness(
   return data as string;
 }
 
-export async function getCurrentBlueprint(supabase: SupabaseClient, businessId: string): Promise<Blueprint> {
+/** The live setup, whole: what changes are applied to (owners and admins; staff can't save setup). */
+async function storedBlueprint(supabase: SupabaseClient, businessId: string): Promise<Blueprint> {
   const { data, error } = await supabase
     .from("current_blueprints")
     .select("json")
@@ -46,6 +48,24 @@ export async function getCurrentBlueprint(supabase: SupabaseClient, businessId: 
   if (error) throw new Error(`Could not load blueprint: ${error.message}`);
   if (!data) throw new ChangeSetError("not_found", "Business not found");
   return Blueprint.parse(data.json);
+}
+
+/**
+ * The live setup as the caller may see it: staff get it without what's kept from them (hidden
+ * tables' pages, hidden fields; src/engine/staffAccess.ts), so every screen, search and check
+ * built on it leaves those out. Server code (service role) and owners/admins get it whole.
+ */
+export async function getCurrentBlueprint(supabase: SupabaseClient, businessId: string): Promise<Blueprint> {
+  const roleOf = async () => {
+    try {
+      const r = await supabase.rpc("my_role", { bid: businessId });
+      return r.error ? null : (r.data as string | null);
+    } catch {
+      return null;
+    }
+  };
+  const [bp, role] = await Promise.all([storedBlueprint(supabase, businessId), roleOf()]);
+  return role === "staff" ? blueprintForStaff(bp) : bp;
 }
 
 export async function previewChange(supabase: SupabaseClient, businessId: string, changeSet: unknown) {
@@ -60,7 +80,7 @@ export async function commitChangeSet(
   /** live: the owner's own rollback of the live website (Website › Versions), not a change to preview. */
   opts: { confirmed?: boolean; live?: boolean } = {},
 ): Promise<ChangeSetResult & { historyId: string; conversions: FieldConversions; drafted: boolean }> {
-  const current = await getCurrentBlueprint(supabase, businessId);
+  const current = await storedBlueprint(supabase, businessId);
   // A published website changes only when the owner publishes: website changes go in its draft.
   const parsed = ChangeSet.parse(changeSet);
   const { changeSet: cs, drafted } = opts.live ? { changeSet: parsed, drafted: false } : routeSiteChanges(current, parsed);
@@ -91,7 +111,7 @@ export async function undoHistoryEntry(
   const inverse = ChangeSet.safeParse(data.inverse);
   if (!inverse.success) throw new ChangeSetError("invalid", "This change cannot be undone");
 
-  const current = await getCurrentBlueprint(supabase, businessId);
+  const current = await storedBlueprint(supabase, businessId);
   const result = undoChangeSet(current, inverse.data, opts);
   const cs = { ...inverse.data, baseVersion: current.version, source: "undo" as const };
   // Values the undone change converted are put back by the database (exactly, from its history);
@@ -195,7 +215,7 @@ export function conversionNotes(conv: FieldConversions, bp: Blueprint): string[]
 
 /** Earlier versions of one page, newest first (from the setup history). */
 export async function pageVersions(supabase: SupabaseClient, businessId: string, pageId: string) {
-  const current = await getCurrentBlueprint(supabase, businessId);
+  const current = await storedBlueprint(supabase, businessId);
   const { data, error } = await supabase
     .from("blueprint_history")
     .select("id, from_version, to_version, source, summary, change_set, created_at")
@@ -212,7 +232,7 @@ export async function pageVersions(supabase: SupabaseClient, businessId: string,
 
 /** Puts a page back the way it was in `version` (as a new, undoable change). */
 export async function restorePage(supabase: SupabaseClient, businessId: string, pageId: string, version: number) {
-  const current = await getCurrentBlueprint(supabase, businessId);
+  const current = await storedBlueprint(supabase, businessId);
   const { data, error } = await supabase.from("blueprints").select("json, created_at").eq("business_id", businessId).eq("version", version).maybeSingle();
   if (error) throw new Error(`Could not load that version: ${error.message}`);
   if (!data) throw new ChangeSetError("not_found", "That version is no longer available");
@@ -254,7 +274,7 @@ export async function siteVersions(supabase: SupabaseClient, businessId: string)
 
 /** Puts the live website back the way it was in `version` (as a new, undoable change; a draft being worked on stays). */
 export async function restoreSite(supabase: SupabaseClient, businessId: string, version: number) {
-  const current = await getCurrentBlueprint(supabase, businessId);
+  const current = await storedBlueprint(supabase, businessId);
   const { data, error } = await supabase.from("blueprints").select("json, created_at").eq("business_id", businessId).eq("version", version).maybeSingle();
   if (error) throw new Error(`Could not load that version: ${error.message}`);
   if (!data) throw new ChangeSetError("not_found", "That version is no longer available");

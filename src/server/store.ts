@@ -4,6 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { RecordStore } from "@/engine/store";
 import type { RecordRow } from "@/schema/records";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 type Row = { id: string; data: Record<string, unknown>; created_at: string; updated_at: string };
 const view = (tableId: string, r: Row): RecordRow => ({
   id: r.id,
@@ -29,12 +31,8 @@ export function supabaseStore(supabase: SupabaseClient, businessId: string): Rec
     },
     async getMany(tableId, ids) {
       if (!ids.length) return [];
-      const { data, error } = await supabase
-        .from("records")
-        .select("id, data, created_at, updated_at")
-        .eq("business_id", businessId)
-        .eq("table_id", tableId)
-        .in("id", ids);
+      // get_records: as the caller may see them (staff access).
+      const { data, error } = await supabase.rpc("get_records", { p_business_id: businessId, p_table_id: tableId, p_ids: [...new Set(ids)].filter((id) => UUID.test(id)).slice(0, 1000) });
       if (error) throw new Error(`Could not load linked records: ${error.message}`);
       return ((data ?? []) as Row[]).map((r) => view(tableId, r));
     },

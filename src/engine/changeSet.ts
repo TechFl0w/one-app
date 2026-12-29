@@ -357,6 +357,29 @@ function applyOp(bp: Blueprint, op: Operation): Operation[] {
       const [field] = table.fields.splice(i, 1);
       return [{ op: "addField", tableId: op.tableId, field, index: i }];
     }
+    case "setStaffAccess": {
+      const table = tableOf(bp, op.tableId);
+      const inverse: Extract<Operation, { op: "setStaffAccess" }> = { op: "setStaffAccess", tableId: op.tableId };
+      if (op.access) {
+        inverse.access = table.staffAccess ?? "edit";
+        if (op.access === "edit") delete table.staffAccess;
+        else table.staffAccess = op.access;
+      }
+      if (op.fields) {
+        inverse.fields = {};
+        for (const [id, hide] of Object.entries(op.fields)) {
+          const i = indexOrThrow(table.fields, id, "Field");
+          const field = table.fields[i];
+          inverse.fields[id] = !!field.staffHidden;
+          if (hide) table.fields[i] = { ...field, staffHidden: true };
+          else {
+            const { staffHidden: _drop, ...rest } = field;
+            table.fields[i] = rest as typeof field;
+          }
+        }
+      }
+      return [inverse];
+    }
     case "updateField": {
       const table = tableOf(bp, op.tableId);
       const i = indexOrThrow(table.fields, op.field.id, "Field");
@@ -669,6 +692,18 @@ function describe(bp: Blueprint, op: Operation): string {
       return `Add field ${q(op.field.label)} to ${table(op.tableId)}`;
     case "removeField":
       return `Delete ${labelOrId(bp.tables.find((t) => t.id === op.tableId)?.fields ?? [], op.fieldId)} from ${table(op.tableId)} (what's filled in there is lost)`;
+    case "setStaffAccess": {
+      const t = bp.tables.find((x) => x.id === op.tableId);
+      const parts: string[] = [];
+      if (op.access) parts.push(op.access === "hidden" ? `hide ${table(op.tableId)} from staff` : op.access === "view" ? `let staff only look at ${table(op.tableId)}` : op.access === "own" ? `let staff see only their own ${table(op.tableId)}` : `let staff see and change ${table(op.tableId)}`);
+      const named = (ids: string[]) => ids.map((id) => labelOrId(t?.fields ?? [], id)).join(", ");
+      const hide = Object.entries(op.fields ?? {}).filter(([, v]) => v).map(([k]) => k);
+      const show = Object.entries(op.fields ?? {}).filter(([, v]) => !v).map(([k]) => k);
+      if (hide.length) parts.push(`keep ${named(hide)} from staff`);
+      if (show.length) parts.push(`show ${named(show)} to staff`);
+      const text = parts.join(", ") || `Staff access for ${table(op.tableId)}`;
+      return text[0].toUpperCase() + text.slice(1);
+    }
     case "updateField": {
       const before = bp.tables.find((t) => t.id === op.tableId)?.fields.find((f) => f.id === op.field.id);
       if (before && isComputedField(before)) return `Change how ${q(op.field.label)} is worked out on ${table(op.tableId)}`;

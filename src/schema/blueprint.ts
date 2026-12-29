@@ -69,6 +69,11 @@ const fieldBase = {
    */
   sensitive: z.boolean().optional(),
   /**
+   * Owners and admins only: the values never reach staff (pay rates, costs, margins). The
+   * database keeps them out of everything staff can read (src/engine/staffAccess.ts).
+   */
+  staffHidden: z.boolean().optional(),
+  /**
    * No two records may share a value (text and email ignore case and spaces, phones compare
    * digits). Enforced by the database; text, email, phone and number fields only.
    */
@@ -213,6 +218,12 @@ export const Table = z.strictObject({
   primaryField: FieldId.optional(),
   /** What clicking one of its records does: open the record's own page (default) or a quick edit pop-up (small things like invoice lines). */
   openIn: z.enum(["page", "modal"]).optional(),
+  /**
+   * What staff can do with its records (owners and admins can always do everything): edit
+   * (default), view (read only), own (only records they added), hidden (none). Enforced by the
+   * database; see src/engine/staffAccess.ts.
+   */
+  staffAccess: z.enum(["edit", "view", "own", "hidden"]).optional(),
 });
 export type Table = z.infer<typeof Table>;
 

@@ -59,6 +59,13 @@ export const Operation = z.discriminatedUnion("op", [
 
   z.strictObject({ op: z.literal("addField"), tableId: TableId, field: Field, index: z.int().min(0).optional() }),
   z.strictObject({ op: z.literal("removeField"), tableId: TableId, fieldId: FieldId }),
+  /** What staff can see of a table: its access and which of its fields are kept from them. */
+  z.strictObject({
+    op: z.literal("setStaffAccess"),
+    tableId: TableId,
+    access: z.enum(["edit", "view", "own", "hidden"]).optional(),
+    fields: z.record(FieldId, z.boolean()).optional(),
+  }),
   z.strictObject({ op: z.literal("updateField"), tableId: TableId, field: Field }),
 
   z.strictObject({ op: z.literal("addPage"), page: Page, index: z.int().min(0).optional() }),
@@ -154,6 +161,7 @@ export const OP_RISK: Record<OpName, "safe" | "risky"> = {
   removeTable: "risky",
   addField: "safe",
   removeField: "risky",
+  setStaffAccess: "safe",
   updateField: "risky",
   addPage: "safe",
   removePage: "safe",

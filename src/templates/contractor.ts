@@ -116,7 +116,7 @@ export const contractor: Template = {
         label: "Crew",
         primaryField: "fld_cr_name",
         // Two rates: what the business charges for them, and what they're paid. Margin follows.
-        fields: [text("fld_cr_name", "Name", true), phone("fld_cr_phone"), link("fld_cr_level", "Rate", "tbl_rates"), { ...money("fld_cr_rate", "Charge rate (per hour)"), fill: { from: "fld_cr_level", field: "fld_rt_price" } } as Field, money("fld_cr_pay", "Pay rate (per hour)"), check("fld_cr_active", "Active")],
+        fields: [text("fld_cr_name", "Name", true), phone("fld_cr_phone"), link("fld_cr_level", "Rate", "tbl_rates"), { ...money("fld_cr_rate", "Charge rate (per hour)"), fill: { from: "fld_cr_level", field: "fld_rt_price" } } as Field, { ...money("fld_cr_pay", "Pay rate (per hour)"), staffHidden: true } as Field, check("fld_cr_active", "Active")],
       },
       {
         id: "tbl_time",
@@ -130,7 +130,8 @@ export const contractor: Template = {
           { ...num("fld_t_hours", "Hours"), required: true, min: 0 } as Field,
           // Copied from the person when chosen, so later raises don't rewrite old jobs.
           { ...money("fld_t_charge_rate", "Charge rate"), fill: { from: "fld_t_crew", field: "fld_cr_rate" } } as Field,
-          { ...money("fld_t_pay_rate", "Pay rate"), fill: { from: "fld_t_crew", field: "fld_cr_pay" } } as Field,
+          // Pay is for the owner: staff log hours without seeing what anyone earns (the rate still copies over).
+          { ...money("fld_t_pay_rate", "Pay rate"), fill: { from: "fld_t_crew", field: "fld_cr_pay" }, staffHidden: true } as Field,
           { id: "fld_t_charged", label: "Charged", type: "formula", expression: "round(fld_t_hours * fld_t_charge_rate, 2)", format: "money" } as Field,
           { id: "fld_t_cost", label: "Cost", type: "formula", expression: "round(fld_t_hours * fld_t_pay_rate, 2)", format: "money" } as Field,
         ],
