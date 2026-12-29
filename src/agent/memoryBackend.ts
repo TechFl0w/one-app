@@ -1,3 +1,4 @@
+import { routeSiteChanges } from "@/engine/sitePreview";
 import { fillInput } from "@/engine/fill";
 import { assignNumber } from "@/engine/documents";
 import type { Blueprint } from "@/schema/blueprint";
@@ -68,7 +69,8 @@ export function memoryBackend(initial: { blueprint: Blueprint; records: RecordRo
     },
     commitChangeSet: async (cs, confirmed) => {
       try {
-        const r = applyChangeSet(state.blueprint, cs, { confirmed });
+        // Like the real backend: a published website's changes wait in its preview.
+        const r = applyChangeSet(state.blueprint, routeSiteChanges(state.blueprint, cs).changeSet, { confirmed });
         state.blueprint = r.blueprint;
         return okResult(r, { inverse: r.inverse });
       } catch (e) {

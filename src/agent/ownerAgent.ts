@@ -306,7 +306,8 @@ function websiteLines(bp: Blueprint, site?: SiteLinks | null): string[] {
   if (!bp.site) return ["Website: none yet (setSite makes one; a landing page needs it)."];
   const s = bp.site;
   const out = [`Website: ${s.enabled ? "published" : "not published (setSite enabled: true publishes it)"}${site ? ` at ${site.home}` : ""}; sections ${s.sections.map((x) => `${x.id} ${x.type}`).join(", ") || "none"}.`];
-  if (s.draft) out.push(`Website draft: open since ${s.draft.started.slice(0, 10)} (the owner is changing the site in Website and looks over every page before publishing; your website changes (setSite, putSitePage, edit_site_list) go in the draft too; visitors see them once the owner publishes).`);
+  if (s.enabled) out.push(`Website preview: every website change (words, pages, lists, website components) waits in the preview until the owner publishes; nothing you change on the website reaches visitors before that.${s.draft ? ` Changes are waiting since ${s.draft.started.slice(0, 10)}.` : ""} After a website change, tell the owner it's in the preview: the chat shows the preview link and a Publish button under your reply. Publish with publish_website only when the owner asks; they confirm it with a button.`);
+  else if (s.draft) out.push(`Website draft: open since ${s.draft.started.slice(0, 10)}; your website changes go in it until the owner publishes.`);
   if (s.pages?.length) {
     out.push("Landing pages:");
     for (const p of s.pages) out.push(`- ${p.id} "${p.title}" /${p.slug}${site ? ` → ${site.landing(p.slug)}` : ""}${p.endsOn ? `, ends ${p.endsOn}` : ""}; sections ${p.sections.map((x) => `${x.id} ${x.type}${x.type === "custom" ? ` ${x.component}` : ""}`).join(", ")}`);
@@ -630,6 +631,7 @@ export async function runOwnerTurn(input: OwnerTurnInput): Promise<OwnerTurnResu
 
   const response: AgentResponse = { text, changed: !!effects.changed };
   if (effects.verify?.length) response.verify = effects.verify;
+  if (effects.sitePreview) response.sitePreview = true;
   if (effects.plan) response.plan = effects.plan;
   if (effects.siteSetupChanged && effects.siteSetup) response.siteSetup = effects.siteSetup;
   if (allowanceUsed) response.allowanceUsed = true;
