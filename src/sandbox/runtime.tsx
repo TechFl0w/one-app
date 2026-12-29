@@ -190,6 +190,99 @@ const openBooking = () => void call("site.link", "#book", "Book");
 /** Website: count a moment on the page ("Quiz started", "Video played"); shows with the page's clicks. */
 const trackEvent = (name: string) => void call("site.track", String(name ?? "").slice(0, 60)).catch(() => {});
 
+/** Website sections: an editable part's id (lower case, digits and _, like "hero_title"). */
+const okKey = (id: unknown): id is string => typeof id === "string" && /^[a-z][a-z0-9_]{0,48}$/.test(id);
+/**
+ * Website sections: words the owner can change. Shows the owner's own words for this id, else the
+ * words written inside it. In the editor they're click-to-type. Use it for every heading,
+ * paragraph, label and button text a visitor reads.
+ */
+function SiteText({ id, as, className, style, children }: { id: string; as?: keyof React.JSX.IntrinsicElements; className?: string; style?: React.CSSProperties; children?: React.ReactNode }) {
+  const own = useContext(KitContext).site?.content?.[id];
+  const Tag = (as ?? "span") as React.ElementType;
+  return (
+    <Tag data-tw-text={okKey(id) ? id : undefined} className={className} style={own?.includes("\n") ? { whiteSpace: "pre-line", ...style } : style}>
+      {own ?? children}
+    </Tag>
+  );
+}
+/** Website sections: the address of the owner's photo for this id, else `fallback` (for a background or a library part that takes an address). */
+const useSitePhoto = (id: string, fallback?: string): string | undefined => useContext(KitContext).site?.slots?.[id] ?? fallback;
+/** Website sections: the owner's words for this id, else `fallback` (for alt text, an aria-label or a library part's text prop). */
+const useSiteText = (id: string, fallback: string): string => useContext(KitContext).site?.content?.[id] ?? fallback;
+/** Website sections: makes any element (a banner, a card with a background photo) open the photo picker for this id in the editor. */
+const sitePhotoSpot = (id: string) => (okKey(id) ? { "data-tw-photo": id } : {});
+/** Website sections: a photo the owner can change (click it in the editor). `src` shows until they pick their own. */
+function SitePhoto({ id, src, alt, className, style, loading }: { id: string; src?: string; alt: string; className?: string; style?: React.CSSProperties; loading?: "lazy" | "eager" }) {
+  const url = useSitePhoto(id, src);
+  const text = useSiteText(`${id}_alt`, alt);
+  // eslint-disable-next-line @next/next/no-img-element -- runs in the sandbox, not in Next.
+  return url ? <img {...sitePhotoSpot(id)} src={url} alt={text} className={className} style={style} loading={loading} /> : <div {...sitePhotoSpot(id)} className={className} style={{ background: "rgba(0,0,0,.06)", ...style }} aria-label={alt} />;
+}
+
+/**
+ * Website editor, typing mode: <SiteText> parts are click-to-type (sent to the host when the owner
+ * leaves one) and a click on a <SitePhoto> part asks the host for the photo picker.
+ */
+let editing = false;
+function markEditable() {
+  for (const el of document.querySelectorAll<HTMLElement>("[data-tw-text]")) {
+    if (editing) {
+      if (el.getAttribute("contenteditable")) continue;
+      try {
+        el.contentEditable = "plaintext-only";
+      } catch {
+        el.contentEditable = "true";
+      }
+      el.spellcheck = true;
+    } else el.removeAttribute("contenteditable");
+  }
+}
+let editWired = false;
+function setEditing(on: boolean) {
+  editing = on;
+  document.documentElement.toggleAttribute("data-tw-editing", on);
+  markEditable();
+  if (editWired) return;
+  editWired = true;
+  const style = document.createElement("style");
+  style.textContent = "[data-tw-editing] [data-tw-text]{outline:1px dashed transparent;outline-offset:3px;cursor:text;border-radius:2px}[data-tw-editing] [data-tw-text]:hover{outline-color:rgba(14,79,99,.55)}[data-tw-editing] [data-tw-text]:focus{outline:2px solid #0e4f63}[data-tw-editing] [data-tw-photo]{cursor:pointer}[data-tw-editing] [data-tw-photo]:hover{outline:2px dashed rgba(14,79,99,.7);outline-offset:-2px}";
+  document.head.appendChild(style);
+  const root = document.getElementById("root");
+  if (root) new MutationObserver(() => editing && markEditable()).observe(root, { subtree: true, childList: true });
+  document.addEventListener("focusout", (e) => {
+    const el = (e.target as Element | null)?.closest?.("[data-tw-text]") as HTMLElement | null;
+    const id = el?.getAttribute("data-tw-text");
+    if (!editing || !el || !okKey(id)) return;
+    post({ type: "text", id, value: el.innerText.slice(0, 3000) });
+  });
+  document.addEventListener("keydown", (e) => {
+    // Enter leaves a one-line part (a heading, a button); Shift+Enter makes a new line.
+    const el = (e.target as Element | null)?.closest?.("[data-tw-text]") as HTMLElement | null;
+    if (!editing || !el || e.key !== "Enter" || e.shiftKey) return;
+    if (/^(H[1-6]|SPAN|A|BUTTON|LABEL|LI)$/.test(el.tagName)) {
+      e.preventDefault();
+      el.blur();
+    }
+  });
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (!editing) return;
+      const t = e.target as Element | null;
+      // Typing in a button or link mustn't follow it.
+      if (t?.closest?.("[data-tw-text]")) return void e.preventDefault();
+      const spot = t?.closest?.("[data-tw-photo]");
+      const id = spot?.getAttribute("data-tw-photo");
+      if (!spot || !okKey(id)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      post({ type: "photo", id });
+    },
+    true,
+  );
+}
+
 /**
  * Website sections: ordinary links work. "#section" scrolls the visitor's page to the element with
  * that id (the frame is as tall as its content, so the page scrolls, not the frame); "#book" opens
@@ -198,7 +291,7 @@ const trackEvent = (name: string) => void call("site.track", String(name ?? "").
 function siteLinks(fullPage: boolean) {
   document.addEventListener("click", (e) => {
     const a = (e.target as Element | null)?.closest?.("a[href]");
-    if (!a || e.defaultPrevented) return;
+    if (!a || e.defaultPrevented || editing) return;
     const href = a.getAttribute("href") ?? "";
     e.preventDefault();
     // What the visitor saw on it, so the owner's click counts say "Book with Jane", not a URL.
@@ -962,12 +1055,23 @@ function Board({ table, field, records: rows, renderCard, columns, onCardClick, 
 
 const kit = {
   useRecords, useRecord, useSchema, useProps, records, recordLabel, optionLabel, navigate, openRecord, openRecordForm, toast, plural, formatMoney, formatDate,
-  useSite, sendContact, openBooking, trackEvent,
+  useSite, sendContact, openBooking, trackEvent, SiteText, SitePhoto, useSiteText, useSitePhoto, sitePhotoSpot,
   uploadFile, useFileUrl, openFile, openLink, viewFiles, useFreeTimes, bookTime,
   Card, Button, Badge, Collapsible, Tabs, Input, Textarea, Select, DateTimeInput, RecordForm, Spinner, Empty, Icon, FileImage, FileInput, Gallery, Board,
 };
 
 // ---------- boot ----------
+
+/** The section's words and photos can change in the editor without restarting the frame. */
+const siteState: { set: ((site: SiteData) => void) | null } = { set: null };
+const setSiteData = (site: SiteData) => siteState.set?.(site);
+function SiteState({ schema, props, site: first, children }: { schema: SandboxSchema; props: Record<string, unknown>; site?: SiteData; children: React.ReactNode }) {
+  const [site, setSite] = React.useState(first);
+  React.useEffect(() => {
+    siteState.set = first ? setSite : null;
+  }, [first]);
+  return <KitContext.Provider value={{ schema, props, site }}>{children}</KitContext.Provider>;
+}
 
 class Boundary extends React.Component<{ children: React.ReactNode }, { error: string | null }> {
   state = { error: null as string | null };
@@ -1081,17 +1185,21 @@ window.addEventListener("message", (e: MessageEvent<HostToFrame>) => {
     post({ type: "snapshotted", id: m.id, html: document.getElementById("root")!.innerHTML.slice(0, 600_000) });
   } else if (m?.type === "pick") {
     setPicking(!!m.on);
+  } else if (m?.type === "edit") {
+    setEditing(!!m.on);
+  } else if (m?.type === "site") {
+    if (m.site && typeof m.site === "object") setSiteData(m.site);
   } else if (m?.type === "init") {
     currentSchema = m.schema;
     const root = document.getElementById("root")!;
     try {
       const C = load(m.compiled, m.library && typeof m.library === "object" ? siteLibrary(m.library) : undefined);
       createRoot(root).render(
-        <KitContext.Provider value={{ schema: m.schema, props: m.props, site: m.site }}>
+        <SiteState schema={m.schema} props={m.props} site={m.site}>
           <Boundary>
             <C />
           </Boundary>
-        </KitContext.Provider>,
+        </SiteState>,
       );
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

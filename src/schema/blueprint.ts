@@ -847,6 +847,8 @@ export type RecurringCharge = z.infer<typeof RecurringCharge>;
 // ---------- public website ----------
 
 const SiteImage = z.strictObject({ path: z.string().min(1).max(500), name: z.string().max(255) });
+/** An editable part of a custom website section: <SiteText id="hero_title">, <SitePhoto id="hero">. */
+export const SiteContentKey = z.string().regex(/^[a-z][a-z0-9_]{0,48}$/);
 /** A page of the website besides the home page (lp_…). */
 export const SitePageId = z.string().regex(/^lp_[a-z0-9_]{1,40}$/);
 const sectionBase = {
@@ -975,6 +977,10 @@ export const SiteSection = z.discriminatedUnion("type", [
     props: z.record(z.string(), z.unknown()).optional(),
     /** The owner's photos it shows, in order (signed for visitors and handed over as useSite().images). */
     images: z.array(SiteImage).max(24).optional(),
+    /** The owner's own words for its <SiteText id="…"> parts, by id (absent: the words written in the code show). Typed over in the editor. */
+    content: z.record(SiteContentKey, z.string().max(3000)).refine((o) => Object.keys(o).length <= 200, "At most 200 texts in one section").optional(),
+    /** The owner's photos for its <SitePhoto id="…"> parts, by id (absent: the photo in the code shows). Changed in the editor. */
+    slots: z.record(SiteContentKey, SiteImage).refine((o) => Object.keys(o).length <= 60, "At most 60 photos in one section").optional(),
     /** Google Fonts families the design uses, beyond the theme's (e.g. "Space Grotesk"). */
     fonts: z.array(z.string().regex(/^[A-Za-z0-9 ]{2,40}$/)).max(3).optional(),
   }),

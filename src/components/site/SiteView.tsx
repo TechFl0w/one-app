@@ -1285,7 +1285,7 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
               css={c.css}
               library={c.library}
               props={s.props ?? {}}
-              site={siteData(bp, catalog, photos, { booking: !!bookHref, contact: !!contact, currency, images: s.images, lists })}
+              site={siteData(bp, catalog, photos, { booking: !!bookHref, contact: !!contact, currency, images: s.images, lists, content: s.content, slots: s.slots })}
               theme={bp.theme}
               style={bp.site?.style}
               fonts={s.fonts}
@@ -1298,6 +1298,8 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
               pageId={pageId}
               capture={capture?.keys[s.id] ? (html) => void capture.save(s.id, capture.keys[s.id], html) : undefined}
               pick={pick ? (p) => pick(s.id, p) : undefined}
+              editText={edit ? (k, v) => edit(s.id, `content.${k}`, v) : undefined}
+              editPhoto={editor ? (k) => editor.media({ section: s.id, kind: "slot", slot: k }) : undefined}
             />
           </section>
         );
