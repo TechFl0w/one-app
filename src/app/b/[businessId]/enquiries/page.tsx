@@ -1,3 +1,4 @@
+import { recordsById } from "@/server/records";
 import { getBusinessContext } from "@/server/context";
 import { ensureEnquiryTable } from "@/server/enquiries";
 import { formatDateTime } from "@/components/blocks/format";
@@ -17,8 +18,9 @@ export default async function EnquiriesPage({ params }: PageProps<"/b/[businessI
     return blueprint;
   });
   const table = bp.tables.find((t) => t.id === ENQUIRY_TABLE);
+  // Read as the signed-in member may see them (staff access applies).
   const { data } = table
-    ? await supabase.from("records").select("id, data, created_at").eq("business_id", businessId).eq("table_id", ENQUIRY_TABLE).order("created_at", { ascending: false }).limit(500)
+    ? await supabase.rpc("query_records", { p_business_id: businessId, p_table_id: ENQUIRY_TABLE, p_filters: [], p_sort: [{ field: "_created_at", dir: "desc" }], p_limit: 500, p_offset: 0 })
     : { data: [] };
   const rows = (data ?? []) as { id: string; data: Record<string, unknown>; created_at: string }[];
 
@@ -30,8 +32,8 @@ export default async function EnquiriesPage({ params }: PageProps<"/b/[businessI
   const clientIds = [...new Set(rows.map((r) => str(r.data[EQ.client])).filter((x): x is string => !!x))];
   const names = new Map<string, string>();
   if (clients && cf.name && clientIds.length) {
-    const { data: found } = await supabase.from("records").select("id, data").eq("business_id", businessId).eq("table_id", clients.id).in("id", clientIds.slice(0, 500));
-    for (const c of (found ?? []) as { id: string; data: Record<string, unknown> }[]) names.set(c.id, str(c.data[cf.name]) ?? "Client");
+    const found = await recordsById(supabase, businessId, clients.id, clientIds.slice(0, 500)).catch(() => []);
+    for (const c of found) names.set(c.id, str(c.data[cf.name]) ?? "Client");
   }
 
   const now = new Date();

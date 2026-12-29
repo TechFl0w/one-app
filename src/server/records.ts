@@ -17,6 +17,7 @@ import {
   recordSaveError,
 } from "@/engine/records";
 import { getCurrentBlueprint } from "./blueprints";
+import { storedStaffHidden } from "@/engine/staffAccess";
 import { addComputed, loadAllVia, queryWithComputed } from "@/engine/computed";
 import { supabaseStore } from "./store";
 import { recordUpdateIsRisky } from "@/engine/risk";
@@ -44,17 +45,29 @@ function checkId(id: string) {
   if (!RecordId.safeParse(id).success) throw new RecordError("not_found", "Record not found");
 }
 
+/**
+ * Records by id, as the caller may see them (get_records: staff never get hidden tables, other
+ * people's records where a table is "only their own", or hidden fields). Staff can't select
+ * records directly, so every read by id goes through here.
+ */
+export async function recordsById(supabase: SupabaseClient, businessId: string, tableId: string, ids: string[]): Promise<Row[]> {
+  const valid = [...new Set(ids)].filter((id) => RecordId.safeParse(id).success);
+  if (!valid.length) return [];
+  const { data, error } = await supabase.rpc("get_records", { p_business_id: businessId, p_table_id: tableId, p_ids: valid });
+  if (error) throw new Error(`Could not load records: ${error.message}`);
+  return (data ?? []) as Row[];
+}
+
 /** A linked record's stored values (for fields filled from links). */
 const loader = (supabase: SupabaseClient, businessId: string) => async (tableId: string, id: string) => {
-  if (!RecordId.safeParse(id).success) return null;
-  const { data } = await supabase.from("records").select("data").eq("business_id", businessId).eq("table_id", tableId).eq("id", id).maybeSingle();
-  return (data?.data as Record<string, unknown>) ?? null;
+  const [row] = await recordsById(supabase, businessId, tableId, [id]).catch(() => []);
+  return row?.data ?? null;
 };
 
 /** Ids of up to two records in a table: enough to tell "just one" from "several". */
 const firstIds = (supabase: SupabaseClient, businessId: string, tableId: string) => async () => {
-  const { data } = await supabase.from("records").select("id").eq("business_id", businessId).eq("table_id", tableId).limit(2);
-  return (data ?? []).map((r) => r.id as string);
+  const { data } = await supabase.rpc("query_records", { p_business_id: businessId, p_table_id: tableId, p_filters: [], p_sort: [], p_limit: 2, p_offset: 0 });
+  return ((data ?? []) as Row[]).map((r) => r.id);
 };
 
 /** Link fills, then a typed-in booking's end, amount and who (see fillBooking). */
@@ -92,14 +105,7 @@ export async function getRecord(
   checkId(recordId);
   const bp = blueprint ?? (await getCurrentBlueprint(supabase, businessId));
   tableOrThrow(bp, tableId);
-  const { data, error } = await supabase
-    .from("records")
-    .select("id, data, created_at, updated_at")
-    .eq("business_id", businessId)
-    .eq("table_id", tableId)
-    .eq("id", recordId)
-    .maybeSingle();
-  if (error) throw new Error(`Could not load record: ${error.message}`);
+  const [data] = await recordsById(supabase, businessId, tableId, [recordId]);
   if (!data) throw new RecordError("not_found", "Record not found");
   const [one] = await addComputed(bp, tableId, [toView(bp, tableId, data as Row)], loadAllVia(supabaseStore(supabase, businessId), bp));
   return one;
@@ -120,18 +126,20 @@ export async function createRecord(
     if (error) throw new Error(`Could not number the document: ${error.message}`);
     return Number(n);
   }, undefined, async (field, value) => {
-    const { data: hit, error } = await supabase.from("records").select("id").eq("business_id", businessId).eq("table_id", tableId).filter(`data->>${field}`, "eq", value).limit(1);
+    const { data: hit, error } = await supabase.rpc("query_records", { p_business_id: businessId, p_table_id: tableId, p_filters: [{ field, op: "eq", value, kind: "text" }], p_sort: [], p_limit: 1, p_offset: 0 });
     if (error) throw new Error(`Could not number the document: ${error.message}`);
-    return (hit ?? []).length > 0;
+    return ((hit ?? []) as Row[]).length > 0;
   });
   assertFilesInBusiness(table, data, businessId);
   await assertLinksExist(supabase, businessId, linkedIds(table, data));
-  const { data: row, error } = await supabase
-    .from("records")
-    .insert({ business_id: businessId, table_id: tableId, data })
-    .select("id, data, created_at, updated_at")
-    .single();
+  // Added without reading back in the same call (staff can't select records), then read as the
+  // caller may see it: a staff member's copy leaves out fields kept from them.
+  const id = crypto.randomUUID();
+  const { error } = await supabase.from("records").insert({ id, business_id: businessId, table_id: tableId, data });
   if (error) throw recordSaveError(table, error);
+  await fillHiddenForStaff(supabase, businessId, tableId, id, data);
+  const [row] = await recordsById(supabase, businessId, tableId, [id]);
+  if (!row) throw new RecordError("not_found", "The record was saved but can't be shown to you");
   // With computed values, so callers (screens, the assistant) see the status the record now has.
   const [view] = await addComputed(bp, tableId, [toView(bp, tableId, row as Row)], loadAllVia(supabaseStore(supabase, businessId), bp));
   calendarAfterWrite(bp, businessId, tableId, view.id, (row as Row).data, null);
@@ -197,6 +205,8 @@ export async function updateRecord(
   const row = (rows as Row[] | null)?.[0];
   if (error) throw recordSaveError(table, error);
   if (!row) throw new RecordError("not_found", "Record not found");
+  const links = Object.keys(set).filter((k) => table.fields.some((f) => f.id === k && f.type === "link"));
+  if (links.length) await fillHiddenForStaff(supabase, businessId, tableId, recordId, row.data ?? {}, links);
   // With computed values, so callers (screens, the assistant) see the status the record now has.
   const [view] = await addComputed(bp, tableId, [toView(bp, tableId, row as Row)], loadAllVia(supabaseStore(supabase, businessId), bp));
   calendarAfterWrite(bp, businessId, tableId, recordId, (row as Row).data, null);
@@ -227,16 +237,41 @@ export async function deleteRecord(
   if (bp) calendarAfterWrite(bp, businessId, tableId, recordId, null, null);
 }
 
+/**
+ * Staff can't see hidden fields, so a value that's copied from a link (a crew member's pay rate
+ * onto the hours they log) is copied here, by the server, after a staff member saves. `links`:
+ * only fills whose link was just set.
+ */
+async function fillHiddenForStaff(supabase: SupabaseClient, businessId: string, tableId: string, recordId: string, data: Record<string, unknown>, links?: string[]) {
+  const role = await supabase.rpc("my_role", { bid: businessId }).then((r) => r.data as string | null, () => null);
+  if (role !== "staff") return;
+  const db = tenantDb(businessId);
+  const full = await getCurrentBlueprint(db, businessId);
+  const table = full.tables.find((t) => t.id === tableId);
+  const hidden = new Set(storedStaffHidden(full).get(tableId) ?? []);
+  if (!table || !hidden.size) return;
+  const set: Record<string, unknown> = {};
+  for (const f of table.fields) {
+    if (!hidden.has(f.id) || !f.fill || (links && !links.includes(f.fill.from))) continue;
+    const via = table.fields.find((x) => x.id === f.fill!.from);
+    const raw = data[f.fill.from];
+    const id = Array.isArray(raw) ? raw[0] : raw;
+    if (via?.type !== "link" || typeof id !== "string") continue;
+    const [src] = await recordsById(db, businessId, via.to, [id]);
+    const v = src?.data[f.fill.field];
+    if (v !== undefined && v !== null) set[f.id] = v;
+  }
+  if (!Object.keys(set).length) return;
+  const { error } = await db.rpc("patch_record", { p_business_id: businessId, p_table_id: tableId, p_record_id: recordId, p_set: set, p_unset: [] });
+  if (error) console.error("staff hidden fill", error.message);
+}
+
 async function assertLinksExist(supabase: SupabaseClient, businessId: string, byTable: Map<string, Set<string>>) {
   for (const [tableId, ids] of byTable) {
-    const { data, error } = await supabase
-      .from("records")
-      .select("id")
-      .eq("business_id", businessId)
-      .eq("table_id", tableId)
-      .in("id", [...ids]);
-    if (error) throw new Error(`Could not check linked records: ${error.message}`);
-    const found = new Set((data ?? []).map((r) => r.id as string));
+    const data = await recordsById(supabase, businessId, tableId, [...ids]).catch((e: Error) => {
+      throw new Error(`Could not check linked records: ${e.message}`);
+    });
+    const found = new Set(data.map((r) => r.id));
     const missing = [...ids].filter((id) => !found.has(id));
     if (missing.length) {
       throw new RecordError("invalid", `Linked record not found: ${missing.join(", ")}`, [

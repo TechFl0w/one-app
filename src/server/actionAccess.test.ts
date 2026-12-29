@@ -238,6 +238,8 @@ const USER_CLIENT_ONLY = new Set([
   // Memberships: the owner's own client (RLS "owners manage memberships") after the owner check.
   "team.changeRoleAction",
   "team.removeMemberAction",
+  // What staff can see: a setup change (owner/admin check, then RLS "owners and admins write blueprints").
+  "team.saveStaffAccessAction",
   "whatsapp.setConversationMode",
   "whatsapp.markConversationRead",
   "whatsapp.conversationMessages",

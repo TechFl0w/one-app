@@ -10,15 +10,17 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
 /** On Today: the newest enquiries nobody has answered yet (up to 3), each leading to the inbox. Nothing when there are none. */
 export async function NewEnquiries({ supabase, businessId, blueprint }: { supabase: SupabaseClient; businessId: string; blueprint: Blueprint }) {
   if (!blueprint.tables.some((t) => t.id === ENQUIRY_TABLE)) return null;
-  const { data, count, error } = await supabase
-    .from("records")
-    .select("id, data, created_at", { count: "exact" })
-    .eq("business_id", businessId)
-    .eq("table_id", ENQUIRY_TABLE)
-    .filter(`data->>${EQ.status}`, "eq", NEW_ENQUIRY)
-    .order("created_at", { ascending: false })
-    .limit(3);
-  const rows = (data ?? []) as Row[];
+  // query_records: as the signed-in member may see them (staff access applies).
+  const { data, error } = await supabase.rpc("query_records", {
+    p_business_id: businessId,
+    p_table_id: ENQUIRY_TABLE,
+    p_filters: [{ field: EQ.status, op: "eq", value: NEW_ENQUIRY, kind: "text" }],
+    p_sort: [{ field: "_created_at", dir: "desc" }],
+    p_limit: 3,
+    p_offset: 0,
+  });
+  const rows = (data ?? []) as (Row & { total: number })[];
+  const count = rows.length ? Number(rows[0].total) : 0;
   if (error || !rows.length) return null;
   const href = `/b/${businessId}/enquiries`;
   const now = new Date();
