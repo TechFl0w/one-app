@@ -61,7 +61,7 @@ export function SiteLiveEditor({ bp, site, catalog, lists, photos: saved, bookHr
   const [full, setFull] = useState(false);
   // Click to edit: what's selected (a section's bar or a card), the photo and icon picker, and computer or phone.
   const [selected, setSelected] = useState<string | null>(null);
-  const [picking, setPicking] = useState<{ section: string; item?: number; kind: "card" | "photo" | "gallery" } | null>(null);
+  const [picking, setPicking] = useState<{ section: string; item?: number; kind: "card" | "photo" | "gallery" | "slot"; slot?: string } | null>(null);
   const [device, setDevice] = useState<"computer" | "phone">("computer");
   // Photos uploaded here, shown before they're saved.
   const [fresh, setFresh] = useState<Record<string, string>>({});
@@ -436,23 +436,24 @@ export function SiteLiveEditor({ bp, site, catalog, lists, photos: saved, bookHr
       </div>
       {picking && target && upload && (
         <SiteMediaPicker
-          title={picking.kind === "gallery" ? "Add photos" : picking.kind === "photo" ? `Photo: ${sectionLabel(target)}` : `Picture for “${item?.title || "this card"}”`}
+          title={picking.kind === "gallery" ? "Add photos" : picking.kind === "photo" || picking.kind === "slot" ? `Photo: ${sectionLabel(target)}` : `Picture for “${item?.title || "this card"}”`}
           icons={picking.kind === "card" && target.type === "features"}
           many={picking.kind === "gallery"}
           hint={item ? `${item.title} ${item.text} ${bp.business.name}` : bp.business.name}
-          current={{ icon: item && "icon" in item && typeof item.icon === "string" ? item.icon : undefined, image: item?.image?.path ?? ("image" in target && picking.kind === "photo" ? target.image?.path : undefined) }}
+          current={{ icon: item && "icon" in item && typeof item.icon === "string" ? item.icon : undefined, image: picking.kind === "slot" ? (target.type === "custom" && picking.slot ? target.slots?.[picking.slot]?.path : undefined) : (item?.image?.path ?? ("image" in target && picking.kind === "photo" ? target.image?.path : undefined)) }}
           used={usedPhotos}
           upload={upload}
           onIcon={(name) => { editor.op(target.id, { op: "media", index: picking.item ?? 0, media: { icon: name } }); setPicking(null); }}
           onPhotos={(imgs) => {
             remember(imgs);
             const pics = imgs.map(({ path, name }) => ({ path, name }));
-            if (picking.kind === "gallery") editor.op(target.id, { op: "addPhotos", images: pics });
+            if (picking.kind === "slot") editor.op(target.id, { op: "slot", key: picking.slot ?? "", image: pics[0] });
+            else if (picking.kind === "gallery") editor.op(target.id, { op: "addPhotos", images: pics });
             else if (picking.kind === "photo") editor.op(target.id, { op: "photo", image: pics[0] });
             else editor.op(target.id, { op: "media", index: picking.item ?? 0, media: { image: pics[0] } });
             setPicking(null);
           }}
-          onClear={picking.kind === "card" ? () => { editor.op(target.id, { op: "media", index: picking.item ?? 0, media: null }); setPicking(null); } : undefined}
+          onClear={picking.kind === "card" ? () => { editor.op(target.id, { op: "media", index: picking.item ?? 0, media: null }); setPicking(null); } : picking.kind === "slot" && target.type === "custom" && picking.slot && target.slots?.[picking.slot] ? () => { editor.op(target.id, { op: "slot", key: picking.slot ?? "", image: null }); setPicking(null); } : undefined}
           onClose={() => setPicking(null)}
         />
       )}

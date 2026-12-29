@@ -60,7 +60,7 @@ export function defaultSite(bp: Blueprint): Site {
 // ---------- editing words in place ----------
 
 /** Which words of a section can be typed over on the page: "title", "subtitle", "quote.2.name"… */
-export type SiteTextKey = "title" | "subtitle" | "intro" | "text" | "button" | `quote.${number}.text` | `quote.${number}.name` | `item.${number}.title` | `item.${number}.text` | `item.${number}.price` | `fact.${SiteFactId}`;
+export type SiteTextKey = "title" | "subtitle" | "intro" | "text" | "button" | `quote.${number}.text` | `quote.${number}.name` | `item.${number}.title` | `item.${number}.text` | `item.${number}.price` | `fact.${SiteFactId}` | `content.${string}`;
 
 const LIMITS: Record<string, number> = { button: 40, title: 120, subtitle: 300, intro: 500, text: 3000, banner: 300, quoteText: 600, quoteName: 80, itemTitle: 80, itemText: 300, workText: 2000 };
 
@@ -73,6 +73,18 @@ export function setSectionText(sections: SiteSection[], id: string, key: SiteTex
   return sections.map((s) => {
     if (s.id !== id) return s;
     // A fact under the opening: "hide" takes it off, anything else puts it back.
+    // A custom section's own words (<SiteText id="…">): emptied, the words in the code show again.
+    const own = /^content\.([a-z][a-z0-9_]{0,48})$/.exec(key);
+    if (own) {
+      if (s.type !== "custom") return s;
+      const value = raw.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 3000);
+      const { [own[1]]: _old, ...rest } = s.content ?? {};
+      void _old;
+      const content = value ? { ...rest, [own[1]]: value } : rest;
+      const { content: _c, ...base } = s;
+      void _c;
+      return Object.keys(content).length ? { ...base, content } : base;
+    }
     const fact = /^fact\.(place|open|book|call)$/.exec(key);
     if (fact) {
       if (s.type !== "hero") return s;
@@ -157,6 +169,7 @@ export function sitePhotoPaths(bp: Blueprint, cat: { services: { photo?: string 
     bp.site?.image?.path,
     ...(bp.site?.pages ?? []).map((p) => p.image?.path),
     ...allSiteSections(bp.site).flatMap((x) => ("image" in x && x.image ? [x.image.path] : "images" in x && x.images ? x.images.map((i) => i.path) : x.type === "work" || x.type === "features" ? x.items.flatMap((w) => (w.image ? [w.image.path] : [])) : [])),
+    ...allSiteSections(bp.site).flatMap((x) => (x.type === "custom" && x.slots ? Object.values(x.slots).map((i) => i.path) : [])),
     ...(cat?.services.map((x) => x.photo) ?? []),
     ...(cat?.practitioners.map((p) => p.photo) ?? []),
     ...siteListPaths(lists),
@@ -205,7 +218,7 @@ export function siteData(
   bp: Blueprint,
   cat: { services: { id: string; name: string; description?: string; category?: string; price: number | null; durationMin: number; photo?: string }[]; practitioners: { id: string; name: string; photo?: string }[] } | null,
   photos: Record<string, string>,
-  o: { booking: boolean; contact: boolean; currency: string; images?: { path: string }[]; lists?: SiteLists | null },
+  o: { booking: boolean; contact: boolean; currency: string; images?: { path: string }[]; lists?: SiteLists | null; content?: Record<string, string>; slots?: Record<string, { path: string }> },
 ): SiteData {
   const b = bp.business;
   const url = (p?: string) => (p ? photos[p] : undefined);
@@ -223,6 +236,8 @@ export function siteData(
     booking: o.booking,
     contact: o.contact,
     lists: siteListsForSite(o.lists, photos),
+    content: o.content ?? {},
+    slots: Object.fromEntries(Object.entries(o.slots ?? {}).flatMap(([k, i]) => (photos[i.path] ? [[k, photos[i.path]]] : []))),
   };
 }
 

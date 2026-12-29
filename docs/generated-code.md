@@ -70,6 +70,13 @@ Website components skip the app's screen rules (exact colours, their own Google 
   (`src/engine/siteLists.ts`). A section's saved search copy is keyed on what the lists show, so a
   changed price never stays in an old copy.
 - `sendContact({ name?, email?, phone?, message? })`: the same contact form as the standard site (adds a lead).
+- `SiteText` / `SitePhoto` (website components): every word a visitor reads sits in `<SiteText id>` and
+  every photo in `<SitePhoto id src alt>`, so the owner changes them in the editor (Website › Pages:
+  click to type; click a photo for the picker). The owner's words and photos live on the custom
+  section (`content`, `slots`, by id) and reach the frame as `useSite().content` / `.slots`; the code's
+  own words show until then. `useSiteText` / `useSitePhoto` / `sitePhotoSpot` cover alt text, background
+  photos and library props. `write_component` refuses a website section with words outside SiteText
+  (`codegen/siteText.ts`); a library part gets a warning.
 - `trackEvent(name)`: counts a moment that isn't a click ("Quiz started"); every link and button click is
   counted automatically (kind + visible text), once per visitor per visit. Shown on Landing pages; the
   assistant reads it with `site_activity`. Generated code never builds its own visitor counters.

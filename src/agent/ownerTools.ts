@@ -45,6 +45,7 @@ import { checkDataRules } from "@/engine/dataRules";
 import { describeCondition, describeStep, describeTrigger, planStep } from "@/automations/engine";
 import { checkReferences } from "@/codegen/references";
 import { checkStandards } from "@/codegen/standards";
+import { siteTextError } from "@/codegen/siteText";
 import { compileStyles } from "@/codegen/styles";
 import { ComponentId, FunctionId, GRID_COLUMNS, Host, Label, LibraryPart, PageId } from "@/schema/blueprint";
 import { libraryEntries, partUsage } from "@/engine/siteLibrary";
@@ -405,10 +406,14 @@ export const OWNER_TOOLS: OwnerTool[] = [
         throw new Error("A landing page is public: build it with site { page: \"lp_…\", slug, pageTitle, section, wholePage: true } (or change_setup putSitePage), not as an app page — then give the owner its live link.");
       // Website sections follow the design they copy, not the app's screen rules, and never see records
       // (also when only the code of a section already on the site changes).
-      const onSite = !!i.site || allSiteSections(bp.site).some((x) => x.type === "custom" && x.component === i.id);
+      const onSite = !!i.site || [...allSiteSections(bp.site), ...allSiteSections(bp.site?.draft?.site)].some((x) => x.type === "custom" && x.component === i.id);
       if (onSite && /\b(useRecords|useRecord|records\.|openRecordForm|openRecord|RecordForm|useFreeTimes|bookTime)\b/.test(i.source))
         throw new Error("Website sections can't read or change records (visitors aren't signed in). Use useSite() for services, team, hours, photos and lists (tables the owner shows on the website: change_setup setSiteList adds one), sendContact for forms and <a href=\"#book\"> for booking — then call write_component again.");
       const rules = onSite ? { errors: [] as string[], warnings: [] as string[] } : checkStandards(i.source, bp, { inlineForm: i.inlineForm });
+      // A website section's words and photos are the owner's to change in the editor; a library part's (header, footer) should be too.
+      const words = onSite || library ? siteTextError(i.source) : null;
+      if (words && onSite) rules.errors.push(words);
+      else if (words) rules.warnings.push(words.replace(" Fix them and call write_component again.", " Fix them next."));
       if (rules.errors.length) throw new Error(`The component breaks the app rules — fix these and call write_component again:\n${rules.errors.join("\n")}`);
       const css = await compileStyles(i.source);
       const ops: Op[] = [

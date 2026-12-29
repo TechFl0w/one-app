@@ -34,7 +34,7 @@ function scroller(el: HTMLElement | null): HTMLElement | null {
  * section fails); the live frame covers it once it's running. `capture`: in the editor, the
  * rendered HTML is handed over to be saved as the new snapshot.
  */
-export function SiteFrame({ componentId, title, compiled, css, library, props, site, theme, style, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos, pageId, pick }: {
+export function SiteFrame({ componentId, title, compiled, css, library, props, site, theme, style, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos, pageId, pick, editText, editPhoto }: {
   componentId: string;
   title: string;
   compiled: string;
@@ -60,6 +60,10 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
   pageId?: string;
   /** Editor, comment mode: clicks pick an element (reported with page coordinates) instead of acting. */
   pick?: (picked: PickedElement & { clientX: number; clientY: number }) => void;
+  /** Editor, typing mode: the owner typed over a <SiteText id> part. */
+  editText?: (id: string, value: string) => void;
+  /** Editor, typing mode: the owner clicked a <SitePhoto id> part (open the photo picker). */
+  editPhoto?: (id: string) => void;
 }) {
   // Full screen only on the live site; the editor shows a full page in a scrolling box of its own.
   const screen = fullPage && !preview;
@@ -83,11 +87,30 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
   const captureRef = useRef(capture);
   const photosRef = useRef(photos);
   const pickRef = useRef(pick);
+  const textRef = useRef(editText);
+  const photoRef = useRef(editPhoto);
   useEffect(() => {
     captureRef.current = capture;
     photosRef.current = photos;
     pickRef.current = pick;
-  }, [capture, photos, pick]);
+    textRef.current = editText;
+    photoRef.current = editPhoto;
+  }, [capture, photos, pick, editText, editPhoto]);
+  // Typing mode follows the editor (off while commenting); sent again whenever the frame (re)starts.
+  const typing = !!editText && !pick;
+  const typingRef = useRef(typing);
+  useEffect(() => {
+    typingRef.current = typing;
+    frame.current?.contentWindow?.postMessage({ type: "edit", on: typing } satisfies HostToFrame, "*");
+  }, [typing]);
+  // A new photo (or words changed elsewhere) shows in the running frame.
+  const ownKey = JSON.stringify([site.content ?? null, site.slots ?? null]);
+  const firstOwn = useRef(ownKey);
+  useEffect(() => {
+    if (ownKey === firstOwn.current) return;
+    firstOwn.current = ownKey;
+    frame.current?.contentWindow?.postMessage({ type: "site", site } satisfies HostToFrame, "*");
+  }, [ownKey, site]);
   // Comment mode follows the editor; sent again whenever the frame (re)starts.
   const picking = !!pick;
   useEffect(() => {
@@ -102,6 +125,7 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
       if (m?.type === "ready") {
         send(init.current);
         if (pickRef.current) send({ type: "pick", on: true });
+        if (typingRef.current) send({ type: "edit", on: true });
         // Shown once it has had a moment to render; until then the snapshot (if any) shows.
         setTimeout(() => setLive(true), 250);
         if (captureRef.current)
@@ -123,6 +147,8 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
         const r = frame.current.getBoundingClientRect();
         return pickRef.current({ tag: String(t.tag).slice(0, 20), text: String(t.text ?? "").slice(0, 160), path: String(t.path ?? "").slice(0, 300), x: t.x, y: t.y, clientX: r.left + t.x, clientY: r.top + t.y });
       }
+      if (m?.type === "text") return typeof m.id === "string" && typeof m.value === "string" ? textRef.current?.(m.id, m.value) : undefined;
+      if (m?.type === "photo") return typeof m.id === "string" ? photoRef.current?.(m.id) : undefined;
       if (m?.type === "resize") return setHeight(Math.min(Math.max(m.height, 40), 40_000));
       if (m?.type === "crash") {
         crashRef.current = String(m.message).slice(0, 300);

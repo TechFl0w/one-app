@@ -333,8 +333,8 @@ describe("writing custom components", () => {
 
 describe("editing part of a long website component", () => {
   // Longer than a normal tool result (12,000 characters): it must come back whole to be edited safely.
-  const filler = Array.from({ length: 300 }, (_, i) => `      <p className="mt-2">Line ${i} of the page, kept as it is.</p>`).join("\n");
-  const site = `export default function Site() {\n  return (\n    <div>\n      <header className="sticky top-0"><span>Van Chiro</span></header>\n${filler}\n      <form id="quiz">Quiz</form>\n    </div>\n  );\n}`;
+  const filler = Array.from({ length: 300 }, (_, i) => `      <p className="mt-2"><SiteText id="line_${i}">Line ${i} of the page, kept as it is.</SiteText></p>`).join("\n");
+  const site = `import { SiteText } from "@one/kit";\nexport default function Site() {\n  return (\n    <div>\n      <header className="sticky top-0"><span><SiteText id="brand">Van Chiro</SiteText></span></header>\n${filler}\n      <form id="quiz"><SiteText id="quiz">Quiz</SiteText></form>\n    </div>\n  );\n}`;
 
   it("reads the whole source, then changes only the header", async () => {
     const { backend, state } = setup();
@@ -342,7 +342,7 @@ describe("editing part of a long website component", () => {
     const { model, requests } = scripted(
       call("write_component", { id: "cmp_site", label: "Website", source: site, summary: "Website", site: { section: "sec_page", wholePage: true } }, "t1"),
       call("read_component", { id: "cmp_site" }, "t2"),
-      call("edit_component", { id: "cmp_site", summary: "Logo in the header", edits: [{ find: "<span>Van Chiro</span>", replace: "<span className=\"logo\">VC</span><span>Van Chiro</span>" }] }, "t3"),
+      call("edit_component", { id: "cmp_site", summary: "Logo in the header", edits: [{ find: "<span><SiteText id=\"brand\">", replace: "<span className=\"logo\"><SiteText id=\"logo\">VC</SiteText></span><span><SiteText id=\"brand\">" }] }, "t3"),
       call("edit_component", { id: "cmp_site", summary: "Nope", edits: [{ find: "kept as it is", replace: "x" }] }, "t4"),
       say("Done."),
     );
@@ -353,11 +353,22 @@ describe("editing part of a long website component", () => {
     // The new website is published once made, so the edit waits in the preview, built on the preview's own version.
     const view = draftBlueprint(state.blueprint);
     const after = view.components!.find((c) => c.id === "cmp_site")!;
-    expect(after.source).toBe(site.replace("<span>Van Chiro</span>", "<span className=\"logo\">VC</span><span>Van Chiro</span>"));
+    expect(after.source).toBe(site.replace("<span><SiteText id=\"brand\">", "<span className=\"logo\"><SiteText id=\"logo\">VC</SiteText></span><span><SiteText id=\"brand\">"));
     expect(after.compiled).toContain("logo");
     expect(view.site?.sections).toEqual([expect.objectContaining({ id: "sec_page", type: "custom", component: "cmp_site" })]);
     expect(state.blueprint.components!.find((c) => c.id === "cmp_site")!.source).toBe(site);
     expect(JSON.parse(lastToolResult(requests[3]).content)).toMatchObject({ in_preview: true });
+  });
+});
+
+describe("website words the owner can edit", () => {
+  it("refuses a website section with words written straight into the code", async () => {
+    const { backend, state } = setup();
+    const plain = `export default function Site() { return <main><h1>Van Chiro</h1></main>; }`;
+    const { model, requests } = scripted(call("write_component", { id: "cmp_site", label: "Website", source: plain, summary: "Website", site: { section: "sec_page", wholePage: true } }, "t1"), say("Fixing."));
+    await runOwnerTurn({ backend, history: [], message: "build my site", model });
+    expect(lastToolResult(requests[1])).toMatchObject({ isError: true, content: expect.stringMatching(/SiteText id=[\s\S]*"Van Chiro"/) });
+    expect(state.blueprint.components ?? []).toHaveLength(0);
   });
 });
 
