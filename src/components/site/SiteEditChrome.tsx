@@ -14,7 +14,7 @@ export interface SiteEditor {
   op: (sectionId: string, e: SiteEditOp) => void;
   add: (afterId: string | null, kind: SiteSectionKind) => void;
   /** Open the photo and icon picker: for a card, a section's photo, or more gallery photos. */
-  media: (t: { section: string; item?: number; kind: "card" | "photo" | "gallery" }) => void;
+  media: (t: { section: string; item?: number; kind: "card" | "photo" | "gallery" | "slot"; slot?: string }) => void;
   /** The website's other pages a card can open. */
   link?: { pages: { id: string; name: string }[]; set: (ref: PageLinkRef, to: string | null) => void };
   /** What a main button can do on this website (booking only when it's on, and so on). */
