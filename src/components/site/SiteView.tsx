@@ -10,14 +10,14 @@ import { siteData, type SiteCode, type SiteTextKey } from "@/engine/site";
 import { menuPages, type PageLinkRef } from "@/engine/sitePages";
 import { siteLayout, type SiteLayout } from "@/engine/siteTemplates";
 import { photoAlt } from "@/engine/seo";
-import { cityOf, stockSetFor } from "@/engine/siteStock";
+import { cityOf, isStockPath, stockSetFor } from "@/engine/siteStock";
 import { openDaysText, siteFacts, siteHours, type SiteFact, type SiteFactId } from "@/engine/siteFacts";
 import { SiteFrame } from "./SiteFrame";
 import { Fragment } from "react";
 import { siteIcon } from "./siteIcons";
 import { sectionLabel } from "@/engine/siteEdit";
 import { SiteIcon } from "./SiteIcon";
-import { AddGap, AddItem, EditItem, EditSection, HiddenStrip, type SiteEditor } from "./SiteEditChrome";
+import { AddGap, AddItem, EditItem, EditSection, HiddenStrip, StockTag, type SiteEditor } from "./SiteEditChrome";
 import type { PickedElement } from "@/sandbox/protocol";
 import { marketingConsentField } from "@/integrations/consent";
 import { siteThemeVars, themeFontsHref } from "@/theme/theme";
@@ -443,8 +443,16 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
   const cardMedia = (x: { title: string; text: string; icon?: string; image?: { path: string; name: string } }, kind: "tile" | "bare") => {
     const url = img(x.image);
     if (url && kind === "tile")
-      // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-      return <img src={url} alt={photoAlt(x.image?.name, x.title)} className={`aspect-[16/10] w-full rounded-[calc(var(--card-radius)*0.7)] object-cover`} />;
+      return editor && isStockPath(x.image?.path) ? (
+        <span className="relative block">
+          {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
+          <img src={url} alt={photoAlt(x.image?.name, x.title)} className={`aspect-[16/10] w-full rounded-[calc(var(--card-radius)*0.7)] object-cover`} />
+          <StockTag className="absolute bottom-2 left-2" />
+        </span>
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+        <img src={url} alt={photoAlt(x.image?.name, x.title)} className={`aspect-[16/10] w-full rounded-[calc(var(--card-radius)*0.7)] object-cover`} />
+      );
     if (kind === "bare") return x.icon ? <SiteIcon name={x.icon} className="mt-0.5 h-6 w-6 shrink-0 text-accent" /> : (() => { const Icon = siteIcon(x.title, x.text); return <Icon aria-hidden className="mt-0.5 h-6 w-6 shrink-0 text-accent" strokeWidth={1.75} />; })();
     if (!x.icon) return tile(siteIcon(x.title, x.text));
     return (
@@ -840,6 +848,7 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
                   <div key={`${im.path}:${i}`} className="group/pic relative aspect-[4/5] overflow-hidden rounded-card bg-accent-tint">
                     {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL or a local preview */}
                     {img(im) ? <img src={img(im)} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center p-3 text-center text-[13px] text-muted">{im.name}</span>}
+                    {isStockPath(im.path) && <StockTag className="absolute bottom-2 left-2" />}
                     <button type="button" data-comment-ui onClick={(e) => { e.stopPropagation(); editor.op(s.id, { op: "removePhoto", index: i }); }} aria-label={`Take photo ${i + 1} off`} className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#1d2427]/85 text-white opacity-0 shadow transition-opacity group-hover/pic:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100">
                       <X className="h-4 w-4" />
                     </button>
