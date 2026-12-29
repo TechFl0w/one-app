@@ -16,8 +16,12 @@ import { InstagramConnectCard } from "@/components/settings/InstagramConnectCard
 import { pageLoginConfigured } from "@/integrations/metaPages";
 import { facebookPageStatus } from "@/server/facebookPage";
 import { FacebookPageCard } from "@/components/settings/FacebookPageCard";
+import { youtubeConfigured } from "@/integrations/youtube";
+import { youtubeStatus } from "@/server/youtube";
+import { YoutubeCard } from "@/components/settings/YoutubeCard";
+import { disconnectYoutubeChannel, syncYoutube } from "../../../youtube-actions";
 
-/** Getting found and staying in touch: Google Business Profile, Instagram & Facebook, Mailchimp. */
+/** Getting found and staying in touch: Google Business Profile, Instagram, Facebook, YouTube, Mailchimp. */
 export default async function MarketingIntegrationsPage({ params, searchParams }: PageProps<"/b/[businessId]/settings/integrations/marketing">) {
   const { businessId } = await params;
   await keepStaffOut(businessId);
@@ -41,6 +45,9 @@ export default async function MarketingIntegrationsPage({ params, searchParams }
   const igStatus = instagram ? await instagramStatus(admin, businessId).catch(() => null) : null;
   const facebook = pageLoginConfigured();
   const fbStatus = facebook ? await facebookPageStatus(admin, businessId).catch(() => null) : null;
+  // YouTube sits with the other social accounts; it also keeps its own page (Settings › Integrations › YouTube).
+  const youtube = youtubeConfigured();
+  const ytStatus = youtube ? await youtubeStatus(admin, businessId).catch(() => null) : null;
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -48,7 +55,7 @@ export default async function MarketingIntegrationsPage({ params, searchParams }
         <ArrowLeft className="h-4 w-4" /> Integrations
       </Link>
       <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Marketing</h1>
-      <p className="mb-5 mt-1 text-sm text-muted">Get found on Google, Instagram and Facebook, and keep your mailing list up to date.</p>
+      <p className="mb-5 mt-1 text-sm text-muted">Get found on Google, post to Instagram, Facebook and YouTube, and keep your mailing list up to date.</p>
       <div className="grid gap-3">
         <ListingGuides
           bookingUrl={bookingPage ? bookingPageUrl(bookingPage.slug) : null}
@@ -78,6 +85,16 @@ export default async function MarketingIntegrationsPage({ params, searchParams }
           status={fbStatus}
           msg={facebookMsg}
           disconnect={disconnectFacebookPageAccount.bind(null, businessId)}
+        />
+        <YoutubeCard
+          configured={youtube}
+          canManage={canManage}
+          connectHref={`/api/integrations/youtube/start?business=${businessId}`}
+          inboxHref={`${base}/youtube`}
+          status={ytStatus}
+          timezone={bp.business.timezone}
+          syncNow={syncYoutube.bind(null, businessId)}
+          disconnect={disconnectYoutubeChannel.bind(null, businessId)}
         />
         <MailchimpCard
           configured={mailchimp}

@@ -114,18 +114,17 @@ export default async function IntegrationsPage({ params }: PageProps<"/b/[busine
       icon: Megaphone,
       title: "Marketing",
       health: mcStatus && !mcStatus.ok ? "attention" : mcStatus?.ok || listed > 0 ? "on" : "off",
-      text: mcStatus && !mcStatus.ok ? "Mailchimp needs connecting again." : "Google Business Profile, Instagram, Facebook and Mailchimp.",
+      text: mcStatus && !mcStatus.ok ? "Mailchimp needs connecting again." : "Google Business Profile, Instagram, Facebook, YouTube and Mailchimp.",
       href: `${s}/marketing`,
     },
-    ...(youtube
-      ? [{
-          icon: Video,
-          title: "YouTube", app: "youtube" as AppId,
-          health: (ytStatus && (!ytStatus.ok || ytStatus.syncError) ? "attention" : ytStatus ? "on" : "off") as Health,
-          text: ytStatus && !ytStatus.ok ? "Your channel needs connecting again." : ytStatus ? `${ytStatus.channel ?? "Your channel"}${ytStatus.newComments ? ` · ${ytStatus.newComments} new ${ytStatus.newComments === 1 ? "comment" : "comments"}` : ""}` : "Post videos, answer comments and see your stats.",
-          href: `${s}/youtube`,
-        }]
-      : []),
+    // Always listed, so nobody wonders where YouTube went: "Coming soon" until YOUTUBE_ENABLED is set for this environment.
+    {
+      icon: Video,
+      title: "YouTube", app: "youtube" as AppId,
+      health: (!youtube ? "soon" : ytStatus && (!ytStatus.ok || ytStatus.syncError) ? "attention" : ytStatus ? "on" : "off") as Health,
+      text: ytStatus && !ytStatus.ok ? "Your channel needs connecting again." : ytStatus ? `${ytStatus.channel ?? "Your channel"}${ytStatus.newComments ? ` · ${ytStatus.newComments} new ${ytStatus.newComments === 1 ? "comment" : "comments"}` : ""}` : "Post videos, answer comments and see your stats.",
+      href: `${s}/youtube`,
+    },
     ...(farm
       ? [{
           icon: Tractor,
