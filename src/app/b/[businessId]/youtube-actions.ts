@@ -36,6 +36,7 @@ export async function disconnectYoutubeChannel(businessId: string) {
   await requireManager(businessId);
   await disconnectYoutube(tenantDb(businessId), businessId);
   revalidatePath(settings(businessId));
+  revalidatePath(`/b/${businessId}/settings/integrations/marketing`);
 }
 
 /** The owner typed the reply and pressed Reply: it goes out as the channel. */
