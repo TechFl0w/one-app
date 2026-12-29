@@ -101,3 +101,41 @@ describe("preview first: a published website changes only when the owner publish
     expect(draftBlueprint(after).site!.pages!.map((p) => p.id)).toEqual(["lp_offer"]);
   });
 });
+
+describe("a change made from the live site keeps what's waiting in the preview", () => {
+  const twoSections = () => {
+    const b = published();
+    return apply(b, { op: "setSite", site: { ...b.site!, sections: [{ id: "sec_about", type: "about", title: "About us", text: "Hi" }, { id: "sec_why", type: "features", title: "Why choose us", items: [] }] } });
+  };
+
+  it("a style or icon sent as live plus one change doesn't undo the preview's words", () => {
+    const bp = twoSections();
+    const one = save(bp, [{ op: "setSite", site: { ...bp.site!, sections: bp.site!.sections.map((s) => (s.id === "sec_why" ? { ...s, title: "Why pick us" } : s)) } }]).bp;
+    // The style form sends the live site with the new style.
+    const two = save(one, [{ op: "setSite", site: { ...one.site!, style: { buttons: "pill" } } }]).bp;
+    const view = draftBlueprint(two).site!;
+    expect(view.sections.find((s) => s.id === "sec_why")?.title).toBe("Why pick us");
+    expect(view.style).toEqual({ buttons: "pill" });
+    expect(two.site!.sections.find((s) => s.id === "sec_why")?.title).toBe("Why choose us");
+  });
+
+  it("a section added from the live site joins the preview's changes, in its place", () => {
+    const bp = twoSections();
+    const one = save(bp, [{ op: "setSite", site: { ...bp.site!, sections: bp.site!.sections.map((s) => (s.id === "sec_about" ? { ...s, title: "About our crew" } : s)) } }]).bp;
+    const banner = { id: "sec_banner", type: "banner" as const, text: "Spring special" };
+    const two = save(one, [{ op: "setSite", site: { ...one.site!, sections: [one.site!.sections[0], banner, one.site!.sections[1]] } }]).bp;
+    const view = draftBlueprint(two).site!;
+    expect(view.sections.map((s) => s.id)).toEqual(["sec_about", "sec_banner", "sec_why"]);
+    expect(view.sections[0].title).toBe("About our crew");
+  });
+
+  it("a change made from the preview's own version is taken as it is (a removal included)", () => {
+    const bp = twoSections();
+    const about = { ...bp.site!.sections[0], title: "About our crew" };
+    const one = save(bp, [{ op: "setSite", site: { ...bp.site!, sections: [about, bp.site!.sections[1], { id: "sec_new", type: "banner", text: "New" }] } }]).bp;
+    const view = draftBlueprint(one).site!;
+    const two = save(one, [{ op: "setSite", site: { ...view, sections: view.sections.filter((s) => s.id !== "sec_new") } }]).bp;
+    expect(draftBlueprint(two).site!.sections.map((s) => s.id)).toEqual(["sec_about", "sec_why"]);
+    expect(draftBlueprint(two).site!.sections[0].title).toBe("About our crew");
+  });
+});

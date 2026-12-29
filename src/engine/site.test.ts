@@ -188,3 +188,13 @@ describe("landing page offers that end, and copies for the next campaign", () =>
     expect(() => applyChangeSet(b3, { baseVersion: b3.version, source: "ui", ops: [{ op: "putSitePage", page: duplicateLandingPage(b3, page) }] })).not.toThrow();
   });
 });
+
+describe("writing a custom section's code again", () => {
+  it("keeps the owner's own words and photos", () => {
+    const bp0 = applyChangeSet(demoBlueprint, { baseVersion: demoBlueprint.version, source: "ai", ops: [{ op: "putComponent", component: { id: "cmp_banner", label: "Banner", source: "x", compiled: "x" } }] }).blueprint;
+    const first = withSiteSection(bp0, "cmp_banner", { section: "sec_banner" });
+    const typed = { ...first, sections: first.sections.map((s) => (s.id === "sec_banner" && s.type === "custom" ? { ...s, content: { title: "Spring check-up deal" }, slots: { photo: { path: "b/site/a/p.jpg", name: "p.jpg" } } } : s)) };
+    const again = withSiteSection({ ...bp0, site: typed }, "cmp_banner", { section: "sec_banner" });
+    expect(again.sections.find((s) => s.id === "sec_banner")).toMatchObject({ content: { title: "Spring check-up deal" }, slots: { photo: { name: "p.jpg" } } });
+  });
+});
