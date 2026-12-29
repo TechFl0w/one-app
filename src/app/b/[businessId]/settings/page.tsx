@@ -136,6 +136,8 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
         </section>
       )}
 
+      {/* Importing and downloading everything are for owners and admins. */}
+      {manager && (
       <section className="card">
         <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Data</h2>
         <Link href={`${base}/import`} className="flex items-center gap-3 px-4 py-3 hover:bg-ink/[0.025]">
@@ -143,15 +145,14 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
           <span className="flex-1"><span className="block text-sm font-medium">Import a spreadsheet</span><span className="block text-[13px] text-muted">Bring in clients, products, anything</span></span>
           <ChevronRight className="h-4 w-4 text-faint" />
         </Link>
-        {manager && (
-          // A plain link: the browser downloads the zip as it's built.
-          <a href={`${base}/export`} download className="flex items-center gap-3 border-t border-line px-4 py-3 hover:bg-ink/[0.025]">
-            <Download className="h-4 w-4 text-muted" />
-            <span className="flex-1"><span className="block text-sm font-medium">Download everything</span><span className="block text-[13px] text-muted">Every table (spreadsheet and JSON), files, messages and the setup, in one .zip</span></span>
-            <ChevronRight className="h-4 w-4 text-faint" />
-          </a>
-        )}
+        {/* A plain link: the browser downloads the zip as it's built. */}
+        <a href={`${base}/export`} download className="flex items-center gap-3 border-t border-line px-4 py-3 hover:bg-ink/[0.025]">
+          <Download className="h-4 w-4 text-muted" />
+          <span className="flex-1"><span className="block text-sm font-medium">Download everything</span><span className="block text-[13px] text-muted">Every table (spreadsheet and JSON), files, messages and the setup, in one .zip</span></span>
+          <ChevronRight className="h-4 w-4 text-faint" />
+        </a>
       </section>
+      )}
 
       {role?.role === "owner" && (
         <section className="card">
