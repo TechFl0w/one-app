@@ -176,6 +176,16 @@ declare module "@one/kit" {
   export function useSitePhoto(id: string, fallback?: string): string | undefined;
   /** Website: spread on an element that shows useSitePhoto(id) (a banner with a background photo), so a click there in the editor changes that photo: <div {...sitePhotoSpot("banner")}>. */
   export function sitePhotoSpot(id: string): Record<string, string>;
+  /**
+   * Website: a repeating part (cards, seasons, steps) the owner can add to, remove from and reorder
+   * in the editor. Pass the code's items; they come back in the owner's order, each with a key. Put
+   * {...siteItem(id, item.key)} on each item's outer element and the key in its SiteText/SitePhoto
+   * ids: const seasons = useSiteItems("seasons", SEASONS); seasons.map((s) => <div key={s.key}
+   * {...siteItem("seasons", s.key)}><SiteText id={"season_" + s.key + "_title"}>{s.title}</SiteText></div>)
+   */
+  export function useSiteItems<T extends object>(id: string, items: T[]): (T & { key: string })[];
+  /** Website: marks an item of a repeating part (useSiteItems), so the editor shows its move, copy and remove buttons. */
+  export function siteItem(id: string, key: string): Record<string, string>;
 
   // ---- UI parts (styled like Tailor Waves; Tailwind classes also work everywhere) ----
   export function Card(props: { title?: ReactNode; actions?: ReactNode; className?: string; children?: ReactNode; padded?: boolean }): JSX.Element;

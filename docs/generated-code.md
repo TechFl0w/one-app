@@ -77,6 +77,11 @@ Website components skip the app's screen rules (exact colours, their own Google 
   own words show until then. `useSiteText` / `useSitePhoto` / `sitePhotoSpot` cover alt text, background
   photos and library props. `write_component` refuses a website section with words outside SiteText
   (`codegen/siteText.ts`); a library part gets a warning.
+- `useSiteItems(id, items)` / `siteItem(id, key)` (website components): repeating items (cards, seasons,
+  steps) the owner adds to, removes from and reorders in the editor (a small bar over each item: move,
+  "+ Copy", "Remove"). The owner's order is the section's `order` (by id, item keys: "2" is the code's
+  second item, "c2x1" a copy of it; `src/sandbox/siteItems.ts`). Item ids carry the key
+  ("season_" + key + "_title"), so a copy starts with the item's words and keeps its own after.
 - `trackEvent(name)`: counts a moment that isn't a click ("Quiz started"); every link and button click is
   counted automatically (kind + visible text), once per visitor per visit. Shown on Landing pages; the
   assistant reads it with `site_activity`. Generated code never builds its own visitor counters.

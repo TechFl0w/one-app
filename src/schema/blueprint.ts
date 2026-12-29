@@ -1,3 +1,4 @@
+import { ITEM_KEY, MAX_ITEMS } from "@/sandbox/siteItems";
 import { z } from "zod";
 import { BLUEPRINT_FORMAT, BlueprintFormatError, upgradeBlueprint } from "./blueprintFormat";
 import { compiledFormula, formulaFields, FormulaError } from "@/engine/formula";
@@ -981,6 +982,8 @@ export const SiteSection = z.discriminatedUnion("type", [
     content: z.record(SiteContentKey, z.string().max(3000)).refine((o) => Object.keys(o).length <= 200, "At most 200 texts in one section").optional(),
     /** The owner's photos for its <SitePhoto id="…"> parts, by id (absent: the photo in the code shows). Changed in the editor. */
     slots: z.record(SiteContentKey, SiteImage).refine((o) => Object.keys(o).length <= 60, "At most 60 photos in one section").optional(),
+    /** The owner's order of its repeating parts (useSiteItems(id, items)), by id: item keys, "2" for the code's second item, "c2x1" for a copy of it (absent: the code's items). Changed in the editor. */
+    order: z.record(SiteContentKey, z.array(z.string().regex(ITEM_KEY)).min(1).max(MAX_ITEMS)).refine((o) => Object.keys(o).length <= 20, "At most 20 repeating parts in one section").optional(),
     /** Google Fonts families the design uses, beyond the theme's (e.g. "Space Grotesk"). */
     fonts: z.array(z.string().regex(/^[A-Za-z0-9 ]{2,40}$/)).max(3).optional(),
   }),
