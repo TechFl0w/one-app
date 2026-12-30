@@ -35,6 +35,19 @@ import { SiteDomainSettings } from "@/components/site/SiteDomainSettings";
 import { connectDomain, disconnectDomain, saveSiteIcon, stopForwarding } from "./actions";
 import { SiteIconSettings } from "@/components/site/SiteIconSettings";
 import { sitePreviewUrl } from "@/server/sitePreview";
+import { SiteImages, type SiteImage } from "@/components/site/SiteImages";
+import { businessPictures } from "@/server/businessPictures";
+import { addWebsitePhotos, removeWebsitePhoto } from "./actions";
+import type { Blueprint } from "@/schema/blueprint";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+/** Website › Images: the business's pictures with signed links, marked when a page (live or in the draft) uses one. */
+async function siteImages(db: SupabaseClient, businessId: string, bp: Blueprint): Promise<SiteImage[]> {
+  const all = await businessPictures(db, businessId, bp);
+  const urls = await signPhotos(businessId, all.map((p) => p.path));
+  const onSite = JSON.stringify(bp.site ?? {});
+  return all.map((p) => ({ path: p.path, name: p.name, url: urls[p.path], from: p.from, ...(p.table ? { table: p.table } : {}), used: onSite.includes(p.path) }));
+}
 
 /** Website settings, one card at a time (?sub=). Old links (?view=domain|tracking|details) land on the same card. */
 const SETTINGS = [
@@ -57,7 +70,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const sp = await searchParams;
   const v = typeof sp.view === "string" ? sp.view : "";
   // Pages: edited on the page itself (click words, cards and sections; + adds; photos and icons from a picker).
-  const tab: "pages" | "design" | "preview" | "check" | "search" | "settings" = v === "design" || v === "library" ? "design" : v === "preview" ? "preview" : v === "check" ? "check" : v === "search" ? "search" : v === "settings" || v === "domain" || v === "tracking" || v === "details" ? "settings" : "pages";
+  const tab: "pages" | "design" | "preview" | "check" | "search" | "images" | "settings" = v === "design" || v === "library" ? "design" : v === "preview" ? "preview" : v === "check" ? "check" : v === "search" ? "search" : v === "images" ? "images" : v === "settings" || v === "domain" || v === "tracking" || v === "details" ? "settings" : "pages";
   const sub: SettingsId = SETTINGS.find((s) => s.id === sp.sub)?.id ?? (v === "tracking" ? "tracking" : v === "details" ? "contact" : "domain");
   const { supabase, blueprint } = await getBusinessContext(businessId);
   const page = await ensureBookingPage(supabase, businessId, blueprint.business.name).catch(() => null);
@@ -71,8 +84,12 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
   const view = draftBlueprint(blueprint);
   const vsite = view.site;
   // Settings needs none of the page data, so it opens fast.
-  const needsPages = !!site && tab !== "settings" && tab !== "search" && tab !== "preview";
+  const needsPages = !!site && tab !== "settings" && tab !== "search" && tab !== "preview" && tab !== "images";
   const backend = supabaseOwnerBackend(supabase, businessId);
+  // Website › Images: every picture the business has, the website's own first.
+  const images = site && page && tab === "images" ? await siteImages(supabase, businessId, blueprint).catch(() => null) : null;
+  // The editor's photo picker offers every website photo, also ones no page uses yet.
+  const library = site && page && tab === "pages" ? ((await siteImages(supabase, businessId, blueprint).catch(() => [])) ?? []).filter((i) => i.from === "site" && i.url).map((i) => ({ path: i.path, name: i.name, url: i.url! })) : undefined;
   const cat = needsPages && blueprint.scheduling ? await loadCatalog(blueprint, backend).catch(() => null) : null;
   // Tables the website reads live (practitioners, fees…): the draft's lists in the editors, the live ones for search copies.
   const lists = needsPages ? await loadSiteLists(view, backend).catch(() => ({})) : {};
@@ -244,7 +261,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
       "Add a page for our service area",
     ];
     const editor = (
-      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft || !!site?.enabled} page={editing} bp={forBrowser(view)} site={vsite} catalog={cat} lists={lists} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} upload={siteImageTarget.bind(null, businessId)} linkBase={setupHref("")} commentsInto="setup-comments" fill />
+      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft || !!site?.enabled} page={editing} bp={forBrowser(view)} site={vsite} catalog={cat} lists={lists} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} library={library} upload={siteImageTarget.bind(null, businessId)} linkBase={setupHref("")} commentsInto="setup-comments" fill />
     );
     const seg = (on: boolean) => `inline-flex items-center rounded-[4px] px-2.5 py-1 text-xs font-medium ${on ? "bg-card text-ink shadow-[0_0_0_1px_var(--line)]" : "text-muted hover:text-ink"}`;
     return (
@@ -301,7 +318,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
       "Check every page for missing photos",
     ];
     const editor = (
-      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft || !!site?.enabled} page={editing} bp={forBrowser(view)} site={vsite} catalog={cat} lists={lists} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} upload={siteImageTarget.bind(null, businessId)} linkBase={pageHref("")} commentsInto="site-comments" fill />
+      <SiteLiveEditor key={`${blueprint.version}:${editing?.id ?? "home"}`} inDraft={!!draft || !!site?.enabled} page={editing} bp={forBrowser(view)} site={vsite} catalog={cat} lists={lists} photos={photos} bookHref={blueprint.scheduling && page.enabled ? `/book/${page.slug}` : null} currency={siteCurrency(view)} code={siteCode(view, editing?.sections)} capture={Object.keys(stale).length ? { keys: stale, save: saveSiteSnapshot.bind(null, businessId) } : undefined} library={library} upload={siteImageTarget.bind(null, businessId)} linkBase={pageHref("")} commentsInto="site-comments" fill />
     );
     const other = (to: string, label: string) => <Link href={`${base}?view=${to}`} className="shrink-0 rounded-md px-2 py-1.5 text-[13px] text-muted hover:bg-ink/[0.04] hover:text-ink">{label}</Link>;
     return (
@@ -319,6 +336,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
           <nav aria-label="Website" className="flex items-center gap-0.5">
             {other("design", "Design")}
             {draft && other("check", toLook > 0 ? `Check and publish (${toLook})` : "Check and publish")}
+            {other("images", "Images")}
             {other("search", "Search")}
             {other("settings", "Settings")}
           </nav>
@@ -469,6 +487,7 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                 Check and publish{toLook > 0 && <span className="num ml-1.5 rounded-full bg-accent px-1.5 text-[11px] text-on-accent">{toLook}</span>}
               </Link>
             )}
+            <Link href={`${base}?view=images`} className={tabClass(tab === "images")} aria-current={tab === "images" ? "page" : undefined}>Images</Link>
             <Link href={`${base}?view=search`} className={tabClass(tab === "search")} aria-current={tab === "search" ? "page" : undefined}>Search</Link>
             <Link href={`${base}?view=settings`} className={tabClass(tab === "settings")} aria-current={tab === "settings" ? "page" : undefined}>Settings</Link>
           </nav>
@@ -560,6 +579,12 @@ export default async function WebsiteSettingsPage({ params, searchParams }: { pa
                 shareUrl={previewUrl}
               />
             </>
+          ) : tab === "images" ? (
+            images ? (
+              <SiteImages images={images} upload={siteImageTarget.bind(null, businessId)} add={addWebsitePhotos.bind(null, businessId)} remove={removeWebsitePhoto.bind(null, businessId)} />
+            ) : (
+              <div className="max-w-2xl rounded-lg border border-dashed border-line p-8 text-center text-sm text-muted">Your photos couldn’t be loaded. Try again in a moment.</div>
+            )
           ) : tab === "search" ? (
             <SearchPanel businessId={businessId} blueprint={blueprint} home={urls?.home} ownDomain={!!urls && urls.landing("x") !== oneAppUrls(page.slug).landing("x")} />
           ) : tab === "check" ? (

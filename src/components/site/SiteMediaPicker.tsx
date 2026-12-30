@@ -115,7 +115,7 @@ export function SiteMediaPicker({ title, icons, many, hint, current, used, uploa
               {err && <p role="alert" className="mt-2 text-[13px] text-[#b42318]">{err}</p>}
               {used.length > 0 && (
                 <>
-                  <p className="mt-5 text-[13px] font-semibold text-[#5b6468]">Photos already on your website</p>
+                  <p className="mt-5 text-[13px] font-semibold text-[#5b6468]">Your website photos</p>
                   <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
                     {used.map((p) => (
                       <button key={p.path} type="button" onClick={() => onPhotos([p])} aria-label={`Use ${p.name}${isStockPath(p.path) ? " (stock photo)" : ""}`} className={`relative overflow-hidden rounded-lg border-2 ${current?.image === p.path ? "border-[#0f6f7c]" : "border-transparent hover:border-[#0f6f7c]/60"}`}>

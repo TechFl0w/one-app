@@ -34,7 +34,7 @@ function scroller(el: HTMLElement | null): HTMLElement | null {
  * section fails); the live frame covers it once it's running. `capture`: in the editor, the
  * rendered HTML is handed over to be saved as the new snapshot.
  */
-export function SiteFrame({ componentId, title, compiled, css, library, props, site, theme, style, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos, pageId, pick, editText, editPhoto, editItems }: {
+export function SiteFrame({ componentId, title, compiled, css, library, props, site, theme, style, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos, pageId, pick, editText, editPhoto, editItems, sitePage }: {
   componentId: string;
   title: string;
   compiled: string;
@@ -66,6 +66,8 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
   editPhoto?: (id: string) => void;
   /** Website editor: the owner added, removed or moved an item of a repeating part (useSiteItems id); the new order of item keys. */
   editItems?: (id: string, order: string[]) => void;
+  /** Where a link to one of the website's own pages ("/", "/gallery", "/about#team") goes here; null when it isn't one. */
+  sitePage?: (href: string) => string | null;
 }) {
   // Full screen only on the live site; the editor shows a full page in a scrolling box of its own.
   const screen = fullPage && !preview;
@@ -92,6 +94,8 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
   const textRef = useRef(editText);
   const photoRef = useRef(editPhoto);
   const itemsRef = useRef(editItems);
+  const sitePageRef = useRef(sitePage);
+  const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     captureRef.current = capture;
     photosRef.current = photos;
@@ -99,7 +103,8 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
     textRef.current = editText;
     photoRef.current = editPhoto;
     itemsRef.current = editItems;
-  }, [capture, photos, pick, editText, editPhoto, editItems]);
+    sitePageRef.current = sitePage;
+  }, [capture, photos, pick, editText, editPhoto, editItems, sitePage]);
   // Typing mode follows the editor (off while commenting); sent again whenever the frame (re)starts.
   const typing = !!editText && !pick;
   const typingRef = useRef(typing);
@@ -200,7 +205,19 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
         } else if (m.method === "site.link") {
           const href = text(a[0], 2000);
           if (!preview) reportLink(href, text(a[1], 80));
-          if (preview) value = false; // the editor's preview stays put
+          // A link to another page of this website opens that page: here in the editor or preview,
+          // or (on the live site) at its real address, also when the site lives under /s/<slug>.
+          // It's clicked as a link in the page, so the editor or preview around it opens the page
+          // its own way (and asks about unsaved changes); on the live site it's an ordinary link.
+          const own = /^\/(?!\/)/.test(href) ? (sitePageRef.current?.(href) ?? null) : null;
+          if (own && boxRef.current) {
+            const link = document.createElement("a");
+            link.href = own;
+            link.hidden = true;
+            boxRef.current.appendChild(link);
+            link.click();
+            link.remove();
+          } else if (preview) value = false; // any other link: the editor's preview stays put
           else if (href === "#book") {
             if (!bookHref) throw new Error("Online booking isn’t on.");
             // The business's own booking site (Jane App…) opens in a new tab; Tailor Waves' booking page in this one.
@@ -255,7 +272,7 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
       ? { height: "calc(100dvh - 13rem)", minHeight: 420 }
       : { position: snapshot ? "absolute" : undefined, top: 0, left: 0, height: height ?? 480 };
   return (
-    <div style={{ position: "relative", ...(!screen && !scrollsItself && snapshot && shown && height ? { height, overflow: "hidden" } : {}) }}>
+    <div ref={boxRef} style={{ position: "relative", ...(!screen && !scrollsItself && snapshot && shown && height ? { height, overflow: "hidden" } : {}) }}>
       {crash && preview && <p role="alert" className="mx-auto my-4 max-w-3xl rounded-md border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-700">This section couldn’t load: {crash}</p>}
       {/* Real HTML for search engines and first paint; covered (not hidden) once the live section runs. */}
       {snapshot && !preview && <div suppressHydrationWarning dangerouslySetInnerHTML={{ __html: snapshot }} />}

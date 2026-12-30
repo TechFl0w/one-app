@@ -86,6 +86,7 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
   pick?: (sectionId: string, picked: PickedElement & { clientX: number; clientY: number }) => void;
   /** The address of each of the website's pages, by id: cards, recent work and the menu link to them. Without it, nothing links to a page. */
   pageLinks?: Record<string, string>;
+
   /** Editor: each card, piece of work and service gets a picker for the page it links to (or "new": make one from it). */
   linking?: { pages: { id: string; name: string }[]; set: (ref: PageLinkRef, to: string | null) => void };
   /** Editor (click to edit): sections, cards and photos get their own bars to move, add, hide and change them. */
@@ -114,6 +115,19 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
   const img = (p?: { path: string }) => (p ? photos[p.path] : undefined);
   /** A page's address, when it's one of the website's pages. */
   const pageHref = (id?: string) => (id && pageLinks?.[id]) || undefined;
+  /** A custom section's link to one of the site's own pages ("/", "/gallery", "/about#team") as an address here. */
+  const sitePage = (href: string): string | null => {
+    const m = /^\/([a-z0-9][a-z0-9-]*)?\/?(#[^\s]*)?$/i.exec(href);
+    if (!m) return null;
+    const hash = m[2] ?? "";
+    // The page it's already on: the frame's own link handling (scroll, or stay put) is right.
+    if (!m[1]) return pageId && homeHref ? `${homeHref}${hash}` : null;
+    const p = (bp.site?.pages ?? []).find((x) => x.slug === m[1].toLowerCase());
+    if (!p) return null;
+    if (p.id === pageId) return null;
+    const to = pageLinks?.[p.id];
+    return to ? `${to}${hash}` : null;
+  };
   /** Editor only: which page this card, piece of work or service opens, with "Make a page for this". */
   const linkPick = (ref: PageLinkRef, current: string | undefined, label = "Page") => {
     if (!edit || !linking) return null;
@@ -1305,6 +1319,7 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
               snapshot={snapshots?.[s.id]}
               photos={photos}
               pageId={pageId}
+              sitePage={sitePage}
               capture={capture?.keys[s.id] ? (html) => void capture.save(s.id, capture.keys[s.id], html) : undefined}
               pick={pick ? (p) => pick(s.id, p) : undefined}
               editText={edit ? (k, v) => edit(s.id, `content.${k}`, v) : undefined}
