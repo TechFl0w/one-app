@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { reportEvent, reportLink } from "./clickReporter";
+import { sitePageHref, type SitePageLinks } from "@/engine/sitePages";
 import type { FrameToHost, HostToFrame, PickedElement, SandboxSchema, SiteData } from "@/sandbox/protocol";
 import type { SiteStyle, Theme } from "@/schema/blueprint";
 import { sandboxSrcdoc } from "@/components/sandbox/srcdoc";
@@ -34,7 +35,7 @@ function scroller(el: HTMLElement | null): HTMLElement | null {
  * section fails); the live frame covers it once it's running. `capture`: in the editor, the
  * rendered HTML is handed over to be saved as the new snapshot.
  */
-export function SiteFrame({ componentId, title, compiled, css, library, props, site, theme, style, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos, pageId, pick, editText, editPhoto, editItems, sitePage }: {
+export function SiteFrame({ componentId, title, compiled, css, library, props, site, theme, style, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos, pageId, pick, editText, editPhoto, editItems, sitePages }: {
   componentId: string;
   title: string;
   compiled: string;
@@ -67,7 +68,8 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
   /** Website editor: the owner added, removed or moved an item of a repeating part (useSiteItems id); the new order of item keys. */
   editItems?: (id: string, order: string[]) => void;
   /** Where a link to one of the website's own pages ("/", "/gallery", "/about#team") goes here; null when it isn't one. */
-  sitePage?: (href: string) => string | null;
+  /** Where links to the site's own pages go here (see sitePageHref). */
+  sitePages?: SitePageLinks;
 }) {
   // Full screen only on the live site; the editor shows a full page in a scrolling box of its own.
   const screen = fullPage && !preview;
@@ -94,7 +96,7 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
   const textRef = useRef(editText);
   const photoRef = useRef(editPhoto);
   const itemsRef = useRef(editItems);
-  const sitePageRef = useRef(sitePage);
+  const sitePageRef = useRef(sitePages);
   const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     captureRef.current = capture;
@@ -103,8 +105,8 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
     textRef.current = editText;
     photoRef.current = editPhoto;
     itemsRef.current = editItems;
-    sitePageRef.current = sitePage;
-  }, [capture, photos, pick, editText, editPhoto, editItems, sitePage]);
+    sitePageRef.current = sitePages;
+  }, [capture, photos, pick, editText, editPhoto, editItems, sitePages]);
   // Typing mode follows the editor (off while commenting); sent again whenever the frame (re)starts.
   const typing = !!editText && !pick;
   const typingRef = useRef(typing);
@@ -209,7 +211,7 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
           // or (on the live site) at its real address, also when the site lives under /s/<slug>.
           // It's clicked as a link in the page, so the editor or preview around it opens the page
           // its own way (and asks about unsaved changes); on the live site it's an ordinary link.
-          const own = /^\/(?!\/)/.test(href) ? (sitePageRef.current?.(href) ?? null) : null;
+          const own = /^\/(?!\/)/.test(href) ? (sitePageRef.current ? sitePageHref(href, sitePageRef.current) : null) : null;
           if (own && boxRef.current) {
             const link = document.createElement("a");
             link.href = own;
