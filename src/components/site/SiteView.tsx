@@ -7,7 +7,7 @@ import { ContactForm } from "./ContactForm";
 import { EditableText } from "./EditableText";
 import { WorkGrid } from "./WorkSection";
 import { siteData, type SiteCode, type SiteTextKey } from "@/engine/site";
-import { menuPages, type PageLinkRef } from "@/engine/sitePages";
+import { menuPages, type PageLinkRef, type SitePageLinks } from "@/engine/sitePages";
 import { siteLayout, type SiteLayout } from "@/engine/siteTemplates";
 import { photoAlt } from "@/engine/seo";
 import { cityOf, isStockPath, stockSetFor } from "@/engine/siteStock";
@@ -115,18 +115,13 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
   const img = (p?: { path: string }) => (p ? photos[p.path] : undefined);
   /** A page's address, when it's one of the website's pages. */
   const pageHref = (id?: string) => (id && pageLinks?.[id]) || undefined;
-  /** A custom section's link to one of the site's own pages ("/", "/gallery", "/about#team") as an address here. */
-  const sitePage = (href: string): string | null => {
-    const m = /^\/([a-z0-9][a-z0-9-]*)?\/?(#[^\s]*)?$/i.exec(href);
-    if (!m) return null;
-    const hash = m[2] ?? "";
-    // The page it's already on: the frame's own link handling (scroll, or stay put) is right.
-    if (!m[1]) return pageId && homeHref ? `${homeHref}${hash}` : null;
-    const p = (bp.site?.pages ?? []).find((x) => x.slug === m[1].toLowerCase());
-    if (!p) return null;
-    if (p.id === pageId) return null;
-    const to = pageLinks?.[p.id];
-    return to ? `${to}${hash}` : null;
+  /** Where a custom section's links to the site's own pages ("/", "/gallery") go here. Plain data, so a
+   * server-rendered page can hand it to the frame (a function can't cross to a client component). */
+  const sitePages: SitePageLinks = {
+    home: pageId && homeHref ? homeHref : null,
+    pages: Object.fromEntries(
+      (bp.site?.pages ?? []).map((x) => [x.slug.toLowerCase(), x.id === pageId ? null : (pageLinks?.[x.id] ?? null)]),
+    ),
   };
   /** Editor only: which page this card, piece of work or service opens, with "Make a page for this". */
   const linkPick = (ref: PageLinkRef, current: string | undefined, label = "Page") => {
@@ -1319,7 +1314,7 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
               snapshot={snapshots?.[s.id]}
               photos={photos}
               pageId={pageId}
-              sitePage={sitePage}
+              sitePages={sitePages}
               capture={capture?.keys[s.id] ? (html) => void capture.save(s.id, capture.keys[s.id], html) : undefined}
               pick={pick ? (p) => pick(s.id, p) : undefined}
               editText={edit ? (k, v) => edit(s.id, `content.${k}`, v) : undefined}
