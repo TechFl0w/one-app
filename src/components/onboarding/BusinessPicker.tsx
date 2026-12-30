@@ -126,7 +126,7 @@ export function BusinessPicker({ businesses }: { businesses: PickerBusiness[] })
               )}
             </form>
             {kinds.length > 1 && (
-              <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filter by kind of business">
+              <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filter by kind of business">
                 <KindChip on={!kind} onClick={() => setKind(null)} label="All" n={businesses.length} />
                 {kinds.map(([id, { label, n }]) => {
                   return <KindChip key={id} on={kind === id} onClick={() => setKind(kind === id ? null : id)} label={label} n={n} icon={<ModuleIcon id={id} className="h-3.5 w-3.5" />} />;

@@ -90,6 +90,7 @@ export function Sidebar({ basePath, businesses = [], top, footer, bottom, counts
           onClick={() => setSwitching((s) => !s)}
           disabled={!canSwitch}
           aria-expanded={switching}
+          data-no-feedback
         >
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent text-[11px] font-semibold text-on-accent">
             {initials(businessName)}
