@@ -51,16 +51,17 @@ export function batched(bridge: SandboxBridge): SandboxBridge {
   if (listMany) {
     out.list = batcher<RecordQuery, ListResult>(async (qs) => {
       if (qs.length === 1) return [await bridge.list(qs[0])];
-      const r = await listMany(qs);
-      return r.ok ? r.value : qs.map(() => r);
+      // If the batch itself fails (an older server, a hiccup), each list is asked for on its own.
+      const r = await listMany(qs).catch(() => null);
+      return r?.ok ? r.value : Promise.all(qs.map((q) => bridge.list(q)));
     }, MAX_BATCH);
   }
   if (fileUrl) {
     const one = fileUrls
       ? batcher<string, BridgeResult<string>>(async (paths) => {
           if (paths.length === 1) return [await fileUrl(paths[0])];
-          const r = await fileUrls(paths);
-          if (!r.ok) return paths.map(() => r);
+          const r = await fileUrls(paths).catch(() => null);
+          if (!r?.ok) return Promise.all(paths.map((p) => fileUrl(p)));
           return r.value.map((u) => (u ? { ok: true as const, value: u } : { ok: false as const, code: "not_found", error: "Couldn’t open the file" }));
         }, MAX_BATCH * 2)
       : fileUrl;

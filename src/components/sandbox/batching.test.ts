@@ -52,11 +52,16 @@ describe("batched bridge", () => {
     expect(f.list).toHaveBeenCalledTimes(2);
   });
 
-  it("gives every caller the batch's error when the whole batch fails", async () => {
+  it("asks for each list or file on its own when the whole batch fails", async () => {
     const f = fake();
     f.listMany.mockResolvedValueOnce({ ok: false, code: "error", error: "down" } as never);
+    f.fileUrls.mockRejectedValueOnce(new Error("network"));
     const b = batched(f.bridge);
     const rs = await Promise.all([b.list({ table: "tbl_a" } as never), b.list({ table: "tbl_b" } as never)]);
-    expect(rs.every((r) => !r.ok)).toBe(true);
+    expect(rs.every((r) => r.ok)).toBe(true);
+    expect(f.list).toHaveBeenCalledTimes(2);
+    const us = await Promise.all([b.fileUrl!("p1"), b.fileUrl!("p2")]);
+    expect(us).toEqual([ok("https://x/p1"), ok("https://x/p2")]);
+    expect(f.fileUrl).toHaveBeenCalledTimes(2);
   });
 });
