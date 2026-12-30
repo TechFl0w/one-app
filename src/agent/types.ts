@@ -49,6 +49,11 @@ export interface OwnerBackend {
     uploaded?(path: string): Promise<{ size: number; head: Uint8Array } | null>;
     /** Deletes a file sent with an upload link that turned out not to be allowed. */
     discard?(path: string): Promise<void>;
+    /**
+     * Copies pictures the business already has (sent in the chat, uploaded by an AI app, in a record)
+     * into the website's photos (Website › Images). Results line up with the paths; null where it failed.
+     */
+    toWebsite?(paths: string[]): Promise<({ path: string; name: string } | null)[]>;
   };
   /** The owner's connected domain as Website › Domain sees it (fresh from the hosting); null when none. */
   siteDomain?(): Promise<DomainSnapshot | null>;

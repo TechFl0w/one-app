@@ -112,6 +112,26 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
         const { discardUploaded } = await import("./uploadLinks");
         return discardUploaded(supabase, businessId, path);
       },
+      toWebsite: async (paths) => {
+        await manager();
+        const { FILES_BUCKET, filePathFor, isBusinessFilePath, isImageFile } = await import("@/lib/files");
+        const out: ({ path: string; name: string } | null)[] = [];
+        for (const from of paths.slice(0, 40)) {
+          if (!isBusinessFilePath(businessId, from) || !isImageFile({ name: from })) {
+            out.push(null);
+            continue;
+          }
+          const name = from.split("/").pop() ?? "photo";
+          if (from.split("/")[1] === "site") {
+            out.push({ path: from, name });
+            continue;
+          }
+          const to = filePathFor(businessId, "site", name);
+          const { error } = await supabase.storage.from(FILES_BUCKET).copy(from, to);
+          out.push(error ? null : { path: to, name });
+        }
+        return out;
+      },
     },
     siteDomain: async () => {
       await manager();

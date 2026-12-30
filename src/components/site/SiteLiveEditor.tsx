@@ -39,11 +39,13 @@ const noContact = async () => ({ message: "This is a preview — the form works 
  * (also inside custom sections) to pin a comment on it; the comments go to the assistant together. Links and the contact form don't
  * go anywhere here; Save publishes the words through the same change set as the section editor.
  */
-export function SiteLiveEditor({ bp, site, catalog, lists, photos: saved, bookHref, currency, code, capture, page, inDraft, upload, linkBase, commentsInto, fill }: {
+export function SiteLiveEditor({ bp, site, catalog, lists, photos: saved, bookHref, currency, code, capture, page, inDraft, upload, linkBase, commentsInto, fill, library }: {
   /** The editor's own address (without ?page=): the website's menu and links to its pages open that page here. */
   linkBase?: string;
   /** The id of an element elsewhere on the screen (the assistant's column) where the comments are listed. */
   commentsInto?: string;
+  /** The website's photos (Website › Images) with signed links: the picker offers them too, also ones no page uses yet. */
+  library?: { path: string; name: string; url: string }[];
   /** Fills its box (the setup review): no full-screen button, no frame. */
   fill?: boolean; /** A landing page instead of the home page. */ page?: SitePage; /** Edits go into a draft, not the live site. */ inDraft?: boolean; bp: Blueprint; site: Site; catalog: Catalog | null; /** Tables the website reads live (site.lists). */ lists?: SiteLists | null; photos: Record<string, string>; bookHref: string | null; currency: string; code?: SiteCode; capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> }; /** Where a new photo goes (without it, no uploading here). */ upload?: UploadTarget }) {
   const edit = useEditOptional();
@@ -243,6 +245,7 @@ export function SiteLiveEditor({ bp, site, catalog, lists, photos: saved, bookHr
       if (x.type === "work" || x.type === "features") x.items.forEach((i) => put(i.image));
     }
     for (const [path, url] of Object.entries(fresh)) if (!seen.has(path)) seen.set(path, { path, name: path.split("/").pop() ?? "photo", url });
+    for (const im of library ?? []) if (!seen.has(im.path)) seen.set(im.path, im);
     return [...seen.values()];
   })();
   const remember = (imgs: { path: string; url: string }[]) => setFresh((f) => ({ ...f, ...Object.fromEntries(imgs.filter((i) => !saved[i.path]).map((i) => [i.path, i.url])) }));
