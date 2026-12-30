@@ -108,7 +108,7 @@ export const timeClock: ModuleFeature = {
     const collected = open && "options" in open ? open.options.find((o) => /collected|closed|done/i.test(o.label)) : undefined;
     const entries: Table = {
       id: CLOCK.table,
-      label: "Time clock",
+      label: "Time entries",
       primaryField: CLOCK.tech,
       fields: [
         { id: CLOCK.tech, label: techs.label === "Technicians" ? "Technician" : "Who", type: "link", to: techs.id, required: true },
@@ -136,7 +136,7 @@ export const timeClock: ModuleFeature = {
             source: { table: CLOCK.table },
             options: { title: "Clock in or out", person: CLOCK.tech, start: CLOCK.start, end: CLOCK.end, job: CLOCK.job, ...(active ? { active: active.id } : {}), ...(open && collected ? { jobFilters: [{ field: open.id, op: "neq", value: collected.id }] } : {}) },
           },
-          { id: "blk_tc_day", type: "calendar", x: 0, y: 4, w: 12, h: 8, source: { table: CLOCK.table, field: CLOCK.start, groupBy: CLOCK.tech }, options: { title: "Hours by day", view: "day", endField: CLOCK.end, startHour: 6, endHour: 20 } },
+          { id: "blk_tc_day", type: "calendar", x: 0, y: 4, w: 12, h: 8, source: { table: CLOCK.table, field: CLOCK.start, groupBy: CLOCK.tech }, options: { title: "Hours by day", view: "day", endField: CLOCK.end, openEnded: true, startHour: 6, endHour: 20 } },
           { id: "blk_tc_list", type: "table", x: 0, y: 12, w: 12, h: 5, source: { table: CLOCK.table, sort: [{ field: CLOCK.start, dir: "desc" }] }, options: { title: "All hours", columns: [CLOCK.tech, CLOCK.job, CLOCK.start, CLOCK.end, CLOCK.hours] } },
         ],
       },

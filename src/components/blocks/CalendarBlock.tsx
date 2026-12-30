@@ -16,7 +16,7 @@ const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite
  * Day view: one column per group (e.g. per practitioner). Week view: one column per day. Month
  * view: the month's weeks as a grid of days. The owner switches view and steps back and forth.
  * options: { view: "day" | "week" | "month" (the one it opens on), startHour, endHour,
- * durationMinutes, durationField, endField }.
+ * durationMinutes, durationField, endField, openEnded (an empty end means still going: it runs to now) }.
  * Overlapping events sit side by side; date-only and multi-day jobs fill the all-day row.
  */
 export function CalendarBlock({
@@ -57,6 +57,8 @@ export function CalendarBlock({
 
   // An end field (a job's end date or time) makes multi-day jobs span their days.
   const endField = table.fields.find((f) => f.id === block.options?.endField && (f.type === "date" || f.type === "datetime"));
+  const openEnded = block.options?.openEnded === true;
+  const nowMs = (now ?? new Date()).getTime();
   const dayOf = (raw: string) => (raw.length === 10 ? raw : isoDate(zonedParts(new Date(raw), ctx.timezone)));
 
   type Placed = { r: RecordRow; top: number; height: number; time: string; lane: number; lanes: number };
@@ -77,7 +79,8 @@ export function CalendarBlock({
     }
     const p = zonedParts(new Date(raw), ctx.timezone);
     const minutes = (p.hour - startHour) * 60 + p.minute;
-    const endMs = endRaw ? Date.parse(endRaw) : NaN;
+    // options.openEnded: an empty end means it's still going (someone on the clock), so it runs to now.
+    const endMs = endRaw ? Date.parse(endRaw) : openEnded && endField && Date.parse(raw) < nowMs ? nowMs : NaN;
     const duration = Number.isFinite(endMs) && endMs > Date.parse(raw) ? (endMs - Date.parse(raw)) / 60_000 : durationField ? num(r.data[durationField.id], defaultMinutes) : defaultMinutes;
     const top = Math.max(0, (minutes / 60) * HOUR_PX);
     timed.push({ r, top, height: Math.max(22, (duration / 60) * HOUR_PX - 4), time: formatDateTime(raw, ctx, "time"), day: startDay, start: minutes, end: minutes + Math.max(duration, 20) });

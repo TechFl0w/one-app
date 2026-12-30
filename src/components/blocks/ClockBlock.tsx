@@ -29,7 +29,7 @@ export function ClockBlock({ table, rows, jobs, fields, jobLabel, peopleLabel, t
   const spec = { person: { id: fields.person }, start: { id: fields.start }, end: { id: fields.end }, ...(fields.job ? { job: { id: fields.job } } : {}) } as unknown as ClockSpec;
   const time = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
-  if (!rows.length) return <p className="rounded-lg border border-dashed border-line px-4 py-5 text-center text-sm text-muted">Add the people who work here under {peopleLabel} and they show up here to clock in.</p>;
+  if (!rows.length) return <p className="m-3 rounded-lg border border-dashed border-line px-4 py-5 text-center text-sm text-muted">Add the people who work here under {peopleLabel} and they show up here to clock in.</p>;
 
   const run = async (row: ClockRow) => {
     if (!sandbox) return;
@@ -47,8 +47,8 @@ export function ClockBlock({ table, rows, jobs, fields, jobLabel, peopleLabel, t
 
   const inNow = rows.filter((r) => r.open).length;
   return (
-    <div className="flex flex-col gap-2">
-      <p className="flex items-center gap-1.5 text-xs text-muted">
+    <div className="flex flex-col gap-2 p-3">
+      <p className="flex items-center gap-1.5 px-1 text-xs text-muted">
         <Clock className="h-3.5 w-3.5" aria-hidden /> {inNow ? `${inNow} of ${rows.length} on the clock` : "Nobody on the clock"}
       </p>
       <ul className="flex flex-col divide-y divide-line-soft rounded-lg border border-line">

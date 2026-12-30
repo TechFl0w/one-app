@@ -88,7 +88,7 @@ describe("module features", () => {
     const clock = bp.pages.find((p) => p.id === CLOCK.page)!.layout.blocks.find((b) => b.type === "clock")!;
     const data = await loadBlockData(clock, bp, memoryStore(rows), {});
     if (data.kind !== "clock") throw new Error(JSON.stringify(data));
-    expect(data.rows.map((r) => [r.label, r.open?.job?.label ?? null])).toEqual([["Alex", "Front brakes grinding"], ["Sam", null]]);
+    expect(data.rows.map((r) => [r.label, r.open?.job?.label ?? null])).toEqual([["Alex", "Front brakes grinding · BC 4KX 21"], ["Sam", null]]);
     // Collected jobs aren't offered when clocking in.
     expect(data.jobs.map((j) => j.label)).not.toContain("A/C recharge");
     expect(data.jobs.length).toBeGreaterThan(0);
