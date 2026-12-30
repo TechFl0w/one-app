@@ -7,7 +7,7 @@ import { StaffTexts } from "@/components/settings/StaffTexts";
 import { cancelTeamInviteAction, changeRoleAction, inviteToTeam, removeMemberAction, saveStaffAccessAction } from "../../team-actions";
 import { loadStaffAccess } from "@/server/staffAccess";
 import { StaffAccessPanel } from "@/components/settings/StaffAccessPanel";
-import { addStaffPhonesAction, removeStaffPhoneAction, resendStaffInviteAction, sendStaffTextAction } from "../../staff-text-actions";
+import { newStaffSignupLinkAction, removeStaffPhoneAction, sendStaffTextAction } from "../../staff-text-actions";
 
 /**
  * Settings › Team: who can use this shop and what they can do (the owner invites and changes people),
@@ -37,8 +37,7 @@ export default async function TeamPage({ params }: PageProps<"/b/[businessId]/se
         <StaffTexts
           data={staffTexts}
           shopName={blueprint.business.name}
-          add={addStaffPhonesAction.bind(null, businessId)}
-          resend={resendStaffInviteAction.bind(null, businessId)}
+          newLink={newStaffSignupLinkAction.bind(null, businessId)}
           remove={removeStaffPhoneAction.bind(null, businessId)}
           send={sendStaffTextAction.bind(null, businessId)}
         />

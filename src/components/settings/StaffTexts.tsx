@@ -1,11 +1,10 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { MessageSquare } from "lucide-react";
+import { Copy, MessageSquare, QrCode } from "lucide-react";
 import { Dialog } from "@/components/edit/Dialog";
 import { MAX_STAFF_TEXT, STATUS_LABEL, shopLabel, type StaffPhoneStatus } from "@/engine/staffTexts";
 import type { StaffTexts as Data } from "@/server/staffTexts";
-import type { AddPhonesResult } from "@/app/b/[businessId]/staff-text-actions";
 
 type Done = { ok: boolean; error?: string };
 type SendResult = { ok: true; sent: number; failed: number; captured: number; waiting: number; stopped: number } | { ok: false; error: string };
@@ -17,21 +16,20 @@ const nice = (e164: string) => (/^\+1\d{10}$/.test(e164) ? `(${e164.slice(2, 5)}
 const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
 /**
- * Settings › Team › Staff texts (owner and admins): the people the shop texts, "+ Add phones"
- * (paste many at once) and "Text staff" (pick everyone or a few, write, send).
+ * Settings › Team › Staff texts (owner and admins): the shop's sign-up link (people sign up
+ * themselves and agree to texts there), the people who signed up, and "Text staff" (pick everyone
+ * or a few, write, send).
  */
 export function StaffTexts({
   data,
   shopName,
-  add,
-  resend,
+  newLink,
   remove,
   send,
 }: {
   data: Data;
   shopName: string;
-  add: (text: string) => Promise<AddPhonesResult>;
-  resend: (phoneId: string) => Promise<Done>;
+  newLink: () => Promise<Done>;
   remove: (phoneId: string) => Promise<Done>;
   send: (input: { to: "all" | string[]; body: string }) => Promise<SendResult>;
 }) {
@@ -39,10 +37,20 @@ export function StaffTexts({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // + Add phones
-  const [adding, setAdding] = useState(false);
-  const [pasted, setPasted] = useState("");
-  const [addResult, setAddResult] = useState<AddPhonesResult | null>(null);
+  // Sign-up link
+  const [showQr, setShowQr] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    if (!data.signupUrl) return;
+    try {
+      await navigator.clipboard.writeText(data.signupUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Couldn’t copy. Select the link and copy it instead.");
+    }
+  };
 
   // Text staff
   const [writing, setWriting] = useState(false);
@@ -80,20 +88,6 @@ export function StaffTexts({
     });
   const everyone = picked.size === active.length && active.length > 0;
 
-  const submitAdd = (e: React.FormEvent) => {
-    e.preventDefault();
-    start(async () => {
-      const r = await add(pasted);
-      setAddResult(r);
-      if (r.ok) setPasted(r.problems.map((p) => p.line).join("\n"));
-    });
-  };
-  const closeAdd = () => {
-    setAdding(false);
-    setAddResult(null);
-    setPasted("");
-  };
-
   const submitSend = (e: React.FormEvent) => {
     e.preventDefault();
     setSendError(null);
@@ -102,7 +96,7 @@ export function StaffTexts({
       if (!r.ok) return setSendError(r.error);
       setWriting(false);
       const done = r.captured ? `Test shop: the text to ${people(r.captured)} was kept in Recent texts and not sent.` : `Text sent to ${people(r.sent)}.`;
-      const extra = [r.failed ? `${people(r.failed)} didn’t get it (see Recent texts).` : "", r.waiting ? `${people(r.waiting)} haven’t replied YES yet, so they were skipped.` : ""].filter(Boolean).join(" ");
+      const extra = [r.failed ? `${people(r.failed)} didn’t get it (see Recent texts).` : "", r.waiting ? `${people(r.waiting)} haven’t signed up, so they were skipped.` : ""].filter(Boolean).join(" ");
       setNotice(`${done} ${extra}`.trim());
     });
   };
@@ -119,25 +113,43 @@ export function StaffTexts({
                 ? `Texts go out from your shop number, ${nice(data.sender.phone)}.`
                 : data.sender.kind === "platform"
                   ? `Texts go out from Tailor Waves’ number, ${nice(data.sender.phone)}, starting with “${shopLabel(shopName)}:”.`
-                  : "Texts aren’t switched on for Tailor Waves yet. You can add people now."}
+                  : "Texts aren’t switched on for Tailor Waves yet. People can sign up now."}
             {data.ownNumber && !data.ownNumber.registered && !data.test && ` Your own number, ${nice(data.ownNumber.phone)}, takes over once the phone companies approve it (usually a few business days).`}
           </p>
         </div>
         <div className="flex gap-2">
-          <button type="button" className="btn-ghost cursor-pointer border border-line px-3 py-1.5 text-sm" onClick={() => setAdding(true)}>
-            + Add phones
-          </button>
-          <button type="button" className="btn-primary cursor-pointer px-3 py-1.5 text-sm disabled:cursor-not-allowed" disabled={!active.length || off} onClick={openWriter} title={!active.length ? "Nobody has replied YES yet" : undefined}>
+          <button type="button" className="btn-primary cursor-pointer px-3 py-1.5 text-sm disabled:cursor-not-allowed" disabled={!active.length || off} onClick={openWriter} title={!active.length ? "Nobody has signed up yet" : undefined}>
             <MessageSquare className="mr-1.5 inline h-3.5 w-3.5" />
             Text staff
           </button>
         </div>
       </div>
 
+      {data.signupUrl && (
+        <div className="border-b border-line px-4 py-3">
+          <p className="text-[13px] font-semibold">Sign-up link for your team</p>
+          <p className="mt-0.5 text-[13px] text-muted">Share it with the people who work here (by email, in your team chat, or print the QR code). Each person signs up with their own mobile number and agrees to texts. Only people who sign up get texts.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input readOnly aria-label="Sign-up link" className="input min-w-0 flex-1 font-mono text-[12px]" value={data.signupUrl} onFocus={(e) => e.currentTarget.select()} />
+            <button type="button" className="btn-ghost cursor-pointer border border-line px-3 py-1.5 text-sm" onClick={copy}>
+              <Copy className="mr-1.5 inline h-3.5 w-3.5" />
+              {copied ? "Copied" : "Copy link"}
+            </button>
+            {data.signupQr && (
+              <button type="button" className="btn-ghost cursor-pointer border border-line px-3 py-1.5 text-sm" onClick={() => setShowQr(true)}>
+                <QrCode className="mr-1.5 inline h-3.5 w-3.5" />
+                QR code
+              </button>
+            )}
+          </div>
+          <button type="button" className="mt-1.5 cursor-pointer text-[12px] text-muted hover:underline" onClick={() => setResetting(true)}>
+            Make a new link
+          </button>
+        </div>
+      )}
+
       {data.phones.length === 0 ? (
-        <p className="px-4 py-6 text-sm text-muted">
-          Add the mobile numbers of the people who work here. Each person gets a text asking them to reply YES, and after that you can text everyone, or a few people, from here.
-        </p>
+        <p className="px-4 py-6 text-sm text-muted">Nobody has signed up yet. Once people sign up with the link above, they show here and you can text everyone, or a few people, from here.</p>
       ) : (
         <ul className="divide-y divide-line-soft">
           {data.phones.map((p) => (
@@ -147,11 +159,6 @@ export function StaffTexts({
                 <p className="font-mono text-[13px] text-muted">{nice(p.phone)}</p>
               </div>
               <span className={`${BADGE} ${TONE[p.status]}`}>{STATUS_LABEL[p.status]}</span>
-              {p.status === "invited" && !off && (
-                <button type="button" className="btn-ghost cursor-pointer px-2.5 py-1 text-[13px]" disabled={pending} onClick={() => run(resend(p.id), `Invite texted to ${p.name} again.`)}>
-                  Text invite again
-                </button>
-              )}
               <button type="button" className="btn-ghost cursor-pointer px-2.5 py-1 text-[13px] text-bad" disabled={pending} onClick={() => setRemoving({ id: p.id, label: p.name })}>
                 Remove
               </button>
@@ -159,7 +166,7 @@ export function StaffTexts({
           ))}
         </ul>
       )}
-      {waiting > 0 && <p className="border-t border-line px-4 py-2.5 text-[13px] text-muted">{people(waiting)} haven’t replied YES yet. They get no texts until they do.</p>}
+      {waiting > 0 && <p className="border-t border-line px-4 py-2.5 text-[13px] text-muted">{people(waiting)} were added before sign-up links and haven’t signed up. They get no texts until they sign up with the link.</p>}
       {notice && <p role="status" className="border-t border-line px-4 py-2.5 text-sm">{notice}</p>}
       {error && <p role="alert" className="border-t border-line px-4 py-2.5 text-sm text-bad">{error}</p>}
 
@@ -180,42 +187,37 @@ export function StaffTexts({
         </div>
       )}
 
-      <Dialog open={adding} onClose={closeAdd} title="Add staff phones">
-        <form onSubmit={submitAdd} className="space-y-4">
-          <div>
-            <label className="label" htmlFor="staff-phones">One person per line: their name and mobile number</label>
-            <textarea id="staff-phones" className="input min-h-[140px] font-mono text-[13px]" value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder={"Sam Lee, 204 555 0101\nAna Diaz, 204 555 0102"} />
-            <p className="mt-1.5 text-xs text-muted">Each person gets one text asking them to reply YES. Nobody gets staff texts until they do, and they can reply STOP at any time.</p>
+      <Dialog open={showQr} onClose={() => setShowQr(false)} title="Sign-up QR code" size="sm">
+        {data.signupQr && (
+          <div className="space-y-3 text-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={data.signupQr} alt="QR code for the staff sign-up page" className="mx-auto h-56 w-56" />
+            <p className="text-[13px] text-muted">People scan it with their phone camera to open the sign-up page.</p>
+            <a href={data.signupQr} download="staff-texts-sign-up.png" className="btn-ghost inline-block cursor-pointer border border-line px-3 py-1.5 text-sm">
+              Download to print
+            </a>
           </div>
-          {addResult?.ok && (
-            <p className="text-sm">
-              {addResult.added ? `Added ${people(addResult.added)}` : "Nobody new to add"}
-              {addResult.already ? `, ${people(addResult.already)} already on the list` : ""}.
-              {addResult.failed ? <span className="text-bad"> The invite didn’t go out to {people(addResult.failed)}; use “Text invite again”.</span> : null}
-            </p>
-          )}
-          {addResult && !addResult.ok && <p role="alert" className="text-sm text-bad">{addResult.error}</p>}
-          {addResult?.problems?.length ? (
-            <div className="text-sm">
-              <p className="text-warn">These lines weren’t added (they’re left in the box to fix):</p>
-              <ul className="mt-1 list-disc pl-5 text-[13px] text-muted">
-                {addResult.problems.slice(0, 8).map((p, i) => (
-                  <li key={i}>
-                    <span className="font-mono">{p.line}</span>: {p.reason}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          <div className="flex justify-end gap-2">
-            <button type="button" className="btn-ghost cursor-pointer px-3 py-1.5 text-sm" onClick={closeAdd}>
-              {addResult?.ok ? "Done" : "Cancel"}
-            </button>
-            <button type="submit" className="btn-primary cursor-pointer px-3 py-1.5 text-sm" disabled={pending || !pasted.trim()}>
-              {pending ? "Adding…" : "Add and text invites"}
-            </button>
-          </div>
-        </form>
+        )}
+      </Dialog>
+
+      <Dialog open={resetting} onClose={() => setResetting(false)} title="Make a new sign-up link?" size="sm">
+        <p className="text-sm">The old link and QR code stop working. People who already signed up keep getting texts.</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" className="btn-ghost cursor-pointer px-3 py-1.5 text-sm" onClick={() => setResetting(false)}>
+            Keep this link
+          </button>
+          <button
+            type="button"
+            className="btn-primary cursor-pointer px-3 py-1.5 text-sm"
+            disabled={pending}
+            onClick={() => {
+              setResetting(false);
+              run(newLink(), "New sign-up link made. Share this one from now on.");
+            }}
+          >
+            Make a new link
+          </button>
+        </div>
       </Dialog>
 
       <Dialog open={writing} onClose={() => setWriting(false)} title="Text staff">
@@ -236,7 +238,7 @@ export function StaffTexts({
                 </label>
               ))}
             </div>
-            {waiting > 0 && <p className="mt-1.5 text-xs text-muted">{people(waiting)} who haven’t replied YES aren’t listed.</p>}
+            {waiting > 0 && <p className="mt-1.5 text-xs text-muted">{people(waiting)} who haven’t signed up aren’t listed.</p>}
           </div>
           <div>
             <label className="label" htmlFor="staff-body">Message</label>
@@ -270,7 +272,7 @@ export function StaffTexts({
       </Dialog>
 
       <Dialog open={!!removing} onClose={() => setRemoving(null)} title="Remove from staff texts?" size="sm">
-        <p className="text-sm">{removing?.label} won’t get any more texts from this shop. You can add them again later; they’ll get a new invite.</p>
+        <p className="text-sm">{removing?.label} won’t get any more texts from this shop. They can sign up again later with the sign-up link.</p>
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" className="btn-ghost cursor-pointer px-3 py-1.5 text-sm" onClick={() => setRemoving(null)}>
             Keep

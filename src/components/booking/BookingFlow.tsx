@@ -312,10 +312,19 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned, r
                 </div>
               )}
               {reminderLabel && (
-                <label className="flex cursor-pointer items-start gap-2 text-sm sm:col-span-2">
-                  <input type="checkbox" name="text_reminders" value="true" className="mt-0.5 h-4 w-4 cursor-pointer accent-[var(--accent)]" />
-                  {reminderLabel}
-                </label>
+                <div className="text-sm sm:col-span-2">
+                  <label className="flex cursor-pointer items-start gap-2">
+                    <input type="checkbox" name="text_reminders" value="true" className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[var(--accent)]" />
+                    <span>{reminderLabel}</span>
+                  </label>
+                  {/* Carrier rules: the Terms and Privacy links sit right by the text box. */}
+                  <p className="mt-1 pl-6 text-[12px] text-muted">
+                    Optional.{" "}
+                    <a href="/legal/terms#text-messages" target="_blank" rel="noopener" className="underline">Terms of Service</a>
+                    {" · "}
+                    <a href="/legal/privacy#text-messages" target="_blank" rel="noopener" className="underline">Privacy Policy</a>
+                  </p>
+                </div>
               )}
               {catalog.optIn && (
                 <label className="flex items-start gap-2 text-sm sm:col-span-2">

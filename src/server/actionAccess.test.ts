@@ -169,8 +169,7 @@ const GUARDED: Record<string, Guarded> = {
   "team.inviteToTeam": viaTenant(() => teamActions.inviteToTeam(BIZ, { email: "sam@shop.com", role: "staff" }), ["owner"]),
   "team.cancelTeamInviteAction": viaTenant(() => teamActions.cancelTeamInviteAction(BIZ, "inv_1"), ["owner"]),
   // Staff texts: owners and admins (staff never see colleagues' phone numbers or text the team).
-  "staffTexts.addStaffPhonesAction": viaTenant(() => staffTexts.addStaffPhonesAction(BIZ, "Sam Lee, 204 555 0101")),
-  "staffTexts.resendStaffInviteAction": viaTenant(() => staffTexts.resendStaffInviteAction(BIZ, "row_1")),
+  "staffTexts.newStaffSignupLinkAction": viaTenant(() => staffTexts.newStaffSignupLinkAction(BIZ)),
   "staffTexts.removeStaffPhoneAction": viaTenant(() => staffTexts.removeStaffPhoneAction(BIZ, "row_1")),
   "staffTexts.sendStaffTextAction": viaTenant(() => staffTexts.sendStaffTextAction(BIZ, { to: "all", body: "Clinic opens at 10 tomorrow" })),
   "code.removeApiKey": viaTenant(() => code.removeApiKey(BIZ, "SHIPPO")),

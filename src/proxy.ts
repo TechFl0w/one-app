@@ -98,7 +98,7 @@ export async function proxy(request: NextRequest, event: NextFetchEvent) {
     res.headers.set("cache-control", "no-store");
     return res;
   }
-  if (path === "/demo" || path.startsWith("/demo/") || path.startsWith("/book/") || path.startsWith("/s/") || path.startsWith("/d/") || path === "/paid") return NextResponse.next();
+  if (path === "/demo" || path.startsWith("/demo/") || path.startsWith("/book/") || path.startsWith("/texts/") || path.startsWith("/s/") || path.startsWith("/d/") || path === "/paid") return NextResponse.next();
   // Terms, privacy and the security contact are for everyone, signed in or not.
   if (path.startsWith("/legal") || path.startsWith("/.well-known/security.txt")) return NextResponse.next();
   // Cron routes (CRON_SECRET) and webhooks (signatures) authenticate themselves, not with a session.
