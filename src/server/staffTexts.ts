@@ -359,10 +359,11 @@ export async function reminderConsentFor(businessId: string, shop: string): Prom
 }
 
 /**
- * A customer ticked the reminder box when booking (public booking page): saves the consent with the
- * words they agreed to, and sends the opt-in confirmation when they weren't signed up already.
+ * A customer ticked the text box on a public form (the booking page, or the website's contact form
+ * and landing pages): saves the consent with the words they agreed to and where, and sends the
+ * opt-in confirmation when they weren't signed up already.
  */
-export async function recordReminderConsent(businessId: string, rawPhone: string): Promise<void> {
+export async function recordReminderConsent(businessId: string, rawPhone: string, source: "booking" | "website" = "booking"): Promise<void> {
   const phone = toE164(rawPhone);
   if (!phone) return;
   const db = tenantDb(businessId, "public");
@@ -371,7 +372,7 @@ export async function recordReminderConsent(businessId: string, rawPhone: string
   const { data: had } = await db.from("text_consents").select("status").eq("business_id", businessId).eq("phone_e164", phone).maybeSingle();
   const { error } = await db
     .from("text_consents")
-    .upsert({ business_id: businessId, phone_e164: phone, status: "active", source: "booking", consented_at: now, opted_out_at: null, consent_text: reminderConsentLabel(shop), updated_at: now }, { onConflict: "business_id,phone_e164" });
+    .upsert({ business_id: businessId, phone_e164: phone, status: "active", source, consented_at: now, opted_out_at: null, consent_text: reminderConsentLabel(shop), updated_at: now }, { onConflict: "business_id,phone_e164" });
   if (error) return log.error("text_consent.save_failed", { businessId }, error);
   if (had?.status === "active") return;
   if (!(await isTestBusiness(db, businessId)) && (await senderInfo(db, businessId)).kind === "none") return;

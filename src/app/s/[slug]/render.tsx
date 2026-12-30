@@ -5,6 +5,7 @@ import { publicSite, signPhotos } from "@/server/site";
 import { catalog as loadCatalog } from "@/booking/service";
 import { loadSiteLists, siteListsKey } from "@/engine/siteLists";
 import { SiteView } from "@/components/site/SiteView";
+import { reminderConsentFor } from "@/server/staffTexts";
 import { VisitCounter } from "@/components/site/VisitCounter";
 import { ClickTracker } from "@/components/site/ClickTracker";
 import { SiteTracking } from "@/components/site/SiteTracking";
@@ -117,6 +118,8 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
   const [cat, lists] = await Promise.all([bp.scheduling ? loadCatalog(bp, s.backend).catch(() => null) : null, loadSiteLists(bp, s.backend).catch(() => ({}))]);
   const photos = s.demo ? stockPhotoUrls(sitePhotoPaths(bp, cat, lists)) : await signPhotos(s.businessId, sitePhotoPaths(bp, cat, lists));
   const currency = siteCurrency(bp);
+  // The contact form's text box (same words as the booking form), when this business can text.
+  const textConsent = site.contact && !s.demo ? await reminderConsentFor(s.businessId, bp.business.name).catch(() => null) : null;
   // Custom sections as real HTML (search engines, first paint); the live sections load over them.
   const snapshots = s.demo ? {} : await siteSnapshots(tenantDb(s.businessId, "public"), s.businessId, bp, photos, siteListsKey(lists));
   // Fonts a custom section's design uses, for its snapshot (shadow roots use the page's fonts).
@@ -149,6 +152,7 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
         photos={photos}
         bookHref={s.bookingOn ? `/book/${slug}` : null}
         contact={site.contact ? (s.preview ? previewContact : submitContact.bind(null, slug)) : null}
+        textConsent={textConsent}
         currency={currency}
         code={siteCode(bp, sections)}
         snapshots={snapshots}

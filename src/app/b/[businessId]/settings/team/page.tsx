@@ -37,6 +37,7 @@ export default async function TeamPage({ params }: PageProps<"/b/[businessId]/se
         <StaffTexts
           data={staffTexts}
           shopName={blueprint.business.name}
+          teamEmails={team.members.filter((m) => !m.you && m.email).map((m) => m.email!)}
           newLink={newStaffSignupLinkAction.bind(null, businessId)}
           remove={removeStaffPhoneAction.bind(null, businessId)}
           send={sendStaffTextAction.bind(null, businessId)}

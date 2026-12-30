@@ -57,7 +57,7 @@ function aboutCols(size: "small" | "medium" | "large" | undefined, pictureFirst:
  * form adds a lead. Phones first. The facts near the top (town, open days, booking, phone) come
  * only from what the owner has entered: nothing is made up.
  */
-export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: ownBooking, contact, currency, edit, code, snapshots, capture, chrome, pageId, homeHref, pick, pageLinks, linking, editor }: {
+export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: ownBooking, contact, textConsent, currency, edit, code, snapshots, capture, chrome, pageId, homeHref, pick, pageLinks, linking, editor }: {
   bp: Blueprint;
   sections: SiteSection[];
   catalog: Catalog | null;
@@ -67,6 +67,8 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
   /** Tailor Waves' own booking page when online booking is on; the business's booking site (Jane App…) takes its place when set. */
   bookHref: string | null;
   contact: ((prev: { ok?: boolean; message?: string }, form: FormData) => Promise<{ ok?: boolean; message?: string }>) | null;
+  /** The contact form's optional text box, when the business can text. */
+  textConsent?: string | null;
   currency: string;
   /** Editing in place (Settings › Website): the owner's words become click-to-type. */
   edit?: (sectionId: string, key: SiteTextKey, value: string) => void;
@@ -1276,7 +1278,7 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
                     </div>
                   </div>
                   <div className="sv-form">
-                    <ContactForm action={contact} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} pageId={pageId} services={[...new Set((catalog?.services ?? []).map((x) => x.name).filter(Boolean))]} />
+                    <ContactForm action={contact} textConsent={textConsent} optIn={bp.site?.contact && marketingConsentField(bp.tables.find((t) => t.id === bp.site!.contact!.table)) ? `Send me news and offers from ${b.name}` : undefined} pageId={pageId} services={[...new Set((catalog?.services ?? []).map((x) => x.name).filter(Boolean))]} />
                   </div>
                 </div>
               ),

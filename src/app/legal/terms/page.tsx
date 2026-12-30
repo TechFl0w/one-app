@@ -122,7 +122,7 @@ export default function TermsPage() {
       <List
         items={[
           "The program: Tailor Waves staff texts and appointment reminders. A business sends work texts to its own employees (shift and schedule changes, closures, work instructions and team updates) and appointment reminders to its own customers. Every text starts with the business’s name. No marketing texts are sent.",
-          "Who gets texts: only people who signed up themselves, employees on their workplace’s sign-up page and customers by ticking the reminder box when they book. Signing up is optional and is not a condition of any purchase or booking.",
+          "Who gets texts: only people who signed up themselves, employees on their workplace’s sign-up page and customers by ticking the text box when they book or contact the business online. Signing up is optional and is not a condition of any purchase or booking.",
           "How often: message frequency varies. Work texts come when the business has something to tell its team; reminders come once before each appointment.",
           "Cost: message and data rates may apply.",
           `Help: reply HELP to any text, or email ${c.supportEmail}.`,

@@ -108,9 +108,9 @@ export default function StaffTextsPage() {
       <H2 id="reminders">Appointment reminders: how a customer signs up</H2>
       <List
         items={[
-          "When a customer books on the business’s online booking page, the form has a separate, optional box for reminder texts. It is not ticked until they tick it themselves, and booking works without it.",
+          "When a customer books on the business’s online booking page, or sends a message through its website contact form, the form has a separate, optional box for reminder texts. It is not ticked until they tick it themselves, and the form works without it.",
           "It is separate from any email box, so customers choose texts on their own.",
-          "Customers who tick it get one confirmation text right after booking, then one reminder before each appointment. They can reply STOP at any time, START to sign back up, and HELP for help.",
+          "Customers who tick it get one confirmation text right away, then one reminder before each appointment they book. They can reply STOP at any time, START to sign back up, and HELP for help.",
         ]}
       />
       <div className="not-prose mx-auto max-w-md space-y-3 rounded-xl border border-line bg-ground p-4" aria-label="Example booking form and reminder texts">
