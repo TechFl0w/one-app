@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type Stripe from "stripe";
-import { checkoutParams, depositAmount, fromMinor, interpretEvent, platformFee, subscriptionStatus, toMinor } from "./core";
+import { checkoutParams, depositAmount, fromMinor, interpretEvent, onboardingProblem, platformFee, subscriptionStatus, toMinor } from "./core";
 
 describe("amounts", () => {
   it("converts to minor units, including zero-decimal currencies", () => {
@@ -84,5 +84,38 @@ describe("interpretEvent", () => {
     expect(subscriptionStatus("trialing")).toBe("active");
     expect(subscriptionStatus("unpaid")).toBe("past_due");
     expect(subscriptionStatus("incomplete_expired")).toBe("canceled");
+  });
+});
+
+describe("onboardingProblem", () => {
+  const stripeErr = (type: string, message: string) => Object.assign(new Error(message), { type, name: type });
+
+  it("blames our own Stripe setup when Connect isn't ready on the platform account", () => {
+    const p = onboardingProblem(stripeErr("StripeInvalidRequestError", "You can only create new accounts if you've signed up for Connect, which you can do at https://dashboard.stripe.com/connect."));
+    expect(p.ours).toBe(true);
+    expect(p.message).toMatch(/Tailor Waves’ own Stripe setup/);
+    expect(p.detail).toMatch(/signed up for Connect/);
+    expect(onboardingProblem(stripeErr("StripeInvalidRequestError", "Please review the responsibilities of managing losses for connected accounts at https://dashboard.stripe.com/settings/connect/platform-profile.")).ours).toBe(true);
+    expect(onboardingProblem(stripeErr("StripeAuthenticationError", "Invalid API Key provided: sk_live_****")).ours).toBe(true);
+    expect(onboardingProblem(stripeErr("StripePermissionError", "The provided key does not have access")).ours).toBe(true);
+  });
+
+  it("passes on Stripe's reason when it is about the shop's own details", () => {
+    const p = onboardingProblem(stripeErr("StripeInvalidRequestError", "Invalid email address: owner@"));
+    expect(p.ours).toBe(false);
+    expect(p.message).toBe("Stripe couldn’t start setup: Invalid email address: owner@");
+  });
+
+  it("asks to try again when Stripe doesn't answer", () => {
+    expect(onboardingProblem(stripeErr("StripeConnectionError", "socket hang up")).message).toMatch(/try again in a minute/);
+    expect(onboardingProblem(stripeErr("StripeAPIError", "Something went wrong")).ours).toBe(true);
+  });
+
+  it("keeps our own plain messages and hides anything else", () => {
+    expect(onboardingProblem(new Error("Only owners and admins can set up payments"))).toEqual({ ours: false, message: "Only owners and admins can set up payments" });
+    const odd = onboardingProblem(new Error('{"code":"PGRST116","details":"<html>"}'));
+    expect(odd.ours).toBe(true);
+    expect(odd.message).toMatch(/Couldn’t start Stripe setup/);
+    expect(onboardingProblem("boom").ours).toBe(true);
   });
 });

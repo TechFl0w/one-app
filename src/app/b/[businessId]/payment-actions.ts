@@ -7,6 +7,10 @@ import { commitChangeSet, getCurrentBlueprint } from "@/server/blueprints";
 import { cancelSubscription, createCheckout, ensureAccount, onboardingSession, refreshAccount, refundPayment } from "@/server/payments";
 import { getClaims } from "@/lib/auth";
 import { stripeProfile } from "@/server/webPresence";
+import { onboardingProblem } from "@/payments/core";
+import { isSuperAdmin } from "@/server/superAdmin";
+import { log } from "@/lib/log";
+import { reportError } from "@/lib/errorReport";
 
 /** Owners/admins only — checked as the user before the service role touches Stripe state. */
 async function requireManager(businessId: string) {
@@ -19,21 +23,46 @@ async function requireManager(businessId: string) {
   return { supabase, email };
 }
 
-/** Client secret for Stripe's embedded onboarding (creates the connected account on first use). */
-export async function paymentsOnboardingSecret(businessId: string): Promise<string> {
-  const { supabase, email } = await requireManager(businessId);
-  const admin = tenantDb(businessId);
-  const bp = await getCurrentBlueprint(supabase, businessId);
-  const profile = await stripeProfile(supabase, bp, businessId).catch(() => undefined);
-  const acct = await ensureAccount(admin, businessId, { email, country: process.env.STRIPE_DEFAULT_COUNTRY, profile });
-  return onboardingSession(acct.accountId);
+export type OnboardingSecretResult = { ok: true; secret: string } | { ok: false; error: string };
+
+/**
+ * Client secret for Stripe's embedded onboarding (creates the connected account on first use).
+ * Returns the problem instead of throwing: in production a thrown server-action error reaches the
+ * owner only as "Minified React error #441", with the real reason hidden.
+ */
+export async function paymentsOnboardingSecret(businessId: string): Promise<OnboardingSecretResult> {
+  try {
+    const { supabase, email } = await requireManager(businessId);
+    const admin = tenantDb(businessId);
+    const bp = await getCurrentBlueprint(supabase, businessId);
+    const profile = await stripeProfile(supabase, bp, businessId).catch(() => undefined);
+    const acct = await ensureAccount(admin, businessId, { email, country: process.env.STRIPE_DEFAULT_COUNTRY, profile });
+    return { ok: true, secret: await onboardingSession(acct.accountId) };
+  } catch (e) {
+    return { ok: false, error: await explainPaymentsError(e, businessId, "payments.onboarding_failed") };
+  }
 }
 
-export async function refreshPaymentsStatus(businessId: string) {
-  await requireManager(businessId);
-  await refreshAccount(tenantDb(businessId), businessId);
+/** Logs the real error and returns what the person sees (Stripe's own words too for super admins). */
+async function explainPaymentsError(e: unknown, businessId: string, event: string): Promise<string> {
+  const p = onboardingProblem(e);
+  const err = (e ?? {}) as { type?: string; code?: string; requestId?: string };
+  log.error(event, { businessId, ours: p.ours, stripeType: err.type ?? null, stripeCode: err.code ?? null, stripeRequest: err.requestId ?? null }, e);
+  if (p.ours) await reportError(e, { businessId, routePath: "/b/[businessId]/settings/payments", routeType: "action" });
+  const admin = p.detail && p.ours ? await isSuperAdmin().catch(() => false) : false;
+  return admin ? `${p.message} Stripe says: ${p.detail}` : p.message;
+}
+
+export async function refreshPaymentsStatus(businessId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await requireManager(businessId);
+    await refreshAccount(tenantDb(businessId), businessId);
+  } catch (e) {
+    return { ok: false, error: await explainPaymentsError(e, businessId, "payments.refresh_failed") };
+  }
   revalidatePath(`/b/${businessId}/settings/payments`);
   revalidatePath(`/b/${businessId}/welcome`);
+  return { ok: true };
 }
 
 export async function saveDepositRule(businessId: string, _prev: { message?: string; ok?: boolean }, form: FormData): Promise<{ message?: string; ok?: boolean }> {
