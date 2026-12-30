@@ -46,6 +46,7 @@ const TENANT_TABLES: Record<string, string> = {
   current_blueprints: "business_id",
   document_counters: "business_id",
   document_links: "business_id",
+  portal_links: "business_id",
   function_runs: "business_id",
   inbox_messages: "business_id",
   facebook_posts: "business_id",
