@@ -1,19 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { ArrowLeft, Check, Plus, RotateCcw, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Globe, Plus, RotateCcw, Sparkles, X } from "lucide-react";
 import { StitchLoader } from "@/components/brand/Brand";
 import { TEMPLATES, templateById, type Answers, type Question } from "@/templates";
 import { initialValue, resolve } from "@/templates/types";
 import { HoursEditor } from "./HoursEditor";
 import { guessName, guessTemplate } from "@/templates/guess";
+import { TemplateIcon } from "./kinds";
 
 const EXAMPLES = [
-  "I run a hair salon and want online booking",
-  "I'm a landscaper and need quotes and invoices",
-  "We repair cars and need a workshop board",
-  "I make candles and sell online",
+  { short: "Hair salon", text: "I run a hair salon and want online booking" },
+  { short: "Landscaper", text: "I'm a landscaper and need quotes and invoices" },
+  { short: "Car repair", text: "We repair cars and need a workshop board" },
+  { short: "Candle maker", text: "I make candles and sell online" },
 ];
+/** The three stages the owner moves through, named on the stepper at the top. */
+const STAGES = ["Describe", "A few questions", "Your plan"];
 import { AssistantBuildPreview, BuildPreview } from "./BuildPreview";
 import { pickTemplateFromWords } from "@/app/onboarding-actions";
 import { tailorPlan } from "@/app/plan-actions";
@@ -109,6 +112,8 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   const siteState = useRef<{ url: string; waiting: boolean }>({ url: "", waiting: false });
   // A reading of their website under way: Continue waits for it (it fills in the team, services and hours).
   const [siteReading, setSiteReading] = useState(false);
+  // The website reader opens on request (most owners skip it); once open, or once used, it stays.
+  const [siteOpen, setSiteOpen] = useState(false);
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -364,79 +369,119 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
   }
 
   return (
-    <div className={`card w-full p-5 sm:p-6 ${step === lastStep && template && !blank ? "max-w-4xl" : "max-w-xl"}`}>
-      <div className="mb-5 flex items-center gap-3">
-        {step > 0 && (
-          <button type="button" className="rounded-md p-1.5 hover:bg-ground" onClick={() => setStep((s) => s - 1)} aria-label="Back">
+    <div className={`card w-full self-start ${step === lastStep && template && !blank ? "max-w-4xl" : "max-w-2xl"}`}>
+      <div className="flex items-center gap-3 border-b border-line-soft px-5 py-3 sm:px-7">
+        {step > 0 ? (
+          <button type="button" className="-ml-1.5 rounded-md p-1.5 text-muted hover:bg-ground hover:text-ink" onClick={() => setStep((s) => s - 1)} aria-label="Back" data-no-feedback>
             <ArrowLeft className="h-4 w-4" />
           </button>
-        )}
-        {/* How many steps depends on the app picked, so the count shows once that's settled. */}
-        <div className="flex flex-1 gap-1.5" aria-hidden>
-          {Array.from({ length: step === 0 ? 1 : lastStep + 1 }, (_, i) => (
-            <span key={i} className={`h-1 flex-1 rounded-full ${i <= step ? "bg-accent" : "bg-line"}`} />
-          ))}
-        </div>
-        {step > 0 && (
-          <span className="num text-xs text-muted">
-            {step + 1} / {lastStep + 1}
-          </span>
-        )}
+        ) : null}
+        {/* Where the owner is: describe, a few questions (counted once the app is picked), the plan. */}
+        <ol className="flex min-w-0 flex-1 items-center gap-1.5 text-[12px] sm:gap-2.5" aria-label="Steps">
+          {STAGES.map((label, i) => {
+            const stage = step === 0 ? 0 : step === lastStep ? 2 : 1;
+            const done = i < stage;
+            const now = i === stage;
+            return (
+              <li key={label} className="flex min-w-0 items-center gap-1.5 sm:gap-2.5" aria-current={now ? "step" : undefined}>
+                {i > 0 && <span className={`h-px w-3 shrink-0 sm:w-6 ${done || now ? "bg-accent" : "bg-line"}`} aria-hidden />}
+                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${done ? "bg-accent text-on-accent" : now ? "border border-accent text-accent" : "border border-line text-faint"}`}>
+                  {done ? <Check className="h-3 w-3" aria-hidden /> : i + 1}
+                </span>
+                <span className={`truncate ${now ? "font-medium text-ink" : "text-muted"} ${now ? "" : "hidden sm:inline"}`}>
+                  {label}
+                  {now && i === 1 && questions.length > 1 && <span className="num ml-1 text-faint">{step}/{questions.length}</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
         {(step > 0 || about.trim() || name.trim()) && (
-          <button type="button" className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted hover:bg-ground hover:text-ink" onClick={startOver} title="Clear your answers and start again">
-            <RotateCcw className="h-3 w-3" /> Start over
+          <button type="button" className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted hover:bg-ground hover:text-ink" onClick={startOver} title="Clear your answers and start again" data-no-feedback>
+            <RotateCcw className="h-3 w-3" /> <span className="hidden sm:inline">Start over</span>
           </button>
         )}
       </div>
 
+      <div className="px-5 py-6 sm:px-7 sm:py-7">
       {step === 0 && (
-        <div className="space-y-4">
+        <div className="space-y-6">
           <div>
-            <h1 className="text-[22px] font-semibold tracking-[-0.02em]">What business do you run, and what do you need help with?</h1>
-            <p className="mt-1 text-sm text-muted">In your own words. I’ll ask two or three things, show you the plan, then build it.</p>
+            <h1 className="font-display text-[26px] leading-tight tracking-[-0.02em] sm:text-[30px]">
+              Tell me about your <span className="font-serif text-[1.12em] font-normal italic">business</span>
+            </h1>
+            <p className="mt-1.5 text-sm text-muted">What you do and what you need help with, in your own words. I’ll ask two or three quick questions, show you the plan, then build it.</p>
           </div>
-          <textarea
-            className="input min-h-28"
-            value={about}
-            onChange={(e) => describe(e.target.value)}
-            placeholder="I run a hair salon with 3 stylists and want online booking and fewer no-shows"
-            maxLength={600}
-            autoFocus
-            aria-label="Your business, in your own words"
-          />
-          <div className="flex flex-wrap gap-2">
-            {EXAMPLES.map((ex) => (
-              <button key={ex} type="button" className="rounded-md border border-line bg-ground px-2.5 py-1 text-left text-xs text-muted hover:border-transparent hover:bg-accent-tint hover:text-accent" onClick={() => describe(ex)}>
-                {ex}
-              </button>
-            ))}
+
+          <div className="space-y-2.5">
+            <textarea
+              className="input min-h-32 resize-y text-[15px] leading-relaxed"
+              value={about}
+              onChange={(e) => describe(e.target.value)}
+              placeholder="I run a hair salon with 3 stylists and want online booking and fewer no-shows"
+              maxLength={600}
+              autoFocus
+              aria-label="Your business, in your own words"
+            />
+            {!about.trim() && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-0.5 text-xs text-faint">Try:</span>
+                {EXAMPLES.map((ex) => (
+                  <button key={ex.short} type="button" title={ex.text} className="rounded-md border border-line bg-ground px-2.5 py-1 text-xs text-muted transition-colors hover:border-accent/40 hover:bg-accent-tint hover:text-accent" onClick={() => describe(ex.text)} data-no-feedback>
+                    {ex.short}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-          <div className="border-t border-line pt-4">
-            <WebsiteImport compact used={imported} onUse={keepWebsite} onState={(x) => { siteState.current = x; setSiteReading(!!x.reading); if (!x.waiting && !x.reading) setError(null); }} />
-          </div>
-          <div>
-            <label className="label" htmlFor="biz-name">Business name</label>
-            <input id="biz-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Studio Mila" maxLength={80} />
-          </div>
+
           {template && !picking ? (
-            <p className="rounded-md bg-accent-tint px-3 py-2.5 text-sm text-accent">
-              I’ll start from <b className="font-semibold">{template.label.toLowerCase()}</b> — {template.description.charAt(0).toLowerCase() + template.description.slice(1)}{" "}
-              <button type="button" className="font-medium underline" onClick={() => setPicking(true)}>Not quite?</button>
-            </p>
+            <TemplateRow id={template.id} label={template.label} description={template.description} onChange={() => setPicking(true)} />
           ) : (
             <fieldset>
-              <legend className="label">Pick the closest</legend>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {TEMPLATES.map((t) => (
-                  <label key={t.id} className={`cursor-pointer rounded-lg border p-3 ${templateId === t.id ? "border-accent bg-accent-tint" : "border-line hover:bg-ground"}`}>
-                    <input type="radio" name="template" className="sr-only" checked={templateId === t.id} onChange={() => { setTemplateId(t.id); setAnswers({}); setKnown([]); setHidePages([]); setPicking(true); }} />
-                    <span className={`block text-sm font-semibold ${templateId === t.id ? "text-accent" : ""}`}>{t.label}</span>
-                    <span className="mt-1 block text-xs text-muted">{t.description}</span>
-                  </label>
-                ))}
+              <legend className="label mb-2">{picking ? "Which is closest?" : "Or pick the closest"}</legend>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {TEMPLATES.map((t) => {
+                  const on = templateId === t.id;
+                  return (
+                    <label key={t.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-[color-mix(in_srgb,var(--accent)_18%,transparent)] ${on ? "border-accent bg-accent-tint" : "border-line hover:border-accent/40 hover:bg-ground"}`}>
+                      <input type="radio" name="template" className="sr-only" checked={on} onChange={() => { setTemplateId(t.id); setAnswers({}); setKnown([]); setHidePages([]); setPicking(true); }} />
+                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${on ? "bg-accent text-on-accent" : "bg-ground text-muted"}`}>
+                        <TemplateIcon id={t.id} className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className={`block text-sm font-semibold ${on ? "text-accent" : ""}`}>{t.label}</span>
+                        <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-muted">{t.description}</span>
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
             </fieldset>
           )}
+
+          <div className="space-y-4 border-t border-line-soft pt-5">
+            <div>
+              <label className="label" htmlFor="biz-name">Business name</label>
+              <input id="biz-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Studio Mila" maxLength={80} />
+            </div>
+            {siteOpen || imported ? (
+              <div className="rounded-lg border border-line bg-ground/60 p-4">
+                <WebsiteImport compact used={imported} onUse={keepWebsite} onState={(x) => { siteState.current = x; setSiteReading(!!x.reading); if (!x.waiting && !x.reading) setError(null); }} />
+              </div>
+            ) : (
+              <button type="button" className="group flex w-full items-center gap-3 rounded-lg border border-dashed border-line px-3.5 py-3 text-left transition-colors hover:border-accent/50 hover:bg-accent-tint/40" onClick={() => setSiteOpen(true)} data-no-feedback>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-ground text-muted group-hover:text-accent">
+                  <Globe className="h-4 w-4" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">Have a website already?</span>
+                  <span className="block text-xs text-muted">I’ll read it and bring over your services, team, hours and photos. Optional.</span>
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-faint" aria-hidden />
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -445,7 +490,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
       {step === lastStep && template && (
         <div className="space-y-5">
           <div>
-            <h1 className="text-[22px] font-semibold tracking-[-0.02em]">Here’s what I’ll build</h1>
+            <h1 className="font-display text-[26px] leading-tight tracking-[-0.02em] sm:text-[30px]">Here’s what I’ll <span className="font-serif text-[1.12em] font-normal italic">build</span></h1>
             <p className="mt-1 text-sm text-muted">
               For {name.trim()}.{" "}
               {blank ? "Nothing prebuilt — your assistant makes it from what you wrote." : "Tap a page to see it. Rename, move or remove anything later — by clicking or by asking the assistant."}
@@ -476,13 +521,15 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
         </div>
       )}
 
-      {error && <p className="mt-4 text-sm text-red-700" role="alert">{error}</p>}
+      {error && <p className="mt-5 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{error}</p>}
+      </div>
 
-      <div className="mt-6 flex justify-end">
+      <div className="flex items-center justify-between gap-3 border-t border-line-soft px-5 py-3.5 sm:px-7">
+        <p className="min-w-0 text-xs text-faint">{step === 0 ? "About two minutes. Nothing is built until you say so." : step === lastStep ? "Change anything later, by clicking or by asking." : "You can change this later."}</p>
         {step < lastStep ? (
-          <button type="button" className="btn-primary" onClick={() => void next()} disabled={reading || (step === 0 && siteReading)}>{reading ? "Reading what you wrote…" : step === 0 && siteReading ? "Reading your website…" : "Continue"}</button>
+          <button type="button" className="btn-primary shrink-0" onClick={() => void next()} disabled={reading || (step === 0 && siteReading)}>{reading ? "Reading what you wrote…" : step === 0 && siteReading ? "Reading your website…" : "Continue"}</button>
         ) : build ? (
-          <button type="button" className="btn-primary" onClick={submit} disabled={pending}>
+          <button type="button" className="btn-primary shrink-0" onClick={submit} disabled={pending}>
             <Sparkles className="h-4 w-4" /> {pending ? "Building…" : "Build it"}
           </button>
         ) : (
@@ -492,6 +539,23 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
           />
         )}
       </div>
+    </div>
+  );
+}
+
+/** The ready-made app the owner's words point to, with a way to pick another. */
+function TemplateRow({ id, label, description, onChange }: { id: string; label: string; description: string; onChange: () => void }) {
+  return (
+    <div className="flex items-start gap-3 rounded-lg border border-accent/30 bg-accent-tint px-3.5 py-3">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent text-on-accent">
+        <TemplateIcon id={id} className="h-4 w-4" />
+      </span>
+      <span className="min-w-0 flex-1 text-sm">
+        <span className="block text-xs text-accent/80">I’ll start from</span>
+        <span className="block font-semibold text-accent">{label}</span>
+        <span className="mt-0.5 block text-xs text-muted">{description}</span>
+      </span>
+      <button type="button" className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-accent hover:bg-card" onClick={onChange} data-no-feedback>Change</button>
     </div>
   );
 }
@@ -513,7 +577,7 @@ function QuestionStep({ question: q, answers, value, onChange, fromSite }: { que
   };
   return (
     <fieldset className="space-y-4">
-      <legend className="text-lg font-semibold tracking-[-0.015em]">{resolve(q.label, answers)}</legend>
+      <legend className="font-display text-[22px] leading-tight tracking-[-0.02em] sm:text-[24px]">{resolve(q.label, answers)}</legend>
       {fromSite && (
         <p className="inline-flex items-center gap-1.5 rounded-md bg-accent-tint px-2.5 py-1 text-xs font-medium text-accent">
           <Check className="h-3.5 w-3.5" /> From your website ({fromSite}). Check it and change anything that’s off.

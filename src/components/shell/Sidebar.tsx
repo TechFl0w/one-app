@@ -3,8 +3,10 @@
 import { SearchButton } from "./GlobalSearch";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { ArrowDown, ArrowUp, ChevronsUpDown, Eye, EyeOff, Menu, Plus, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowDown, ArrowUp, Check, ChevronsUpDown, Eye, EyeOff, LayoutGrid, Menu, Plus, Search, X } from "lucide-react";
+import { initials } from "@/components/onboarding/kinds";
+import { rememberBusiness } from "@/lib/recentBusinesses";
 import { menuPages } from "@/engine/layout";
 import { listPageFor } from "@/engine/recordPage";
 import { menuOrder, movePageOp } from "@/engine/editing";
@@ -53,6 +55,7 @@ export function Sidebar({ basePath, businesses = [], top, footer, bottom, counts
   const open = openOn === pathname;
   const setOpen = (v: boolean) => setOpenOn(v ? pathname : null);
   const [switching, setSwitching] = useState(false);
+  const [find, setFind] = useState("");
   const [addingPage, setAddingPage] = useState(false);
   const businessName = blueprint.business.name;
   // Record pages (a car's page, a job's page) open from their records, not from the menu.
@@ -67,6 +70,12 @@ export function Sidebar({ basePath, businesses = [], top, footer, bottom, counts
   const menu = blueprint.theme?.menu ?? "side";
   // In a real app (not the demo) the business name opens: other businesses, and a new one.
   const canSwitch = basePath.startsWith("/b/");
+  const currentId = canSwitch ? basePath.split("/")[2] : undefined;
+  // This browser's recently opened businesses lead the "Your businesses" screen.
+  useEffect(() => {
+    if (currentId) rememberBusiness(currentId);
+  }, [currentId]);
+  const others = businesses.filter((b) => !find.trim() || b.name.toLowerCase().includes(find.trim().toLowerCase()));
 
   const nav = (
     <>
@@ -80,27 +89,53 @@ export function Sidebar({ basePath, businesses = [], top, footer, bottom, counts
           disabled={!canSwitch}
           aria-expanded={switching}
         >
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent text-xs font-semibold text-on-accent">
-            {businessName.slice(0, 1).toUpperCase()}
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent text-[11px] font-semibold text-on-accent">
+            {initials(businessName)}
           </span>
           <span className="min-w-0 flex-1 truncate font-semibold">{businessName}</span>
           {canSwitch && <ChevronsUpDown className="h-4 w-4 text-muted" aria-hidden />}
         </button>
         {switching && (
-          <ul className="card absolute inset-x-0 top-full z-20 mt-1 p-1.5">
-            {businesses.map((b) => (
-              <li key={b.id}>
-                <Link href={`/b/${b.id}`} className="block truncate rounded-md px-2.5 py-1.5 text-sm hover:bg-ground">
-                  {b.name}
+          <div className="card absolute inset-x-0 top-full z-20 mt-1 min-w-60 overflow-hidden shadow-pop">
+            {businesses.length > 6 && (
+              <div className="relative border-b border-line-soft">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" aria-hidden />
+                <input
+                  className="w-full bg-transparent py-2 pl-8 pr-2.5 text-sm outline-none placeholder:text-faint"
+                  placeholder="Find a business"
+                  aria-label="Find a business"
+                  value={find}
+                  onChange={(e) => setFind(e.target.value)}
+                  onKeyDown={(e) => e.key === "Escape" && (find ? setFind("") : setSwitching(false))}
+                  autoFocus
+                />
+              </div>
+            )}
+            <ul className="max-h-72 overflow-y-auto p-1.5">
+              {others.map((b) => (
+                <li key={b.id}>
+                  <Link href={`/b/${b.id}`} className={`flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-ground ${b.id === currentId ? "font-medium" : ""}`} aria-current={b.id === currentId ? "page" : undefined}>
+                    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[5px] text-[10px] font-semibold ${b.id === currentId ? "bg-accent text-on-accent" : "bg-accent-tint text-accent"}`} aria-hidden>
+                      {initials(b.name)}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{b.name}</span>
+                    {b.id === currentId && <Check className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden />}
+                  </Link>
+                </li>
+              ))}
+              {others.length === 0 && <li className="px-2.5 py-2 text-sm text-muted">No business matches.</li>}
+            </ul>
+            <div className="border-t border-line-soft p-1.5">
+              {businesses.length > 1 && (
+                <Link href="/" className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-muted hover:bg-ground hover:text-ink">
+                  <LayoutGrid className="h-3.5 w-3.5" aria-hidden /> All businesses
                 </Link>
-              </li>
-            ))}
-            <li className="mt-1 border-t border-line-soft pt-1">
-              <Link href="/?new=1" className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-accent hover:bg-ground">
+              )}
+              <Link href="/?new=1" className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm font-medium text-accent hover:bg-ground">
                 <Plus className="h-3.5 w-3.5" aria-hidden /> New business
               </Link>
-            </li>
-          </ul>
+            </div>
+          </div>
         )}
       </div>
       {!editing && <SearchButton onClick={() => setOpen(false)} />}
