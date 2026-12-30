@@ -189,3 +189,18 @@ export function pageOfSection(site: Pick<Site, "sections" | "pages">, sectionId:
   const p = (site.pages ?? []).find((x) => x.sections.some((s) => s.id === sectionId));
   return p ? { page: p, sections: p.sections } : null;
 }
+
+/** Where a custom section's links to the website's own pages go on the page being shown: the home page's
+ * address (null on the home page itself), and each page's address by its slug (null for the page shown). */
+export type SitePageLinks = { home: string | null; pages: Record<string, string | null> };
+
+/** A custom section's link to one of the site's own pages ("/", "/gallery", "/about#team") as an address
+ * here, or null when the frame's own handling is right (the page it's on, or not one of the site's pages). */
+export function sitePageHref(href: string, links: SitePageLinks): string | null {
+  const m = /^\/([a-z0-9][a-z0-9-]*)?\/?(#[^\s]*)?$/i.exec(href);
+  if (!m) return null;
+  const hash = m[2] ?? "";
+  if (!m[1]) return links.home ? `${links.home}${hash}` : null;
+  const to = links.pages[m[1].toLowerCase()];
+  return to ? `${to}${hash}` : null;
+}
