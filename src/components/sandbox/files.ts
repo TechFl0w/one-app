@@ -3,6 +3,7 @@
 import { isImageFile, isVideoFile, maxBytesFor, sizeLabel } from "@/lib/files";
 import { isHeicFile, jpegName, toWebImage } from "@/lib/heic";
 import { unwrap } from "@/sandbox/result";
+import { batched } from "./batching";
 import type { SandboxBridge, SandboxFile } from "@/sandbox/protocol";
 
 /**
@@ -138,8 +139,10 @@ function guessMime(name: string): string | undefined {
 }
 
 export async function recordFileUrl(bridge: SandboxBridge, path: string): Promise<string> {
-  if (!bridge.fileUrl) throw new Error("Files aren’t available here.");
-  return unwrap(await bridge.fileUrl(path));
+  // Batched and kept for most of the link's hour: a page of photos asks once, not once per photo.
+  const b = batched(bridge);
+  if (!b.fileUrl) throw new Error("Files aren’t available here.");
+  return unwrap(await b.fileUrl(path));
 }
 
 export function asFile(v: unknown): SandboxFile | null {
