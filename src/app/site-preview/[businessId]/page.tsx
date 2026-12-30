@@ -53,9 +53,21 @@ export default async function SitePreviewPage({ params, searchParams }: { params
     revalidatePath(`/b/${businessId}`, "layout");
     redirect(`/b/${businessId}/website`);
   }
+  // The owner looked the preview over: every waiting change goes live in one go (one undo puts the old site back).
+  async function publishWaiting() {
+    "use server";
+    const { publishPreviewedDraft } = await import("@/app/b/[businessId]/website/actions");
+    await publishPreviewedDraft(businessId);
+    redirect(`/site-preview/${businessId}?v=live&full=1`);
+  }
   const bar = !full ? null : which === "draft" ? (
-    <SitePreviewBar note="These are your draft changes. Visitors don’t see them until you publish the draft.">
+    <SitePreviewBar note={blueprint.site?.draft ? "This is your website with the changes waiting in the preview. Visitors don’t see them until you publish." : "Nothing is waiting: this is your website as visitors see it."}>
       <Link href={`/b/${businessId}/website`} className="btn-ghost px-3 py-1.5">Back to editing</Link>
+      {booking && blueprint.site?.draft && (
+        <form action={publishWaiting}>
+          <button className="btn-primary px-3 py-1.5">Publish</button>
+        </form>
+      )}
     </SitePreviewBar>
   ) : !blueprint.site?.enabled ? (
     <SitePreviewBar note="Only you can see it here. Send the preview link to show someone before you publish.">

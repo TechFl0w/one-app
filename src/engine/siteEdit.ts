@@ -62,6 +62,8 @@ export type SiteEditOp =
   | { op: "button"; cta: "book" | "contact" | "call" | null }
   | { op: "numbered"; on: boolean }
   | { op: "photo"; image: Img | null }
+  /** A custom section's own photo for its <SitePhoto id> part; null puts back the photo in its code. */
+  | { op: "slot"; key: string; image: Img | null }
   | { op: "addPhotos"; images: Img[] }
   | { op: "removePhoto"; index: number }
   | { op: "item"; index: number; action: "up" | "down" | "copy" | "delete" }
@@ -122,6 +124,13 @@ export function editSection(sections: SiteSection[], id: string, e: SiteEditOp):
     case "photo":
       if (s.type !== "hero" && s.type !== "about" && s.type !== "cta") return sections;
       return e.image ? put({ ...s, image: e.image }) : put(without(s, "image"));
+    case "slot": {
+      if (s.type !== "custom" || !/^[a-z][a-z0-9_]{0,48}$/.test(e.key)) return sections;
+      const { [e.key]: _old, ...rest } = s.slots ?? {};
+      void _old;
+      const slots = e.image ? { ...rest, [e.key]: e.image } : rest;
+      return put(Object.keys(slots).length ? { ...s, slots } : without(s, "slots"));
+    }
     case "addPhotos":
       return s.type === "gallery" ? put({ ...s, images: [...s.images, ...e.images].slice(0, 24) }) : sections;
     case "removePhoto":

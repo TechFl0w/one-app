@@ -25,7 +25,11 @@ export type HostToFrame =
   /** Website sections: asks for the rendered HTML (saved, sanitized, as the section's static snapshot). */
   | { type: "snapshot"; id: number }
   /** Website editor: comment mode on/off — the frame highlights what's under the pointer and reports a click as `picked`. */
-  | { type: "pick"; on: boolean };
+  | { type: "pick"; on: boolean }
+  /** Website editor: typing mode on/off — <SiteText> parts become click-to-type and <SitePhoto> parts open the photo picker. */
+  | { type: "edit"; on: boolean }
+  /** Website editor: the section's words and photos changed (a new photo picked): shown without restarting the frame. */
+  | { type: "site"; site: SiteData };
 
 export type CallMethod = "records.list" | "records.get" | "records.create" | "records.update" | "records.remove" | "navigate" | "toast" | "form.open" | "files.upload" | "files.read" | "files.open" | "files.view" | "record.open" | "bookings.freeTimes" | "bookings.book" | "site.contact" | "site.link" | "site.jump" | "site.track" | "link.open";
 
@@ -50,6 +54,12 @@ export interface SiteData {
   contact: boolean;
   /** Tables the owner lists for the website (site.lists), by key: published records with the listed fields (files as photo URLs). */
   lists?: Record<string, Record<string, unknown>[]>;
+  /** The owner's own words for <SiteText id> parts, by id (else the words in the code). */
+  content?: Record<string, string>;
+  /** The owner's photos for <SitePhoto id> parts, by id, as addresses (else the photo in the code). */
+  slots?: Record<string, string>;
+  /** The owner's order of repeating parts (useSiteItems), by id: item keys (else the code's items). */
+  order?: Record<string, string[]>;
 }
 
 /** What a file field holds (schema/records FileValue). */
@@ -73,7 +83,13 @@ export type FrameToHost =
   | { type: "crash"; message: string }
   | { type: "captured"; id: number; dataUrl: string | null }
   | { type: "snapshotted"; id: number; html: string }
-  | { type: "picked"; target: PickedElement };
+  | { type: "picked"; target: PickedElement }
+  /** Website editor: the owner typed over a <SiteText id> part. */
+  | { type: "text"; id: string; value: string }
+  /** Website editor: the owner clicked a <SitePhoto id> part, to pick another photo. */
+  | { type: "photo"; id: string }
+  /** Website editor: the owner added, removed or moved an item of a repeating part (useSiteItems id); the items' keys in their new order. */
+  | { type: "items"; id: string; order: string[] };
 
 /** What the owner clicked in comment mode: enough for the assistant to find it in the component's source. */
 export interface PickedElement {

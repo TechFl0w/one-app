@@ -155,7 +155,7 @@ export async function saveSiteStyle(businessId: string, style: unknown): Promise
   }
   const { revalidatePath } = await import("next/cache");
   revalidatePath(`/b/${businessId}`, "layout");
-  return { ok: true, message: "Saved. Every page that uses the style shows it now." };
+  return { ok: true, message: bp.site.enabled ? "Saved in the preview. Visitors see it once you publish." : "Saved. Every page that uses the style shows it now." };
 }
 
 /**
@@ -191,6 +191,37 @@ export async function startWebsite(businessId: string, choice: { kind: string; p
   const { revalidatePath } = await import("next/cache");
   revalidatePath(`/b/${businessId}`, "layout");
   return { ok: true };
+}
+
+/**
+ * Website › setup › Fill from my records: the AI reads a short summary of the business's own
+ * tables, records and picture names and fills the setup (parts, words, lists and photos), within
+ * the $2-per-site cap of free setup. Nothing is saved here: the setup shows the result, and Build
+ * makes the website from it. Owners and admins only.
+ */
+export async function fillWebsite(businessId: string): Promise<{ ok: true; fill: import("@/engine/siteFill").SiteFill; urls: Record<string, string> } | { ok: false; message: string }> {
+  const db = await ownerDb(businessId);
+  if (!db) return { ok: false, message: "Only owners and admins can make the website." };
+  const { getCurrentBlueprint } = await import("@/server/blueprints");
+  const bp = await getCurrentBlueprint(db, businessId);
+  let services: string[] = [];
+  if (bp.scheduling) {
+    const t = bp.tables.find((x) => x.id === bp.scheduling!.services.table);
+    if (t) {
+      const { listRecords } = await import("@/server/records");
+      const { recordLabel } = await import("@/engine/blockData");
+      const rows = await listRecords(db, businessId, { table: t.id, limit: 20 }, bp).catch(() => ({ records: [] }));
+      services = rows.records.map((r) => recordLabel(t, r));
+    }
+  }
+  const { fillSiteFromApp } = await import("@/server/siteFill");
+  const got = await fillSiteFromApp(db, businessId, bp, services);
+  if (!got.ok) return { ok: false, message: got.message };
+  const f = got.fill;
+  const paths = [f.cover?.path, f.filled.aboutImage?.path, ...f.gallery.map((x) => x.path), ...f.lists.work.map((x) => x.image?.path), ...f.lists.services.map((x) => x.image?.path)];
+  const { signPhotos } = await import("@/server/site");
+  const urls = await signPhotos(businessId, paths).catch(() => ({}) as Record<string, string>);
+  return { ok: true, fill: f, urls };
 }
 
 /**
@@ -260,6 +291,9 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
     return path && isBusinessFilePath(businessId, path) && ["site", "chat"].includes(path.split("/")[1]) ? { path, name: str(p?.name, 255) || "photo" } : null;
   };
   const lists = readLists(c.lists, workPhoto);
+  // Words, titles and pictures the AI took from the business's records (Fill from my records).
+  const { readFilled } = await import("@/engine/siteFill");
+  const filled = readFilled(c.filled, photo);
   const address = str(c.address, 300).trim();
   const phone = str(c.phone, 40).trim();
   // Booking on another site (Jane App…): the Book buttons open it. An empty box keeps what's saved.
@@ -310,7 +344,7 @@ export async function buildWebsite(businessId: string, input: unknown): Promise<
   const people = imported && c.layout !== "one" ? await detailPlan(db, businessId, bp, imported, file) : null;
   if (people && Object.keys(people.bookingUrls).length) Object.assign(details, { bookingUrls: { ...(bp.business.bookingUrls ?? {}), ...people.bookingUrls } });
   const business = { ...bp.business, ...details };
-  const choice = { template, kind, parts, ...(hidden.length ? { hidden } : {}), words, design: { accent, background, fonts, corners, ...(textColour ? { text: textColour } : {}), ...(buttons ? { buttons } : {}) }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}), ...(lists ? { lists } : {}), ...(oldPages.length ? { pages: oldPages } : {}), ...(people?.details.length ? { details: people.details, refs: people.refs } : {}) };
+  const choice = { template, kind, parts, ...(hidden.length ? { hidden } : {}), words, design: { accent, background, fonts, corners, ...(textColour ? { text: textColour } : {}), ...(buttons ? { buttons } : {}) }, ...(cover ? { cover } : {}), ...(gallery.length ? { gallery } : {}), ...(extra && Object.keys(extra).length ? { extra } : {}), ...(lists ? { lists } : {}), ...(oldPages.length ? { pages: oldPages } : {}), ...(people?.details.length ? { details: people.details, refs: people.refs } : {}), ...(filled ? { filled } : {}) };
   const built = buildSite({ ...bp, business }, choice);
   const theme = designTheme(choice.design, bp.theme);
   // A published website keeps going while the new one waits in a draft; one nobody sees yet (made at
@@ -438,7 +472,7 @@ export async function saveDraftStyle(businessId: string, style: unknown): Promis
     if (JSON.stringify(site) === JSON.stringify(virtual.site)) return null;
     return { draft: draftFromVirtual(bp, { ...virtual, site }, d), summary: "Draft: website style" };
   });
-  return r.ok ? { ok: true, message: "Saved in the draft. Visitors see it once you publish." } : r;
+  return r.ok ? { ok: true, message: "Saved in the preview. Visitors see it once you publish." } : r;
 }
 
 /** Website › Check: marks one page as looked over, as the draft shows it now. */
@@ -539,5 +573,51 @@ export async function saveSiteList(businessId: string, prevKey: string | null, l
   }
   const { revalidatePath } = await import("next/cache");
   revalidatePath(`/b/${businessId}`, "layout");
+  return { ok: true };
+}
+
+/** Owners and admins of the business (the website is theirs to change), with their database client. */
+async function websiteEditor(businessId: string) {
+  const supabase = await createClient();
+  const { data: claims } = await getClaims();
+  const { data: m } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
+  return m && ["owner", "admin"].includes(m.role) ? supabase : null;
+}
+
+/**
+ * Website › Images: puts pictures the business already has (sent in the chat, uploaded by an AI app,
+ * in a record) with the website's photos, as copies, so they can go on any page. The originals stay.
+ */
+export async function addWebsitePhotos(businessId: string, paths: string[]): Promise<{ added: number; message?: string }> {
+  const supabase = await websiteEditor(businessId);
+  if (!supabase) return { added: 0, message: "Only owners and admins can change the website." };
+  const { isBusinessFilePath, isImageFile } = await import("@/lib/files");
+  const todo = [...new Set((Array.isArray(paths) ? paths : []).filter((p): p is string => typeof p === "string"))]
+    .filter((p) => isBusinessFilePath(businessId, p) && p.split("/")[1] !== "site" && isImageFile({ name: p }))
+    .slice(0, 100);
+  let added = 0;
+  for (const from of todo) {
+    const to = filePathFor(businessId, "site", from.split("/").pop() ?? "photo");
+    const { error } = await supabase.storage.from(FILES_BUCKET).copy(from, to);
+    if (!error) added++;
+  }
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}/website`);
+  return added === todo.length ? { added } : { added, message: `${todo.length - added} of the photos couldn’t be added. Try again.` };
+}
+
+/** Website › Images: takes a photo out of the website's photos, when no page uses it (in the live site or the draft). */
+export async function removeWebsitePhoto(businessId: string, path: string): Promise<{ ok: boolean; message?: string }> {
+  const supabase = await websiteEditor(businessId);
+  if (!supabase) return { ok: false, message: "Only owners and admins can change the website." };
+  const { isBusinessFilePath } = await import("@/lib/files");
+  if (typeof path !== "string" || !isBusinessFilePath(businessId, path) || path.split("/")[1] !== "site") return { ok: false, message: "That photo can’t be removed here." };
+  const { getCurrentBlueprint } = await import("@/server/blueprints");
+  const bp = await getCurrentBlueprint(supabase, businessId);
+  if (JSON.stringify(bp.site ?? {}).includes(path)) return { ok: false, message: "A page of your website uses this photo. Change it there first." };
+  const { error } = await supabase.storage.from(FILES_BUCKET).remove([path]);
+  if (error) return { ok: false, message: "Couldn’t remove the photo. Try again." };
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}/website`);
   return { ok: true };
 }

@@ -1,3 +1,4 @@
+import { draftBlueprint } from "@/engine/siteDraft";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Anthropic from "@anthropic-ai/sdk";
 import { OWNER_SYSTEM, runConfirmedAction, runOwnerTurn, setupSummary, type ModelCall } from "./ownerAgent";
@@ -49,7 +50,7 @@ describe("owner agent", () => {
     expect(JSON.stringify(req.messages[0].content)).toContain('blk_cal calendar \\"Today’s calendar\\" from tbl_bookings');
     expect(req.tools!.map((t) => (t as Anthropic.Beta.BetaTool).name)).toEqual([
       "query_records", "get_record", "create_record", "update_record", "delete_record", "change_setup", "write_component", "plan_build", "read_component", "edit_component", "write_function", "read_function", "list_api_keys", "test_function", "create_invoice_from_quote", "invoice_work", "document_links", "send_document", "find_free_times", "book_appointment", "create_payment_link",
-      "site_activity", "edit_site_setup", "read_site", "edit_site_section", "read_old_website", "copy_old_website_pictures", "upload_pictures", "edit_site_list", "make_site_page", "link_site_page", "set_booking_link", "domain_status", "seo_check", "list_payments", "refund_payment", "cancel_recurring_charge",
+      "site_activity", "edit_site_setup", "read_site", "edit_site_section", "read_old_website", "copy_old_website_pictures", "save_site_photos", "upload_pictures", "edit_site_list", "make_site_page", "publish_website", "link_site_page", "set_booking_link", "domain_status", "seo_check", "list_payments", "refund_payment", "cancel_recurring_charge",
       "youtube_overview", "youtube_comments", "youtube_comment_action", "youtube_post_video", "youtube_cancel_upload", "report_problem", "explain_automation", "web_search", "web_fetch",
     ]);
     expect(JSON.stringify(req.messages[0].content)).toContain('looking at page \\"Today\\" (pg_today)');
@@ -332,8 +333,8 @@ describe("writing custom components", () => {
 
 describe("editing part of a long website component", () => {
   // Longer than a normal tool result (12,000 characters): it must come back whole to be edited safely.
-  const filler = Array.from({ length: 300 }, (_, i) => `      <p className="mt-2">Line ${i} of the page, kept as it is.</p>`).join("\n");
-  const site = `export default function Site() {\n  return (\n    <div>\n      <header className="sticky top-0"><span>Van Chiro</span></header>\n${filler}\n      <form id="quiz">Quiz</form>\n    </div>\n  );\n}`;
+  const filler = Array.from({ length: 300 }, (_, i) => `      <p className="mt-2"><SiteText id="line_${i}">Line ${i} of the page, kept as it is.</SiteText></p>`).join("\n");
+  const site = `import { SiteText } from "@one/kit";\nexport default function Site() {\n  return (\n    <div>\n      <header className="sticky top-0"><span><SiteText id="brand">Van Chiro</SiteText></span></header>\n${filler}\n      <form id="quiz"><SiteText id="quiz">Quiz</SiteText></form>\n    </div>\n  );\n}`;
 
   it("reads the whole source, then changes only the header", async () => {
     const { backend, state } = setup();
@@ -341,7 +342,7 @@ describe("editing part of a long website component", () => {
     const { model, requests } = scripted(
       call("write_component", { id: "cmp_site", label: "Website", source: site, summary: "Website", site: { section: "sec_page", wholePage: true } }, "t1"),
       call("read_component", { id: "cmp_site" }, "t2"),
-      call("edit_component", { id: "cmp_site", summary: "Logo in the header", edits: [{ find: "<span>Van Chiro</span>", replace: "<span className=\"logo\">VC</span><span>Van Chiro</span>" }] }, "t3"),
+      call("edit_component", { id: "cmp_site", summary: "Logo in the header", edits: [{ find: "<span><SiteText id=\"brand\">", replace: "<span className=\"logo\"><SiteText id=\"logo\">VC</SiteText></span><span><SiteText id=\"brand\">" }] }, "t3"),
       call("edit_component", { id: "cmp_site", summary: "Nope", edits: [{ find: "kept as it is", replace: "x" }] }, "t4"),
       say("Done."),
     );
@@ -349,10 +350,43 @@ describe("editing part of a long website component", () => {
     expect(JSON.parse(lastToolResult(requests[2]).content).source).toBe(site);
     expect(JSON.parse(lastToolResult(requests[3]).content).component).toBe("cmp_site");
     expect(lastToolResult(requests[4])).toMatchObject({ isError: true, content: expect.stringMatching(/more than once/) });
-    const after = state.blueprint.components!.find((c) => c.id === "cmp_site")!;
-    expect(after.source).toBe(site.replace("<span>Van Chiro</span>", "<span className=\"logo\">VC</span><span>Van Chiro</span>"));
+    // The new website is published once made, so the edit waits in the preview, built on the preview's own version.
+    const view = draftBlueprint(state.blueprint);
+    const after = view.components!.find((c) => c.id === "cmp_site")!;
+    expect(after.source).toBe(site.replace("<span><SiteText id=\"brand\">", "<span className=\"logo\"><SiteText id=\"logo\">VC</SiteText></span><span><SiteText id=\"brand\">"));
     expect(after.compiled).toContain("logo");
-    expect(state.blueprint.site?.sections).toEqual([expect.objectContaining({ id: "sec_page", type: "custom", component: "cmp_site" })]);
+    expect(view.site?.sections).toEqual([expect.objectContaining({ id: "sec_page", type: "custom", component: "cmp_site" })]);
+    expect(state.blueprint.components!.find((c) => c.id === "cmp_site")!.source).toBe(site);
+    expect(JSON.parse(lastToolResult(requests[3]).content)).toMatchObject({ in_preview: true });
+  });
+});
+
+describe("a website preview keeps what's already waiting in it", () => {
+  const src = (word: string) => `import { SiteText } from "@one/kit";\nexport default function S() { return <section><h2><SiteText id="title">${word}</SiteText></h2></section>; }`;
+  it("adds a second section to the preview without dropping the first", async () => {
+    const { backend, state } = setup();
+    const { model } = scripted(
+      call("write_component", { id: "cmp_a", label: "A", source: src("First"), summary: "A", site: { section: "sec_a" } }, "t1"),
+      call("write_component", { id: "cmp_b", label: "B", source: src("Second"), summary: "B", site: { section: "sec_b" } }, "t2"),
+      call("write_component", { id: "cmp_c", label: "C", source: src("Third"), summary: "C", site: { section: "sec_c" } }, "t3"),
+      say("Done."),
+    );
+    await runOwnerTurn({ backend, history: [], message: "three banners", model });
+    const ids = (s: { id: string }[] | undefined) => (s ?? []).map((x) => x.id);
+    expect(ids(state.blueprint.site?.sections)).toContain("sec_a");
+    expect(ids(state.blueprint.site?.sections)).not.toContain("sec_b");
+    expect(ids(draftBlueprint(state.blueprint).site?.sections)).toEqual(expect.arrayContaining(["sec_a", "sec_b", "sec_c"]));
+  });
+});
+
+describe("website words the owner can edit", () => {
+  it("refuses a website section with words written straight into the code", async () => {
+    const { backend, state } = setup();
+    const plain = `export default function Site() { return <main><h1>Van Chiro</h1></main>; }`;
+    const { model, requests } = scripted(call("write_component", { id: "cmp_site", label: "Website", source: plain, summary: "Website", site: { section: "sec_page", wholePage: true } }, "t1"), say("Fixing."));
+    await runOwnerTurn({ backend, history: [], message: "build my site", model });
+    expect(lastToolResult(requests[1])).toMatchObject({ isError: true, content: expect.stringMatching(/SiteText id=[\s\S]*"Van Chiro"/) });
+    expect(state.blueprint.components ?? []).toHaveLength(0);
   });
 });
 

@@ -49,6 +49,11 @@ export interface OwnerBackend {
     uploaded?(path: string): Promise<{ size: number; head: Uint8Array } | null>;
     /** Deletes a file sent with an upload link that turned out not to be allowed. */
     discard?(path: string): Promise<void>;
+    /**
+     * Copies pictures the business already has (sent in the chat, uploaded by an AI app, in a record)
+     * into the website's photos (Website › Images). Results line up with the paths; null where it failed.
+     */
+    toWebsite?(paths: string[]): Promise<({ path: string; name: string } | null)[]>;
   };
   /** The owner's connected domain as Website › Domain sees it (fresh from the hosting); null when none. */
   siteDomain?(): Promise<DomainSnapshot | null>;
@@ -153,6 +158,8 @@ export interface AgentResponse {
   buttons?: { label: string; action: "keep" | "undo" | "confirm" | "cancel" }[];
   /** Data or setup changed: the UI should refresh. */
   changed: boolean;
+  /** Website changes are waiting in the preview: the chat shows the preview link and a Publish button. */
+  sitePreview?: boolean;
   /** Components to picture and send back for a self-check (in-app chat only). */
   verify?: { componentId: string; pageId?: string; site?: boolean; sitePage?: string }[];
   /** A multi-step build (e.g. recreating an app from screenshots); the chat continues it automatically. */

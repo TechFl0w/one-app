@@ -8,6 +8,7 @@ import * as jsxRuntime from "react/jsx-runtime";
 import { createRoot } from "react-dom/client";
 import { toJpeg } from "html-to-image";
 import type { CallMethod, FrameToHost, HostToFrame, SandboxRecord, SandboxSchema, SiteData } from "./protocol";
+import { ITEM_KEY, MAX_ITEMS, copyKey, resolveItems } from "./siteItems";
 
 const { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } = React;
 
@@ -190,6 +191,211 @@ const openBooking = () => void call("site.link", "#book", "Book");
 /** Website: count a moment on the page ("Quiz started", "Video played"); shows with the page's clicks. */
 const trackEvent = (name: string) => void call("site.track", String(name ?? "").slice(0, 60)).catch(() => {});
 
+/** Website sections: an editable part's id (lower case, digits and _, like "hero_title"). */
+const okKey = (id: unknown): id is string => typeof id === "string" && /^[a-z][a-z0-9_]{0,48}$/.test(id);
+/**
+ * Website sections: words the owner can change. Shows the owner's own words for this id, else the
+ * words written inside it. In the editor they're click-to-type. Use it for every heading,
+ * paragraph, label and button text a visitor reads.
+ */
+function SiteText({ id, as, className, style, children }: { id: string; as?: keyof React.JSX.IntrinsicElements; className?: string; style?: React.CSSProperties; children?: React.ReactNode }) {
+  const own = useContext(KitContext).site?.content?.[id];
+  const Tag = (as ?? "span") as React.ElementType;
+  return (
+    <Tag data-tw-text={okKey(id) ? id : undefined} className={className} style={own?.includes("\n") ? { whiteSpace: "pre-line", ...style } : style}>
+      {own ?? children}
+    </Tag>
+  );
+}
+/** Website sections: the address of the owner's photo for this id, else `fallback` (for a background or a library part that takes an address). */
+const useSitePhoto = (id: string, fallback?: string): string | undefined => useContext(KitContext).site?.slots?.[id] ?? fallback;
+/** Website sections: the owner's words for this id, else `fallback` (for alt text, an aria-label or a library part's text prop). */
+const useSiteText = (id: string, fallback: string): string => useContext(KitContext).site?.content?.[id] ?? fallback;
+/** Website sections: makes any element (a banner, a card with a background photo) open the photo picker for this id in the editor. */
+const sitePhotoSpot = (id: string) => (okKey(id) ? { "data-tw-photo": id } : {});
+/** Website sections: a photo the owner can change (click it in the editor). `src` shows until they pick their own. */
+function SitePhoto({ id, src, alt, className, style, loading }: { id: string; src?: string; alt: string; className?: string; style?: React.CSSProperties; loading?: "lazy" | "eager" }) {
+  const url = useSitePhoto(id, src);
+  const text = useSiteText(`${id}_alt`, alt);
+  // eslint-disable-next-line @next/next/no-img-element -- runs in the sandbox, not in Next.
+  return url ? <img {...sitePhotoSpot(id)} src={url} alt={text} className={className} style={style} loading={loading} /> : <div {...sitePhotoSpot(id)} className={className} style={{ background: "rgba(0,0,0,.06)", ...style }} aria-label={alt} />;
+}
+
+/**
+ * Website sections: a repeating part (cards, seasons, steps) the owner can add to, remove from and
+ * reorder in the editor. Pass the code's items; you get them back in the owner's order, each with a
+ * `key`. Put {...siteItem(id, item.key)} on each item's outer element, and the item's key in its
+ * SiteText and SitePhoto ids ("season_" + s.key + "_title"), so each copy keeps its own words.
+ */
+function useSiteItems<T extends object>(id: string, items: T[]): (T & { key: string })[] {
+  const order = useContext(KitContext).site?.order?.[id];
+  return resolveItems(Array.isArray(items) ? items : [], okKey(id) ? order : undefined);
+}
+/** Website sections: marks an item of a repeating part (useSiteItems), so the editor shows its move, copy and remove buttons. */
+const siteItem = (id: string, key: string) => (okKey(id) && typeof key === "string" && ITEM_KEY.test(key) ? { "data-tw-items": id, "data-tw-item": key } : {});
+
+/** Website editor: the small bar over a repeating part's item (move, copy, remove). Lives outside #root, so snapshots and pictures leave it out. */
+let itemBar: HTMLDivElement | null = null;
+let itemFor: HTMLElement | null = null;
+let itemHide: ReturnType<typeof setTimeout> | undefined;
+const itemsOf = (id: string) => [...document.querySelectorAll<HTMLElement>("[data-tw-items]")].filter((el) => el.getAttribute("data-tw-items") === id);
+/** An id with the item's key in it, as the copy's (or nothing when the key isn't one of its parts). */
+const withKey = (textId: string, from: string, to: string) => {
+  const parts = textId.split("_");
+  const i = parts.indexOf(from);
+  if (i < 0) return null;
+  parts[i] = to;
+  const next = parts.join("_");
+  return okKey(next) ? next : null;
+};
+function itemAction(el: HTMLElement, act: "back" | "forward" | "copy" | "remove") {
+  const id = el.getAttribute("data-tw-items");
+  const key = el.getAttribute("data-tw-item");
+  if (!okKey(id) || !key) return;
+  const keys = itemsOf(id).map((x) => x.getAttribute("data-tw-item") ?? "");
+  const at = keys.indexOf(key);
+  if (at < 0) return;
+  const order = [...keys];
+  if (act === "back" && at > 0) [order[at - 1], order[at]] = [order[at], order[at - 1]];
+  else if (act === "forward" && at < order.length - 1) [order[at + 1], order[at]] = [order[at], order[at + 1]];
+  else if (act === "remove" && order.length > 1) order.splice(at, 1);
+  else if (act === "copy" && order.length < MAX_ITEMS) {
+    const fresh = copyKey(key, keys);
+    if (!fresh) return;
+    order.splice(at + 1, 0, fresh);
+    post({ type: "items", id, order });
+    // The copy starts with the words the item shows now, the owner's own included.
+    for (const t of el.querySelectorAll<HTMLElement>("[data-tw-text]")) {
+      const next = withKey(t.getAttribute("data-tw-text") ?? "", key, fresh);
+      if (next) post({ type: "text", id: next, value: t.innerText.slice(0, 3000) });
+    }
+    return hideItemBar();
+  } else return;
+  post({ type: "items", id, order });
+  // A removed item's own words go with it.
+  if (act === "remove") for (const t of el.querySelectorAll<HTMLElement>("[data-tw-text]")) {
+    const tid = t.getAttribute("data-tw-text") ?? "";
+    if (tid.split("_").includes(key)) post({ type: "text", id: tid, value: "" });
+  }
+  hideItemBar();
+}
+function hideItemBar() {
+  clearTimeout(itemHide);
+  if (itemBar) itemBar.style.display = "none";
+  itemFor = null;
+}
+function showItemBar(el: HTMLElement) {
+  clearTimeout(itemHide);
+  const id = el.getAttribute("data-tw-items") ?? "";
+  const all = itemsOf(id);
+  const at = all.indexOf(el);
+  if (at < 0) return;
+  if (!itemBar) {
+    itemBar = document.createElement("div");
+    itemBar.setAttribute("role", "toolbar");
+    itemBar.setAttribute("aria-label", "Item");
+    itemBar.style.cssText = "position:absolute;z-index:2147483000;display:none;gap:2px;padding:3px;border-radius:8px;background:#0e4f63;box-shadow:0 2px 8px rgba(0,0,0,.25);font:500 12px/1 system-ui,sans-serif";
+    itemBar.addEventListener("mouseenter", () => clearTimeout(itemHide));
+    itemBar.addEventListener("mouseleave", () => (itemHide = setTimeout(hideItemBar, 250)));
+    itemBar.addEventListener("click", (e) => {
+      const b = (e.target as Element | null)?.closest?.("button[data-act]");
+      if (!b || !itemFor) return;
+      e.preventDefault();
+      e.stopPropagation();
+      itemAction(itemFor, b.getAttribute("data-act") as "back" | "forward" | "copy" | "remove");
+    });
+    document.body.appendChild(itemBar);
+  }
+  // Items side by side get ← →, items in a column ↑ ↓.
+  const r = el.getBoundingClientRect();
+  const other = all[at + 1] ?? all[at - 1];
+  const across = !!other && Math.abs(other.getBoundingClientRect().top - r.top) < r.height / 2;
+  const btn = (act: string, label: string, text: string, off: boolean) =>
+    off ? "" : `<button type="button" data-act="${act}" aria-label="${label}" title="${label}" style="all:unset;cursor:pointer;color:#fff;padding:5px 8px;border-radius:5px">${text}</button>`;
+  itemBar.innerHTML =
+    btn("back", across ? "Move left" : "Move up", across ? "←" : "↑", at === 0) +
+    btn("forward", across ? "Move right" : "Move down", across ? "→" : "↓", at === all.length - 1) +
+    btn("copy", "Add a copy after this one", "+ Copy", all.length >= MAX_ITEMS) +
+    btn("remove", "Remove this one", "Remove", all.length <= 1);
+  itemBar.style.display = "flex";
+  itemBar.style.top = `${Math.max(0, r.top + window.scrollY - 6)}px`;
+  itemBar.style.left = `${Math.max(4, r.right + window.scrollX - itemBar.offsetWidth - 6)}px`;
+  itemFor = el;
+}
+
+/**
+ * Website editor, typing mode: <SiteText> parts are click-to-type (sent to the host when the owner
+ * leaves one) and a click on a <SitePhoto> part asks the host for the photo picker.
+ */
+let editing = false;
+function markEditable() {
+  for (const el of document.querySelectorAll<HTMLElement>("[data-tw-text]")) {
+    if (editing) {
+      if (el.getAttribute("contenteditable")) continue;
+      try {
+        el.contentEditable = "plaintext-only";
+      } catch {
+        el.contentEditable = "true";
+      }
+      el.spellcheck = true;
+    } else el.removeAttribute("contenteditable");
+  }
+}
+let editWired = false;
+function setEditing(on: boolean) {
+  editing = on;
+  if (!on) hideItemBar();
+  document.documentElement.toggleAttribute("data-tw-editing", on);
+  markEditable();
+  if (editWired) return;
+  editWired = true;
+  const style = document.createElement("style");
+  style.textContent = "[data-tw-editing] [data-tw-text]{outline:1px dashed transparent;outline-offset:3px;cursor:text;border-radius:2px}[data-tw-editing] [data-tw-text]:hover{outline-color:rgba(14,79,99,.55)}[data-tw-editing] [data-tw-text]:focus{outline:2px solid #0e4f63}[data-tw-editing] [data-tw-photo]{cursor:pointer}[data-tw-editing] [data-tw-photo]:hover{outline:2px dashed rgba(14,79,99,.7);outline-offset:-2px}[data-tw-editing] [data-tw-item]:hover{box-shadow:0 0 0 1px rgba(14,79,99,.35)}";
+  document.head.appendChild(style);
+  const root = document.getElementById("root");
+  if (root) new MutationObserver(() => editing && markEditable()).observe(root, { subtree: true, childList: true });
+  // A repeating part's item shows its bar while the pointer is over it (or tabs into it).
+  const overItem = (e: Event) => {
+    if (!editing) return hideItemBar();
+    const el = (e.target as Element | null)?.closest?.("[data-tw-item]") as HTMLElement | null;
+    if (el) showItemBar(el);
+    else if (itemFor && !(e.target as Element | null)?.closest?.("[role=toolbar]")) itemHide = setTimeout(hideItemBar, 250);
+  };
+  document.addEventListener("mouseover", overItem);
+  document.addEventListener("focusin", overItem);
+  document.addEventListener("focusout", (e) => {
+    const el = (e.target as Element | null)?.closest?.("[data-tw-text]") as HTMLElement | null;
+    const id = el?.getAttribute("data-tw-text");
+    if (!editing || !el || !okKey(id)) return;
+    post({ type: "text", id, value: el.innerText.slice(0, 3000) });
+  });
+  document.addEventListener("keydown", (e) => {
+    // Enter leaves a one-line part (a heading, a button); Shift+Enter makes a new line.
+    const el = (e.target as Element | null)?.closest?.("[data-tw-text]") as HTMLElement | null;
+    if (!editing || !el || e.key !== "Enter" || e.shiftKey) return;
+    if (/^(H[1-6]|SPAN|A|BUTTON|LABEL|LI)$/.test(el.tagName)) {
+      e.preventDefault();
+      el.blur();
+    }
+  });
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (!editing) return;
+      const t = e.target as Element | null;
+      // Typing in a button or link mustn't follow it.
+      if (t?.closest?.("[data-tw-text]")) return void e.preventDefault();
+      const spot = t?.closest?.("[data-tw-photo]");
+      const id = spot?.getAttribute("data-tw-photo");
+      if (!spot || !okKey(id)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      post({ type: "photo", id });
+    },
+    true,
+  );
+}
+
 /**
  * Website sections: ordinary links work. "#section" scrolls the visitor's page to the element with
  * that id (the frame is as tall as its content, so the page scrolls, not the frame); "#book" opens
@@ -198,6 +404,8 @@ const trackEvent = (name: string) => void call("site.track", String(name ?? "").
 function siteLinks(fullPage: boolean) {
   document.addEventListener("click", (e) => {
     const a = (e.target as Element | null)?.closest?.("a[href]");
+    // While editing, typing in a link or picking its photo stops it (the editing handler cancels the
+    // click); any other link still works, so the owner can go to another page of the site from here.
     if (!a || e.defaultPrevented) return;
     const href = a.getAttribute("href") ?? "";
     e.preventDefault();
@@ -962,12 +1170,23 @@ function Board({ table, field, records: rows, renderCard, columns, onCardClick, 
 
 const kit = {
   useRecords, useRecord, useSchema, useProps, records, recordLabel, optionLabel, navigate, openRecord, openRecordForm, toast, plural, formatMoney, formatDate,
-  useSite, sendContact, openBooking, trackEvent,
+  useSite, sendContact, openBooking, trackEvent, SiteText, SitePhoto, useSiteText, useSitePhoto, sitePhotoSpot, useSiteItems, siteItem,
   uploadFile, useFileUrl, openFile, openLink, viewFiles, useFreeTimes, bookTime,
   Card, Button, Badge, Collapsible, Tabs, Input, Textarea, Select, DateTimeInput, RecordForm, Spinner, Empty, Icon, FileImage, FileInput, Gallery, Board,
 };
 
 // ---------- boot ----------
+
+/** The section's words and photos can change in the editor without restarting the frame. */
+const siteState: { set: ((site: SiteData) => void) | null } = { set: null };
+const setSiteData = (site: SiteData) => siteState.set?.(site);
+function SiteState({ schema, props, site: first, children }: { schema: SandboxSchema; props: Record<string, unknown>; site?: SiteData; children: React.ReactNode }) {
+  const [site, setSite] = React.useState(first);
+  React.useEffect(() => {
+    siteState.set = first ? setSite : null;
+  }, [first]);
+  return <KitContext.Provider value={{ schema, props, site }}>{children}</KitContext.Provider>;
+}
 
 class Boundary extends React.Component<{ children: React.ReactNode }, { error: string | null }> {
   state = { error: null as string | null };
@@ -1081,17 +1300,21 @@ window.addEventListener("message", (e: MessageEvent<HostToFrame>) => {
     post({ type: "snapshotted", id: m.id, html: document.getElementById("root")!.innerHTML.slice(0, 600_000) });
   } else if (m?.type === "pick") {
     setPicking(!!m.on);
+  } else if (m?.type === "edit") {
+    setEditing(!!m.on);
+  } else if (m?.type === "site") {
+    if (m.site && typeof m.site === "object") setSiteData(m.site);
   } else if (m?.type === "init") {
     currentSchema = m.schema;
     const root = document.getElementById("root")!;
     try {
       const C = load(m.compiled, m.library && typeof m.library === "object" ? siteLibrary(m.library) : undefined);
       createRoot(root).render(
-        <KitContext.Provider value={{ schema: m.schema, props: m.props, site: m.site }}>
+        <SiteState schema={m.schema} props={m.props} site={m.site}>
           <Boundary>
             <C />
           </Boundary>
-        </KitContext.Provider>,
+        </SiteState>,
       );
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

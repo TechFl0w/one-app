@@ -136,3 +136,24 @@ describe("searching the icon library", () => {
     expect(iconMatches(names, "", "", 3)).toHaveLength(3);
   });
 });
+
+describe("custom sections: the owner's own words and photos", () => {
+  const custom = (): SiteSection[] => [{ id: "sec_page", type: "custom", component: "cmp_page_about" }];
+  it("keeps typed words by id, and an emptied one shows the code's words again", () => {
+    const typed = setSectionText(custom(), "sec_page", "content.about_title", "  Farming   at Gilbert Plains ");
+    expect(typed[0]).toMatchObject({ content: { about_title: "Farming at Gilbert Plains" } });
+    expect(SiteSection.parse(typed[0])).toBeTruthy();
+    const cleared = setSectionText(typed, "sec_page", "content.about_title", "  ");
+    expect(cleared[0]).not.toHaveProperty("content");
+    // Only custom sections and proper ids.
+    expect(setSectionText(page(), "sec_hero", "content.about_title", "x")).toEqual(page());
+    expect(setSectionText(custom(), "sec_page", "content.Bad-Id" as "content.x", "x")).toEqual(custom());
+  });
+  it("puts a photo in a slot, and null puts back the code's photo", () => {
+    const img = { path: "biz/site/a/bins.webp", name: "bins.webp" };
+    const set = editSection(custom(), "sec_page", { op: "slot", key: "about_photo", image: img });
+    expect(set[0]).toMatchObject({ slots: { about_photo: img } });
+    expect(SiteSection.parse(set[0])).toBeTruthy();
+    expect(editSection(set, "sec_page", { op: "slot", key: "about_photo", image: null })[0]).not.toHaveProperty("slots");
+  });
+});

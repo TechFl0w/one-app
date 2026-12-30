@@ -5,6 +5,7 @@ import { SITE_TEMPLATE_IDS, type Blueprint, type Site, type SiteContent, type Si
 import { liveContent } from "@/engine/siteDraft";
 import { withDetailPages, withOldPages, type DetailRefs, type PlannedDetail, type PlannedPage } from "@/engine/siteOldPages";
 import { accentSet, mixHex, readableOn } from "@/theme/theme";
+import { writtenSections, type SiteFilled } from "@/engine/siteFill";
 
 export type SiteTemplateId = (typeof SITE_TEMPLATE_IDS)[number];
 
@@ -246,13 +247,15 @@ export function aboutText(bp: Blueprint, kind: SiteKind, services: string[] = []
  * tracking stay. The look is the new design's, so an older Website › Style is replaced by it.
  */
 export function replaceHome(live: SiteContent, built: Site): SiteContent {
-  const { chrome: _chrome, style: _style, ...rest } = live;
+  // The "check these words" mark is the new build's own (an older one is gone with the old words).
+  const { chrome: _chrome, style: _style, aiWords: _aiWords, ...rest } = live;
   void _chrome;
   void _style;
+  void _aiWords;
   // Pages made from their old site replace the ones an earlier setup made at the same address (same id).
   const made = built.pages ?? [];
   const pages = [...(rest.pages ?? []).map((p) => made.find((m) => m.id === p.id) ?? p), ...made.filter((m) => !(rest.pages ?? []).some((p) => p.id === m.id))];
-  return { ...rest, ...(pages.length ? { pages } : {}), sections: built.sections, template: built.template, title: built.title, description: built.description, ...(built.image ? { image: built.image } : {}), ...(built.contact ? { contact: built.contact } : {}), ...(built.style ? { style: built.style } : {}) };
+  return { ...rest, ...(pages.length ? { pages } : {}), sections: built.sections, template: built.template, title: built.title, description: built.description, ...(built.image ? { image: built.image } : {}), ...(built.contact ? { contact: built.contact } : {}), ...(built.style ? { style: built.style } : {}), ...(built.aiWords ? { aiWords: built.aiWords } : {}) };
 }
 
 /** The words the owner checks in the third step: the opening and the About text. */
@@ -308,6 +311,8 @@ export interface SiteSetupChoice {
   /** Pages of their current website about one person or treatment, made again (a full website only), with the app's people and services to link them to. */
   details?: PlannedDetail[];
   refs?: DetailRefs;
+  /** Words, titles and pictures the AI took from the business's own records (engine/siteFill). */
+  filled?: SiteFilled;
 }
 
 /** The parts a website can have, counting what the owner's current website adds (its own services, questions or hours). */
@@ -342,7 +347,7 @@ export function buildSite(bp: Blueprint, c: SiteSetupChoice): Site {
   const cover = c.cover ?? (bp.business.cover ? undefined : stockImage(stockSetFor(bp).hero));
   const sections: SiteSection[] = [{ id: "sec_hero", type: "hero", title: headline, ...(line ? { subtitle: line } : {}), ...(cover ? { image: cover } : {}), ...(cta ? { cta } : {}) }];
   for (const p of all) {
-    const s = partSection(bp, c.kind, p, { about, cta, photos: gallery, extra: c.extra, lists: c.lists });
+    const s = partSection(bp, c.kind, p, { about, cta, photos: gallery, extra: c.extra, lists: c.lists, ...(c.filled ? { filled: c.filled } : {}) });
     if (s) sections.push(off.has(p) ? { ...s, hidden: true } : s);
   }
   // The people their current website named, when the app has no team of its own to show.
@@ -373,6 +378,7 @@ export function buildSite(bp: Blueprint, c: SiteSetupChoice): Site {
     ...(c.cover ? { image: c.cover } : {}),
     ...(contact ? { contact } : {}),
     ...(c.design.buttons ? { style: { buttons: c.design.buttons } } : {}),
+    ...(c.filled ? withWritten(c.filled, sections) : {}),
   }, c.pages ?? [], { ...(c.extra?.services?.length ? { services: c.extra.services } : {}) });
   return c.pages?.length && c.details?.length ? withDetailPages(bp, site, c.details, c.refs) : site;
 }
@@ -394,6 +400,12 @@ export function setupDraft(bp: Blueprint, built: Site, theme: Theme, now = new D
     rev: (d?.rev ?? 0) + 1,
     started: d?.started ?? now.toISOString(),
   };
+}
+
+/** The sections whose words the AI wrote, marked for the owner to check before publishing. */
+function withWritten(filled: SiteFilled, sections: SiteSection[]): { aiWords?: string[] } {
+  const ids = writtenSections(filled, sections.filter((s) => !s.hidden).map((s) => s.id));
+  return ids.length ? { aiWords: ids } : {};
 }
 
 function clip(s: string | undefined, n: number, multiline = false): string {

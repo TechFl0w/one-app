@@ -188,3 +188,30 @@ describe("landing page offers that end, and copies for the next campaign", () =>
     expect(() => applyChangeSet(b3, { baseVersion: b3.version, source: "ui", ops: [{ op: "putSitePage", page: duplicateLandingPage(b3, page) }] })).not.toThrow();
   });
 });
+
+describe("writing a custom section's code again", () => {
+  it("keeps the owner's own words and photos", () => {
+    const bp0 = applyChangeSet(demoBlueprint, { baseVersion: demoBlueprint.version, source: "ai", ops: [{ op: "putComponent", component: { id: "cmp_banner", label: "Banner", source: "x", compiled: "x" } }] }).blueprint;
+    const first = withSiteSection(bp0, "cmp_banner", { section: "sec_banner" });
+    const typed = { ...first, sections: first.sections.map((s) => (s.id === "sec_banner" && s.type === "custom" ? { ...s, content: { title: "Spring check-up deal" }, slots: { photo: { path: "b/site/a/p.jpg", name: "p.jpg" } }, order: { seasons: ["2", "1"] } } : s)) };
+    const again = withSiteSection({ ...bp0, site: typed }, "cmp_banner", { section: "sec_banner" });
+    expect(again.sections.find((s) => s.id === "sec_banner")).toMatchObject({ content: { title: "Spring check-up deal" }, slots: { photo: { name: "p.jpg" } }, order: { seasons: ["2", "1"] } });
+  });
+});
+
+describe("repeating items in a custom section", () => {
+  const custom = [{ id: "sec_seasons", type: "custom", component: "cmp_seasons" }, { id: "sec_hero", type: "hero" }] as unknown as Parameters<typeof setSectionText>[0];
+  it("saves the owner's order, cleaned, and drops it when emptied", () => {
+    const moved = setSectionText(custom, "sec_seasons", "order.seasons", "2,1,c1x1,bad,2");
+    expect(moved[0]).toMatchObject({ order: { seasons: ["2", "1", "c1x1"] } });
+    const back = setSectionText(moved, "sec_seasons", "order.seasons", "");
+    expect(back[0]).not.toHaveProperty("order");
+  });
+  it("changes nothing on a section that isn't custom", () => {
+    expect(setSectionText(custom, "sec_hero", "order.seasons", "2,1")[1]).not.toHaveProperty("order");
+  });
+  it("hands the order to the frame", () => {
+    const d = siteData(demoBlueprint, null, {}, { booking: false, contact: false, currency: "CAD", order: { seasons: ["2", "1"] } });
+    expect(d.order).toEqual({ seasons: ["2", "1"] });
+  });
+});

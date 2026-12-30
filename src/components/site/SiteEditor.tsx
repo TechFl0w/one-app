@@ -60,7 +60,7 @@ export function SiteEditor({ site, upload, photos, page, inDraft }: { /** A land
       ? await edit.applyNow([{ op: "putSitePage", page: { ...page, sections: clean } }], `Update ${page.title}`)
       : await edit.applyNow([{ op: "setSite", site: { ...site, sections: clean } }], "Update the website");
     setBusy(false);
-    setMsg(err ? { text: err, bad: true } : { text: inDraft ? "Saved in your draft. Visitors see it once you publish." : "Saved — your website is updated." });
+    setMsg(err ? { text: err, bad: true } : { text: inDraft ? "Saved in the preview. Visitors see it once you publish." : "Saved — your website is updated." });
   };
   // Section ids are unique across the whole site, so a landing page's new sections carry its id.
   const taken = new Set([...site.sections, ...(site.pages ?? []).flatMap((p) => p.sections), ...sections].map((s) => s.id));

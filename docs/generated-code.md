@@ -70,6 +70,18 @@ Website components skip the app's screen rules (exact colours, their own Google 
   (`src/engine/siteLists.ts`). A section's saved search copy is keyed on what the lists show, so a
   changed price never stays in an old copy.
 - `sendContact({ name?, email?, phone?, message? })`: the same contact form as the standard site (adds a lead).
+- `SiteText` / `SitePhoto` (website components): every word a visitor reads sits in `<SiteText id>` and
+  every photo in `<SitePhoto id src alt>`, so the owner changes them in the editor (Website › Pages:
+  click to type; click a photo for the picker). The owner's words and photos live on the custom
+  section (`content`, `slots`, by id) and reach the frame as `useSite().content` / `.slots`; the code's
+  own words show until then. `useSiteText` / `useSitePhoto` / `sitePhotoSpot` cover alt text, background
+  photos and library props. `write_component` refuses a website section with words outside SiteText
+  (`codegen/siteText.ts`); a library part gets a warning.
+- `useSiteItems(id, items)` / `siteItem(id, key)` (website components): repeating items (cards, seasons,
+  steps) the owner adds to, removes from and reorders in the editor (a small bar over each item: move,
+  "+ Copy", "Remove"). The owner's order is the section's `order` (by id, item keys: "2" is the code's
+  second item, "c2x1" a copy of it; `src/sandbox/siteItems.ts`). Item ids carry the key
+  ("season_" + key + "_title"), so a copy starts with the item's words and keeps its own after.
 - `trackEvent(name)`: counts a moment that isn't a click ("Quiz started"); every link and button click is
   counted automatically (kind + visible text), once per visitor per visit. Shown on Landing pages; the
   assistant reads it with `site_activity`. Generated code never builds its own visitor counters.
@@ -111,7 +123,17 @@ lands everywhere at once.
 
 ### Website drafts
 
-Changes worked out before they go live (Website › Start a draft), for sites people already visit.
+Changes worked out before they go live, for sites people already visit.
+
+- **Preview first:** once a website is published, every change to its words, pages, lists or website
+  components waits in the draft, whoever makes it (the editors, the assistant, AI apps).
+  `routeSiteChanges` (`engine/sitePreview.ts`) runs in `commitChangeSet`, the one path every change
+  takes: it starts a draft when there's none and moves the website part of the change into it; app
+  changes in the same change set apply live. Not routed: a hidden website, settings (published or
+  hidden, tracking, icon), undo, system changes, changes that already manage the draft (publish,
+  drop) and Website › Versions restores (`{ live: true }`). The assistant says the change is in the
+  preview; the chat shows the preview link and Publish (`SitePreviewCard`), and `publish_website`
+  (risky: the owner confirms) publishes when the owner asks in words.
 
 - **Where:** `site.draft` (`SiteDraft`): a full copy of the site content, the website components that
   differ from the live ones, the theme when it changes, `from` (the version it started from), `rev`
@@ -119,8 +141,8 @@ Changes worked out before they go live (Website › Start a draft), for sites pe
   undoable); `setSite` keeps an open draft, so the assistant's changes don't wipe it.
 - **Editing:** Pages and Design show `draftBlueprint(bp)` (the draft laid over the live setup). The
   editors send their usual ops; `saveSiteDraft` applies them to that virtual setup (checked like any
-  change) and folds the result back with `draftFromVirtual`. Only site and page ops
-  are allowed (components and theme in a draft are for later). Settings (published or hidden, tracking, icon, domain) always change the live site.
+  change) and folds the result back with `draftFromVirtual`. Website components changed while a
+  draft is open live in `draft.components`; `read_component` and `edit_component` read that version. Settings (published or hidden, tracking, icon, domain) always change the live site.
 - **Check and publish:** every page the draft adds, changes or removes, shown as the draft makes it
   and as it is live; each changed page needs "Looks good" (changing it again needs a new look). A
   style or theme change touches every page. `publishOps` makes it live in one change set (one undo

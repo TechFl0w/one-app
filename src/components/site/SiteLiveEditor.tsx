@@ -39,11 +39,13 @@ const noContact = async () => ({ message: "This is a preview — the form works 
  * (also inside custom sections) to pin a comment on it; the comments go to the assistant together. Links and the contact form don't
  * go anywhere here; Save publishes the words through the same change set as the section editor.
  */
-export function SiteLiveEditor({ bp, site, catalog, lists, photos: saved, bookHref, currency, code, capture, page, inDraft, upload, linkBase, commentsInto, fill }: {
+export function SiteLiveEditor({ bp, site, catalog, lists, photos: saved, bookHref, currency, code, capture, page, inDraft, upload, linkBase, commentsInto, fill, library }: {
   /** The editor's own address (without ?page=): the website's menu and links to its pages open that page here. */
   linkBase?: string;
   /** The id of an element elsewhere on the screen (the assistant's column) where the comments are listed. */
   commentsInto?: string;
+  /** The website's photos (Website › Images) with signed links: the picker offers them too, also ones no page uses yet. */
+  library?: { path: string; name: string; url: string }[];
   /** Fills its box (the setup review): no full-screen button, no frame. */
   fill?: boolean; /** A landing page instead of the home page. */ page?: SitePage; /** Edits go into a draft, not the live site. */ inDraft?: boolean; bp: Blueprint; site: Site; catalog: Catalog | null; /** Tables the website reads live (site.lists). */ lists?: SiteLists | null; photos: Record<string, string>; bookHref: string | null; currency: string; code?: SiteCode; capture?: { keys: Record<string, string>; save: (sectionId: string, key: string, html: string) => Promise<unknown> }; /** Where a new photo goes (without it, no uploading here). */ upload?: UploadTarget }) {
   const edit = useEditOptional();
@@ -61,7 +63,7 @@ export function SiteLiveEditor({ bp, site, catalog, lists, photos: saved, bookHr
   const [full, setFull] = useState(false);
   // Click to edit: what's selected (a section's bar or a card), the photo and icon picker, and computer or phone.
   const [selected, setSelected] = useState<string | null>(null);
-  const [picking, setPicking] = useState<{ section: string; item?: number; kind: "card" | "photo" | "gallery" } | null>(null);
+  const [picking, setPicking] = useState<{ section: string; item?: number; kind: "card" | "photo" | "gallery" | "slot"; slot?: string } | null>(null);
   const [device, setDevice] = useState<"computer" | "phone">("computer");
   // Photos uploaded here, shown before they're saved.
   const [fresh, setFresh] = useState<Record<string, string>>({});
@@ -205,7 +207,7 @@ export function SiteLiveEditor({ bp, site, catalog, lists, photos: saved, bookHr
     setBusy(false);
     if (err) return setMsg({ text: err, bad: true });
     setDirty(false);
-    setMsg({ text: inDraft ? "Saved in your draft. Visitors see it once you publish." : "Saved — your website is updated." });
+    setMsg({ text: inDraft ? "Saved in the preview. Visitors see it once you publish." : "Saved — your website is updated." });
   };
 
   const change = (next: (x: typeof sections) => typeof sections) => {
@@ -243,6 +245,7 @@ export function SiteLiveEditor({ bp, site, catalog, lists, photos: saved, bookHr
       if (x.type === "work" || x.type === "features") x.items.forEach((i) => put(i.image));
     }
     for (const [path, url] of Object.entries(fresh)) if (!seen.has(path)) seen.set(path, { path, name: path.split("/").pop() ?? "photo", url });
+    for (const im of library ?? []) if (!seen.has(im.path)) seen.set(im.path, im);
     return [...seen.values()];
   })();
   const remember = (imgs: { path: string; url: string }[]) => setFresh((f) => ({ ...f, ...Object.fromEntries(imgs.filter((i) => !saved[i.path]).map((i) => [i.path, i.url])) }));
@@ -436,23 +439,24 @@ export function SiteLiveEditor({ bp, site, catalog, lists, photos: saved, bookHr
       </div>
       {picking && target && upload && (
         <SiteMediaPicker
-          title={picking.kind === "gallery" ? "Add photos" : picking.kind === "photo" ? `Photo: ${sectionLabel(target)}` : `Picture for “${item?.title || "this card"}”`}
+          title={picking.kind === "gallery" ? "Add photos" : picking.kind === "photo" || picking.kind === "slot" ? `Photo: ${sectionLabel(target)}` : `Picture for “${item?.title || "this card"}”`}
           icons={picking.kind === "card" && target.type === "features"}
           many={picking.kind === "gallery"}
           hint={item ? `${item.title} ${item.text} ${bp.business.name}` : bp.business.name}
-          current={{ icon: item && "icon" in item && typeof item.icon === "string" ? item.icon : undefined, image: item?.image?.path ?? ("image" in target && picking.kind === "photo" ? target.image?.path : undefined) }}
+          current={{ icon: item && "icon" in item && typeof item.icon === "string" ? item.icon : undefined, image: picking.kind === "slot" ? (target.type === "custom" && picking.slot ? target.slots?.[picking.slot]?.path : undefined) : (item?.image?.path ?? ("image" in target && picking.kind === "photo" ? target.image?.path : undefined)) }}
           used={usedPhotos}
           upload={upload}
           onIcon={(name) => { editor.op(target.id, { op: "media", index: picking.item ?? 0, media: { icon: name } }); setPicking(null); }}
           onPhotos={(imgs) => {
             remember(imgs);
             const pics = imgs.map(({ path, name }) => ({ path, name }));
-            if (picking.kind === "gallery") editor.op(target.id, { op: "addPhotos", images: pics });
+            if (picking.kind === "slot") editor.op(target.id, { op: "slot", key: picking.slot ?? "", image: pics[0] });
+            else if (picking.kind === "gallery") editor.op(target.id, { op: "addPhotos", images: pics });
             else if (picking.kind === "photo") editor.op(target.id, { op: "photo", image: pics[0] });
             else editor.op(target.id, { op: "media", index: picking.item ?? 0, media: { image: pics[0] } });
             setPicking(null);
           }}
-          onClear={picking.kind === "card" ? () => { editor.op(target.id, { op: "media", index: picking.item ?? 0, media: null }); setPicking(null); } : undefined}
+          onClear={picking.kind === "card" ? () => { editor.op(target.id, { op: "media", index: picking.item ?? 0, media: null }); setPicking(null); } : picking.kind === "slot" && target.type === "custom" && picking.slot && target.slots?.[picking.slot] ? () => { editor.op(target.id, { op: "slot", key: picking.slot ?? "", image: null }); setPicking(null); } : undefined}
           onClose={() => setPicking(null)}
         />
       )}

@@ -157,6 +157,35 @@ declare module "@one/kit" {
    * "Video played"). Link and button clicks are counted automatically. Once per visitor per name.
    */
   export function trackEvent(name: string): void;
+  /**
+   * Website: words the owner can change in the editor (click to type). Every heading, paragraph,
+   * label and button text a visitor reads goes in one, with its own id (lower case, digits and _,
+   * unique in the section: "hero_title", "season_2_text"). The words inside show until the owner
+   * types their own. "as" is the element ("h1", "p", "span" by default…). Keep the words a plain
+   * string inside it (no other elements).
+   */
+  export function SiteText(props: { id: string; as?: string; className?: string; style?: Record<string, string | number>; children?: string }): JSX.Element;
+  /**
+   * Website: a photo the owner can change (click it in the editor). src shows until they pick their
+   * own (use useSite().images[n] or a stock photo); alt describes it.
+   */
+  export function SitePhoto(props: { id: string; src?: string; alt: string; className?: string; style?: Record<string, string | number>; loading?: "lazy" | "eager" }): JSX.Element;
+  /** Website: the owner's words for this id, else fallback (alt text, aria-label, a library part's text prop). */
+  export function useSiteText(id: string, fallback: string): string;
+  /** Website: the owner's photo address for this id, else fallback (a background image, a library part's image prop). */
+  export function useSitePhoto(id: string, fallback?: string): string | undefined;
+  /** Website: spread on an element that shows useSitePhoto(id) (a banner with a background photo), so a click there in the editor changes that photo: <div {...sitePhotoSpot("banner")}>. */
+  export function sitePhotoSpot(id: string): Record<string, string>;
+  /**
+   * Website: a repeating part (cards, seasons, steps) the owner can add to, remove from and reorder
+   * in the editor. Pass the code's items; they come back in the owner's order, each with a key. Put
+   * {...siteItem(id, item.key)} on each item's outer element and the key in its SiteText/SitePhoto
+   * ids: const seasons = useSiteItems("seasons", SEASONS); seasons.map((s) => <div key={s.key}
+   * {...siteItem("seasons", s.key)}><SiteText id={"season_" + s.key + "_title"}>{s.title}</SiteText></div>)
+   */
+  export function useSiteItems<T extends object>(id: string, items: T[]): (T & { key: string })[];
+  /** Website: marks an item of a repeating part (useSiteItems), so the editor shows its move, copy and remove buttons. */
+  export function siteItem(id: string, key: string): Record<string, string>;
 
   // ---- UI parts (styled like Tailor Waves; Tailwind classes also work everywhere) ----
   export function Card(props: { title?: ReactNode; actions?: ReactNode; className?: string; children?: ReactNode; padded?: boolean }): JSX.Element;

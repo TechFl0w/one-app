@@ -11,7 +11,7 @@ import { availableParts, likelyKind } from "@/engine/siteStart";
 import { designFrom, recommendedTemplate, templateFor } from "@/engine/siteTemplates";
 import { SiteSetup } from "@/components/site/SiteSetup";
 import { loadImport } from "@/server/websiteImport";
-import { buildWebsite, copyImportedPhotos, siteImageTarget } from "../actions";
+import { buildWebsite, copyImportedPhotos, fillWebsite, siteImageTarget } from "../actions";
 
 /**
  * Website › setup: pick a template, design it, check the words, then build the whole website from
@@ -66,6 +66,7 @@ export default async function WebsiteSetupPage({ params, searchParams }: { param
           upload={siteImageTarget.bind(null, businessId)}
           build={buildWebsite.bind(null, businessId)}
           copyPhotos={copyImportedPhotos.bind(null, businessId)}
+          fill={fillWebsite.bind(null, businessId)}
           {...(saved ? { saved } : {})}
           {...(fromSetup ? { after: `/b/${businessId}/website?setup=1` } : {})}
         />

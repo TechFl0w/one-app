@@ -5,6 +5,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, Copy, Eye, EyeOff, Im
 import type { SiteSection } from "@/schema/blueprint";
 import { sectionLabel, SITE_SECTION_KINDS, type SiteEditOp, type SiteSectionKind } from "@/engine/siteEdit";
 import type { PageLinkRef } from "@/engine/sitePages";
+import { isStockPath } from "@/engine/siteStock";
 
 /** What the click-to-edit page needs from the editor around it. */
 export interface SiteEditor {
@@ -14,7 +15,7 @@ export interface SiteEditor {
   op: (sectionId: string, e: SiteEditOp) => void;
   add: (afterId: string | null, kind: SiteSectionKind) => void;
   /** Open the photo and icon picker: for a card, a section's photo, or more gallery photos. */
-  media: (t: { section: string; item?: number; kind: "card" | "photo" | "gallery" }) => void;
+  media: (t: { section: string; item?: number; kind: "card" | "photo" | "gallery" | "slot"; slot?: string }) => void;
   /** The website's other pages a card can open. */
   link?: { pages: { id: string; name: string }[]; set: (ref: PageLinkRef, to: string | null) => void };
   /** What a main button can do on this website (booking only when it's on, and so on). */
@@ -46,6 +47,8 @@ export function EditSection({ ed, s, first, last, children, ...attrs }: { ed: Si
   const grounds = !hero && s.type !== "banner" && s.type !== "cta" && s.type !== "custom";
   const button = s.type === "hero" || s.type === "cta" ? (s.cta ?? "") : null;
   const hasPhoto = (s.type === "hero" || s.type === "about" || s.type === "cta") && !!s.image;
+  // A stock photo (not the business's own) is marked while editing, with a button to swap it.
+  const stock = hasPhoto && isStockPath(s.image?.path);
   // A bar opened near the bottom of the window would sit under the assistant's button: bring it into view.
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -56,6 +59,11 @@ export function EditSection({ ed, s, first, last, children, ...attrs }: { ed: Si
   return (
     <div {...attrs} className="group/sec relative hover:shadow-[inset_0_0_0_2px_rgb(15_111_124/0.45)]">
       {children}
+      {stock && (
+        <div data-comment-ui className="absolute left-3 top-3 z-30" onClick={stop}>
+          <StockTag onSwap={() => ed.media({ section: s.id, kind: "photo" })} />
+        </div>
+      )}
       <div data-comment-ui className="absolute right-3 top-3 z-30 flex flex-col items-end gap-2" onClick={stop}>
         <button type="button" onClick={() => ed.select(open ? null : `sec:${s.id}`)} aria-expanded={open} aria-label={`${sectionLabel(s)}: settings`} className={`${BAR} px-2.5 py-1.5 ${open ? "" : "opacity-0 group-hover/sec:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"}`}>
           <span className="max-w-[14rem] truncate text-white/80">{sectionLabel(s)}</span>
@@ -98,6 +106,20 @@ export function EditSection({ ed, s, first, last, children, ...attrs }: { ed: Si
         )}
       </div>
     </div>
+  );
+}
+
+/** On a stock photo while editing: says it isn't the business's own, with a button to swap it when there is one. */
+export function StockTag({ onSwap, className = "" }: { onSwap?: () => void; className?: string }) {
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full bg-[#1d2427]/85 py-1 pl-2.5 text-[12px] font-medium text-white shadow ${onSwap ? "pr-1" : "pr-2.5"} ${className}`}>
+      Stock photo
+      {onSwap && (
+        <button type="button" onClick={(e) => { e.stopPropagation(); onSwap(); }} className="ml-1 inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 font-semibold hover:bg-white/25">
+          <ImagePlus aria-hidden className="h-3.5 w-3.5" /> Use my own
+        </button>
+      )}
+    </span>
   );
 }
 

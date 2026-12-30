@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { reportEvent, reportLink } from "./clickReporter";
+import { sitePageHref, type SitePageLinks } from "@/engine/sitePages";
 import type { FrameToHost, HostToFrame, PickedElement, SandboxSchema, SiteData } from "@/sandbox/protocol";
 import type { SiteStyle, Theme } from "@/schema/blueprint";
 import { sandboxSrcdoc } from "@/components/sandbox/srcdoc";
@@ -34,7 +35,7 @@ function scroller(el: HTMLElement | null): HTMLElement | null {
  * section fails); the live frame covers it once it's running. `capture`: in the editor, the
  * rendered HTML is handed over to be saved as the new snapshot.
  */
-export function SiteFrame({ componentId, title, compiled, css, library, props, site, theme, style, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos, pageId, pick }: {
+export function SiteFrame({ componentId, title, compiled, css, library, props, site, theme, style, fonts, bookHref, contact, preview, fullPage, snapshot, capture, photos, pageId, pick, editText, editPhoto, editItems, sitePages }: {
   componentId: string;
   title: string;
   compiled: string;
@@ -60,6 +61,15 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
   pageId?: string;
   /** Editor, comment mode: clicks pick an element (reported with page coordinates) instead of acting. */
   pick?: (picked: PickedElement & { clientX: number; clientY: number }) => void;
+  /** Editor, typing mode: the owner typed over a <SiteText id> part. */
+  editText?: (id: string, value: string) => void;
+  /** Editor, typing mode: the owner clicked a <SitePhoto id> part (open the photo picker). */
+  editPhoto?: (id: string) => void;
+  /** Website editor: the owner added, removed or moved an item of a repeating part (useSiteItems id); the new order of item keys. */
+  editItems?: (id: string, order: string[]) => void;
+  /** Where a link to one of the website's own pages ("/", "/gallery", "/about#team") goes here; null when it isn't one. */
+  /** Where links to the site's own pages go here (see sitePageHref). */
+  sitePages?: SitePageLinks;
 }) {
   // Full screen only on the live site; the editor shows a full page in a scrolling box of its own.
   const screen = fullPage && !preview;
@@ -83,11 +93,35 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
   const captureRef = useRef(capture);
   const photosRef = useRef(photos);
   const pickRef = useRef(pick);
+  const textRef = useRef(editText);
+  const photoRef = useRef(editPhoto);
+  const itemsRef = useRef(editItems);
+  const sitePageRef = useRef(sitePages);
+  const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     captureRef.current = capture;
     photosRef.current = photos;
     pickRef.current = pick;
-  }, [capture, photos, pick]);
+    textRef.current = editText;
+    photoRef.current = editPhoto;
+    itemsRef.current = editItems;
+    sitePageRef.current = sitePages;
+  }, [capture, photos, pick, editText, editPhoto, editItems, sitePages]);
+  // Typing mode follows the editor (off while commenting); sent again whenever the frame (re)starts.
+  const typing = !!editText && !pick;
+  const typingRef = useRef(typing);
+  useEffect(() => {
+    typingRef.current = typing;
+    frame.current?.contentWindow?.postMessage({ type: "edit", on: typing } satisfies HostToFrame, "*");
+  }, [typing]);
+  // A new photo (or words changed elsewhere) shows in the running frame.
+  const ownKey = JSON.stringify([site.content ?? null, site.slots ?? null, site.order ?? null]);
+  const firstOwn = useRef(ownKey);
+  useEffect(() => {
+    if (ownKey === firstOwn.current) return;
+    firstOwn.current = ownKey;
+    frame.current?.contentWindow?.postMessage({ type: "site", site } satisfies HostToFrame, "*");
+  }, [ownKey, site]);
   // Comment mode follows the editor; sent again whenever the frame (re)starts.
   const picking = !!pick;
   useEffect(() => {
@@ -102,6 +136,7 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
       if (m?.type === "ready") {
         send(init.current);
         if (pickRef.current) send({ type: "pick", on: true });
+        if (typingRef.current) send({ type: "edit", on: true });
         // Shown once it has had a moment to render; until then the snapshot (if any) shows.
         setTimeout(() => setLive(true), 250);
         if (captureRef.current)
@@ -123,6 +158,9 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
         const r = frame.current.getBoundingClientRect();
         return pickRef.current({ tag: String(t.tag).slice(0, 20), text: String(t.text ?? "").slice(0, 160), path: String(t.path ?? "").slice(0, 300), x: t.x, y: t.y, clientX: r.left + t.x, clientY: r.top + t.y });
       }
+      if (m?.type === "text") return typeof m.id === "string" && typeof m.value === "string" ? textRef.current?.(m.id, m.value) : undefined;
+      if (m?.type === "photo") return typeof m.id === "string" ? photoRef.current?.(m.id) : undefined;
+      if (m?.type === "items") return typeof m.id === "string" && Array.isArray(m.order) ? itemsRef.current?.(m.id, m.order.filter((k): k is string => typeof k === "string").slice(0, 60)) : undefined;
       if (m?.type === "resize") return setHeight(Math.min(Math.max(m.height, 40), 40_000));
       if (m?.type === "crash") {
         crashRef.current = String(m.message).slice(0, 300);
@@ -169,7 +207,19 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
         } else if (m.method === "site.link") {
           const href = text(a[0], 2000);
           if (!preview) reportLink(href, text(a[1], 80));
-          if (preview) value = false; // the editor's preview stays put
+          // A link to another page of this website opens that page: here in the editor or preview,
+          // or (on the live site) at its real address, also when the site lives under /s/<slug>.
+          // It's clicked as a link in the page, so the editor or preview around it opens the page
+          // its own way (and asks about unsaved changes); on the live site it's an ordinary link.
+          const own = /^\/(?!\/)/.test(href) ? (sitePageRef.current ? sitePageHref(href, sitePageRef.current) : null) : null;
+          if (own && boxRef.current) {
+            const link = document.createElement("a");
+            link.href = own;
+            link.hidden = true;
+            boxRef.current.appendChild(link);
+            link.click();
+            link.remove();
+          } else if (preview) value = false; // any other link: the editor's preview stays put
           else if (href === "#book") {
             if (!bookHref) throw new Error("Online booking isn’t on.");
             // The business's own booking site (Jane App…) opens in a new tab; Tailor Waves' booking page in this one.
@@ -224,7 +274,7 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
       ? { height: "calc(100dvh - 13rem)", minHeight: 420 }
       : { position: snapshot ? "absolute" : undefined, top: 0, left: 0, height: height ?? 480 };
   return (
-    <div style={{ position: "relative", ...(!screen && !scrollsItself && snapshot && shown && height ? { height, overflow: "hidden" } : {}) }}>
+    <div ref={boxRef} style={{ position: "relative", ...(!screen && !scrollsItself && snapshot && shown && height ? { height, overflow: "hidden" } : {}) }}>
       {crash && preview && <p role="alert" className="mx-auto my-4 max-w-3xl rounded-md border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm text-red-700">This section couldn’t load: {crash}</p>}
       {/* Real HTML for search engines and first paint; covered (not hidden) once the live section runs. */}
       {snapshot && !preview && <div suppressHydrationWarning dangerouslySetInnerHTML={{ __html: snapshot }} />}

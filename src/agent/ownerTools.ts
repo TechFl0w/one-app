@@ -35,7 +35,8 @@ import { overlapFixOps } from "@/engine/editing";
 import { allSiteSections, defaultSite, withLandingSection, withSiteSection } from "@/engine/site";
 import { applyChangeSet } from "@/engine/changeSet";
 import { applySiteSetupEdit, SiteSetupEdit, type SiteSetupState } from "@/engine/siteSetupState";
-import { draftBlueprint } from "@/engine/siteDraft";
+import { draftBlueprint, draftOtherChanges, draftPages, publishOps } from "@/engine/siteDraft";
+import { changesWaitForPublish, websiteComponentIds } from "@/engine/sitePreview";
 import { opsIntoDraft, siteForAssistant, SiteListEdit, siteListOps } from "@/engine/siteListEdit";
 import { SiteSectionEdit, siteSectionOps, sitePageForAssistant } from "@/engine/siteSectionEdit";
 import { LinkSitePage, linkSitePageOps, MakeSitePage, makeSitePageOps } from "@/engine/sitePageEdit";
@@ -44,6 +45,7 @@ import { checkDataRules } from "@/engine/dataRules";
 import { describeCondition, describeStep, describeTrigger, planStep } from "@/automations/engine";
 import { checkReferences } from "@/codegen/references";
 import { checkStandards } from "@/codegen/standards";
+import { siteTextError } from "@/codegen/siteText";
 import { compileStyles } from "@/codegen/styles";
 import { ComponentId, FunctionId, GRID_COLUMNS, Host, Label, LibraryPart, PageId } from "@/schema/blueprint";
 import { libraryEntries, partUsage } from "@/engine/siteLibrary";
@@ -59,6 +61,8 @@ import type { Operation as Op } from "@/schema/changeSet";
 export type Risk = "read" | "safe" | "risky";
 
 export interface ToolEffects {
+  /** A website change is waiting in the preview: the chat shows the preview link and Publish. */
+  sitePreview?: boolean;
   changed?: boolean;
   preview?: { summary: string; ops: OpPreview[]; undo: UndoToken };
   /** Components written this turn: the browser sends back a picture so the assistant can check them. */
@@ -109,7 +113,9 @@ async function landingLinks(b: OwnerBackend, after: Blueprint, ops: Op[]): Promi
       const link = abs(links?.landing(p.slug));
       const edit = abs(links?.edit?.(p.id));
       // While the website is off the public address shows nothing yet, so it isn't offered as the link to open.
-      const pub = link ? (live ? { link } : { link_once_published: link }) : { link_missing: "The page's address couldn't be read: tell the owner it's under Landing pages in Tailor Waves." };
+      // On a published website a new page waits in the preview: its address works once the owner publishes.
+      const isLive = live && !!after.site?.pages?.some((x) => x.id === p.id && x.slug === p.slug);
+      const pub = link ? (isLive ? { link } : { link_once_published: link }) : { link_missing: "The page's address couldn't be read: tell the owner it's under Landing pages in Tailor Waves." };
       return { id: p.id, title: p.title, ...pub, ...(edit ? { edit_in_tailor_waves: edit } : {}) };
     }),
     ...(live ? {} : { not_live_yet: "The website is switched off, so landing pages aren't public yet: give the owner the edit_in_tailor_waves link, and ask whether to publish the website (they switch it on under Website)." }),
@@ -119,7 +125,30 @@ async function landingLinks(b: OwnerBackend, after: Blueprint, ops: Op[]): Promi
   };
 }
 
+
+/**
+ * The website a change builds on: on a published site with changes waiting in the preview, the
+ * preview's own version, so a section or page added now keeps the changes already waiting there
+ * (the change itself lands in the preview: server/blueprints routes it).
+ */
+const siteBase = (bp: Blueprint): Blueprint => (bp.site?.enabled && bp.site.draft ? draftBlueprint(bp) : bp);
+
 const tool = <I>(t: OwnerTool<I>) => t as unknown as OwnerTool<unknown>;
+
+/** What to tell the owner after a website change: on a published site it waits in the preview (the chat shows the link and Publish). */
+const IN_PREVIEW = "It's in the website preview; visitors see it once the owner publishes. The chat shows them the preview link and a Publish button under your reply: tell them to open the preview, and that they can publish there or by telling you.";
+const LIVE_NOW = "It's on the website now (the website is hidden, so visitors don't see it yet).";
+/** The change shows on the website: its words, pages, lists or website components. */
+function touchesWebsite(bp: Blueprint, ops: readonly Op[]): boolean {
+  if (ops.some((o) => o.op === "setSite" && !o.site)) return false;
+  const web = websiteComponentIds(bp, ops);
+  return ops.some((o) => o.op === "setSite" || o.op === "putSitePage" || o.op === "removeSitePage" || o.op === "setSiteList" || o.op === "setSiteDraft" || (o.op === "putComponent" && web.has(o.component.id)));
+}
+function siteChangeNote(bp: Blueprint, inDraft: boolean, fx: { sitePreview?: boolean }) {
+  const waits = inDraft || changesWaitForPublish(bp);
+  if (waits) fx.sitePreview = true;
+  return { in_preview: waits, tell_owner: waits ? IN_PREVIEW : LIVE_NOW };
+}
 
 /** A service or team member by record id or name ("Dr Lee" finds "Dr. Jenny Lee" when only one fits). */
 export function matchByName<T extends { id: string; name: string }>(list: T[], q: string, what: string): T {
@@ -322,7 +351,8 @@ export const OWNER_TOOLS: OwnerTool[] = [
       // Data rules (docs/data-rules.md): drifting statuses, sends that don't re-check who they're for.
       const checks = checkDataRules(r.blueprint);
       const landing = await landingLinks(b, r.blueprint, i.ops);
-      return { applied: r.summary, version: r.blueprint.version, ...landing, ...(checks.length ? { fix_these_next: checks.slice(0, 5) } : {}) };
+      const site = touchesWebsite(bp, i.ops) ? siteChangeNote(bp, !!drafted, fx) : {};
+      return { applied: r.summary, version: r.blueprint.version, ...site, ...landing, ...(checks.length ? { fix_these_next: checks.slice(0, 5) } : {}) };
     },
   }),
 
@@ -384,10 +414,14 @@ export const OWNER_TOOLS: OwnerTool[] = [
         throw new Error("A landing page is public: build it with site { page: \"lp_…\", slug, pageTitle, section, wholePage: true } (or change_setup putSitePage), not as an app page — then give the owner its live link.");
       // Website sections follow the design they copy, not the app's screen rules, and never see records
       // (also when only the code of a section already on the site changes).
-      const onSite = !!i.site || allSiteSections(bp.site).some((x) => x.type === "custom" && x.component === i.id);
+      const onSite = !!i.site || [...allSiteSections(bp.site), ...allSiteSections(bp.site?.draft?.site)].some((x) => x.type === "custom" && x.component === i.id);
       if (onSite && /\b(useRecords|useRecord|records\.|openRecordForm|openRecord|RecordForm|useFreeTimes|bookTime)\b/.test(i.source))
         throw new Error("Website sections can't read or change records (visitors aren't signed in). Use useSite() for services, team, hours, photos and lists (tables the owner shows on the website: change_setup setSiteList adds one), sendContact for forms and <a href=\"#book\"> for booking — then call write_component again.");
       const rules = onSite ? { errors: [] as string[], warnings: [] as string[] } : checkStandards(i.source, bp, { inlineForm: i.inlineForm });
+      // A website section's words and photos are the owner's to change in the editor; a library part's (header, footer) should be too.
+      const words = onSite || library ? siteTextError(i.source) : null;
+      if (words && onSite) rules.errors.push(words);
+      else if (words) rules.warnings.push(words.replace(" Fix them and call write_component again.", " Fix them next."));
       if (rules.errors.length) throw new Error(`The component breaks the app rules — fix these and call write_component again:\n${rules.errors.join("\n")}`);
       const css = await compileStyles(i.source);
       const ops: Op[] = [
@@ -407,9 +441,9 @@ export const OWNER_TOOLS: OwnerTool[] = [
         ops.push({ op: "addPage", page: { id: i.newPage.id, label: i.newPage.label, ...(i.newPage.icon ? { icon: i.newPage.icon } : {}), menuOrder: order, hidden: false, layout: { columns: GRID_COLUMNS, blocks: [block(0, 0, GRID_COLUMNS, 8)] } } });
       } else if (i.site?.page) {
         if (!bp.site) ops.push({ op: "setSite", site: defaultSite(bp) });
-        ops.push({ op: "putSitePage", page: withLandingSection(bp, i.id, { ...i.site, page: i.site.page }, i.props) });
+        ops.push({ op: "putSitePage", page: withLandingSection(siteBase(bp), i.id, { ...i.site, page: i.site.page }, i.props) });
       } else if (i.site) {
-        ops.push({ op: "setSite", site: withSiteSection(bp, i.id, i.site, i.props) });
+        ops.push({ op: "setSite", site: withSiteSection(siteBase(bp), i.id, i.site, i.props) });
       } else if (i.page) {
         const page = bp.pages.find((p) => p.id === i.page);
         if (!page) throw new Error(`Unknown page ${i.page}`);
@@ -432,8 +466,10 @@ export const OWNER_TOOLS: OwnerTool[] = [
       const landing = i.site?.page ? await landingLinks(b, r.blueprint, ops) : {};
       // A library part: every page that shows it has changed.
       const partPages = library ? (partUsage(r.blueprint)[library.name] ?? []).map((u) => u.page?.title ?? "Home page") : undefined;
+      const site = touchesWebsite(bp, tidy) ? siteChangeNote(bp, false, fx) : {};
       return {
         applied: i.summary,
+        ...site,
         component: i.id,
         ...(i.newPage ? { page: i.newPage.id } : i.page ? { page: i.page, block: blockId } : i.site ? { website: i.site.section, ...landing } : {}),
         ...(library ? { library_part: library.name, changed_pages: partPages?.length ? partPages : "none yet: import it in a page to show it" } : {}),
@@ -465,7 +501,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
     input: z.strictObject({ id: ComponentId }),
     risk: "read",
     run: async (b, i) => {
-      const c = (await b.blueprint()).components?.find((x) => x.id === i.id);
+      const c = draftBlueprint(await b.blueprint()).components?.find((x) => x.id === i.id);
       if (!c) throw new Error(`No component ${i.id}`);
       return { id: c.id, label: c.label, source: c.source };
     },
@@ -484,7 +520,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
     }),
     risk: "safe",
     run: async (b, i, fx, opts) => {
-      const c = (await b.blueprint()).components?.find((x) => x.id === i.id);
+      const c = draftBlueprint(await b.blueprint()).components?.find((x) => x.id === i.id);
       if (!c) throw new Error(`No component ${i.id}`);
       const source = applySourceEdits(c.source, i.edits);
       const write = OWNER_TOOLS.find((t) => t.name === "write_component")!;
@@ -765,7 +801,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
       "Change one section of the built website, on the home page or any page, keeping everything else exactly as it is (photos, links, the other sections): " +
       "set only the fields that change (new words, a photo, its items, layout); null takes a field away. Also adds a section (add, after), removes one (remove) or moves one (move). " +
       "Use it for every website change it can do, instead of resending the whole site or page. Read the page first (read_site with page). " +
-      "Goes in the website draft when one is open, else live (the owner can undo it).",
+      "On a published website it waits in the preview until the owner publishes; on a hidden one it changes straight away.",
     input: SiteSectionEdit,
     risk: "safe",
     run: async (b, i, fx) => {
@@ -778,7 +814,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
       fx.changed = true;
       const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops });
       fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
-      return { ok: true, in_draft: inDraft, tell_owner: inDraft ? "It's in the website draft; visitors see it once they publish." : "It's on the live website now." };
+      return { ok: true, ...siteChangeNote(bp, inDraft, fx) };
     },
   }),
 
@@ -889,11 +925,26 @@ export const OWNER_TOOLS: OwnerTool[] = [
   }),
 
   tool({
+    name: "save_site_photos",
+    description:
+      "Put pictures the business already has into the website's photos (Website › Images), where every page and the editor's photo picker find them: pictures the owner attached in this chat (the paths the chat lists), ones uploaded with upload_pictures, or a record's photos. Takes their paths, returns the website copies { path, name } to use in sections and pages (the originals stay). Use it whenever the owner sends photos for the website; never make a table, app page or screen to keep website photos in.",
+    input: z.strictObject({ paths: z.array(z.string().max(400)).min(1).max(40).describe("The pictures' paths, as the chat or a tool listed them.") }),
+    risk: "safe",
+    run: async (b, i) => {
+      if (!b.files?.toWebsite) throw new Error("Photos can't be saved for the website here.");
+      const copied = await b.files.toWebsite(i.paths);
+      const saved = copied.flatMap((c, k) => (c ? [{ from: i.paths[k], file: c }] : []));
+      const failed = i.paths.filter((_, k) => !copied[k]);
+      return { saved, ...(failed.length ? { failed, note: "These aren't pictures of this business, or couldn't be copied." } : {}), where: "Website › Images" };
+    },
+  }),
+
+  tool({
     name: "upload_pictures",
     description:
       "Upload pictures into the business's files, from a public link or from the picture's data (base64, or a data: URL), and get each one's file { path, name, size, mime, width, height } back. " +
       "attach_to { table, id, field } puts a picture straight into a record's file field (a storyboard shot's picture, a product photo): a gallery field (multiple) gets it added at the end, a one-picture field gets it replaced. " +
-      "Without attach_to, use the returned file in create_record / update_record, or (with for_website: true) as a website image in edit_site_section or change_setup putSitePage. " +
+      "Without attach_to, use the returned file in create_record / update_record, or (with for_website: true, which every picture meant for the website needs: it lands in Website › Images) as a website image in edit_site_section or change_setup putSitePage. Never make a table to keep website photos in. " +
       "Up to 12 pictures per call; JPEG, PNG, WebP, GIF or AVIF; up to 15 MB from a link. Data counts toward the request's size (about 4 MB per call): send big pictures as links, or one per call. Videos, and files on your own computer that are too big to send as data, go up with create_upload_link instead (curl straight to storage). " +
       "Links must be public and open the picture itself: a link that needs a sign-in, or a share page (Google Drive, Dropbox) instead of the file, comes back with a reason. A picture that fails doesn't stop the others.",
     input: z.strictObject({
@@ -947,7 +998,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
     description:
       "Change a list on the built website: its questions and answers, a section of cards, or its recent work (each piece a title, the story visitors read when they click it, and a photo the owner attached). " +
       "Send the WHOLE new list in order, with { keep: N } for every item that stays as it is (see Website lists for the numbers). " +
-      "While a website draft is open the change goes in the draft (visitors see it when the owner publishes); otherwise it's live straight away and the owner can undo it. " +
+      "On a published website the change waits in the preview until the owner publishes; on a hidden one it changes straight away. " +
       "Not while the website setup is open: use edit_site_setup then.",
     input: SiteListEdit,
     risk: "safe",
@@ -961,7 +1012,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
       fx.changed = true;
       const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops });
       fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
-      return { ok: true, in_draft: inDraft, tell_owner: inDraft ? "It's in the website draft; visitors see it once they publish." : "It's on the live website now." };
+      return { ok: true, ...siteChangeNote(bp, inDraft, fx) };
     },
   }),
 
@@ -970,7 +1021,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
     description:
       "Add a page to the built website: more about one service, card or piece of recent work, a page with all the recent work, or any other page (About us, Areas we cover). " +
       "With from, the page starts with that thing's own words and photo and its card gets a Read more link to it (a piece of work opens its page instead of the popup; a recent-work section without item gets a \"See all our work\" button). " +
-      "menu puts the page in the top menu. Goes in the website draft when one is open, else live (the owner can undo it). Not while the website setup is open.",
+      "menu puts the page in the top menu. On a published website it waits in the preview until the owner publishes. Not while the website setup is open.",
     input: MakeSitePage,
     risk: "safe",
     run: async (b, i, fx) => {
@@ -984,12 +1035,40 @@ export const OWNER_TOOLS: OwnerTool[] = [
       fx.changed = true;
       const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops });
       fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
+      const note = siteChangeNote(bp, inDraft, fx);
       return {
         ok: true,
-        in_draft: inDraft,
+        in_preview: note.in_preview,
         page: { id: page.id, address: page.slug, title: page.title, in_menu: page.menu ?? false, sections: page.sections.map((s) => s.type) },
-        tell_owner: `${inDraft ? "It's in the website draft; visitors see it once they publish." : "It's on the live website now."} It has only the words and photo that were already there: they can add more on Website (open the page from the page list).`,
+        tell_owner: `${note.tell_owner} It has only the words and photo that were already there: they can add more on Website (open the page from the page list).`,
       };
+    },
+  }),
+
+  tool({
+    name: "publish_website",
+    description:
+      "Publish the website preview: every change waiting in it goes live for visitors in one go (one undo puts the old site back). " +
+      "Call it only when the owner asks you to publish (\"looks good, publish it\"); never on your own after a change. The owner confirms it with a button before anything goes live.",
+    input: z.strictObject({}),
+    risk: "risky",
+    describe: (_i, bp) => {
+      const pages = draftPages(bp).filter((p) => p.status !== "same");
+      const parts = [...pages.map((p) => (p.status === "new" ? `${p.name} (new page)` : p.status === "removed" ? `${p.name} (removed)` : p.name)), ...draftOtherChanges(bp)];
+      return [`Publish the website preview${parts.length ? `: ${parts.join(", ")}` : ""}`];
+    },
+    precheck: async (_i, bp) => {
+      if (!bp.site?.draft) throw new Error("Nothing is waiting in the website preview: every change is already live.");
+      if (!draftPages(bp).some((p) => p.status !== "same") && !draftOtherChanges(bp).length) throw new Error("The preview doesn't change anything on the website yet.");
+    },
+    run: async (b, _i, fx, { confirmed }) => {
+      const bp = await b.blueprint();
+      if (!bp.site?.draft) throw new Error("Nothing is waiting in the website preview.");
+      const ops = publishOps(bp);
+      const r = await b.commitChangeSet({ baseVersion: bp.version, source: "ai", summary: "Publish the website preview", ops }, confirmed);
+      if (!r.ok) throw new Error(r.error);
+      fx.changed = true;
+      return { ok: true, tell_owner: "The website is published: visitors see the changes now. Undo on Website › Versions puts the old site back." };
     },
   }),
 
@@ -997,7 +1076,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
     name: "link_site_page",
     description:
       "Link a card, a piece of recent work, a service or a whole recent-work section to a page that's already on the website (page: its lp_ id), or take the link away (page: null). " +
-      "Goes in the website draft when one is open, else live.",
+      "On a published website it waits in the preview until the owner publishes.",
     input: LinkSitePage,
     risk: "safe",
     run: async (b, i, fx) => {
@@ -1011,7 +1090,7 @@ export const OWNER_TOOLS: OwnerTool[] = [
       fx.changed = true;
       const p = previewChangeSet(bp, { baseVersion: bp.version, source: "ai", ops });
       fx.preview = { summary, ops: p.ok ? p.ops : [], undo: r.undo };
-      return { ok: true, in_draft: inDraft };
+      return { ok: true, ...siteChangeNote(bp, inDraft, fx) };
     },
   }),
 

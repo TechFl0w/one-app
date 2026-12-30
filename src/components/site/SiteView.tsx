@@ -7,17 +7,17 @@ import { ContactForm } from "./ContactForm";
 import { EditableText } from "./EditableText";
 import { WorkGrid } from "./WorkSection";
 import { siteData, type SiteCode, type SiteTextKey } from "@/engine/site";
-import { menuPages, type PageLinkRef } from "@/engine/sitePages";
+import { menuPages, type PageLinkRef, type SitePageLinks } from "@/engine/sitePages";
 import { siteLayout, type SiteLayout } from "@/engine/siteTemplates";
 import { photoAlt } from "@/engine/seo";
-import { cityOf, stockSetFor } from "@/engine/siteStock";
+import { cityOf, isStockPath, stockSetFor } from "@/engine/siteStock";
 import { openDaysText, siteFacts, siteHours, type SiteFact, type SiteFactId } from "@/engine/siteFacts";
 import { SiteFrame } from "./SiteFrame";
 import { Fragment } from "react";
 import { siteIcon } from "./siteIcons";
 import { sectionLabel } from "@/engine/siteEdit";
 import { SiteIcon } from "./SiteIcon";
-import { AddGap, AddItem, EditItem, EditSection, HiddenStrip, type SiteEditor } from "./SiteEditChrome";
+import { AddGap, AddItem, EditItem, EditSection, HiddenStrip, StockTag, type SiteEditor } from "./SiteEditChrome";
 import type { PickedElement } from "@/sandbox/protocol";
 import { marketingConsentField } from "@/integrations/consent";
 import { siteThemeVars, themeFontsHref } from "@/theme/theme";
@@ -86,6 +86,7 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
   pick?: (sectionId: string, picked: PickedElement & { clientX: number; clientY: number }) => void;
   /** The address of each of the website's pages, by id: cards, recent work and the menu link to them. Without it, nothing links to a page. */
   pageLinks?: Record<string, string>;
+
   /** Editor: each card, piece of work and service gets a picker for the page it links to (or "new": make one from it). */
   linking?: { pages: { id: string; name: string }[]; set: (ref: PageLinkRef, to: string | null) => void };
   /** Editor (click to edit): sections, cards and photos get their own bars to move, add, hide and change them. */
@@ -114,6 +115,14 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
   const img = (p?: { path: string }) => (p ? photos[p.path] : undefined);
   /** A page's address, when it's one of the website's pages. */
   const pageHref = (id?: string) => (id && pageLinks?.[id]) || undefined;
+  /** Where a custom section's links to the site's own pages ("/", "/gallery") go here. Plain data, so a
+   * server-rendered page can hand it to the frame (a function can't cross to a client component). */
+  const sitePages: SitePageLinks = {
+    home: pageId && homeHref ? homeHref : null,
+    pages: Object.fromEntries(
+      (bp.site?.pages ?? []).map((x) => [x.slug.toLowerCase(), x.id === pageId ? null : (pageLinks?.[x.id] ?? null)]),
+    ),
+  };
   /** Editor only: which page this card, piece of work or service opens, with "Make a page for this". */
   const linkPick = (ref: PageLinkRef, current: string | undefined, label = "Page") => {
     if (!edit || !linking) return null;
@@ -443,8 +452,16 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
   const cardMedia = (x: { title: string; text: string; icon?: string; image?: { path: string; name: string } }, kind: "tile" | "bare") => {
     const url = img(x.image);
     if (url && kind === "tile")
-      // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
-      return <img src={url} alt={photoAlt(x.image?.name, x.title)} className={`aspect-[16/10] w-full rounded-[calc(var(--card-radius)*0.7)] object-cover`} />;
+      return editor && isStockPath(x.image?.path) ? (
+        <span className="relative block">
+          {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
+          <img src={url} alt={photoAlt(x.image?.name, x.title)} className={`aspect-[16/10] w-full rounded-[calc(var(--card-radius)*0.7)] object-cover`} />
+          <StockTag className="absolute bottom-2 left-2" />
+        </span>
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element -- signed storage URL
+        <img src={url} alt={photoAlt(x.image?.name, x.title)} className={`aspect-[16/10] w-full rounded-[calc(var(--card-radius)*0.7)] object-cover`} />
+      );
     if (kind === "bare") return x.icon ? <SiteIcon name={x.icon} className="mt-0.5 h-6 w-6 shrink-0 text-accent" /> : (() => { const Icon = siteIcon(x.title, x.text); return <Icon aria-hidden className="mt-0.5 h-6 w-6 shrink-0 text-accent" strokeWidth={1.75} />; })();
     if (!x.icon) return tile(siteIcon(x.title, x.text));
     return (
@@ -840,6 +857,7 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
                   <div key={`${im.path}:${i}`} className="group/pic relative aspect-[4/5] overflow-hidden rounded-card bg-accent-tint">
                     {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL or a local preview */}
                     {img(im) ? <img src={img(im)} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full items-center justify-center p-3 text-center text-[13px] text-muted">{im.name}</span>}
+                    {isStockPath(im.path) && <StockTag className="absolute bottom-2 left-2" />}
                     <button type="button" data-comment-ui onClick={(e) => { e.stopPropagation(); editor.op(s.id, { op: "removePhoto", index: i }); }} aria-label={`Take photo ${i + 1} off`} className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-[#1d2427]/85 text-white opacity-0 shadow transition-opacity group-hover/pic:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100">
                       <X className="h-4 w-4" />
                     </button>
@@ -1285,7 +1303,7 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
               css={c.css}
               library={c.library}
               props={s.props ?? {}}
-              site={siteData(bp, catalog, photos, { booking: !!bookHref, contact: !!contact, currency, images: s.images, lists })}
+              site={siteData(bp, catalog, photos, { booking: !!bookHref, contact: !!contact, currency, images: s.images, lists, content: s.content, slots: s.slots, order: s.order })}
               theme={bp.theme}
               style={bp.site?.style}
               fonts={s.fonts}
@@ -1296,8 +1314,12 @@ export function SiteView({ bp, sections: all, catalog, lists, photos, bookHref: 
               snapshot={snapshots?.[s.id]}
               photos={photos}
               pageId={pageId}
+              sitePages={sitePages}
               capture={capture?.keys[s.id] ? (html) => void capture.save(s.id, capture.keys[s.id], html) : undefined}
               pick={pick ? (p) => pick(s.id, p) : undefined}
+              editText={edit ? (k, v) => edit(s.id, `content.${k}`, v) : undefined}
+              editPhoto={editor ? (k) => editor.media({ section: s.id, kind: "slot", slot: k }) : undefined}
+              editItems={edit ? (k, order) => edit(s.id, `order.${k}`, order.join(",")) : undefined}
             />
           </section>
         );

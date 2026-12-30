@@ -20,6 +20,7 @@ import type { ChatSummary } from "@/server/ownerChat";
 import { chatTitle } from "@/agent/transcript";
 import { imageTiles } from "@/lib/imageTiles";
 import { confirmDemoActions, sendDemoMessage } from "@/app/demo/chat-actions";
+import { SitePreviewCard } from "./SitePreviewCard";
 import { openSiteSetup, setupEditedByAssistant } from "./siteSetupBridge";
 import { ASK_ASSISTANT, DOCK_ASSISTANT, askedMessage, type AskAssistant, type AssistantDock } from "./askAssistant";
 import { createPortal } from "react-dom";
@@ -128,6 +129,8 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
   const designs = useRef<ChatImage[]>([]);
   const checked = useRef(new Set<string>());
   const basePath = mode.kind === "server" ? `/b/${mode.businessId}` : "/demo";
+  // Only the latest reply that left website changes waiting shows the preview link and Publish.
+  const lastSitePreview = [...transcript].reverse().find((i) => i.role === "assistant" && i.response?.sitePreview)?.id;
   // Where the owner is now, and where they were when the last message went. A build only moves them
   // to the screen it's checking if they're still where they were: someone who went to Settings
   // mid-build stays there.
@@ -554,7 +557,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
           </div>
         )}
         {transcript.map((m) => (
-          <ChatBubble key={m.id} item={m} busy={busy} onAction={(a) => act(m, a)} settingsHref={mode.kind === "server" ? `${basePath}/settings` : undefined} />
+          <ChatBubble key={m.id} item={m} busy={busy} onAction={(a) => act(m, a)} settingsHref={mode.kind === "server" ? `${basePath}/settings` : undefined} sitePreviewFor={mode.kind === "server" && m.id === lastSitePreview ? mode.businessId : undefined} />
         ))}
         {busy && (
           <div role="status" className="flex items-center gap-2 text-[13px] text-muted">
@@ -760,7 +763,7 @@ function AllowanceCard({ used, total, settingsHref }: { used: number; total: num
   );
 }
 
-function ChatBubble({ item: m, busy, onAction, settingsHref }: { item: ChatItem; busy: boolean; onAction: (a: "keep" | "undo" | "confirm" | "cancel") => void; settingsHref?: string }) {
+function ChatBubble({ item: m, busy, onAction, settingsHref, sitePreviewFor }: { item: ChatItem; busy: boolean; onAction: (a: "keep" | "undo" | "confirm" | "cancel") => void; settingsHref?: string; /** The business whose website preview to show under this reply (the latest reply that left changes waiting). */ sitePreviewFor?: string }) {
   if (m.role === "owner") {
     return <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-lg bg-accent-tint px-3 py-2 text-sm text-ink">{m.text}</p>;
   }
@@ -784,6 +787,7 @@ function ChatBubble({ item: m, busy, onAction, settingsHref }: { item: ChatItem;
           )}
         </div>
       )}
+      {sitePreviewFor && <SitePreviewCard businessId={sitePreviewFor} />}
       {r?.confirm && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm">
           <p className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold text-amber-900"><span aria-hidden className="h-1.5 w-1.5 rounded-[2px] bg-warn" />Needs your OK</p>

@@ -18,6 +18,11 @@ everyone else gets a 404).
   - **Add to template** (fields) → new businesses of that type start with the field
     (`withLearnings` at onboarding).
   - **Ignore** hides it. Decisions live in `platform_learnings` (server only).
+- **AI**: what every business's assistant cost and what it's charged, plus our own AI costs that
+  aren't charged: the public demo and template pick, and **Website setup AI** (filling a first
+  website from the shop's own records, `server/siteFill.ts`): free setup, capped at $2 of our cost
+  per site (`ONE_SETUP_AI_USD_PER_SITE`) and $40 a day for everyone (`ONE_SETUP_AI_USD_PER_DAY`),
+  kept in `public_ai_usage` (kind `setup`), shown per site.
 
 Over time, patterns that keep coming up should also be built into the template code itself.
 
