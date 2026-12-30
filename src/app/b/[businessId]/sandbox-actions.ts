@@ -22,12 +22,33 @@ import { FILES_BUCKET, filePathFor, isBusinessFilePath, maxBytesFor, sizeLabel }
  * Data access for generated components (via the frame host). Runs as the signed-in user, so RLS
  * and record validation apply exactly as in the rest of the app; writes are audited as "ui".
  */
+const MAX_BATCH = 50;
 const view = (r: { id: string; data: Record<string, unknown>; createdAt: string; updatedAt: string }): SandboxRecord => ({ id: r.id, data: r.data, createdAt: r.createdAt, updatedAt: r.updatedAt });
 
 export async function sandboxList(businessId: string, q: unknown) {
   return bridged(async () => {
     const r = await listRecords(await createClient(), businessId, RecordQuery.parse(q));
     return { records: r.records.map(view), total: r.total };
+  });
+}
+/**
+ * Several lists in one round trip. The browser sends server actions one at a time, so a screen that
+ * reads ten tables would wait for ten trips in a row; the host batches them here instead. The
+ * blueprint is read once, and each list's result stands alone (one bad query doesn't fail the rest).
+ */
+export async function sandboxListMany(businessId: string, queries: unknown) {
+  return bridged(async () => {
+    if (!Array.isArray(queries) || queries.length > MAX_BATCH) throw Object.assign(new Error(`Up to ${MAX_BATCH} lists at once`), { code: "invalid_query" });
+    const supabase = await createClient();
+    const bp = await getCurrentBlueprint(supabase, businessId);
+    return Promise.all(
+      queries.map((q) =>
+        bridged(async () => {
+          const r = await listRecords(supabase, businessId, RecordQuery.parse(q), bp);
+          return { records: r.records.map(view), total: r.total };
+        }),
+      ),
+    );
   });
 }
 export async function sandboxGet(businessId: string, table: string, id: string) {
@@ -90,6 +111,20 @@ export async function sandboxFileUrl(businessId: string, path: string) {
     const { data, error } = await (await createClient()).storage.from(FILES_BUCKET).createSignedUrl(path, 3600);
     if (error || !data) throw Object.assign(new Error("Couldn’t open the file"), { code: "not_found" });
     return data.signedUrl;
+  });
+}
+
+/** Links for several files at once (a screen showing many photos), in one round trip; null for a file that can't be opened. */
+export async function sandboxFileUrls(businessId: string, paths: unknown) {
+  return bridged(async () => {
+    if (!Array.isArray(paths) || paths.length > MAX_BATCH * 2) throw Object.assign(new Error(`Up to ${MAX_BATCH * 2} files at once`), { code: "invalid" });
+    const ok = paths.filter((p): p is string => typeof p === "string" && isBusinessFilePath(businessId, p));
+    if (!ok.length) return paths.map(() => null);
+    const { data, error } = await (await createClient()).storage.from(FILES_BUCKET).createSignedUrls(ok, 3600);
+    if (error || !data) throw Object.assign(new Error("Couldn’t open the files"), { code: "not_found" });
+    const byPath = new Map<string, string>();
+    for (const d of data) if (!d.error && d.path && d.signedUrl) byPath.set(d.path, d.signedUrl);
+    return paths.map((p) => (typeof p === "string" ? byPath.get(p) ?? null : null));
   });
 }
 

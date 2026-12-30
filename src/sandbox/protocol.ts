@@ -100,6 +100,9 @@ export interface SandboxBridge {
   /** File fields. Missing where files can't be stored (the demo). */
   uploadTarget?(table: string, field: string, name: string, size: number, mime?: string): Promise<BridgeResult<{ path: string; url: string }>>;
   fileUrl?(path: string): Promise<BridgeResult<string>>;
+  /** Several lists or file links in one round trip (see components/sandbox/batching.ts); each item has its own result. */
+  listMany?(queries: RecordQuery[]): Promise<BridgeResult<BridgeResult<{ records: SandboxRecord[]; total: number }>[]>>;
+  fileUrls?(paths: string[]): Promise<BridgeResult<(string | null)[]>>;
   /** A screen's compiled code and styles, for screens the page didn't render (Edit mode drafts). */
   loadComponent?(componentId: string): Promise<BridgeResult<{ compiled: string; css?: string }>>;
   /** Online booking: free times for a service (business time zone) and booking one (no double-booking). */
