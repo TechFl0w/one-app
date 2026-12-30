@@ -75,7 +75,9 @@ export function Sidebar({ basePath, businesses = [], top, footer, bottom, counts
   useEffect(() => {
     if (currentId) rememberBusiness(currentId);
   }, [currentId]);
-  const others = businesses.filter((b) => !find.trim() || b.name.toLowerCase().includes(find.trim().toLowerCase()));
+  const others = businesses
+    .filter((b) => !find.trim() || b.name.toLowerCase().includes(find.trim().toLowerCase()))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true }));
 
   const nav = (
     <>
@@ -96,7 +98,7 @@ export function Sidebar({ basePath, businesses = [], top, footer, bottom, counts
           {canSwitch && <ChevronsUpDown className="h-4 w-4 text-muted" aria-hidden />}
         </button>
         {switching && (
-          <div className="card absolute inset-x-0 top-full z-20 mt-1 min-w-60 overflow-hidden shadow-pop">
+          <div className="card absolute inset-x-0 top-full z-20 mt-1 overflow-hidden shadow-pop">
             {businesses.length > 6 && (
               <div className="relative border-b border-line-soft">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-faint" aria-hidden />
