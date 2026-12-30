@@ -7,7 +7,7 @@ import { MAX_HISTORY_MESSAGES } from "./transcript";
  * Long chats. Every request sends the whole chat again on top of the assistant's instructions,
  * tools and the setup note (about 100K tokens on their own, read from cache). The chat part grows
  * with every message, and after a pause of more than 5 minutes it is written to the cache again at
- * the full write price: a 50K-token chat adds about $0.25 to the next message on Best ($5 per
+ * the full write price: an 80K-token chat adds about $0.40 to the next message on Best ($5 per
  * million cache-write tokens), on top of the same again for each step of that turn read from cache.
  * Long chats also mix up older answers with newer ones (the Cuda parts chat, Dec 27, was about
  * 68K tokens and 42 messages when it started repeating itself).
@@ -19,8 +19,12 @@ import { MAX_HISTORY_MESSAGES } from "./transcript";
 
 /** Messages in the model history (each turn adds 2 or more: tool calls and results count). */
 export const LONG_CHAT_MESSAGES = 40;
-/** Rough tokens of the chat itself (not the instructions or the setup). */
-export const LONG_CHAT_TOKENS = 50_000;
+/**
+ * Rough tokens of the chat itself (not the instructions or the setup). Web searches make chats big
+ * fast (a 3-question paint search on staging was about 50K), so this is set where a chat is big by
+ * any measure, not after a few searches.
+ */
+export const LONG_CHAT_TOKENS = 80_000;
 
 /** About how many tokens the saved chat takes (4 characters a token; images are already stripped). */
 export function chatTokens(history: readonly Message[]): number {
