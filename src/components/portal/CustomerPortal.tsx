@@ -176,7 +176,7 @@ function UnitCard({ token, item, work, ctx, money }: { token: string; item: Port
   const b = billingOf(work);
   const open = work.filter((w) => w.open).length;
   const last = work.map((w) => w.date).filter(Boolean).sort().pop();
-  const bits = [open ? `${open} open` : "", work.length ? `${work.length} visit${work.length === 1 ? "" : "s"}` : "No visits yet", last ? `last ${whenText(last, ctx)}` : ""].filter(Boolean);
+  const bits = [open ? `${open} open` : "", last ? `Last visit ${whenText(last, ctx)}` : work.length ? "" : "No visits yet"].filter(Boolean);
   return (
     <a href={`/c/${token}/u/${item.id}`} className="card block p-4 transition-colors hover:border-accent">
       <div className="flex items-start justify-between gap-2">
@@ -378,7 +378,8 @@ function Facts({ item, ctx }: { item: PortalItem; ctx: FormatCtx }) {
         <div key={field.id} className="min-w-0">
           <dt className="truncate text-xs text-muted">{field.label}</dt>
           <dd className="break-words">
-            <FieldValue field={field} value={value} labels={{}} ctx={ctx} />
+            {/* A rollup of a date (last visit) comes back as a bare ISO string: show it as a date. */}
+            {(field.type === "rollup" || field.type === "formula") && typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) ? whenText(value, ctx) : <FieldValue field={field} value={value} labels={{}} ctx={ctx} />}
           </dd>
         </div>
       ))}
@@ -437,7 +438,7 @@ function JobBody({ token, work, ctx, money, canPay }: { token: string; work: Por
                 Total <span className="num font-semibold">{money(work.total)}</span>
               </span>
             )}
-            {paidSoFar > 0 && (
+            {paidSoFar > 0 && owed > 0 && (
               <span>
                 Paid <span className="num font-semibold">{money(paidSoFar)}</span>
               </span>
