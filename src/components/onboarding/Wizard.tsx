@@ -440,23 +440,21 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
           ) : (
             <fieldset>
               <legend className="label mb-2">{picking ? "Which is closest?" : "Or pick the closest"}</legend>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {TEMPLATES.map((t) => {
                   const on = templateId === t.id;
                   return (
-                    <label key={t.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-[color-mix(in_srgb,var(--accent)_18%,transparent)] ${on ? "border-accent bg-accent-tint" : "border-line hover:border-accent/40 hover:bg-ground"}`}>
+                    <label key={t.id} title={t.description} className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2.5 transition-colors has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-[color-mix(in_srgb,var(--accent)_18%,transparent)] ${on ? "border-accent bg-accent-tint" : "border-line hover:border-accent/40 hover:bg-ground"}`}>
                       <input type="radio" name="template" className="sr-only" checked={on} onChange={() => { setTemplateId(t.id); setAnswers({}); setKnown([]); setHidePages([]); setPicking(true); }} />
-                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${on ? "bg-accent text-on-accent" : "bg-ground text-muted"}`}>
+                      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${on ? "bg-accent text-on-accent" : "bg-ground text-muted"}`}>
                         <TemplateIcon id={t.id} className="h-4 w-4" />
                       </span>
-                      <span className="min-w-0">
-                        <span className={`block text-sm font-semibold ${on ? "text-accent" : ""}`}>{t.label}</span>
-                        <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-muted">{t.description}</span>
-                      </span>
+                      <span className={`min-w-0 text-[13px] font-medium leading-tight ${on ? "text-accent" : ""}`}>{t.label}</span>
                     </label>
                   );
                 })}
               </div>
+              {template && <p className="mt-2.5 text-xs text-muted"><b className="font-medium text-ink">{template.label}:</b> {template.description}</p>}
             </fieldset>
           )}
 
@@ -525,7 +523,7 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
       </div>
 
       <div className="flex items-center justify-between gap-3 border-t border-line-soft px-5 py-3.5 sm:px-7">
-        <p className="min-w-0 text-xs text-faint">{step === 0 ? "About two minutes. Nothing is built until you say so." : step === lastStep ? "Change anything later, by clicking or by asking." : "You can change this later."}</p>
+        <p className="min-w-0 text-xs text-faint">{step === 0 ? "About two minutes. Nothing is built until you say so." : step === lastStep ? "Change anything later, by clicking or by asking." : ""}</p>
         {step < lastStep ? (
           <button type="button" className="btn-primary shrink-0" onClick={() => void next()} disabled={reading || (step === 0 && siteReading)}>{reading ? "Reading what you wrote…" : step === 0 && siteReading ? "Reading your website…" : "Continue"}</button>
         ) : build ? (
