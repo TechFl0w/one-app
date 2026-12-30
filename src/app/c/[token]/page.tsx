@@ -9,7 +9,9 @@ export const metadata: Metadata = { title: "Your account", robots: { index: fals
 /** A customer's private portal: their units, jobs, work to approve, what they owe, and requests. */
 export default async function PortalPage({ params, searchParams }: PageProps<"/c/[token]">) {
   const { token } = await params;
-  const paid = !!(await searchParams).paid;
+  const sp = await searchParams;
+  const paid = !!sp.paid;
+  const sent = !!sp.sent;
   const page = await portalPage(token);
   if (!page) notFound();
   const vars = themeVars(page.theme);
@@ -18,7 +20,7 @@ export default async function PortalPage({ params, searchParams }: PageProps<"/c
     <main className="mx-auto w-full max-w-[880px] flex-1 px-3 py-6 sm:px-4 md:py-10">
       {fonts && <link rel="stylesheet" href={fonts} />}
       {Object.keys(vars).length > 0 && <style>{`:root{${cssDeclarations(vars)}}`}</style>}
-      <CustomerPortal token={token} page={page} paid={paid} />
+      <CustomerPortal token={token} page={page} paid={paid} sent={sent} />
     </main>
   );
 }

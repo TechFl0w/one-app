@@ -26,6 +26,10 @@ export interface PortalPlan {
     /** Where the customer's words go (Reported issue, Concern…). */
     concern?: string;
     balance?: string;
+    /** What the job came to, what's been paid on it, and its date (for history and billing). */
+    total?: string;
+    paid?: string;
+    date?: string;
   };
   /** Lines of the work the customer approves or declines (parts and labour on a quote). */
   lines?: { table: string; via: string; approval: string; approved: string; declined: string; description?: string; qty?: string; price?: string; total?: string };
@@ -42,6 +46,10 @@ const REQUEST = /\b(requested|request|new|booked|pending|enquiry|inquiry|receive
 const CONCERN = /\b(issue|concern|problem|complaint|symptom|request|describe|description|reported|fault)\b/i;
 const PRIVATE = /\b(notes?|internal|private|cost|margin|profit|wage|pay rate|commission|secret|code)\b/i;
 const BALANCE = /\b(balance|owing|owed|owes|due|outstanding|to pay)\b/i;
+const QUOTE = /\b(quote|quoted|estimate|estimated|proposed)\b/i;
+const PAID = /\b(paid|received|collected)\b/i;
+const TOTAL = /\b(total|charged?|invoiced?|amount|price|bill(ed)?)\b/i;
+const LATER = /\b(promised|due|deadline|invoiced|next|follow.?up|reminder|expires?)\b/i;
 
 const links = (t: Table) => t.fields.filter((f): f is Extract<Field, { type: "link" }> => f.type === "link");
 const hasApproval = (f: Field) =>
@@ -99,6 +107,12 @@ export function portalPlan(bp: Blueprint): PortalPlan | null {
     const concern = longs.find((f) => CONCERN.test(f.label) && !PRIVATE.test(f.label)) ?? longs.find((f) => !PRIVATE.test(f.label));
     const title = workTable.fields.find((f) => f.id === workTable.primaryField && f.type === "text") ?? workTable.fields.find((f) => f.type === "text");
     const balance = workTable.fields.find((f) => isMoneyish(f) && BALANCE.test(f.label) && !f.staffHidden);
+    const moneys = workTable.fields.filter((f) => isMoneyish(f) && !f.staffHidden && !f.sensitive && !PRIVATE.test(f.label) && f.id !== balance?.id);
+    const paid = moneys.find((f) => PAID.test(f.label) && !/\bunpaid\b/i.test(f.label));
+    const totals = moneys.filter((f) => f.id !== paid?.id && !QUOTE.test(f.label));
+    const total = totals.find((f) => /\bapproved\b/i.test(f.label) && TOTAL.test(f.label)) ?? totals.find((f) => TOTAL.test(f.label)) ?? totals[0];
+    const dates = workTable.fields.filter((f) => (f.type === "date" || f.type === "datetime") && !f.staffHidden && !f.sensitive);
+    const date = dates.find((f) => !LATER.test(f.label)) ?? dates[0];
     plan.work = {
       table: workTable.id,
       ...(viaTo(workTable, customer.id) ? { viaCustomer: viaTo(workTable, customer.id) } : {}),
@@ -107,6 +121,9 @@ export function portalPlan(bp: Blueprint): PortalPlan | null {
       ...(stage ? { stage: stage.id, requestStage: (stage.options.find((o) => REQUEST.test(o.label)) ?? stage.options[0]).id } : {}),
       ...(concern ? { concern: concern.id } : {}),
       ...(balance ? { balance: balance.id } : {}),
+      ...(total ? { total: total.id } : {}),
+      ...(paid ? { paid: paid.id } : {}),
+      ...(date ? { date: date.id } : {}),
     };
 
     for (const t of tables) {
@@ -187,12 +204,36 @@ export interface PortalLine {
   state: "pending" | "approved" | "declined";
 }
 
+export interface PortalPayment {
+  id: string;
+  workId: string;
+  amount: number;
+  date?: string;
+  method?: string;
+}
+
 export interface PortalWork extends PortalItem {
   unit?: string;
+  unitId?: string;
   open: boolean;
   concern?: string;
   lines: PortalLine[];
   balance?: number;
+  total?: number;
+  paid?: number;
+  /** The job's date (drop-off, visit…): an ISO date, or a date and time. */
+  date?: string;
+  payments: PortalPayment[];
+}
+
+export interface PortalBilling {
+  /** What the work came to (approved work only). */
+  billed: number;
+  paid: number;
+  owing: number;
+  /** Jobs that still have money owing, oldest first. */
+  owingWork: PortalWork[];
+  payments: (PortalPayment & { work: string; unit?: string })[];
 }
 
 export interface PortalView {
@@ -201,6 +242,8 @@ export interface PortalView {
   work: { label: string; open: PortalWork[]; past: PortalWork[] } | null;
   /** Units the customer can pick when asking for service. */
   canRequest: boolean;
+  /** Whether jobs carry money (totals, balances or payments), so a billing overview makes sense. */
+  hasBilling: boolean;
 }
 
 /** Reads a table's records that link to `id` through `via` (newest first). */
@@ -218,6 +261,7 @@ export async function loadPortal(bp: Blueprint, plan: PortalPlan, customer: Reco
     units: null,
     work: null,
     canRequest: !!plan.work?.viaCustomer,
+    hasBilling: !!(plan.work && (plan.work.total || plan.work.balance || plan.pay)),
   };
 
   const unitLabels: Record<string, string> = {};
@@ -244,11 +288,13 @@ export async function loadPortal(bp: Blueprint, plan: PortalPlan, customer: Reco
     const seen = new Set<string>();
     const rows = [...byCustomer, ...byUnit].filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)));
     const lines = plan.lines && rows.length ? await listBy(plan.lines.table, plan.lines.via, rows.map((r) => r.id)) : [];
+    const pays = plan.pay && rows.length ? await listBy(plan.pay.table, plan.pay.via, rows.map((r) => r.id)) : [];
     const stageField = w.stage ? wt.fields.find((f) => f.id === w.stage) : undefined;
     const lastStage = stageField && "options" in stageField ? stageField.options[stageField.options.length - 1]?.id : undefined;
     const fields = portalFields(wt, {
-      skip: [w.viaCustomer ?? "", w.viaUnit ?? "", w.title ?? "", w.stage ?? "", w.concern ?? "", w.balance ?? ""],
+      skip: [w.viaCustomer ?? "", w.viaUnit ?? "", w.title ?? "", w.stage ?? "", w.concern ?? "", w.balance ?? "", w.total ?? "", w.paid ?? "", w.date ?? ""],
     });
+    const payTable = plan.pay ? t(plan.pay.table) : undefined;
     const items: PortalWork[] = rows.map((r) => {
       const stage = stageField && "options" in stageField ? stageField.options.find((o) => o.id === r.data[stageField.id]) : undefined;
       const unitId = w.viaUnit ? r.data[w.viaUnit] : undefined;
@@ -264,8 +310,17 @@ export async function loadPortal(bp: Blueprint, plan: PortalPlan, customer: Reco
         facts: facts(fields, r),
         lines: mine.map((l) => lineOf(plan.lines!, t(plan.lines!.table), l)),
         ...(w.balance && num(r.data[w.balance]) !== undefined ? { balance: num(r.data[w.balance]) } : {}),
+        ...(w.total && num(r.data[w.total]) !== undefined ? { total: num(r.data[w.total]) } : {}),
+        ...(w.paid && num(r.data[w.paid]) !== undefined ? { paid: num(r.data[w.paid]) } : {}),
+        ...(typeof unitId === "string" && unitLabels[unitId] ? { unitId } : {}),
+        ...(w.date && typeof r.data[w.date] === "string" && r.data[w.date] ? { date: r.data[w.date] as string } : {}),
+        payments: plan.pay && payTable ? pays.filter((p) => p.data[plan.pay!.via] === r.id).map((p) => paymentOf(plan.pay!, payTable, p, r.id)) : [],
       };
     });
+    // Newest first by the job's own date (a job with no date sorts by when it was made).
+    const when = (x: PortalWork, r?: RecordRow) => x.date ?? r?.createdAt ?? "";
+    const made = Object.fromEntries(rows.map((r) => [r.id, r]));
+    items.sort((a, b) => when(b, made[b.id]).localeCompare(when(a, made[a.id])));
     view.work = { label: wt.label, open: items.filter((i) => i.open), past: items.filter((i) => !i.open) };
   }
   return view;
@@ -280,6 +335,32 @@ function lineOf(p: NonNullable<PortalPlan["lines"]>, table: Table, r: RecordRow)
     ...(p.price && num(r.data[p.price]) !== undefined ? { price: num(r.data[p.price]) } : {}),
     ...(p.total && num(r.data[p.total]) !== undefined ? { total: num(r.data[p.total]) } : {}),
     state: v === p.approved ? "approved" : v === p.declined ? "declined" : "pending",
+  };
+}
+
+function paymentOf(p: NonNullable<PortalPlan["pay"]>, table: Table, r: RecordRow, workId: string): PortalPayment {
+  const m = p.method ? table.fields.find((f) => f.id === p.method) : undefined;
+  const method = m && "options" in m ? m.options.find((o) => o.id === r.data[m.id])?.label : undefined;
+  const d = p.date ? r.data[p.date] : undefined;
+  return { id: r.id, workId, amount: num(r.data[p.amount]) ?? 0, ...(typeof d === "string" && d ? { date: d } : {}), ...(method ? { method } : {}) };
+}
+
+/**
+ * The money side of a set of jobs (the whole account, or one unit): what the approved work came
+ * to, what's been paid, what's still owing and on which jobs, and every payment.
+ */
+export function billingOf(work: PortalWork[]): PortalBilling {
+  const sum = (xs: number[]) => Math.round(xs.reduce((s, x) => s + x, 0) * 100) / 100;
+  const paidOn = (w: PortalWork) => w.paid ?? sum(w.payments.map((p) => p.amount));
+  const owingOn = (w: PortalWork) => (w.balance !== undefined ? Math.max(0, w.balance) : Math.max(0, (w.total ?? 0) - paidOn(w)));
+  return {
+    billed: sum(work.map((w) => w.total ?? 0)),
+    paid: sum(work.map(paidOn)),
+    owing: sum(work.map(owingOn)),
+    owingWork: work.filter((w) => owingOn(w) > 0).sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "")),
+    payments: work
+      .flatMap((w) => w.payments.map((p) => ({ ...p, work: w.title, ...(w.unit ? { unit: w.unit } : {}) })))
+      .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")),
   };
 }
 
