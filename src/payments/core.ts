@@ -181,7 +181,7 @@ export interface OnboardingProblem {
   detail?: string;
 }
 
-const PLATFORM_SETUP = /signed up for connect|platform[- ]profile|managing losses|connect.*(not enabled|isn['’]t enabled|activate)|livemode|live mode/i;
+const PLATFORM_SETUP = /no such account|signed up for connect|platform[- ]profile|managing losses|connect.*(not enabled|isn['’]t enabled|activate)|livemode|live mode/i;
 
 /**
  * Sorts an error from creating the connected account or its onboarding session. Production hides
@@ -190,7 +190,8 @@ const PLATFORM_SETUP = /signed up for connect|platform[- ]profile|managing losse
 export function onboardingProblem(e: unknown): OnboardingProblem {
   const err = (e ?? {}) as { type?: string; code?: string; message?: string; rawType?: string };
   const type = err.type ?? err.rawType ?? "";
-  const detail = typeof err.message === "string" ? err.message.slice(0, 500) : undefined;
+  // Stripe puts its request id in front ("[req_…] No such account"); the logs keep it, people don't need it.
+  const detail = typeof err.message === "string" ? err.message.replace(/^\[req_[^\]]*\]\s*/, "").slice(0, 500) : undefined;
   if (!type.startsWith("Stripe") && !/_error$/.test(type)) {
     // Our own checks (not an owner, payments not set up on this server) already speak plainly.
     if (e instanceof Error && !/^Stripe/.test(e.name) && e.message && e.message.length < 200 && !/[{}<>]/.test(e.message))

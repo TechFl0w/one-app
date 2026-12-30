@@ -98,6 +98,10 @@ describe("onboardingProblem", () => {
     expect(onboardingProblem(stripeErr("StripeInvalidRequestError", "Please review the responsibilities of managing losses for connected accounts at https://dashboard.stripe.com/settings/connect/platform-profile.")).ours).toBe(true);
     expect(onboardingProblem(stripeErr("StripeAuthenticationError", "Invalid API Key provided: sk_live_****")).ours).toBe(true);
     expect(onboardingProblem(stripeErr("StripePermissionError", "The provided key does not have access")).ours).toBe(true);
+    // The saved account isn't on this Stripe account (made with test keys, say): ours, and no request id shown.
+    const gone = onboardingProblem(stripeErr("StripeInvalidRequestError", "[req_JV0l0Qxg7ZpxJX] No such account: acct_123"));
+    expect(gone.ours).toBe(true);
+    expect(gone.detail).toBe("No such account: acct_123");
   });
 
   it("passes on Stripe's reason when it is about the shop's own details", () => {
