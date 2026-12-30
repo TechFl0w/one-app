@@ -22,6 +22,7 @@ export function AppShell({
   banner,
   transcript,
   chatId,
+  chatTitle,
   sandbox,
   counts,
   chat = true,
@@ -37,6 +38,8 @@ export function AppShell({
   transcript?: ChatItem[];
   /** The chat that transcript belongs to (the owner's most recent one). */
   chatId?: string | null;
+  /** That chat's saved name. */
+  chatTitle?: string | null;
   blueprint: Blueprint;
   mode: EditMode;
   basePath: string;
@@ -64,7 +67,7 @@ export function AppShell({
       </div>
     </ShellFrame>
     </RecordOpenerProvider>
-    {chat && <ChatPanel mode={mode} initialTranscript={transcript} initialChatId={chatId ?? null} />}
+    {chat && <ChatPanel mode={mode} initialTranscript={transcript} initialChatId={chatId ?? null} initialTitle={chatTitle ?? null} />}
     </SandboxProvider>
     </EditProvider>
   );

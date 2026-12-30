@@ -176,6 +176,8 @@ export interface AgentResponse {
   allowance?: { used: number; total: number };
   /** The AI provider failed partway through; nothing continues by itself. */
   problem?: import("./aiErrors").AiProblemKind;
+  /** The chat has grown long (agent/longChat.ts): the chat offers to carry on in a fresh one. */
+  longChat?: boolean;
 }
 
 /** One picture to store: from a public link, or base64 data (a data: URL is fine too). */

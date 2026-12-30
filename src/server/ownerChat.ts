@@ -7,7 +7,9 @@ import { aiAllowance } from "@/billing/allowance";
 import { costOf, shopPrice } from "@/billing/markup";
 import { aiMarkup } from "./aiMarkup";
 import { getEntitlements } from "./billing";
-import { chatTitle, MAX_HISTORY_MESSAGES, MAX_TRANSCRIPT_ITEMS, type ChatItem } from "@/agent/transcript";
+import { chatTitle, MAX_TRANSCRIPT_ITEMS, type ChatItem } from "@/agent/transcript";
+import { anthropicModel, type ModelCall } from "@/agent/ownerAgent";
+import { carriedHistory, chatNotes, mustStartOver } from "@/agent/longChat";
 
 /** Storage for the owner's conversation and pending confirmations (RLS: own rows only). */
 
@@ -125,7 +127,10 @@ export async function loadConversation(supabase: SupabaseClient, businessId: str
   };
 }
 
-/** Saves a chat; a new one (id null) is created, titled after the owner's first message. Returns its id. */
+/**
+ * Saves a chat; a new one (id null) is created, titled after the owner's first message (or `title`).
+ * Returns its id.
+ */
 export async function saveConversation(
   supabase: SupabaseClient,
   businessId: string,
@@ -133,6 +138,7 @@ export async function saveConversation(
   id: string | null,
   history: Message[],
   transcript: ChatItem[],
+  title?: string,
 ): Promise<string> {
   const row = { history, transcript: transcript.slice(-MAX_TRANSCRIPT_ITEMS), updated_at: new Date().toISOString() };
   if (id) {
@@ -142,7 +148,7 @@ export async function saveConversation(
   }
   const { data, error } = await supabase
     .from("owner_conversations")
-    .insert({ business_id: businessId, user_id: userId, title: chatTitle(transcript), ...row })
+    .insert({ business_id: businessId, user_id: userId, title: title || chatTitle(transcript), ...row })
     .select("id")
     .single();
   if (error) throw new Error(`Could not save chat: ${error.message}`);
@@ -161,12 +167,49 @@ export async function deleteConversation(supabase: SupabaseClient, businessId: s
   if (error) throw new Error(`Could not delete chat: ${error.message}`);
 }
 
+/** Least AI allowance (USD) left for writing a long chat's notes (they cost about a cent). */
+const NOTES_MIN_ALLOWANCE = 0.05;
+
+/**
+ * Short notes of a chat for a fresh one to start from (agent/longChat.ts). What they cost is logged.
+ * null when there's nothing to sum up, the allowance is too low, or the model failed (never throws:
+ * the owner still gets the fresh chat).
+ */
+export async function notesForFreshChat(
+  supabase: SupabaseClient,
+  businessId: string,
+  history: Message[],
+  title: string,
+  allowanceLeft: number,
+  model: ModelCall = anthropicModel(),
+): Promise<string | null> {
+  if (allowanceLeft < NOTES_MIN_ALLOWANCE || !history.length) return null;
+  try {
+    const { notes, usage } = await chatNotes({ history, title, model });
+    await logUsage(supabase, businessId, usage);
+    return notes;
+  } catch (e) {
+    console.error("long chat notes not written:", e instanceof Error ? e.message.slice(0, 300) : e);
+    return null;
+  }
+}
+
 /**
  * History the next turn starts from. The model history is only ever appended to (edits would
- * break preserved thinking); when it gets long, the next turn starts a fresh one.
+ * break preserved thinking); when it gets too long, the next turn starts a fresh one from short
+ * notes of the chat so far (from nothing when the notes can't be written).
  */
-export function historyForNextTurn(history: Message[]): Message[] {
-  return history.length > MAX_HISTORY_MESSAGES ? [] : history;
+export async function historyForNextTurn(
+  supabase: SupabaseClient,
+  businessId: string,
+  history: Message[],
+  title: string,
+  allowanceLeft: number,
+  model?: ModelCall,
+): Promise<Message[]> {
+  if (!mustStartOver(history)) return history;
+  const notes = await notesForFreshChat(supabase, businessId, history, title, allowanceLeft, model);
+  return notes ? carriedHistory(title, notes) : [];
 }
 
 export async function savePending(supabase: SupabaseClient, businessId: string, actions: PendingAction[]) {

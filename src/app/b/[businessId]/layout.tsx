@@ -51,7 +51,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
     // undefined: couldn't be read just now — then it isn't counted, so the badge doesn't jump around.
     takesMoney ? getAccount(supabase, businessId).catch(() => undefined) : null,
     // The chat panel opens on the owner's most recent chat.
-    userId ? loadConversation(supabase, businessId, userId).catch(() => ({ id: null, transcript: [] })) : { id: null, transcript: [] },
+    userId ? loadConversation(supabase, businessId, userId).catch(() => ({ id: null, title: null, transcript: [] })) : { id: null, title: null, transcript: [] },
     // The plan: a lapsed or failing plan, a stop date, or a trial in its last days.
     planBanner(businessId),
     myRole(businessId),
@@ -62,7 +62,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
   const bookingUrl = booking?.enabled ? `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}/book/${booking.slug}` : null;
   const qrSvg = bookingUrl ? await QRCode.toString(bookingUrl, { type: "svg", margin: 1, color: { dark: "#1f1b14", light: "#ffffff" } }) : "";
   const todo = [takesMoney && account !== undefined && !account?.chargesEnabled, !blueprint.site && !blueprint.scheduling].filter(Boolean).length;
-  const { id: chatId, transcript } = conversation;
+  const { id: chatId, title: chatName, transcript } = conversation;
   const planNotice = plan.notice;
   const base = `/b/${businessId}`;
   return (
@@ -97,6 +97,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
       businesses={businesses}
       transcript={transcript}
       chatId={chatId}
+      chatTitle={chatName}
       sideBottom={<SideLink href={`${base}/settings`} icon={<Spool className="h-4 w-4 shrink-0" />}>Settings</SideLink>}
       sideTop={staff ? undefined : <SetupCard href={`${base}/welcome`} left={todo} />}
       footer={
