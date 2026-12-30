@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest";
+import { cleanVin, fillFromScan, pickKind, readPlateAnswer, readVpic, scanTargets, vinCheckOk, type ScanField } from "./plateScan";
+
+const UNIT_TYPES = [
+  { id: "opt_semi_tractor", label: "Semi tractor" },
+  { id: "opt_trailer", label: "Trailer" },
+  { id: "opt_grain_truck", label: "Grain truck" },
+  { id: "opt_tractor", label: "Tractor" },
+  { id: "opt_loader", label: "Loader" },
+  { id: "opt_other", label: "Other" },
+];
+
+// A heavy duty shop's Units (mechanics template plus the shop's own fields).
+const UNITS: ScanField[] = [
+  { id: "fld_v_plate", label: "Plate", type: "text" },
+  { id: "fld_v_model", label: "Make & model", type: "text" },
+  { id: "fld_v_year", label: "Year", type: "number" },
+  { id: "fld_v_owner", label: "Owner", type: "link" },
+  { id: "fld_v_vin", label: "VIN", type: "text" },
+  { id: "fld_v_photo", label: "Photo", type: "file" },
+  { id: "fld_v_jobs", label: "Visits", type: "rollup" },
+  { id: "fld_unit_type", label: "Unit type", type: "choice", options: UNIT_TYPES },
+  { id: "fld_engine_hours", label: "Engine hours", type: "number" },
+];
+
+// The farm module's Equipment.
+const EQUIPMENT: ScanField[] = [
+  { id: "fld_eq_name", label: "Name", type: "text" },
+  { id: "fld_eq_make", label: "Make", type: "text" },
+  { id: "fld_eq_model", label: "Model", type: "text" },
+  { id: "fld_eq_year", label: "Model year", type: "number" },
+  { id: "fld_eq_serial", label: "Serial number", type: "text" },
+  { id: "fld_eq_bought", label: "Bought in", type: "number" },
+  { id: "fld_eq_notes", label: "Notes", type: "long_text" },
+];
+
+const plate = (p: Partial<ReturnType<typeof readPlateAnswer>> = {}) => ({ ...readPlateAnswer({}), readable: true, ...p });
+
+describe("scanTargets", () => {
+  it("finds a unit's VIN and the fields a scan fills, by label", () => {
+    expect(scanTargets(UNITS)).toEqual({ identifier: "fld_v_vin", makeModel: "fld_v_model", year: "fld_v_year", kind: "fld_unit_type" });
+  });
+  it("works for farm equipment with a serial number, separate make and model, not the year it was bought", () => {
+    expect(scanTargets(EQUIPMENT)).toEqual({ identifier: "fld_eq_serial", make: "fld_eq_make", model: "fld_eq_model", year: "fld_eq_year", notes: "fld_eq_notes" });
+  });
+  it("is off for tables without a VIN or serial field", () => {
+    expect(scanTargets([{ id: "fld_c_name", label: "Name", type: "text" }, { id: "fld_c_pin", label: "Spinner", type: "text" }])).toBeNull();
+  });
+  it("leaves an engine hours number alone but fills an engine text field", () => {
+    expect(scanTargets([...UNITS, { id: "fld_engine", label: "Engine", type: "text" }])?.engine).toBe("fld_engine");
+  });
+});
+
+describe("VINs", () => {
+  it("checks a North American VIN's check digit", () => {
+    expect(vinCheckOk("1M8GDM9AXKP042788")).toBe(true);
+    expect(vinCheckOk("1M8GDM9A1KP042788")).toBe(false);
+    expect(vinCheckOk("WDB1240821A123456")).toBeNull();
+    expect(vinCheckOk("SHORT")).toBe(false);
+  });
+  it("reads O, Q and I as the digits a VIN uses", () => {
+    expect(cleanVin("1m8 gdm9-axkp O42788")).toBe("1M8GDM9AXKP042788");
+  });
+});
+
+describe("readPlateAnswer", () => {
+  it("cleans the model's answer and drops impossible years", () => {
+    const r = readPlateAnswer({ readable: true, identifier: " 1fuj gld5 ", identifierKind: "vin", make: "Freightliner", model: "Cascadia", year: 3000, machineType: "semi tractor", engine: "", otherText: "" });
+    expect(r).toMatchObject({ identifier: "1FUJGLD5", identifierKind: "vin", year: null, make: "Freightliner" });
+  });
+  it("treats nonsense as unreadable", () => {
+    expect(readPlateAnswer("nope")).toMatchObject({ readable: false, identifier: "", identifierKind: "unknown" });
+  });
+});
+
+describe("readVpic", () => {
+  it("keeps what a unit's record uses", () => {
+    const d = readVpic({ Results: [{ Make: "FREIGHTLINER", Model: "Cascadia", Series: "126", ModelYear: "2019", VehicleType: "TRUCK", BodyClass: "Truck-Tractor", GVWR: "Class 8: 33,001 lb and above", EngineManufacturer: "DETROIT", EngineModel: "DD15", DisplacementL: "14.8", ErrorCode: "0" }] });
+    expect(d).toMatchObject({ make: "Freightliner", model: "Cascadia", series: "126", year: 2019, engine: "Detroit DD15 14.8 L", errorCode: "0" });
+  });
+  it("is null for an empty decode", () => {
+    expect(readVpic({ Results: [{ Make: "", Model: "", ModelYear: "", ErrorCode: "11" }] })).toBeNull();
+    expect(readVpic({})).toBeNull();
+  });
+});
+
+describe("pickKind", () => {
+  it("maps what vPIC and plates say to the shop's own unit types", () => {
+    expect(pickKind(UNIT_TYPES, ["Truck-Tractor", "TRUCK", ""])).toBe("opt_semi_tractor");
+    expect(pickKind(UNIT_TYPES, ["Trailer", "TRAILER", ""])).toBe("opt_trailer");
+    expect(pickKind(UNIT_TYPES, ["", "", "wheel loader"])).toBe("opt_loader");
+    expect(pickKind(UNIT_TYPES, ["", "", "tractor"])).toBe("opt_tractor");
+    expect(pickKind(UNIT_TYPES, ["", "", "grain truck"])).toBe("opt_grain_truck");
+  });
+  it("leaves it blank when nothing fits", () => {
+    expect(pickKind(UNIT_TYPES, ["", "", "boat"])).toBeUndefined();
+    expect(pickKind(UNIT_TYPES, ["", "", ""])).toBeUndefined();
+  });
+});
+
+describe("fillFromScan", () => {
+  const units = scanTargets(UNITS)!;
+  it("fills a truck from its decoded VIN", () => {
+    const decoded = readVpic({ Results: [{ Make: "FREIGHTLINER", Model: "Cascadia", ModelYear: "2019", VehicleType: "TRUCK", BodyClass: "Truck-Tractor", ErrorCode: "0" }] });
+    const r = fillFromScan(units, UNITS, plate({ identifier: "1M8GDM9AXKP042788", identifierKind: "vin" }), decoded);
+    expect(r.values).toEqual({ fld_v_vin: "1M8GDM9AXKP042788", fld_v_model: "Freightliner Cascadia", fld_v_year: 2019, fld_unit_type: "opt_semi_tractor" });
+    expect(r.summary).toMatch(/looked it up: 2019 Freightliner Cascadia/);
+    expect(r.warning).toBeUndefined();
+  });
+  it("fills a tractor from what its serial plate shows", () => {
+    const r = fillFromScan(units, UNITS, plate({ identifier: "1RW8320RCBD045678", identifierKind: "pin", make: "John Deere", model: "8320R", year: 2011, machineType: "tractor" }), null);
+    expect(r.values).toEqual({ fld_v_vin: "1RW8320RCBD045678", fld_v_model: "John Deere 8320R", fld_v_year: 2011, fld_unit_type: "opt_tractor" });
+    expect(r.summary).toMatch(/Read the PIN from the plate: 2011 John Deere 8320R/);
+  });
+  it("warns when a VIN's check digit doesn't add up", () => {
+    const r = fillFromScan(units, UNITS, plate({ identifier: "1M8GDM9A1KP042788", identifierKind: "vin" }), null);
+    expect(r.warning).toMatch(/check digit/);
+  });
+  it("says so when no plate was readable", () => {
+    const r = fillFromScan(units, UNITS, readPlateAnswer({ readable: false }), null);
+    expect(r.values).toEqual({});
+    expect(r.summary).toMatch(/Couldn’t read a plate/);
+  });
+  it("puts plate facts in notes where the table has notes", () => {
+    const eq = scanTargets(EQUIPMENT)!;
+    const r = fillFromScan(eq, EQUIPMENT, plate({ identifier: "1H0S680SCK0765432", identifierKind: "pin", make: "John Deere", model: "S680", year: 2019, otherText: "Built 03/2019" }), null);
+    expect(r.values).toEqual({ fld_eq_serial: "1H0S680SCK0765432", fld_eq_make: "John Deere", fld_eq_model: "S680", fld_eq_year: 2019, fld_eq_notes: "Built 03/2019" });
+  });
+});
