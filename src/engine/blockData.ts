@@ -9,6 +9,7 @@ import type { AuditRow } from "./auditText";
 import { documentFor, loadDocument, type DocView } from "./documents";
 import { isoDate, localToday, type LocalDate } from "./dates";
 import { narrowings } from "./hierarchy";
+import { clockRows, clockSpec, type ClockRow } from "./timeClock";
 
 /** Loads what a block needs to render. Pure apart from the store, so the demo and tests can use it. */
 
@@ -23,6 +24,7 @@ export type BlockData =
   | { kind: "header"; stats: { label: string; value: number | null; field?: Field; tone?: string }[] }
   | { kind: "activity"; rows: AuditRow[] }
   | { kind: "document"; view: DocView; invoice?: { table: string; id: string } | null; canInvoice: boolean }
+  | { kind: "clock"; table: Table; rows: ClockRow[]; jobs: { id: string; label: string }[]; fields: { person: string; start: string; end: string; job?: string }; jobLabel?: string; peopleLabel: string }
   | { kind: "static" }
   | { kind: "unsupported" }
   | { kind: "error"; message: string };
@@ -170,7 +172,7 @@ export async function loadBlockData(
 ): Promise<BlockData> {
   if (original.type === "notes") return { kind: "static" };
   if (original.type === "header") return { kind: "header", stats: await headerStats(blueprint, store, original.options?.stats, ctx) };
-  if (!["table", "list", "gallery", "board", "calendar", "number", "form", "details", "activity", "document"].includes(original.type)) return { kind: "unsupported" };
+  if (!["table", "list", "gallery", "board", "calendar", "number", "form", "details", "activity", "document", "clock"].includes(original.type)) return { kind: "unsupported" };
   if (!original.source) return { kind: "error", message: "This block has no data source yet." };
   const table = blueprint.tables.find((t) => t.id === original.source!.table);
   if (!table) return { kind: "error", message: "The table behind this block no longer exists." };
@@ -214,6 +216,23 @@ export async function loadBlockData(
           }
         }
         return { kind: "activity", rows: store.history ? await store.history(ids, Math.min(opt(block.options?.limit, isNum) ?? 25, 100)) : [] };
+      }
+
+      case "clock": {
+        const spec = clockSpec(blueprint, block);
+        if (typeof spec === "string") return { kind: "error", message: spec };
+        const people = await queryBlock(blueprint, store, { table: spec.people.id, filters: spec.active ? [{ field: spec.active.id, op: "eq", value: true }] : [], limit: 100 }, ctx);
+        const open = await queryBlock(blueprint, store, { table: table.id, filters: [{ field: spec.end.id, op: "empty" }, { field: spec.start.id, op: "not_empty" }], limit: 200 }, ctx);
+        // Jobs to pick when clocking in: the block's own filters (open jobs), newest first.
+        const jobFilters = Array.isArray(block.options?.jobFilters) ? (block.options.jobFilters as RecordFilter[]).filter((f) => f && typeof f.field === "string" && spec.jobs?.fields.some((x) => x.id === f.field)) : [];
+        const jobs = spec.jobs ? await queryBlock(blueprint, store, { table: spec.jobs.id, filters: jobFilters, sort: [{ field: "_created_at", dir: "desc" }], limit: 100 }, ctx) : undefined;
+        const jobList = (jobs?.records ?? []).map((r) => ({ id: r.id, label: recordLabel(spec.jobs!, r) }));
+        const jobLabels: LinkLabels = Object.fromEntries(jobList.map((j) => [j.id, j.label]));
+        // A job someone is on that the list leaves out (closed since) still shows its name.
+        const missing = spec.job ? open.records.map((r) => String(r.data[spec.job!.id] ?? "")).filter((id) => id && !jobLabels[id]) : [];
+        if (missing.length && spec.jobs) for (const r of await store.getMany(spec.jobs.id, [...new Set(missing)])) jobLabels[r.id] = recordLabel(spec.jobs, r);
+        const rows = clockRows(spec, people.records.map((r) => ({ id: r.id, label: recordLabel(spec.people, r) })).sort((a, b) => a.label.localeCompare(b.label)), open.records, jobLabels);
+        return { kind: "clock", table, rows, jobs: jobList, fields: { person: spec.person.id, start: spec.start.id, end: spec.end.id, ...(spec.job ? { job: spec.job.id } : {}) }, peopleLabel: spec.people.label, ...(spec.job ? { jobLabel: spec.job.label } : {}) };
       }
 
       case "details": {

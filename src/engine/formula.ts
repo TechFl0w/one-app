@@ -9,7 +9,9 @@
  *   max(fld_received - fld_used, 0)
  *
  * Numbers, field ids, + - * / %, parentheses, comparisons (< <= > >= == !=, giving 1 or 0) and
- * the functions round, floor, ceil, abs, min, max, if, coalesce. An empty value counts as 0 in
+ * the functions round, floor, ceil, abs, min, max, if, coalesce, and hours(start, end): the hours
+ * between two date or date-time fields (a clock-in and clock-out; no value while either is empty).
+ * An empty value counts as 0 in
  * arithmetic, except that multiplying by an empty value gives no value (a part with no price has
  * no total, not $0; use coalesce(fld_qty, 1) for "one unless a quantity is given"); division by
  * zero gives no value. Nothing else can run: this is a parser, not eval.
@@ -22,7 +24,7 @@ type Node =
   | { k: "bin"; op: string; a: Node; b: Node }
   | { k: "call"; fn: string; args: Node[] };
 
-const FUNCTIONS: Record<string, [number, number]> = { round: [1, 2], floor: [1, 1], ceil: [1, 1], abs: [1, 1], min: [1, 20], max: [1, 20], if: [3, 3], coalesce: [1, 20] };
+const FUNCTIONS: Record<string, [number, number]> = { round: [1, 2], floor: [1, 1], ceil: [1, 1], abs: [1, 1], min: [1, 20], max: [1, 20], if: [3, 3], coalesce: [1, 20], hours: [2, 2] };
 
 export class FormulaError extends Error {}
 
@@ -91,6 +93,7 @@ export function parseFormula(src: string): Node {
       }
       take(")");
       if (args.length < arity[0] || args.length > arity[1]) throw new FormulaError(`${tok}() takes ${arity[0] === arity[1] ? arity[0] : `${arity[0]}–${arity[1]}`} values`);
+      if (tok === "hours" && args.some((a) => a.k !== "field")) throw new FormulaError("hours() takes two date or time fields");
       return { k: "call", fn: tok, args };
     }
     throw new FormulaError(`Unexpected “${tok}”`);
@@ -167,6 +170,12 @@ export function evaluateFormula(node: Node, data: Record<string, unknown>): numb
           case "min": { const xs = vals().filter((x): x is number => x !== null); return xs.length ? Math.min(...xs) : null; }
           case "max": { const xs = vals().filter((x): x is number => x !== null); return xs.length ? Math.max(...xs) : null; }
           case "if": return ev(n.args[0]) ? ev(n.args[1]) : ev(n.args[2]);
+          case "hours": {
+            // Two date or date-time fields: their values are text, so they're read as times here.
+            const at = (a: Node) => (a.k === "field" && typeof data[a.id] === "string" ? Date.parse(String(data[a.id])) : NaN);
+            const [a, b] = n.args.map(at);
+            return Number.isFinite(a) && Number.isFinite(b) ? (b - a) / 3_600_000 : null;
+          }
           default: { for (const a of n.args) { const x = ev(a); if (x !== null) return x; } return null; }
         }
       }

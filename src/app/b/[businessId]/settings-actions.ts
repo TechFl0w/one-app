@@ -11,6 +11,7 @@ import { creditCheckout } from "@/server/aiCredit";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { requireRole } from "@/server/access";
 import { finishDeletion, releaseOutside } from "@/server/deletion";
+import { featuresToAdd } from "@/modules/features";
 
 export type FormResult = { ok?: boolean; message?: string };
 const fail = (e: unknown): FormResult => ({ ok: false, message: e instanceof Error ? e.message : "Couldn’t save." });
@@ -142,6 +143,25 @@ export async function saveBookingLinks(businessId: string, _prev: FormResult, fo
     await commitChangeSet(supabase, businessId, { baseVersion: bp.version, source: "ui", summary: "Booking links", ops: [{ op: "updateBusiness", business, ...(clear.length ? { clear } : {}) }] });
     revalidatePath(`/b/${businessId}`, "layout");
     return { ok: true, message: main.url ? "Saved. Book buttons on your website open your booking site now." : "Saved." };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/**
+ * Settings › More for your shop: adds one of the module's features (check-in photos, the time
+ * clock) to an app made before it, as one setup change that shows in Activity and can be undone.
+ */
+export async function addModuleFeature(businessId: string, featureId: string): Promise<FormResult> {
+  try {
+    await requireRole(businessId, ["owner", "admin"]);
+    const supabase = await createClient();
+    const bp = await getCurrentBlueprint(supabase, businessId);
+    const wanted = featuresToAdd(bp).find((x) => x.feature.id === featureId);
+    if (!wanted) return { ok: false, message: "That’s already in your app, or doesn’t fit it." };
+    await commitChangeSet(supabase, businessId, { baseVersion: bp.version, source: "ui", summary: `Add ${wanted.feature.label.toLowerCase()}`, ops: wanted.ops }, { confirmed: true });
+    revalidatePath(`/b/${businessId}`, "layout");
+    return { ok: true, message: `Added ${wanted.feature.label.toLowerCase()}.` };
   } catch (e) {
     return fail(e);
   }

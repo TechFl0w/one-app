@@ -11,6 +11,7 @@ import { displayTable } from "@/engine/blockData";
 import { blockAddForm } from "@/engine/recordPage";
 import { AddRecordButton } from "./RecordOpener";
 import { CalendarBlock } from "./CalendarBlock";
+import { ClockBlock } from "./ClockBlock";
 import { calendarState } from "@/engine/calendarView";
 import { localToday } from "@/engine/dates";
 import { HeaderBlock } from "./HeaderBlock";
@@ -204,6 +205,12 @@ export async function BlockView({ block, env, fullPage = false }: { block: Block
         </BlockFrame>
       );
     }
+    case "clock":
+      return (
+        <BlockFrame title={title}>
+          <ClockBlock table={data.table.id} rows={data.rows} jobs={data.jobs} fields={data.fields} jobLabel={data.jobLabel} peopleLabel={data.peopleLabel} timezone={ctx.timezone} />
+        </BlockFrame>
+      );
     case "details":
       return <DetailsBlock table={displayTable(blueprint, data.table)} record={data.record} labels={data.labels} ctx={ctx} blueprint={blueprint} basePath={env.sandbox?.basePath} options={block.options} />;
     case "records": {

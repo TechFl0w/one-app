@@ -1,6 +1,8 @@
-import type { Automation, Field, Page, Table } from "@/schema/blueprint";
+import type { Automation, Blueprint, Field, Page, Table } from "@/schema/blueprint";
 import { choice, list, multi, type Question, type Seed, type Template } from "./types";
 import { isoDate, localToday } from "@/engine/dates";
+import { applyChangeSet } from "@/engine/changeSet";
+import { CLOCK, INTAKE, intakeCheckIn, timeClock, type ModuleFeature } from "@/modules/features";
 import { automation, block, check, COLORS, date, datetime, derived, email, file, finish, link, longText, money, num, optId, page, phone, status, text } from "./kit";
 
 /**
@@ -443,20 +445,31 @@ export const mechanic: Template = {
     seed.push(...bayNames.map((name, i) => ({ table: "tbl_bays", ref: `bay${i}`, data: { fld_b_name: name } })));
     if (choice(answers, sample) === "yes") seed.push(...sampleData(isoDate(localToday(new Date(), business.timezone)), parts, payments, hasTech, bayNames.length));
 
-    return {
-      blueprint: finish({
-        version: 1,
-        business: { ...business, type: "mechanic" },
-        tables,
-        pages,
-        automations,
-        connections: [{ id: "con_stripe", provider: "stripe", status: "not_connected" }],
-        modules: ["payments", "messaging"],
-      }),
-      seed,
-    };
+    const base = finish({
+      version: 1,
+      business: { ...business, type: "mechanic" },
+      tables,
+      pages,
+      automations,
+      connections: [{ id: "con_stripe", provider: "stripe", status: "not_connected" }],
+      modules: ["payments", "messaging"],
+    });
+    // Check-in photos and condition, and the time clock: the same setup a shop made before them
+    // adds from Settings (src/modules/features.ts), so new and older shops match.
+    return { blueprint: withFeatures(base, [intakeCheckIn, timeClock]), seed };
   },
 };
+
+/** The template with these features added, exactly as Settings adds them to an older shop. */
+function withFeatures(bp: Blueprint, features: ModuleFeature[]): Blueprint {
+  let out = bp;
+  for (const f of features) {
+    const ops = f.ops(out);
+    if (typeof ops === "string") throw new Error(`mechanic template: ${f.id}: ${ops}`);
+    out = { ...applyChangeSet(out, { baseVersion: out.version, source: "system", ops }, { confirmed: true }).blueprint, version: 1 };
+  }
+  return out;
+}
 
 function recordPage(id: string, label: string, table: string, blocks: Page["layout"]["blocks"]): Page {
   return { id, label, menuOrder: 99, hidden: true, recordOf: table, layout: { columns: 12, blocks } };
@@ -501,5 +514,13 @@ function sampleData(today: string, parts: boolean, payments: boolean, hasTech: b
     out.push({ table: "tbl_orders", data: { fld_o_part: "@ref:pads", fld_o_qty: 4, fld_o_supplier: "@ref:napa", fld_o_stage: S("Ordered"), fld_o_ordered: day(-1), fld_o_expected: day(1) } });
   }
   if (payments) out.push({ table: "tbl_payments", data: { fld_pay_title: "Deposit", fld_pay_job: "@ref:brakes", fld_pay_amount: 100, fld_pay_method: S("Card"), fld_pay_on: day(-2) } });
+  // How the brake job's car came in, and a day of hours on the time clock.
+  const brakes = out.find((x) => x.ref === "brakes");
+  if (brakes) brakes.data[INTAKE.condition] = "Scrape on the front bumper, driver side. Hubcap missing on the rear right.";
+  if (hasTech)
+    out.push(
+      { table: CLOCK.table, data: { [CLOCK.tech]: "@ref:tech0", [CLOCK.start]: at(-1, 15), [CLOCK.end]: at(-1, 19), [CLOCK.job]: "@ref:brakes" } },
+      { table: CLOCK.table, data: { [CLOCK.tech]: "@ref:tech0", [CLOCK.start]: at(-1, 20), [CLOCK.end]: at(-1, 23), [CLOCK.job]: "@ref:aircon" } },
+    );
   return out;
 }
