@@ -17,7 +17,7 @@ import { aiAllowanceLeft, logUsage } from "./ownerChat";
 
 /** Reading characters off a worn plate: the balanced model, one short request. */
 const PLATE_MODEL = "claude-sonnet-5-5";
-const MAX_OUTPUT = 400;
+const MAX_OUTPUT = 1500;
 const MAX_IMAGE_BYTES = 3_500_000;
 const VPIC = "https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues";
 
@@ -50,10 +50,10 @@ export async function scanPlate(supabase: SupabaseClient, businessId: string, bp
   let raw: unknown = null;
   let cost: ReturnType<typeof requestCost> | null = null;
   try {
-    const response = await new Anthropic({ maxRetries: 1, timeout: 45_000 }).messages.create({
+    const response = await new Anthropic({ maxRetries: 1, timeout: 60_000 }).messages.create({
       model: PLATE_MODEL,
       max_tokens: MAX_OUTPUT,
-      output_config: { format: { type: "json_schema", schema: PLATE_SCHEMA as unknown as Record<string, unknown> } },
+      output_config: { effort: "low", format: { type: "json_schema", schema: PLATE_SCHEMA as unknown as Record<string, unknown> } },
       system: PLATE_PROMPT,
       messages: [
         {
