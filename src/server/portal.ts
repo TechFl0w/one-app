@@ -129,7 +129,7 @@ export async function portalPage(token: string): Promise<PortalPage | null> {
     view,
     business: {
       name: bp.business.name,
-      currency: bp.business.currency ?? "USD",
+      currency: bp.business.currency ?? process.env.DEFAULT_CURRENCY ?? "CAD",
       ...(logo ? { logo } : {}),
       ...(bp.business.phone ? { phone: bp.business.phone } : {}),
       ...(bp.business.email ? { email: bp.business.email } : {}),
@@ -205,7 +205,7 @@ export async function payWork(token: string, workId: string): Promise<string> {
   const { url } = await createCheckout(l.db, {
     kind: "payment",
     amount: Math.round(owed * 100) / 100,
-    currency: l.bp.business.currency ?? "USD",
+    currency: l.bp.business.currency ?? process.env.DEFAULT_CURRENCY ?? "CAD",
     description: recordLabel(wt, job).slice(0, 200),
     businessId: l.businessId,
     tableId: w.table,

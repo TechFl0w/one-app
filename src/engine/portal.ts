@@ -293,6 +293,9 @@ function facts(fields: Field[], r: RecordRow): PortalFact[] {
   return fields.flatMap((field) => {
     const value = r.data[field.id];
     if (value === undefined || value === null || value === "" || (Array.isArray(value) && !value.length)) return [];
+    // Nothing to say yet: $0 totals and "No charges" on a job that hasn't started.
+    if (value === 0 && (field.type === "money" || ((field.type === "formula" || field.type === "rollup") && field.format === "money"))) return [];
+    if ((field.type === "status" || field.type === "choice") && /^no charges?$/i.test(field.options.find((o) => o.id === value)?.label ?? "")) return [];
     // A rollup of a link (a bay's current job) would show as a bare id here: leave it out.
     if (typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(value)) return [];
     if (field.type === "status" && field.derive && /^(not set|none)$/i.test(field.options.find((o) => o.id === value)?.label ?? "")) return [];
@@ -304,9 +307,11 @@ function facts(fields: Field[], r: RecordRow): PortalFact[] {
 export function requestRecord(plan: PortalPlan, customerId: string, input: { unit?: string; text: string }): Record<string, unknown> {
   const w = plan.work!;
   const text = input.text.trim();
-  const first = text.split(/\n/)[0].slice(0, 80);
+  // The first sentence as the job's name (the whole text goes in the issue field).
+  const sentence = text.split(/(?<=[.!?])\s|\n/)[0].replace(/[.!?]+$/, "").trim();
+  const title = sentence.length > 60 ? `${sentence.slice(0, 57).replace(/\s+\S*$/, "")}…` : sentence;
   return {
-    ...(w.title ? { [w.title]: first.length < text.length ? `Request: ${first.slice(0, 60)}` : first } : {}),
+    ...(w.title ? { [w.title]: title || "Service request" } : {}),
     ...(w.viaCustomer ? { [w.viaCustomer]: customerId } : {}),
     ...(w.viaUnit && input.unit ? { [w.viaUnit]: input.unit } : {}),
     ...(w.concern ? { [w.concern]: text } : {}),

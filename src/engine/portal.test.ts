@@ -94,10 +94,18 @@ describe("customer portal view", () => {
     const plan = portalPlan(blueprint)!;
     const data = requestRecord(plan, ids.get("dana")!, { unit: ids.get("civic"), text: "Brakes squeal when stopping.\nUnit is at the yard." });
     expect(data).toMatchObject({ fld_j_customer: ids.get("dana"), fld_j_vehicle: ids.get("civic"), fld_j_concern: "Brakes squeal when stopping.\nUnit is at the yard." });
-    expect(String(data.fld_j_title)).toContain("Brakes squeal");
+    expect(data.fld_j_title).toBe("Brakes squeal when stopping");
     const stage = blueprint.tables.find((t) => t.id === "tbl_jobs")!.fields.find((f) => f.id === "fld_j_stage")!;
     expect("options" in stage && stage.options.find((o) => o.id === data.fld_j_stage)?.label).toBe("Booked");
     expect(() => validateRecordInput(tableOrThrow(blueprint, "tbl_jobs"), data, "create")).not.toThrow();
+  });
+
+  it("names a long request by its first words", () => {
+    const { blueprint, ids } = shop("mechanic");
+    const plan = portalPlan(blueprint)!;
+    const data = requestRecord(plan, ids.get("dana")!, { text: "Air leak on the trailer brakes and the truck loses pressure overnight at the yard, needs a look" });
+    expect(String(data.fld_j_title).length).toBeLessThanOrEqual(61);
+    expect(String(data.fld_j_title)).toMatch(/^Air leak on the trailer brakes.*…$/);
   });
 
   it("records an online payment against the job", () => {

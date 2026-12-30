@@ -142,7 +142,7 @@ function Facts({ item, ctx }: { item: PortalItem; ctx: FormatCtx }) {
       {item.facts.map(({ field, value }) => (
         <div key={field.id} className="min-w-0">
           <dt className="truncate text-xs text-muted">{field.label}</dt>
-          <dd className="truncate">
+          <dd className="break-words">
             <FieldValue field={field} value={value} labels={{}} ctx={ctx} />
           </dd>
         </div>
@@ -177,7 +177,7 @@ function WorkCard({ token, work, ctx, money, canPay }: { token: string; work: Po
         </div>
         {work.stage && <Pill label={work.stage.label} color={work.stage.color} />}
       </div>
-      {work.concern && <p className="mt-2 whitespace-pre-line text-sm text-muted">{work.concern}</p>}
+      {work.concern && !work.concern.startsWith(work.title.replace(/…$/, "")) && <p className="mt-2 whitespace-pre-line text-sm text-muted">{work.concern}</p>}
       <Facts item={work} ctx={ctx} />
       {approved.length > 0 && (
         <details className="mt-3 text-sm">
