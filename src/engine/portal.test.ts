@@ -3,7 +3,7 @@ import { TEMPLATES } from "@/templates";
 import { resolveSeed } from "@/templates/types";
 import { memoryStore } from "./store";
 import { withComputed } from "./computed";
-import { loadPortal, portalFields, portalPaymentRecord, portalPlan, requestRecord, type ListBy } from "./portal";
+import { billingOf, loadPortal, portalFields, portalPaymentRecord, portalPlan, requestRecord, type ListBy } from "./portal";
 import { validateRecordInput, tableOrThrow } from "./records";
 
 const business = { name: "Test Co", timezone: "America/Los_Angeles" };
@@ -33,7 +33,7 @@ describe("customer portal plan", () => {
     expect(plan.customers.table).toBe("tbl_customers");
     expect(plan.customers.email).toBe("fld_c_email");
     expect(plan.units).toEqual({ table: "tbl_vehicles", via: "fld_v_owner" });
-    expect(plan.work).toMatchObject({ table: "tbl_jobs", viaCustomer: "fld_j_customer", viaUnit: "fld_j_vehicle", title: "fld_j_title", stage: "fld_j_stage", concern: "fld_j_concern", balance: "fld_j_balance" });
+    expect(plan.work).toMatchObject({ table: "tbl_jobs", viaCustomer: "fld_j_customer", viaUnit: "fld_j_vehicle", title: "fld_j_title", stage: "fld_j_stage", concern: "fld_j_concern", balance: "fld_j_balance", total: "fld_j_total", paid: "fld_j_paid", date: "fld_j_booked" });
     expect(plan.lines).toMatchObject({ table: "tbl_lines", via: "fld_l_job", approval: "fld_l_approval", description: "fld_l_desc", qty: "fld_l_qty", price: "fld_l_price", total: "fld_l_total" });
     expect(plan.pay).toMatchObject({ table: "tbl_payments", via: "fld_pay_job", amount: "fld_pay_amount" });
   });
@@ -116,3 +116,41 @@ describe("customer portal view", () => {
     expect(() => validateRecordInput(tableOrThrow(blueprint, "tbl_payments"), data, "create")).not.toThrow();
   });
 });
+
+describe("customer portal units and billing", () => {
+  it("ties each job to its unit, loads its payments and adds up the account", async () => {
+    const { blueprint, rows, store, listBy } = shop("mechanic");
+    const plan = portalPlan(blueprint)!;
+    // The customer with the most payments in the sample data.
+    const payJob = new Map(rows.filter((r) => r.tableId === "tbl_jobs").map((r) => [r.id, r.data.fld_j_customer as string]));
+    const counts = new Map<string, number>();
+    for (const p of rows.filter((r) => r.tableId === "tbl_payments")) {
+      const c = payJob.get(p.data.fld_pay_job as string)!;
+      counts.set(c, (counts.get(c) ?? 0) + 1);
+    }
+    const [who] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+    const [cust] = await store.getMany("tbl_customers", [who]);
+    const view = await loadPortal(blueprint, plan, cust, listBy);
+    const all = [...view.work!.open, ...view.work!.past];
+    expect(view.hasBilling).toBe(true);
+    expect(all.every((w) => !!w.unitId && view.units!.items.some((u) => u.id === w.unitId))).toBe(true);
+    const payments = all.flatMap((w) => w.payments);
+    expect(payments.length).toBe(counts.get(who));
+    expect(payments.every((p) => p.amount > 0)).toBe(true);
+    const b = billingOf(all);
+    expect(b.paid).toBeCloseTo(all.reduce((s, w) => s + (w.paid ?? 0), 0), 2);
+    expect(b.owing).toBeCloseTo(all.reduce((s, w) => s + Math.max(0, w.balance ?? 0), 0), 2);
+    expect(b.owingWork.every((w) => (w.balance ?? 0) > 0)).toBe(true);
+    expect(b.payments.length).toBe(payments.length);
+    // Newest first by the job's date.
+    const dates = all.filter((w) => w.date).map((w) => w.date!);
+    expect([...view.work!.past.map((w) => w.date ?? "")]).toEqual([...view.work!.past.map((w) => w.date ?? "")].sort().reverse());
+    expect(dates.length).toBeGreaterThan(0);
+  });
+
+  it("works out billing from payments when a job has no paid field", () => {
+    const w = { id: "a", title: "A", open: false, facts: [], lines: [], total: 100, payments: [{ id: "p", workId: "a", amount: 40 }] };
+    expect(billingOf([w])).toMatchObject({ billed: 100, paid: 40, owing: 60 });
+  });
+});
+
