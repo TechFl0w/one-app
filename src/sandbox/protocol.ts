@@ -134,6 +134,10 @@ export interface SandboxBridge {
   readPlate?(table: string, image: { data: string; mime: string }): Promise<BridgeResult<{ values: Record<string, string | number>; summary: string; warning?: string }>>;
   /** Invoice a client's finished, unbilled work between two dates (document.bill). */
   invoiceWork?(table: string, client: string, from: string, to: string): Promise<BridgeResult<{ table?: string; id?: string; count: number }>>;
+  /** The customer's private portal link (made on first use); fresh: a new link, the old one stops working. */
+  portalLink?(table: string, id: string, fresh?: boolean): Promise<BridgeResult<string>>;
+  /** Emails the customer their portal link. */
+  sendPortalLink?(table: string, id: string): Promise<BridgeResult<{ link: string; emailed: boolean; reason?: string }>>;
 }
 
 /** Stands in for a screen's compiled code in the browser's copy of the setup; the real code is

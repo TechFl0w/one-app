@@ -135,7 +135,11 @@ export async function recordDocumentPayment(admin: SupabaseClient, p: { business
   if (!p.table_id || !p.record_id) return;
   const bp = await getCurrentBlueprint(admin, p.business_id);
   const def = documentFor(bp, p.table_id);
-  if (!def?.pay) return;
+  // Not an invoice: a job paid from the customer portal gets its payment record instead.
+  if (!def?.pay) {
+    await (await import("./portal")).recordPortalPayment(admin, bp, p);
+    return;
+  }
   const payTable = bp.tables.find((t) => t.id === def.pay!.table);
   if (!payTable) return;
   await createRecord(admin, p.business_id, payTable.id, paymentRecord(def, p.record_id, Number(p.amount), todayIn(bp), payTable));

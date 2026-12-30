@@ -200,3 +200,20 @@ export async function sandboxReadPlate(businessId: string, table: string, image:
     return scanPlate(supabase, businessId, bp, table, { data: img.data, mime: img.mime });
   });
 }
+
+/** The customer portal link for a customer record (Copy / New link on their page). */
+export async function sandboxPortalLink(businessId: string, table: string, id: string, fresh?: boolean) {
+  return bridged(async () => {
+    const supabase = await createClient();
+    const base = await requestOrigin();
+    const { portalLinkFor, sendPortalLink } = await import("@/server/portal");
+    if (fresh === true) return (await sendPortalLink(supabase, businessId, String(table), String(id), { base, fresh: true, emailOff: true })).link;
+    return portalLinkFor(supabase, businessId, String(table), String(id), base);
+  });
+}
+export async function sandboxSendPortalLink(businessId: string, table: string, id: string) {
+  return bridged(async () => {
+    const { sendPortalLink } = await import("@/server/portal");
+    return sendPortalLink(await createClient(), businessId, String(table), String(id), { base: await requestOrigin() });
+  });
+}

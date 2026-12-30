@@ -7,6 +7,8 @@ import type { Device } from "@/engine/layout";
 import { recordLabel } from "@/engine/blockData";
 import { listPageFor, recordPageFor } from "@/engine/recordPage";
 import { parentFieldOf } from "@/engine/hierarchy";
+import { PortalShare } from "@/components/portal/PortalShare";
+import { portalPlan } from "@/engine/portal";
 import { InvoiceWork } from "@/components/documents/InvoiceWork";
 import { BlockView, type BlockEnv } from "@/components/blocks/BlockView";
 import { PageView } from "./PageView";
@@ -31,6 +33,9 @@ export async function RecordPageView({ tableId, recordId, device, userId, env }:
   const [parent] = parentTable && typeof parentId === "string" ? await env.store.getMany(parentTable.id, [parentId]) : [];
   // A client whose work is invoiced by period gets "Invoice work".
   const billing = bp.documents?.find((d) => d.kind === "invoice" && d.bill && bp.tables.find((t) => t.id === d.bill!.table)?.fields.some((f) => f.id === d.bill!.customer && f.type === "link" && f.to === tableId));
+  // A customer (of a shop with jobs or units) gets their private portal link.
+  const plan = table && record ? portalPlan(bp) : null;
+  const portal = plan?.customers.table === tableId ? plan : null;
   const header = (
     <div className="mb-4 flex items-center gap-1 text-[13px] text-muted">
       {listPage ? (
@@ -47,6 +52,7 @@ export async function RecordPageView({ tableId, recordId, device, userId, env }:
       )}
       {record && table && <span className="truncate font-medium text-ink">› {recordLabel(table, record)}</span>}
       {billing && record && table && <InvoiceWork table={billing.table} client={record.id} label={recordLabel(table, record)} />}
+      {portal && record && table && <PortalShare table={table.id} id={record.id} label={recordLabel(table, record)} hasEmail={!!portal.customers.email && !!record.data[portal.customers.email]} />}
     </div>
   );
   if (!table || !found || !record) {
