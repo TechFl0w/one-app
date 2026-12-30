@@ -60,7 +60,9 @@ describe("staff texts", () => {
   });
 
   it("answers HELP and offers ideas that fit the business", () => {
-    expect(helpText("hello@example.com")).toBe("You're receiving texts from your employer or provider through Tailor Waves. For assistance, reply HELP or email hello@example.com. To opt out, reply STOP.");
+    expect(helpText("hello@example.com")).toBe(
+      "Tailor Waves: You get work texts or appointment reminders from a business that uses Tailor Waves. For help, email hello@example.com. Msg & data rates may apply. Reply STOP to opt out.",
+    );
     expect(staffTextIdeas("tailorwaves/farm")[0]).toMatch(/Harvest/);
     expect(staffTextIdeas("tailorwaves/projects")).toContain("Team meeting tomorrow at 9.");
     expect(staffTextIdeas(undefined).length).toBeGreaterThan(0);

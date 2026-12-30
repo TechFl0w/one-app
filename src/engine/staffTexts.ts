@@ -96,8 +96,9 @@ export function staffRecipients<T extends { id: string; status: StaffPhoneStatus
 export const staffKey = (batch: string, phoneId: string) => `staff:${batch}:${phoneId}`;
 export const batchOfKey = (key: string) => (key.startsWith("staff:") ? key.split(":")[1] ?? null : null);
 
-/** Answer to HELP (also what Twilio's toll-free verification was told). */
-export const helpText = (supportEmail: string) => `You're receiving texts from your employer or provider through Tailor Waves. For assistance, reply HELP or email ${supportEmail}. To opt out, reply STOP.`;
+/** Answer to HELP (registered with Twilio's toll-free verification): brand, what these texts are, support contact, rates, STOP. */
+export const helpText = (supportEmail: string) =>
+  `Tailor Waves: You get work texts or appointment reminders from a business that uses Tailor Waves. For help, email ${supportEmail}. Msg & data rates may apply. Reply STOP to opt out.`;
 
 /** Ideas in the "Text staff" box, for the kind of business (its module), so owners start from something real. */
 const IDEAS: Record<string, string[]> = {
