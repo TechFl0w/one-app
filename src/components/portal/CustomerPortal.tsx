@@ -410,7 +410,7 @@ function JobBody({ token, work, ctx, money, canPay }: { token: string; work: Por
   const owed = work.balance !== undefined ? Math.max(0, work.balance) : Math.max(0, (work.total ?? 0) - paidSoFar);
   return (
     <>
-      {work.concern && !work.concern.startsWith(work.title.replace(/…$/, "")) && (
+      {work.concern && work.concern.trim().replace(/[.!?]+$/, "") !== work.title.replace(/…$/, "").trim() && (
         <p className="mt-3 whitespace-pre-line text-sm">
           <span className="block text-xs text-muted">What you told us</span>
           {work.concern}
