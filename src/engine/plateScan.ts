@@ -25,7 +25,27 @@ export interface ScanTargets {
   kind?: string;
   engine?: string;
   notes?: string;
+  /** The rest of what a VIN lookup knows, each where the table has a field for it. */
+  gvwr?: string;
+  drive?: string;
+  brakes?: string;
+  fuel?: string;
+  builtBy?: string;
 }
+
+/**
+ * The details a VIN lookup gives beyond make, model and year: the field each one goes in, found by
+ * its label, and the label a new field gets when the table has none yet (so every detail lands).
+ */
+export const SPEC_FIELDS = [
+  { key: "engine", label: "Engine", match: /\bengine\b(?!.*\b(hours?|hrs|serial|number|no\.?)\b)/i },
+  { key: "gvwr", label: "GVWR", match: /\bgvwr\b|gross vehicle weight|weight class|\bgvw\b/i },
+  { key: "drive", label: "Drive", match: /\bdrive(\s*type|line|train)?\b|axle config/i },
+  { key: "brakes", label: "Brakes", match: /\bbrakes?\b/i },
+  { key: "fuel", label: "Fuel", match: /\bfuel\b(?!.*\b(level|card|cost|used)\b)/i },
+  { key: "builtBy", label: "Built by", match: /\bbuilt\b|\bplant\b|assembled|manufactured (by|in)/i },
+] as const;
+export type SpecKey = (typeof SPEC_FIELDS)[number]["key"];
 
 const IDENTIFIER = /\b(vin|serial|pin|chassis|frame)\b|vehicle identification|serial number|s\/n/i;
 const TEXTY = new Set(["text"]);
@@ -41,8 +61,12 @@ export function scanTargets(fields: ScanField[]): ScanTargets | null {
   const model = makeModel ? undefined : text.find((f) => /^\s*model\s*$/i.test(f.label));
   const year = usable.find((f) => f.type === "number" && /\byear\b/i.test(f.label) && !/bought|purchase|sold/i.test(f.label));
   const kind = usable.find((f) => (f.type === "choice" || f.type === "status") && /\b(type|kind|class|category)\b/i.test(f.label) && (f.options?.length ?? 0) > 0);
-  const engine = text.find((f) => /\bengine\b/i.test(f.label));
   const notes = usable.find((f) => f.type === "long_text" && /\bnotes?\b/i.test(f.label));
+  const specs: Partial<Record<SpecKey, string>> = {};
+  for (const spec of SPEC_FIELDS) {
+    const f = text.find((x) => x.id !== makeModel?.id && x.id !== make?.id && x.id !== model?.id && !Object.values(specs).includes(x.id) && spec.match.test(x.label));
+    if (f) specs[spec.key] = f.id;
+  }
   return {
     identifier: identifier.id,
     ...(makeModel ? { makeModel: makeModel.id } : {}),
@@ -50,8 +74,8 @@ export function scanTargets(fields: ScanField[]): ScanTargets | null {
     ...(model ? { model: model.id } : {}),
     ...(year ? { year: year.id } : {}),
     ...(kind ? { kind: kind.id } : {}),
-    ...(engine ? { engine: engine.id } : {}),
     ...(notes ? { notes: notes.id } : {}),
+    ...specs,
   };
 }
 
@@ -155,6 +179,10 @@ export interface VinDecode {
   bodyClass: string;
   gvwr: string;
   engine: string;
+  drive: string;
+  brakes: string;
+  fuel: string;
+  builtBy: string;
   /** vPIC's own error code: "0" is a clean decode; "1" (check digit) and others mean doubt. */
   errorCode: string;
 }
@@ -167,7 +195,18 @@ export function readVpic(json: unknown): VinDecode | null {
   if (!row) return null;
   const s = (k: string) => (typeof row[k] === "string" ? (row[k] as string).trim() : "");
   const yearNum = Number(s("ModelYear"));
-  const engineParts = [titleCase(s("EngineManufacturer")), s("EngineModel"), s("DisplacementL") ? `${Number(s("DisplacementL")).toFixed(1)} L` : ""].filter(Boolean);
+  const litres = Number(s("DisplacementL"));
+  const cylinders = Number(s("EngineCylinders"));
+  const fuel = s("FuelTypePrimary");
+  const engineParts = [
+    [titleCase(s("EngineManufacturer")), s("EngineModel")].filter(Boolean).join(" "),
+    litres > 0 ? `${litres.toFixed(1)} L` : "",
+    cylinders > 0 ? `${cylinders} cyl` : "",
+    s("EngineHP") ? `${Math.round(Number(s("EngineHP")))} hp` : "",
+    fuel ? fuel.toLowerCase() : "",
+  ].filter(Boolean);
+  const plant = [titleCase(s("PlantCity")), titleCase(s("PlantState")), titleCase(s("PlantCountry"))].filter(Boolean).join(", ");
+  const maker = shortMaker(s("Manufacturer"));
   const out: VinDecode = {
     make: titleCase(s("Make")),
     model: s("Model"),
@@ -175,11 +214,26 @@ export function readVpic(json: unknown): VinDecode | null {
     year: Number.isInteger(yearNum) && yearNum >= 1900 ? yearNum : null,
     vehicleType: s("VehicleType"),
     bodyClass: s("BodyClass"),
-    gvwr: s("GVWR"),
-    engine: engineParts.join(" "),
+    gvwr: shortGvwr(s("GVWR")),
+    engine: engineParts.join(", "),
+    drive: s("DriveType"),
+    brakes: s("BrakeSystemType"),
+    fuel,
+    builtBy: [maker, plant].filter(Boolean).join(", "),
     errorCode: s("ErrorCode") || "0",
   };
   return out.make || out.model || out.year ? out : null;
+}
+
+/** "NAVISTAR CANADA, INC." → "Navistar Canada" (the company, without its legal suffix). */
+function shortMaker(m: string): string {
+  return titleCase(m.replace(/[,.]?\s*\b(inc|llc|ltd|limited|corp|corporation|co|gmbh|s\.?a)\b\.?/gi, "").replace(/[,\s]+$/, "").trim());
+}
+
+/** "Class 8: 33,001 lb and above (14,969 kg and above)" → "Class 8 (33,001 lb and over)". */
+function shortGvwr(g: string): string {
+  const m = /^(Class\s*\w+)\s*:\s*([^(]+?)\s*(\(|$)/i.exec(g);
+  return m ? `${m[1]} (${m[2].replace(/\babove\b/i, "over").trim()})` : g;
 }
 
 /** vPIC treats "0" as clean; a list that includes "1" means the check digit failed. */
@@ -227,6 +281,8 @@ export interface ScanResult {
   summary: string;
   /** Doubt worth a look (a character that didn't check out, a plate only partly readable). */
   warning?: string;
+  /** Details the lookup found that this table has no field for yet: the form adds the fields and fills them. */
+  missing?: { key: SpecKey; label: string; value: string }[];
 }
 
 /** What goes into the form, from the plate and (for a road VIN) vPIC's decode. Empty values stay out. */
@@ -243,13 +299,21 @@ export function fillFromScan(targets: ScanTargets, fields: ScanField[], plate: P
   set(targets.make, make);
   set(targets.model, model);
   set(targets.year, decoded?.year ?? plate.year);
-  set(targets.engine, decoded?.engine || plate.engine);
+  // Engine, GVWR, drive, brakes, fuel and where it was built: into their fields, or listed as
+  // missing so the form can add the fields (nothing the lookup found is dropped).
+  const missing: NonNullable<ScanResult["missing"]> = [];
+  for (const spec of SPEC_FIELDS) {
+    const value = spec.key === "engine" ? decoded?.engine || plate.engine : decoded?.[spec.key] ?? "";
+    if (!value) continue;
+    if (targets[spec.key]) set(targets[spec.key], value);
+    else missing.push({ key: spec.key, label: spec.label, value });
+  }
   if (targets.kind) {
     const f = fields.find((x) => x.id === targets.kind);
     const pick = f?.options ? pickKind(f.options, [decoded?.bodyClass ?? "", decoded?.vehicleType ?? "", plate.machineType]) : undefined;
     set(targets.kind, pick);
   }
-  const extra = [decoded?.gvwr ? `GVWR ${decoded.gvwr}` : "", plate.otherText].filter(Boolean).join(". ");
+  const extra = [decoded?.gvwr && !targets.gvwr ? `GVWR ${decoded.gvwr}` : "", plate.otherText].filter(Boolean).join(". ");
   if (targets.notes && extra) set(targets.notes, extra.slice(0, 500));
 
   const what = [decoded?.year ?? plate.year, make, model].filter(Boolean).join(" ");
@@ -263,5 +327,5 @@ export function fillFromScan(targets: ScanTargets, fields: ScanField[], plate: P
   if (plate.identifierKind === "vin" && looksLikeVin(id) && vinCheckOk(id) === false) warning = "The VIN’s check digit doesn’t add up, so a character may be misread. Compare it with the plate.";
   else if (decoded && !vpicClean(decoded)) warning = "The VIN lookup had doubts about this VIN. Compare it with the plate.";
   else if (!plate.readable && id) warning = "Part of the plate was hard to read. Compare the number with the plate.";
-  return { values, summary, ...(warning ? { warning } : {}) };
+  return { values, summary, ...(warning ? { warning } : {}), ...(missing.length ? { missing } : {}) };
 }

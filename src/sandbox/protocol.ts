@@ -131,7 +131,7 @@ export interface SandboxBridge {
   /** App-wide search: a few matches from every table. */
   search?(q: string): Promise<BridgeResult<{ table: string; tableLabel: string; id: string; title: string }[]>>;
   /** Scan a VIN or serial plate: values for the form of a table with a VIN / serial field (engine/plateScan). Nothing is saved. */
-  readPlate?(table: string, image: { data: string; mime: string }): Promise<BridgeResult<{ values: Record<string, string | number>; summary: string; warning?: string }>>;
+  readPlate?(table: string, image: { data: string; mime: string }): Promise<BridgeResult<{ values: Record<string, string | number>; summary: string; warning?: string; missing?: { key: string; label: string; value: string }[] }>>;
   /** Invoice a client's finished, unbilled work between two dates (document.bill). */
   invoiceWork?(table: string, client: string, from: string, to: string): Promise<BridgeResult<{ table?: string; id?: string; count: number }>>;
   /** The customer's private portal link (made on first use); fresh: a new link, the old one stops working. */

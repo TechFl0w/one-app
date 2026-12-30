@@ -76,11 +76,35 @@ describe("readPlateAnswer", () => {
 describe("readVpic", () => {
   it("keeps what a unit's record uses", () => {
     const d = readVpic({ Results: [{ Make: "FREIGHTLINER", Model: "Cascadia", Series: "126", ModelYear: "2019", VehicleType: "TRUCK", BodyClass: "Truck-Tractor", GVWR: "Class 8: 33,001 lb and above", EngineManufacturer: "DETROIT", EngineModel: "DD15", DisplacementL: "14.8", ErrorCode: "0" }] });
-    expect(d).toMatchObject({ make: "Freightliner", model: "Cascadia", series: "126", year: 2019, engine: "Detroit DD15 14.8 L", errorCode: "0" });
+    expect(d).toMatchObject({ make: "Freightliner", model: "Cascadia", series: "126", year: 2019, engine: "Detroit DD15, 14.8 L", gvwr: "Class 8 (33,001 lb and over)", errorCode: "0" });
   });
   it("is null for an empty decode", () => {
     expect(readVpic({ Results: [{ Make: "", Model: "", ModelYear: "", ErrorCode: "11" }] })).toBeNull();
     expect(readVpic({})).toBeNull();
+  });
+});
+
+describe("everything the VIN lookup knows", () => {
+  // Daan's sticker: 2HSFBAER1XC069890, as NHTSA vPIC decoded it on Dec 30, 2026.
+  const sticker = { Make: "INTERNATIONAL", Manufacturer: "NAVISTAR CANADA, INC.", Model: "F-9370", Series: "Cab D 118 BBC", ModelYear: "1999", VehicleType: "TRUCK", BodyClass: "Truck-Tractor", GVWR: "Class 8: 33,001 lb and above (14,969 kg and above)", EngineManufacturer: "Cummins", EngineCylinders: "6", DisplacementL: "14.010939720", FuelTypePrimary: "Diesel", DriveType: "6x4", BrakeSystemType: "Air", PlantCity: "CHATHAM", PlantState: "ONTARIO", PlantCountry: "CANADA", ErrorCode: "0" };
+  it("decodes engine, GVWR, drive, brakes, fuel and where it was built", () => {
+    expect(readVpic({ Results: [sticker] })).toMatchObject({ make: "International", model: "F-9370", series: "Cab D 118 BBC", year: 1999, engine: "Cummins, 14.0 L, 6 cyl, diesel", gvwr: "Class 8 (33,001 lb and over)", drive: "6x4", brakes: "Air", fuel: "Diesel", builtBy: "Navistar Canada, Chatham, Ontario, Canada" });
+  });
+  it("lists what a unit has no field for, so the form can add the fields", () => {
+    const r = fillFromScan(scanTargets(UNITS)!, UNITS, plate({ identifier: "2HSFBAER1XC069890", identifierKind: "vin" }), readVpic({ Results: [sticker] }));
+    expect(r.values).toMatchObject({ fld_v_vin: "2HSFBAER1XC069890", fld_v_model: "International F-9370 Cab D 118 BBC", fld_v_year: 1999, fld_unit_type: "opt_semi_tractor" });
+    expect(r.missing?.map((m) => m.label)).toEqual(["Engine", "GVWR", "Drive", "Brakes", "Fuel", "Built by"]);
+  });
+  it("fills those details into fields that are there, whatever they're called", () => {
+    const fields = [...UNITS, { id: "f1", label: "Engine", type: "text" }, { id: "f2", label: "Gross vehicle weight", type: "text" }, { id: "f3", label: "Drive type", type: "text" }, { id: "f4", label: "Brake system", type: "text" }, { id: "f5", label: "Fuel", type: "text" }, { id: "f6", label: "Built by", type: "text" }];
+    const r = fillFromScan(scanTargets(fields)!, fields, plate({ identifier: "2HSFBAER1XC069890", identifierKind: "vin" }), readVpic({ Results: [sticker] }));
+    expect(r.values).toMatchObject({ f1: "Cummins, 14.0 L, 6 cyl, diesel", f2: "Class 8 (33,001 lb and over)", f3: "6x4", f4: "Air", f5: "Diesel", f6: "Navistar Canada, Chatham, Ontario, Canada" });
+    expect(r.missing).toBeUndefined();
+  });
+  it("never mistakes engine hours or a fuel card for these", () => {
+    const t = scanTargets([...UNITS, { id: "fc", label: "Fuel card", type: "text" }])!;
+    expect(t.engine).toBeUndefined();
+    expect(t.fuel).toBeUndefined();
   });
 });
 
