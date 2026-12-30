@@ -1,28 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { batchOfKey, confirmText, helpText, isConfirmReply, reminderConfirmedText, reminderConsentLabel, reminderText, staffTextIdeas, inviteText, MAX_STAFF_TEXT, parseStaffMessage, parseStaffPhones, shopLabel, staffKey, staffKeyword, staffRecipients, staffText } from "./staffTexts";
+import { batchOfKey, confirmText, helpText, isConfirmReply, reminderConfirmedText, reminderConsentLabel, reminderOptInText, reminderText, staffTextIdeas, MAX_STAFF_TEXT, parseStaffMessage, parseStaffSignup, shopLabel, signupConsentText, staffKey, staffKeyword, staffRecipients, staffText } from "./staffTexts";
 
 describe("staff texts", () => {
-  it("reads pasted lines in any common shape, once per number", () => {
-    const { people, problems } = parseStaffPhones(
-      ["Sam Lee, 204 555 0101", "(204) 555-0102 Ana", "Jo: +1 204 555 0103", "", "Sam again 204-555-0101", "Kim\t2045550104"].join("\n"),
-    );
-    expect(people).toEqual([
-      { name: "Sam Lee", phone: "+12045550101" },
-      { name: "Ana", phone: "+12045550102" },
-      { name: "Jo", phone: "+12045550103" },
-      { name: "Kim", phone: "+12045550104" },
-    ]);
-    expect(problems).toEqual([]);
+  it("checks the sign-up form: own name, own mobile number, box ticked", () => {
+    expect(parseStaffSignup({ name: "  Sam   Lee ", phone: "(204) 555-0101", agreed: true })).toEqual({ ok: true, value: { name: "Sam Lee", phone: "+12045550101" } });
+    expect(parseStaffSignup({ name: "", phone: "2045550101", agreed: true })).toEqual({ ok: false, error: "Add your name." });
+    expect(parseStaffSignup({ name: "Sam", phone: "555 01", agreed: true }).ok).toBe(false);
+    // The box must be ticked by the person (a string or a missing value is not consent).
+    expect(parseStaffSignup({ name: "Sam", phone: "2045550101", agreed: "true" }).ok).toBe(false);
+    expect(parseStaffSignup({ name: "Sam", phone: "2045550101" }).ok).toBe(false);
   });
 
-  it("says what's wrong with a line it can't use", () => {
-    const { people, problems } = parseStaffPhones("Sam Lee\n2045550101\nAna 555 01");
-    expect(people).toEqual([]);
-    expect(problems.map((p) => p.reason)).toEqual([
-      "No mobile number found (use 10 digits, like 204 555 0101)",
-      "Add their name before or after the number",
-      "No mobile number found (use 10 digits, like 204 555 0101)",
-    ]);
+  it("the consent words name the business, the texts, frequency, rates, HELP and STOP", () => {
+    const c = signupConsentText("Riverbend Wellness");
+    for (const part of ["from Riverbend Wellness", "shift and schedule changes", "Message frequency varies", "Message and data rates may apply", "Reply HELP", "Reply STOP"]) expect(c).toContain(part);
   });
 
   it("knows the reply keywords and nothing else", () => {
@@ -36,11 +27,12 @@ describe("staff texts", () => {
     expect(staffKeyword("stop by later?")).toBeNull();
   });
 
-  it("puts the shop's name in front, and the invite says how to agree and stop", () => {
+  it("puts the shop's name in front, and the confirmation has what carriers ask for", () => {
     expect(staffText("Riverbend Wellness", " Clinic closes at 3 today \r\n")).toBe("Riverbend Wellness: Clinic closes at 3 today");
     expect(staffText("x", "a".repeat(MAX_STAFF_TEXT + 50))).toHaveLength(3 + MAX_STAFF_TEXT);
-    expect(inviteText("Riverbend Wellness")).toMatch(/^Riverbend Wellness .*Reply YES.*Reply STOP/);
-    expect(confirmText("Dauphin Valley Farms")).toBe("Dauphin Valley Farms via Tailor Waves: You're now opted in to texts from Dauphin Valley Farms. For help, reply HELP. To opt out, reply STOP.");
+    expect(confirmText("Dauphin Valley Farms")).toBe(
+      "Dauphin Valley Farms via Tailor Waves: You're signed up for work texts from Dauphin Valley Farms. Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out.",
+    );
     expect(shopLabel("  A\nvery   long shop name that goes on and on forever ")).toBe("A very long shop name that goes on and o");
     expect(shopLabel("")).toBe("Your workplace");
   });
@@ -75,7 +67,10 @@ describe("staff texts", () => {
   });
 
   it("appointment reminders: consent box, reminder, confirm reply", () => {
-    expect(reminderConsentLabel("Riverbend Wellness")).toBe("Text me reminders about my appointments with Riverbend Wellness. Msg & data rates may apply. Reply STOP to stop.");
+    expect(reminderConsentLabel("Riverbend Wellness")).toBe(
+      "Text me appointment reminders from Riverbend Wellness at this number (one before each appointment). Message and data rates may apply. Reply HELP for help, STOP to opt out.",
+    );
+    expect(reminderOptInText("Riverbend Wellness")).toMatch(/^Riverbend Wellness via Tailor Waves: You're signed up .*Msg & data rates may apply\. Reply HELP for help, STOP to opt out\.$/);
     expect(reminderText("Riverbend Wellness", "tomorrow at 2:30 PM")).toBe("Riverbend Wellness: Reminder of your appointment tomorrow at 2:30 PM. Reply C to confirm. Reply STOP to opt out.");
     expect(reminderConfirmedText("Riverbend Wellness")).toContain("confirmed");
     expect(["C", "c", " confirm ", "Confirmed!", "yes"].every(isConfirmReply)).toBe(true);

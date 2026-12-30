@@ -1,5 +1,6 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import QRCode from "qrcode";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { log } from "@/lib/log";
@@ -12,15 +13,16 @@ import {
   isConfirmReply,
   reminderConfirmedText,
   reminderConsentLabel,
+  reminderOptInText,
   reminderText,
-  inviteText,
   parseStaffMessage,
+  parseStaffSignup,
+  signupConsentText,
   staffKey,
   staffKeyword,
   staffRecipients,
   staffText,
   staffTextIdeas,
-  type StaffPhoneInput,
   type StaffPhoneStatus,
 } from "@/engine/staffTexts";
 import { requireRole } from "./access";
@@ -31,8 +33,10 @@ import { isTestBusiness } from "./testMode";
 import { businessTwilio, twilioClient, whatsappConfigured } from "./whatsapp";
 
 /**
- * Staff texts (server side). A shop's owner or admin keeps the mobile numbers of the people who work
- * there and texts them from Settings › Team. Texts go from the shop's own number when it has one,
+ * Staff texts (server side). People who work at a shop sign up themselves on the shop's sign-up page
+ * (/texts/<token>, consent box unticked until they tick it) and get the opt-in confirmation text; the
+ * owner or an admin then texts them from Settings › Team. No text ever goes to a number that someone
+ * other than its owner typed in (Twilio toll-free verification, codes 30552 and 30555). Texts go from the shop's own number when it has one,
  * otherwise from Tailor Waves' number (TWILIO_STAFF_FROM, in the platform's Twilio account) with the
  * shop's name in front, so every shop has staff texts without buying or registering a number.
  * Replies from a staff phone never reach the customer assistant (handleStaffInbound runs first).
@@ -71,6 +75,9 @@ export interface StaffTexts {
   ownNumber: { phone: string; registered: boolean } | null;
   /** Ideas for the "Text staff" box, for this kind of business. */
   ideas: string[];
+  /** The shop's sign-up page for staff, and a QR code of it (PNG data URL) to print or show. */
+  signupUrl: string | null;
+  signupQr: string | null;
   test: boolean;
 }
 
@@ -119,7 +126,32 @@ export async function loadStaffTexts(businessId: string, moduleId?: string): Pro
     else if (s.status === "failed") b.failed++;
     byBatch.set(batch, b);
   }
-  return { phones: ((rows ?? []) as Row[]).map(toPhone), recent: [...byBatch.values()].slice(0, 10), sender, ownNumber: own, ideas: staffTextIdeas(moduleId), test };
+  const signupUrl = await signupLink(admin, businessId);
+  const signupQr = signupUrl ? await QRCode.toDataURL(signupUrl, { width: 480, margin: 2, color: { dark: "#1f1b14", light: "#ffffff" } }).catch(() => null) : null;
+  return { phones: ((rows ?? []) as Row[]).map(toPhone), recent: [...byBatch.values()].slice(0, 10), sender, ownNumber: own, ideas: staffTextIdeas(moduleId), signupUrl, signupQr, test };
+}
+
+const appUrl = () => (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+const newToken = () => randomBytes(18).toString("base64url");
+
+/** The shop's sign-up page address (made the first time it's needed). */
+async function signupLink(admin: SupabaseClient, businessId: string): Promise<string | null> {
+  const { data } = await admin.from("staff_text_links").select("token").eq("business_id", businessId).maybeSingle();
+  let token = data?.token as string | undefined;
+  if (!token) {
+    const { data: made, error } = await admin.from("staff_text_links").upsert({ business_id: businessId, token: newToken() }, { onConflict: "business_id", ignoreDuplicates: true }).select("token");
+    if (error) log.error("staff_text.link_failed", { businessId }, error);
+    token = (made?.[0]?.token as string | undefined) ?? ((await admin.from("staff_text_links").select("token").eq("business_id", businessId).maybeSingle()).data?.token as string | undefined);
+  }
+  return token ? `${appUrl()}/texts/${token}` : null;
+}
+
+/** A new sign-up link (the old one stops working, e.g. after it was shared too widely). People already signed up stay. */
+export async function newStaffSignupLink(businessId: string): Promise<void> {
+  await requireRole(businessId, MANAGERS, "Only the owner or an admin can change the sign-up link.");
+  const now = new Date().toISOString();
+  const { error } = await tenantDb(businessId).from("staff_text_links").upsert({ business_id: businessId, token: newToken(), updated_at: now }, { onConflict: "business_id" });
+  if (error) throw new Error(error.message);
 }
 
 /**
@@ -163,55 +195,38 @@ async function ready(admin: SupabaseClient, businessId: string) {
   }
 }
 
-export interface AddStaffPhonesResult {
-  added: number;
-  already: number;
-  invited: number;
-  failed: number;
-}
+export type StaffSignupResult = { ok: true; already: boolean } | { ok: false; error: string };
 
 /**
- * Adds people to Staff texts (many at once) and texts each new one the invite. A number that's
- * already there keeps its status; a person who stopped texts is never invited again from here.
+ * Someone signs up on the shop's sign-up page (the public page found the business by its token).
+ * Saves the consent (where and the exact words) and sends the opt-in confirmation, the first text
+ * they get. Signing up again after STOP turns texts back on. Already signed up: nothing is sent.
  */
-export async function addStaffPhones(businessId: string, people: StaffPhoneInput[]): Promise<AddStaffPhonesResult> {
-  const { userId } = await requireRole(businessId, MANAGERS, "Only the owner or an admin can add staff phones.");
-  const admin = tenantDb(businessId);
-  await ready(admin, businessId);
-  const list = people.slice(0, 100);
-  const { data: existing } = await admin.from("staff_phones").select("phone_e164").eq("business_id", businessId).in("phone_e164", list.map((p) => p.phone));
-  const have = new Set(((existing ?? []) as { phone_e164: string }[]).map((r) => r.phone_e164));
-  const fresh = list.filter((p) => !have.has(p.phone));
-  let invited = 0;
-  let failed = 0;
-  if (fresh.length) {
-    const now = new Date().toISOString();
-    const { data: rows, error } = await admin
-      .from("staff_phones")
-      .upsert(fresh.map((p) => ({ business_id: businessId, name: p.name, phone_e164: p.phone, status: "invited", invited_at: now, created_by: userId })), { onConflict: "business_id,phone_e164", ignoreDuplicates: true })
-      .select("id, phone_e164");
-    if (error) throw new Error(`Couldn’t save the phones: ${error.message}`);
-    const shop = await shopName(admin, businessId);
-    for (const r of (rows ?? []) as { id: string; phone_e164: string }[]) {
-      const s = await deliver(admin, businessId, r.phone_e164, inviteText(shop), staffKey("invite", `${r.id}:${Date.now()}`));
-      if (s === "failed") failed++;
-      else invited++;
-    }
+export async function signUpForStaffTexts(businessId: string, input: { name?: unknown; phone?: unknown; agreed?: unknown }): Promise<StaffSignupResult> {
+  const parsed = parseStaffSignup(input);
+  if (!parsed.ok) return parsed;
+  const db = tenantDb(businessId, "public");
+  const test = await isTestBusiness(db, businessId);
+  if (!test && (await senderInfo(db, businessId)).kind === "none") return { ok: false, error: "This workplace can’t send texts yet. Ask your manager." };
+  const shop = await shopName(db, businessId);
+  const { name, phone } = parsed.value;
+  const { data: had } = await db.from("staff_phones").select("id, status").eq("business_id", businessId).eq("phone_e164", phone).maybeSingle();
+  if (had?.status === "active") return { ok: true, already: true };
+  const now = new Date().toISOString();
+  const consent = { status: "active", confirmed_at: now, opted_out_at: null, consent_source: "web_form", consent_text: signupConsentText(shop), updated_at: now };
+  const saved = had
+    ? await db.from("staff_phones").update({ ...consent, name }).eq("business_id", businessId).eq("id", had.id).select("id").single()
+    : await db.from("staff_phones").insert({ business_id: businessId, name, phone_e164: phone, ...consent }).select("id").single();
+  if (saved.error || !saved.data) {
+    log.error("staff_text.signup_failed", { businessId }, saved.error);
+    return { ok: false, error: "That didn’t save. Try again in a minute." };
   }
-  return { added: fresh.length, already: list.length - fresh.length, invited, failed };
-}
-
-/** Texts the invite again to someone who hasn't replied YES yet. */
-export async function resendStaffInvite(businessId: string, phoneId: string): Promise<void> {
-  await requireRole(businessId, MANAGERS);
-  const admin = tenantDb(businessId);
-  await ready(admin, businessId);
-  const { data } = await admin.from("staff_phones").select("id, phone_e164, status").eq("business_id", businessId).eq("id", phoneId).maybeSingle();
-  if (!data) throw new Error("That phone isn’t on the list anymore.");
-  if (data.status !== "invited") throw new Error(data.status === "active" ? "They already get texts." : "They texted STOP, so only they can turn texts back on (by texting START).");
-  const s = await deliver(admin, businessId, data.phone_e164 as string, inviteText(await shopName(admin, businessId)), staffKey("invite", `${data.id}:${Date.now()}`));
-  if (s === "failed") throw new Error("The invite text didn’t go out. Check the number and try again.");
-  await admin.from("staff_phones").update({ invited_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("business_id", businessId).eq("id", phoneId);
+  await deliver(db, businessId, phone, confirmText(shop), staffKey("invite", `${saved.data.id}:signup:${Date.now()}`));
+  await db.from("notifications").upsert({ business_id: businessId, key: `staff-signup:${saved.data.id}:${now}`, message: `${name} signed up for staff texts.`, link: { page: "team" } }, { onConflict: "business_id,key", ignoreDuplicates: true }).then(
+    () => undefined,
+    () => undefined,
+  );
+  return { ok: true, already: false };
 }
 
 /** Takes a phone off Staff texts (they get no more texts from this shop). */
@@ -229,7 +244,7 @@ export interface StaffSendResult {
   stopped: number;
 }
 
-/** "Text staff": one message to everyone picked who has agreed (YES). */
+/** "Text staff": one message to everyone picked who signed up. */
 export async function sendStaffText(businessId: string, input: { to: "all" | string[]; body: string }): Promise<StaffSendResult> {
   await requireRole(businessId, MANAGERS, "Only the owner or an admin can text staff.");
   const parsed = parseStaffMessage(input.body);
@@ -238,7 +253,7 @@ export async function sendStaffText(businessId: string, input: { to: "all" | str
   await ready(admin, businessId);
   const { data } = await admin.from("staff_phones").select("id, name, phone_e164, status, invited_at, user_id").eq("business_id", businessId);
   const { send, waiting, stopped } = staffRecipients(((data ?? []) as Row[]).map(toPhone), input.to);
-  if (!send.length) throw new Error(waiting ? "Nobody you picked has replied YES yet, so nothing was sent." : "Pick at least one person who gets texts.");
+  if (!send.length) throw new Error(waiting ? "Nobody you picked has signed up yet, so nothing was sent." : "Pick at least one person who gets texts.");
   const text = staffText(await shopName(admin, businessId), parsed.body);
   const batch = randomUUID().slice(0, 12);
   const out: StaffSendResult = { sent: 0, failed: 0, captured: 0, waiting, stopped };
@@ -260,8 +275,9 @@ export async function sendStaffText(businessId: string, input: { to: "all" | str
 type Hit = { id: string; business_id: string; name: string; status: StaffPhoneStatus; invited_at: string | null };
 
 /**
- * A text from someone on a shop's Staff texts list: YES/STOP/START change their status, anything
- * else is passed to the shop as a notification. Returns false when the sender isn't staff (then
+ * A text from someone on a shop's Staff texts list: STOP/START change their status, HELP gets the
+ * help text, anything else is passed to the shop as a notification (a YES never signs anyone up:
+ * people sign up on the sign-up page, where their consent is recorded). Returns false when the sender isn't staff (then
  * it's a customer and the normal Inbox / assistant flow runs). Runs before any model sees the text.
  */
 export async function handleStaffInbound(admin: SupabaseClient, msg: InboundWhatsApp): Promise<boolean> {
@@ -299,15 +315,6 @@ export async function handleStaffInbound(admin: SupabaseClient, msg: InboundWhat
     const h = hits[0];
     await deliver(tenantDb(h.business_id), h.business_id, msg.from, helpText(company().supportEmail), staffKey("invite", `${h.id}:help:${msg.messageSid}`));
     return true;
-  }
-  if (keyword === "yes" || keyword === "start") {
-    // The most recent invite is the one they're answering.
-    const invite = hits.filter((h) => h.status === "invited").sort((a, b) => (b.invited_at ?? "").localeCompare(a.invited_at ?? ""))[0];
-    if (invite) {
-      await set([invite.id], { status: "active", confirmed_at: now });
-      await deliver(tenantDb(invite.business_id), invite.business_id, msg.from, confirmText(await shopName(admin, invite.business_id)), staffKey("invite", `${invite.id}:yes:${msg.messageSid}`));
-      return true;
-    }
   }
   if (keyword === "start") return true; // already getting texts
 
@@ -351,15 +358,24 @@ export async function reminderConsentFor(businessId: string, shop: string): Prom
   return ok ? reminderConsentLabel(shop) : null;
 }
 
-/** A customer ticked the reminder box when booking (public booking page). */
+/**
+ * A customer ticked the reminder box when booking (public booking page): saves the consent with the
+ * words they agreed to, and sends the opt-in confirmation when they weren't signed up already.
+ */
 export async function recordReminderConsent(businessId: string, rawPhone: string): Promise<void> {
   const phone = toE164(rawPhone);
   if (!phone) return;
+  const db = tenantDb(businessId, "public");
   const now = new Date().toISOString();
-  const { error } = await tenantDb(businessId, "public")
+  const shop = await shopName(db, businessId);
+  const { data: had } = await db.from("text_consents").select("status").eq("business_id", businessId).eq("phone_e164", phone).maybeSingle();
+  const { error } = await db
     .from("text_consents")
-    .upsert({ business_id: businessId, phone_e164: phone, status: "active", source: "booking", consented_at: now, opted_out_at: null, updated_at: now }, { onConflict: "business_id,phone_e164" });
-  if (error) log.error("text_consent.save_failed", { businessId }, error);
+    .upsert({ business_id: businessId, phone_e164: phone, status: "active", source: "booking", consented_at: now, opted_out_at: null, consent_text: reminderConsentLabel(shop), updated_at: now }, { onConflict: "business_id,phone_e164" });
+  if (error) return log.error("text_consent.save_failed", { businessId }, error);
+  if (had?.status === "active") return;
+  if (!(await isTestBusiness(db, businessId)) && (await senderInfo(db, businessId)).kind === "none") return;
+  await deliver(db, businessId, phone, reminderOptInText(shop), `remind:optin:${phone}:${now}`).catch((e) => log.error("text_consent.optin_failed", { businessId }, e));
 }
 
 /**
