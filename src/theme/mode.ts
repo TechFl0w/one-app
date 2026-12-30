@@ -3,10 +3,10 @@ export type ThemeMode = "light" | "dark" | "system";
 export const THEME_MODE_KEY = "one-theme";
 
 /**
- * Customer-facing pages (the business's website, booking pages, shared documents) keep the
+ * Customer-facing pages (the business's website, booking pages, shared documents, customer portals) keep the
  * business's own light look whatever the owner picked for their app.
  */
-export const PUBLIC_PREFIXES = ["/s/", "/book/", "/d/", "/paid"];
+export const PUBLIC_PREFIXES = ["/s/", "/book/", "/d/", "/c/", "/paid"];
 
 export const isDark = (mode: ThemeMode, systemDark: boolean) => mode === "dark" || (mode === "system" && systemDark);
 
