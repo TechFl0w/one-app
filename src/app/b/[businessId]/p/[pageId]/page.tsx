@@ -5,7 +5,7 @@ import { PageView } from "@/components/page/PageView";
 import { EditablePage } from "@/components/page/EditablePage";
 import { submitRecordForm } from "../../actions";
 import { NewEnquiries } from "@/components/enquiries/NewEnquiries";
-import { sandboxCreate, sandboxGet, sandboxList, sandboxListMany, sandboxFileUrl, sandboxFileUrls, sandboxSendDocument, sandboxDocumentLink, sandboxInvoiceFromQuote, sandboxInvoiceWork, sandboxFreeTimes, sandboxBookTime, sandboxRemove, sandboxUpdate, sandboxUploadTarget } from "../../sandbox-actions";
+import { sandboxCreate, sandboxGet, sandboxList, sandboxListMany, sandboxFileUrl, sandboxFileUrls, sandboxSendDocument, sandboxDocumentLink, sandboxInvoiceFromQuote, sandboxInvoiceWork, sandboxFreeTimes, sandboxBookTime, sandboxRemove, sandboxUpdate, sandboxUploadTarget, sandboxReadPlate } from "../../sandbox-actions";
 
 export default async function BusinessPage({ params, searchParams }: PageProps<"/b/[businessId]/p/[pageId]">) {
   const { businessId, pageId } = await params;
@@ -38,6 +38,7 @@ export default async function BusinessPage({ params, searchParams }: PageProps<"
             update: sandboxUpdate.bind(null, businessId),
             remove: sandboxRemove.bind(null, businessId),
             uploadTarget: sandboxUploadTarget.bind(null, businessId),
+            readPlate: sandboxReadPlate.bind(null, businessId),
             fileUrl: sandboxFileUrl.bind(null, businessId),
             fileUrls: sandboxFileUrls.bind(null, businessId),
             sendDocument: sandboxSendDocument.bind(null, businessId),
