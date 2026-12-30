@@ -5,7 +5,7 @@ import { PageView } from "@/components/page/PageView";
 import { EditablePage } from "@/components/page/EditablePage";
 import { submitRecordForm } from "../../actions";
 import { NewEnquiries } from "@/components/enquiries/NewEnquiries";
-import { sandboxCreate, sandboxGet, sandboxList, sandboxFileUrl, sandboxSendDocument, sandboxDocumentLink, sandboxInvoiceFromQuote, sandboxInvoiceWork, sandboxFreeTimes, sandboxBookTime, sandboxRemove, sandboxUpdate, sandboxUploadTarget } from "../../sandbox-actions";
+import { sandboxCreate, sandboxGet, sandboxList, sandboxListMany, sandboxFileUrl, sandboxFileUrls, sandboxSendDocument, sandboxDocumentLink, sandboxInvoiceFromQuote, sandboxInvoiceWork, sandboxFreeTimes, sandboxBookTime, sandboxRemove, sandboxUpdate, sandboxUploadTarget } from "../../sandbox-actions";
 
 export default async function BusinessPage({ params, searchParams }: PageProps<"/b/[businessId]/p/[pageId]">) {
   const { businessId, pageId } = await params;
@@ -32,12 +32,14 @@ export default async function BusinessPage({ params, searchParams }: PageProps<"
           basePath: `/b/${businessId}`,
           bridge: {
             list: sandboxList.bind(null, businessId),
+            listMany: sandboxListMany.bind(null, businessId),
             get: sandboxGet.bind(null, businessId),
             create: sandboxCreate.bind(null, businessId),
             update: sandboxUpdate.bind(null, businessId),
             remove: sandboxRemove.bind(null, businessId),
             uploadTarget: sandboxUploadTarget.bind(null, businessId),
             fileUrl: sandboxFileUrl.bind(null, businessId),
+            fileUrls: sandboxFileUrls.bind(null, businessId),
             sendDocument: sandboxSendDocument.bind(null, businessId),
             documentLink: sandboxDocumentLink.bind(null, businessId),
             invoiceFromQuote: sandboxInvoiceFromQuote.bind(null, businessId),

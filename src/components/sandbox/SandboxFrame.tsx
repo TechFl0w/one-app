@@ -13,6 +13,7 @@ import type { Theme } from "@/schema/blueprint";
 import { sandboxSrcdoc } from "./srcdoc";
 import { registerCapture } from "./captureRegistry";
 import { RecordDialog, parseFormRequest, type RecordFormRequest } from "./RecordDialog";
+import { batched } from "./batching";
 import { asFiles, recordFileUrl, uploadRecordFile } from "./files";
 import { useMediaViewer } from "@/components/media/Media";
 
@@ -35,7 +36,7 @@ export function SandboxFrame({
   compiled,
   props,
   schema,
-  bridge,
+  bridge: given,
   basePath,
   autoHeight = false,
   title,
@@ -57,6 +58,8 @@ export function SandboxFrame({
   title: string;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  // Reads the screen asks for together go to the server in one trip (server actions run one at a time).
+  const bridge = useMemo(() => batched(given), [given]);
   const router = useRouter();
   const viewer = useMediaViewer();
   // Only known in the browser; the frame is created after hydration.
