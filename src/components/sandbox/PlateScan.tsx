@@ -4,6 +4,12 @@ import { useRef, useState } from "react";
 import { AlertTriangle, Camera, Check, Loader2 } from "lucide-react";
 import { isHeicFile, toWebImage } from "@/lib/heic";
 import type { SandboxBridge } from "@/sandbox/protocol";
+import { useEditOptional } from "@/components/edit/editContext";
+import { newId } from "@/engine/editing";
+import type { Field as BpField } from "@/schema/blueprint";
+
+type Missing = { key: string; label: string; value: string };
+export type AddedField = { id: string; label: string; type: string };
 
 /**
  * "Scan VIN or serial plate" at the top of a unit's form: the owner snaps the plate (or picks a
@@ -30,8 +36,34 @@ async function plateImage(picked: File): Promise<{ data: string; mime: string }>
   return { data: btoa(bin), mime: "image/jpeg" };
 }
 
-export function PlateScan({ table, bridge, onValues }: { table: string; bridge: SandboxBridge; onValues: (values: Record<string, string | number>) => void }) {
+export function PlateScan({ table, bridge, onValues, onFieldsAdded }: { table: string; bridge: SandboxBridge; onValues: (values: Record<string, string | number>) => void; onFieldsAdded?: (fields: AddedField[]) => void }) {
   const input = useRef<HTMLInputElement>(null);
+  const edit = useEditOptional();
+  /**
+   * Details the lookup found that this list has no field for (engine, GVWR, drive…): add the
+   * fields to the list (one setup change, undoable) and fill them, so nothing found is dropped.
+   * Someone who can't change the setup sees them in the summary instead.
+   */
+  const addMissing = async (missing: Missing[]): Promise<{ values: Record<string, string>; added: string[]; left: Missing[] }> => {
+    const t = edit?.blueprint.tables.find((x) => x.id === table);
+    if (!edit || !t || !edit.canChangeSetup || !missing.length) return { values: {}, added: [], left: missing };
+    const taken = new Set(edit.blueprint.tables.flatMap((x) => x.fields.map((f) => f.id)));
+    const fresh = missing
+      .filter((m) => !t.fields.some((f) => f.label.toLowerCase() === m.label.toLowerCase()))
+      .map((m) => {
+        const id = newId("fld", m.label, taken);
+        taken.add(id);
+        return { m, field: { id, label: m.label, type: "text" } as BpField };
+      });
+    if (!fresh.length) return { values: {}, added: [], left: missing };
+    const err = await edit.applyNow(
+      fresh.map(({ field }) => ({ op: "addField" as const, tableId: table, field })),
+      `Add ${fresh.map(({ m }) => m.label).join(", ")} to ${t.label} for VIN scans`,
+    );
+    if (err) return { values: {}, added: [], left: missing };
+    onFieldsAdded?.(fresh.map(({ field }) => ({ id: field.id, label: field.label, type: "text" })));
+    return { values: Object.fromEntries(fresh.map(({ m, field }) => [field.id, m.value])), added: fresh.map(({ m }) => m.label), left: missing.filter((m) => !fresh.some((f) => f.m === m)) };
+  };
   const [state, setState] = useState<{ kind: "idle" } | { kind: "busy" } | { kind: "done"; summary: string; warning?: string } | { kind: "error"; message: string }>({ kind: "idle" });
   const pick = async (file: File | undefined) => {
     if (!file || !bridge.readPlate) return;
@@ -40,8 +72,13 @@ export function PlateScan({ table, bridge, onValues }: { table: string; bridge: 
       const image = await plateImage(file);
       const r = await bridge.readPlate(table, image);
       if (!r.ok) return setState({ kind: "error", message: r.error });
-      onValues(r.value.values);
-      setState({ kind: "done", summary: r.value.summary, ...(r.value.warning ? { warning: r.value.warning } : {}) });
+      const extra = await addMissing(r.value.missing ?? []);
+      onValues({ ...r.value.values, ...extra.values });
+      const notes = [
+        extra.added.length ? `Added ${extra.added.join(", ")} to this list so they fill in too.` : "",
+        extra.left.length ? `Also found: ${extra.left.map((m) => `${m.label} ${m.value}`).join("; ")}.` : "",
+      ].filter(Boolean);
+      setState({ kind: "done", summary: [r.value.summary, ...notes].join(" "), ...(r.value.warning ? { warning: r.value.warning } : {}) });
     } catch (e) {
       setState({ kind: "error", message: e instanceof Error ? e.message : "Couldn’t read the plate. Try again." });
     } finally {
