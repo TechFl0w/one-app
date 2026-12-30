@@ -77,7 +77,7 @@ export function ClockBlock({ table, rows, jobs, fields, jobLabel, peopleLabel, t
               type="button"
               disabled={!sandbox || busy !== null}
               onClick={() => void run(row)}
-              className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-medium transition-colors disabled:opacity-60 ${row.open ? "border border-line bg-card text-ink hover:bg-ground" : "bg-accent text-on-accent hover:bg-accent-hover"}`}
+              className={`inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg px-4 sm:w-auto text-sm font-medium transition-colors disabled:opacity-60 ${row.open ? "border border-line bg-card text-ink hover:bg-ground" : "bg-accent text-on-accent hover:bg-accent-hover"}`}
             >
               {row.open ? <LogOut className="h-4 w-4" aria-hidden /> : <LogIn className="h-4 w-4" aria-hidden />}
               {busy === row.id ? "…" : row.open ? "Clock out" : "Clock in"}
