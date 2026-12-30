@@ -170,3 +170,37 @@ export function interpretEvent(event: Stripe.Event): PaymentUpdate | null {
       return null;
   }
 }
+
+/** What went wrong when starting Stripe setup for a shop, in words the owner can act on. */
+export interface OnboardingProblem {
+  /** True when the fault is in Tailor Waves' own Stripe setup, not anything the shop did. */
+  ours: boolean;
+  /** Shown to the shop owner. */
+  message: string;
+  /** Stripe's own words, shown only to super admins and written to the logs. */
+  detail?: string;
+}
+
+const PLATFORM_SETUP = /no such account|signed up for connect|platform[- ]profile|managing losses|connect.*(not enabled|isn['’]t enabled|activate)|livemode|live mode/i;
+
+/**
+ * Sorts an error from creating the connected account or its onboarding session. Production hides
+ * thrown server-action messages behind a bare React error, so the action returns this instead.
+ */
+export function onboardingProblem(e: unknown): OnboardingProblem {
+  const err = (e ?? {}) as { type?: string; code?: string; message?: string; rawType?: string };
+  const type = err.type ?? err.rawType ?? "";
+  // Stripe puts its request id in front ("[req_…] No such account"); the logs keep it, people don't need it.
+  const detail = typeof err.message === "string" ? err.message.replace(/^\[req_[^\]]*\]\s*/, "").slice(0, 500) : undefined;
+  if (!type.startsWith("Stripe") && !/_error$/.test(type)) {
+    // Our own checks (not an owner, payments not set up on this server) already speak plainly.
+    if (e instanceof Error && !/^Stripe/.test(e.name) && e.message && e.message.length < 200 && !/[{}<>]/.test(e.message))
+      return { ours: false, message: e.message };
+    return { ours: true, message: "Couldn’t start Stripe setup just now. Please try again in a minute.", detail };
+  }
+  if (/Authentication|Permission/i.test(type) || PLATFORM_SETUP.test(detail ?? ""))
+    return { ours: true, message: "Card payments can’t be switched on yet: Tailor Waves’ own Stripe setup needs one more step. We’ve been told, so please try again later.", detail };
+  if (/RateLimit|Connection|APIError|api_error/i.test(type))
+    return { ours: true, message: "Stripe didn’t answer just now. Please try again in a minute.", detail };
+  return { ours: false, message: detail ? `Stripe couldn’t start setup: ${detail}` : "Stripe couldn’t start setup. Please try again.", detail };
+}

@@ -30,8 +30,8 @@ export function PaymentsSettings({
   status: { connected: boolean; chargesEnabled: boolean; payoutsEnabled: boolean };
   deposit: Scheduling["deposit"] | null;
   canHold: boolean;
-  getSecret: () => Promise<string>;
-  refresh: () => Promise<void>;
+  getSecret: () => Promise<{ ok: true; secret: string } | { ok: false; error: string }>;
+  refresh: () => Promise<{ ok: true } | { ok: false; error: string }>;
   saveDeposit: (prev: { message?: string; ok?: boolean }, form: FormData) => Promise<{ message?: string; ok?: boolean }>;
   /** Setup shows only the Stripe part; deposits wait in Settings › Payments. */
   showDeposits?: boolean;
@@ -42,6 +42,19 @@ export function PaymentsSettings({
   const [saved, saveAction, saving] = useActionState(saveDeposit, {});
   const [kind, setKind] = useState<string>(deposit?.kind ?? "none");
 
+  /** "Check again" and leaving Stripe's form: show the reason when Stripe can't be reached. */
+  const recheck = (after?: () => void) =>
+    startRefresh(async () => {
+      let res: Awaited<ReturnType<typeof refresh>>;
+      try {
+        res = await refresh();
+      } catch {
+        res = { ok: false, error: "Couldn’t reach Tailor Waves. Check your connection and try again." };
+      }
+      setError(res.ok ? null : res.error);
+      after?.();
+    });
+
   const start = () => {
     if (!publishableKey) return;
     setError(null);
@@ -49,12 +62,18 @@ export function PaymentsSettings({
       loadConnectAndInitialize({
         publishableKey,
         fetchClientSecret: async () => {
+          let res: Awaited<ReturnType<typeof getSecret>>;
           try {
-            return await getSecret();
-          } catch (e) {
-            setError(e instanceof Error ? e.message : "Couldn’t start Stripe onboarding");
-            throw e;
+            res = await getSecret();
+          } catch {
+            res = { ok: false, error: "Couldn’t reach Tailor Waves. Check your connection and try again." };
           }
+          if (!res.ok) {
+            setError(res.error);
+            setConnect(null);
+            throw new Error(res.error);
+          }
+          return res.secret;
         },
         appearance: { variables: themeVariables() },
       }),
@@ -71,7 +90,7 @@ export function PaymentsSettings({
             {ready ? "Payments are on" : status.connected ? "Almost there — Stripe needs a few more details" : "Not connected yet"}
           </p>
           {status.connected && (
-            <button type="button" className="btn-ghost px-2.5 py-1 text-xs" disabled={refreshing} onClick={() => startRefresh(refresh)}>
+            <button type="button" className="btn-ghost px-2.5 py-1 text-xs" disabled={refreshing} onClick={() => recheck()}>
               {refreshing ? "Checking…" : "Check again"}
             </button>
           )}
@@ -86,7 +105,7 @@ export function PaymentsSettings({
         ) : connect ? (
           <div className="rounded-md border border-line p-2">
             <ConnectComponentsProvider connectInstance={connect}>
-              <ConnectAccountOnboarding onExit={() => startRefresh(async () => { await refresh(); setConnect(null); })} />
+              <ConnectAccountOnboarding onExit={() => recheck(() => setConnect(null))} />
             </ConnectComponentsProvider>
           </div>
         ) : (
