@@ -70,6 +70,8 @@ export function valueText(field: Field, value: unknown, labels: LinkLabels, ctx:
     case "money":
       return formatMoney(Number(value), field.currency ?? ctx.currency, ctx.locale);
     case "number":
+      // A year reads as 2019, not 2,019.
+      if (/\byear\b/i.test(field.label) && Number.isInteger(Number(value))) return String(value);
       return new Intl.NumberFormat(ctx.locale ?? DEFAULT_LOCALE).format(Number(value));
     case "datetime":
       return formatDateTime(String(value), ctx);

@@ -16,7 +16,7 @@ import { supabaseStore } from "@/server/store";
 import { withComputed } from "@/engine/computed";
 import { menuCounts } from "@/engine/menuCounts";
 import { loadConversation } from "@/server/ownerChat";
-import { sandboxComponent, sandboxCreate, sandboxGet, sandboxList, sandboxListMany, sandboxFileUrl, sandboxFileUrls, sandboxSendDocument, sandboxDocumentLink, sandboxInvoiceFromQuote, sandboxInvoiceWork, sandboxSearch, sandboxFreeTimes, sandboxBookTime, sandboxRemove, sandboxUpdate, sandboxUploadTarget } from "./sandbox-actions";
+import { sandboxComponent, sandboxCreate, sandboxGet, sandboxList, sandboxListMany, sandboxFileUrl, sandboxFileUrls, sandboxSendDocument, sandboxDocumentLink, sandboxInvoiceFromQuote, sandboxInvoiceWork, sandboxSearch, sandboxFreeTimes, sandboxBookTime, sandboxRemove, sandboxUpdate, sandboxUploadTarget, sandboxReadPlate } from "./sandbox-actions";
 
 // The assistant's server actions run here: rebuilding pages from a design can take a few minutes.
 export const maxDuration = 300;
@@ -69,6 +69,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
         update: sandboxUpdate.bind(null, businessId),
         remove: sandboxRemove.bind(null, businessId),
         uploadTarget: sandboxUploadTarget.bind(null, businessId),
+        readPlate: sandboxReadPlate.bind(null, businessId),
         fileUrl: sandboxFileUrl.bind(null, businessId),
         fileUrls: sandboxFileUrls.bind(null, businessId),
         sendDocument: sandboxSendDocument.bind(null, businessId),
