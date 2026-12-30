@@ -253,6 +253,8 @@ export const BLOCK_TYPES = [
   "header",
   /** A generated component (blueprint.components), rendered in the browser sandbox. */
   "custom",
+  /** A punch clock: each person with one tap to clock in or out (src/engine/timeClock.ts). */
+  "clock",
 ] as const;
 export const BlockType = z.enum(BLOCK_TYPES);
 export type BlockType = z.infer<typeof BlockType>;

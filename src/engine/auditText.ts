@@ -1,4 +1,5 @@
 import type { Blueprint, Field } from "@/schema/blueprint";
+import { singular } from "@/lib/words";
 
 /** Turns raw audit rows into lines an owner can read ("Assistant changed Price on Gel manicure: $55 → $60"). */
 
@@ -37,10 +38,11 @@ export function auditLine(bp: Blueprint, row: AuditRow, me: string | undefined, 
   const who =
     row.source === "ai" ? "Assistant" : row.source === "mcp" ? "A connected app" : row.source === "function" ? "Server code" : row.source === "import" ? "Import" : row.actor_id && row.actor_id === me ? "You" : row.actor_id ? "A team member" : row.source === "ui" ? "Online booking" : "Automation";
   const table = bp.tables.find((t) => t.id === row.table_id);
-  const thing = table?.label.replace(/s$/, "").toLowerCase() ?? "record";
+  const thing = table ? singular(table.label).toLowerCase() : "record";
   const data = (row.details?.after ?? row.details?.before ?? {}) as Record<string, unknown>;
   const primary = table && (table.fields.find((f) => f.id === table.primaryField) ?? table.fields.find((f) => f.type === "text"));
-  const name = primary && typeof data[primary.id] === "string" ? ` “${data[primary.id]}”` : "";
+  // A link as the name (a time entry's technician) is a record id here: leave it out rather than show it.
+  const name = primary && primary.type !== "link" && typeof data[primary.id] === "string" ? ` “${data[primary.id]}”` : "";
 
   let what: string;
   const changes: AuditLine["changes"] = [];

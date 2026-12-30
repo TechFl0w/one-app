@@ -9,6 +9,7 @@ import type { AuditRow } from "./auditText";
 import { documentFor, loadDocument, type DocView } from "./documents";
 import { isoDate, localToday, type LocalDate } from "./dates";
 import { narrowings } from "./hierarchy";
+import { clockRows, clockSpec, type ClockRow } from "./timeClock";
 
 /** Loads what a block needs to render. Pure apart from the store, so the demo and tests can use it. */
 
@@ -23,6 +24,7 @@ export type BlockData =
   | { kind: "header"; stats: { label: string; value: number | null; field?: Field; tone?: string }[] }
   | { kind: "activity"; rows: AuditRow[] }
   | { kind: "document"; view: DocView; invoice?: { table: string; id: string } | null; canInvoice: boolean }
+  | { kind: "clock"; table: Table; rows: ClockRow[]; jobs: { id: string; label: string }[]; fields: { person: string; start: string; end: string; job?: string }; jobLabel?: string; peopleLabel: string }
   | { kind: "static" }
   | { kind: "unsupported" }
   | { kind: "error"; message: string };
@@ -170,7 +172,7 @@ export async function loadBlockData(
 ): Promise<BlockData> {
   if (original.type === "notes") return { kind: "static" };
   if (original.type === "header") return { kind: "header", stats: await headerStats(blueprint, store, original.options?.stats, ctx) };
-  if (!["table", "list", "gallery", "board", "calendar", "number", "form", "details", "activity", "document"].includes(original.type)) return { kind: "unsupported" };
+  if (!["table", "list", "gallery", "board", "calendar", "number", "form", "details", "activity", "document", "clock"].includes(original.type)) return { kind: "unsupported" };
   if (!original.source) return { kind: "error", message: "This block has no data source yet." };
   const table = blueprint.tables.find((t) => t.id === original.source!.table);
   if (!table) return { kind: "error", message: "The table behind this block no longer exists." };
@@ -216,6 +218,31 @@ export async function loadBlockData(
         return { kind: "activity", rows: store.history ? await store.history(ids, Math.min(opt(block.options?.limit, isNum) ?? 25, 100)) : [] };
       }
 
+      case "clock": {
+        const spec = clockSpec(blueprint, block);
+        if (typeof spec === "string") return { kind: "error", message: spec };
+        const people = await queryBlock(blueprint, store, { table: spec.people.id, filters: spec.active ? [{ field: spec.active.id, op: "eq", value: true }] : [], limit: 100 }, ctx);
+        const open = await queryBlock(blueprint, store, { table: table.id, filters: [{ field: spec.end.id, op: "empty" }, { field: spec.start.id, op: "not_empty" }], limit: 200 }, ctx);
+        // Jobs to pick when clocking in: the block's own filters (open jobs), newest first.
+        const jobFilters = Array.isArray(block.options?.jobFilters) ? (block.options.jobFilters as RecordFilter[]).filter((f) => f && typeof f.field === "string" && spec.jobs?.fields.some((x) => x.id === f.field)) : [];
+        const jobs = spec.jobs ? await queryBlock(blueprint, store, { table: spec.jobs.id, filters: jobFilters, sort: [{ field: "_created_at", dir: "desc" }], limit: 100 }, ctx) : undefined;
+        // "Front brakes · Unit 14253": a job's name with what it's on (its first link: the unit).
+        const on = spec.jobs?.fields.find((f): f is Extract<Field, { type: "link" }> => f.type === "link" && !f.multiple && f.to !== spec.people.id && f.id !== spec.jobs!.primaryField);
+        const onTable = on ? blueprint.tables.find((t) => t.id === on.to) : undefined;
+        const onIds = on ? [...new Set((jobs?.records ?? []).map((r) => r.data[on.id]).filter((v): v is string => typeof v === "string"))] : [];
+        const onLabels = new Map(on && onTable && onIds.length ? (await store.getMany(onTable.id, onIds)).map((r) => [r.id, recordLabel(onTable, r)] as const) : []);
+        const jobList = (jobs?.records ?? []).map((r) => {
+          const what = on ? onLabels.get(String(r.data[on.id] ?? "")) : undefined;
+          return { id: r.id, label: what ? `${recordLabel(spec.jobs!, r)} · ${what}` : recordLabel(spec.jobs!, r) };
+        });
+        const jobLabels: LinkLabels = Object.fromEntries(jobList.map((j) => [j.id, j.label]));
+        // A job someone is on that the list leaves out (closed since) still shows its name.
+        const missing = spec.job ? open.records.map((r) => String(r.data[spec.job!.id] ?? "")).filter((id) => id && !jobLabels[id]) : [];
+        if (missing.length && spec.jobs) for (const r of await store.getMany(spec.jobs.id, [...new Set(missing)])) jobLabels[r.id] = recordLabel(spec.jobs, r);
+        const rows = clockRows(spec, people.records.map((r) => ({ id: r.id, label: recordLabel(spec.people, r) })).sort((a, b) => a.label.localeCompare(b.label)), open.records, jobLabels);
+        return { kind: "clock", table, rows, jobs: jobList, fields: { person: spec.person.id, start: spec.start.id, end: spec.end.id, ...(spec.job ? { job: spec.job.id } : {}) }, peopleLabel: spec.people.label, ...(spec.job ? { jobLabel: spec.job.label } : {}) };
+      }
+
       case "details": {
         const [record] = await store.getMany(table.id, [ctx.recordId!]);
         if (!record) return { kind: "error", message: "This record was deleted." };
@@ -251,6 +278,7 @@ export async function loadBlockData(
       case "board":
       case "calendar": {
         const filters: RecordFilter[] = [...(block.source.filters ?? [])];
+        let openEnds: RecordFilter[] | undefined;
         if (block.type === "calendar") {
           const dateField = calendarField(table, block);
           if (!dateField) return { kind: "error", message: `${table.label} has no date field to show on a calendar.` };
@@ -264,12 +292,23 @@ export async function loadBlockData(
           const to = from + days - 1;
           const tok = (n: number) => (n === 0 ? "@today" : `@today${n > 0 ? "+" : "-"}${Math.abs(n)}d`);
           // Jobs that span days: anything that starts before the stretch ends and ends after it starts.
-          if (endField) filters.push({ field: dateField.id, op: "lt", value: tok(to + 1) }, { field: endField.id, op: "gte", value: tok(from) });
+          if (endField) {
+            filters.push({ field: dateField.id, op: "lt", value: tok(to + 1) }, { field: endField.id, op: "gte", value: tok(from) });
+            openEnds = [{ field: endField.id, op: "empty" }, { field: dateField.id, op: "gte", value: tok(from) }, { field: dateField.id, op: "lt", value: tok(to + 1) }];
+          }
           else filters.push({ field: dateField.id, op: "gte", value: tok(from) }, { field: dateField.id, op: "lt", value: tok(to + 1) });
         }
         const gf = groupField(table, block);
         if (block.type === "board" && !gf) return { kind: "error", message: `Pick a status or choice field to group ${table.label} by.` };
-        const { records, total } = await queryBlock(blueprint, store, { table: table.id, filters: [...filters, ...(ctx.extra?.filters ?? [])], ...(ctx.extra?.search ? { search: ctx.extra.search } : {}), sort: block.source.sort ?? [], limit: DEFAULT_LIMITS[block.type] }, ctx);
+        let { records, total } = await queryBlock(blueprint, store, { table: table.id, filters: [...filters, ...(ctx.extra?.filters ?? [])], ...(ctx.extra?.search ? { search: ctx.extra.search } : {}), sort: block.source.sort ?? [], limit: DEFAULT_LIMITS[block.type] }, ctx);
+        // Ones with no end yet (someone still on the clock, a job not finished) that start in the stretch.
+        if (block.type === "calendar" && openEnds) {
+          const open = await queryBlock(blueprint, store, { table: table.id, filters: [...(block.source.filters ?? []), ...openEnds, ...(ctx.extra?.filters ?? [])], ...(ctx.extra?.search ? { search: ctx.extra.search } : {}), sort: block.source.sort ?? [], limit: DEFAULT_LIMITS.calendar }, ctx);
+          const seen = new Set(records.map((r) => r.id));
+          const more = open.records.filter((r) => !seen.has(r.id));
+          records = [...records, ...more];
+          total += more.length;
+        }
         const [labels, groups] = await Promise.all([linkLabels(blueprint, table, records, store), gf ? groupsFor(blueprint, gf, store, ctx) : undefined]);
         return { kind: "records", table, records, total, labels, groups };
       }

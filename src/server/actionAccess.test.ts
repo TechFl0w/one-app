@@ -235,6 +235,8 @@ const USER_CLIENT_ONLY = new Set([
   "settings.saveBusiness",
   "settings.saveBookingLinks",
   "settings.saveAiModel",
+  // A module feature (check-in, time clock): a setup change after the owner/admin check, then RLS on blueprints.
+  "settings.addModuleFeature",
   // Memberships: the owner's own client (RLS "owners manage memberships") after the owner check.
   "team.changeRoleAction",
   "team.removeMemberAction",

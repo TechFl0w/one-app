@@ -8,7 +8,9 @@ import { AccountCard } from "@/components/auth/AccountCard";
 import { LegalLinks } from "@/components/legal/LegalLinks";
 import { AiModelForm, BusinessForm, DeleteAccountForm, DeleteBusinessForm } from "@/components/settings/SettingsForms";
 import { deleteMyAccount } from "@/app/account-actions";
-import { buyAiCredit, deleteBusiness, saveAiModel, saveBusiness } from "../settings-actions";
+import { addModuleFeature, buyAiCredit, deleteBusiness, saveAiModel, saveBusiness } from "../settings-actions";
+import { featuresToAdd } from "@/modules/features";
+import { ModuleFeatures } from "@/components/settings/ModuleFeatures";
 import { CREDIT_PACKS, creditFromReturn, creditsForSale } from "@/server/aiCredit";
 import { markupText, shopPrice } from "@/billing/markup";
 import { tenantDb } from "@/lib/supabase/tenant";
@@ -36,6 +38,8 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
   // The model the assistant uses right now (a new app's first day may use more than the default).
   const model = modelForTurn(biz?.ai_model, biz?.created_at);
   const base = `/b/${businessId}`;
+  // Features the shop's module gained after this app was made, ready to add in one tap.
+  const extras = manager ? featuresToAdd(blueprint).map(({ feature: f }) => ({ id: f.id, label: f.label, description: f.description })) : [];
   // What the owner sees is at the shop's price (AI cost × markup); super admins also see the cost.
   const m = allowance?.markup ?? 1;
 
@@ -48,6 +52,13 @@ export default async function SettingsPage({ params, searchParams }: PageProps<"
         <AccountCard />
         <DeleteAccountForm remove={deleteMyAccount} />
       </section>
+
+      {manager && extras.length > 0 && (
+        <section className="card">
+          <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">More for your shop</h2>
+          <ModuleFeatures features={extras} add={addModuleFeature.bind(null, businessId)} />
+        </section>
+      )}
 
       {manager && (
         <section className="card">

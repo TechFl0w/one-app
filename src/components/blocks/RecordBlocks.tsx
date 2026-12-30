@@ -405,21 +405,29 @@ function pipelineField(table: Table, wanted: unknown): (Field & { type: "status"
 /**
  * A record page's details. options.part picks a piece: "hero" (photo, title, where it belongs,
  * badges, stage stepper), "facts" (the other fields), "photos" (its photo and video fields, add
- * straight in). Without part, all three in one card.
+ * straight in), "fields" (just options.fields under options.title, photos first: a job's check-in
+ * photos and condition note). options.skip leaves fields out (the ones a "fields" card shows).
+ * Without part, all three in one card.
  */
 export function DetailsBlock({ table, record, labels, ctx, basePath, options = {} }: { table: Table; record: RecordRow; labels: LinkLabels; ctx: FormatCtx; blueprint?: Blueprint; basePath?: string; options?: Record<string, unknown> }) {
-  const part = options.part === "hero" || options.part === "facts" || options.part === "photos" ? options.part : undefined;
+  const part = options.part === "hero" || options.part === "facts" || options.part === "photos" || options.part === "fields" ? options.part : undefined;
+  const ids = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  const only = part === "fields" ? ids(options.fields) : [];
+  const skip = new Set(ids(options.skip));
   const title = table.fields.find((f) => f.id === table.primaryField) ?? table.fields.find((f) => f.type === "text");
   const titleText = title ? (title.type === "link" ? labels[String(record.data[title.id])] ?? "—" : valueText(title, record.data[title.id], labels, ctx) || "Untitled") : "Untitled";
-  const files = table.fields.filter((f) => f.type === "file");
+  const files = table.fields.filter((f) => f.type === "file" && !skip.has(f.id) && (part !== "fields" || only.includes(f.id)));
   const cover = files.find((f) => record.data[f.id] != null && (!Array.isArray(record.data[f.id]) || (record.data[f.id] as unknown[]).length > 0)) ?? files[0];
   const pipeline = pipelineField(table, options.stepper);
   const chips = table.fields.filter((f) => isChip(f) && f.id !== title?.id && f.id !== pipeline?.id && record.data[f.id] != null && record.data[f.id] !== "");
   const links = table.fields.filter((f) => f.type === "link" && f.id !== title?.id && record.data[f.id]).slice(0, 3);
   // Next to a hero, facts skip what the hero already shows and what's still empty.
-  const facts = table.fields.filter(
-    (f) => f.id !== title?.id && !files.includes(f) && !isChip(f) && f.id !== pipeline?.id && (part !== "facts" || (!links.includes(f) && record.data[f.id] != null && record.data[f.id] !== "")),
-  );
+  const facts =
+    part === "fields"
+      ? only.map((id) => table.fields.find((f) => f.id === id)).filter((f): f is Field => !!f && f.type !== "file")
+      : table.fields.filter(
+          (f) => f.id !== title?.id && f.type !== "file" && !skip.has(f.id) && !isChip(f) && f.id !== pipeline?.id && (part !== "facts" || (!links.includes(f) && record.data[f.id] != null && record.data[f.id] !== "")),
+        );
   const value = (f: Field) => {
     const v = record.data[f.id];
     if (f.type === "link" && basePath && v) {
@@ -505,6 +513,19 @@ export function DetailsBlock({ table, record, labels, ctx, basePath, options = {
           <EditRecordButton table={table.id} recordId={record.id} label="Edit" />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-1">{factList}</div>
+      </section>
+    );
+  if (part === "fields")
+    return (
+      <section className="card flex h-full flex-col overflow-hidden">
+        <div className="flex min-h-[46px] shrink-0 items-center justify-between gap-2 border-b border-line py-1.5 pl-4 pr-2">
+          <h2 className="text-sm font-semibold">{typeof options.title === "string" ? options.title : "Details"}</h2>
+          {facts.length > 0 && <EditRecordButton table={table.id} recordId={record.id} label="Edit" />}
+        </div>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+          {photos}
+          {facts.length > 0 && factList}
+        </div>
       </section>
     );
   if (part === "photos")
