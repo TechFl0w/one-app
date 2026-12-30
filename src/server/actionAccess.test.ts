@@ -216,6 +216,7 @@ const GUARDED: Record<string, Guarded> = {
   "chat.openChat": viaSpy(ownerChat.loadConversation, () => chat.openChat(BIZ, "c1")),
   "chat.renameChat": viaSpy(ownerChat.renameConversation, () => chat.renameChat(BIZ, "c1", "New name")),
   "chat.deleteChat": viaSpy(ownerChat.deleteConversation, () => chat.deleteChat(BIZ, "c1")),
+  "chat.continueInFreshChat": viaSpy(ownerChat.loadConversation, () => chat.continueInFreshChat(BIZ, "c1")),
   // Staff may share a quote or invoice they can see; the record is read as them first.
   "sandbox.sandboxDocumentLink": viaTenant(() => sandbox.sandboxDocumentLink(BIZ, docTable, "row_1"), MEMBERS),
 };

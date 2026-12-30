@@ -10,19 +10,22 @@ import type { ChatItem } from "@/agent/transcript";
 import { supabaseOwnerBackend } from "@/server/ownerBackend";
 import { requestOrigin } from "@/server/requestOrigin";
 import { ALLOWANCE_USED_TEXT, modelForTurn } from "@/agent/models";
-import { aiAllowanceLeft, warnIfAllowanceLow, historyForNextTurn, loadConversation, logUsage, loadPending, resolvePending, savePending, saveConversation, listConversations, deleteConversation, renameConversation, type ChatSummary } from "@/server/ownerChat";
+import { aiAllowanceLeft, warnIfAllowanceLow, historyForNextTurn, notesForFreshChat, loadConversation, logUsage, loadPending, resolvePending, savePending, saveConversation, listConversations, deleteConversation, renameConversation, type ChatSummary } from "@/server/ownerChat";
 import { undoBlueprintChange } from "./actions";
 import { getClaims } from "@/lib/auth";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { messageForOwner } from "@/agent/aiErrors";
 import { alertPlatformAdmins } from "@/server/platformAlerts";
 import { readSiteSetup } from "@/engine/siteSetupState";
+import { carriedHistory, carriedText, continuedTitle, isLongChat } from "@/agent/longChat";
+import { chatTitle } from "@/agent/transcript";
 
 /** Chat panel server actions for a real business. The caller is the signed-in user (RLS). */
 
 /** `chatId`: the chat this happened in (a new chat gets its id with its first message). */
 /** On failure, `retry`: sending the same message again can work (it wasn't saved, so nothing repeats). */
-export type ChatResult = { ok: true; chatId: string | null; transcript: ChatItem[]; changed: boolean } | { ok: false; error: string; retry?: boolean };
+/** `title`: the chat's saved name, where the transcript alone can't give it (an opened or carried-over chat). */
+export type ChatResult = { ok: true; chatId: string | null; transcript: ChatItem[]; changed: boolean; title?: string | null } | { ok: false; error: string; retry?: boolean };
 
 async function session(businessId: string) {
   const supabase = await createClient({ source: "ai" });
@@ -79,7 +82,7 @@ export async function sendOwnerMessage(businessId: string, chatId: string | null
   if (!message) return { ok: false, error: "Type a message first." };
   try {
     const { supabase, userId, backend } = await session(businessId);
-    const convo = chatId ? await loadConversation(supabase, businessId, userId, chatId) : { id: null, history: [], transcript: [] as ChatItem[] };
+    const convo = chatId ? await loadConversation(supabase, businessId, userId, chatId) : { id: null, title: null, history: [], transcript: [] as ChatItem[] };
     // `shown`: what the chat displays for this message (e.g. "Checking how it looks…" for the self-check).
     const display = shown ? shown.slice(0, 200) : images.length ? `${message}\n[${images.length} image${images.length > 1 ? "s" : ""} attached]` : message;
     const transcript = [...convo.transcript, newItem("owner", display)];
@@ -97,7 +100,10 @@ export async function sendOwnerMessage(businessId: string, chatId: string | null
     }
     const { data: biz } = await supabase.from("businesses").select("ai_model, created_at").eq("id", businessId).maybeSingle();
     const imageFiles = images.length ? await saveChatImages(supabase, businessId, images) : undefined;
-    const turn = await runOwnerTurn({ backend, history: historyForNextTurn(convo.history), message, pageId, images, imageFiles, ...(siteSetup ? { siteSetup } : {}), modelId: modelForTurn(biz?.ai_model, biz?.created_at), spendLimitUsd: allowance.left });
+    // A chat past the hard limit carries on from short notes of itself (agent/longChat.ts).
+    const title = convo.title || chatTitle(convo.transcript);
+    const history = await historyForNextTurn(supabase, businessId, convo.history, title, allowance.left);
+    const turn = await runOwnerTurn({ backend, history, message, pageId, images, imageFiles, ...(siteSetup ? { siteSetup } : {}), modelId: modelForTurn(biz?.ai_model, biz?.created_at), spendLimitUsd: allowance.left });
     await logUsage(supabase, businessId, turn.usage);
     // Stopped partway on a problem on our side: the admins hear about it (never fails the turn).
     await alertPlatformAdmins(turn.problem ?? null, "owner chat");
@@ -109,8 +115,11 @@ export async function sendOwnerMessage(businessId: string, chatId: string | null
       .then(() => warnIfAllowanceLow(tenantDb(businessId), businessId, { total: allowance.total, left: allowance.left - turn.usage.costUsd, markup: allowance.markup }))
       .catch((e) => console.error("low AI credit warning:", e));
     await savePending(supabase, businessId, turn.pending);
+    const saved = withoutImages(turn.history);
+    // Long enough that a fresh chat would be cheaper and clearer: the chat offers one.
+    if (isLongChat(saved)) turn.response.longChat = true;
     transcript.push(newItem("assistant", turn.response.text, { response: turn.response }));
-    const id = await saveConversation(supabase, businessId, userId, convo.id, withoutImages(turn.history), transcript);
+    const id = await saveConversation(supabase, businessId, userId, convo.id, saved, transcript);
     if (turn.response.changed) revalidatePath(`/b/${businessId}`, "layout");
     return { ok: true, chatId: id, transcript, changed: turn.response.changed };
   } catch (e) {
@@ -184,6 +193,25 @@ export async function resolvePreview(businessId: string, chatId: string, itemId:
   }
 }
 
+/**
+ * Carries a long chat on in a fresh one: short notes of it (written by the cheapest model, about a
+ * cent) start the new chat's history and are its first message. The old chat stays in the list.
+ */
+export async function continueInFreshChat(businessId: string, chatId: string): Promise<ChatResult> {
+  try {
+    const { supabase, userId } = await session(businessId);
+    const convo = await loadConversation(supabase, businessId, userId, chatId);
+    const from = convo.title || chatTitle(convo.transcript);
+    const allowance = hasModelCredentials() ? (await aiAllowanceLeft(supabase, businessId)).left : 0;
+    const notes = await notesForFreshChat(supabase, businessId, convo.history, from, allowance);
+    const transcript = [newItem("assistant", carriedText(from, notes))];
+    const id = await saveConversation(supabase, businessId, userId, null, notes ? carriedHistory(from, notes) : [], transcript, continuedTitle(from));
+    return { ok: true, chatId: id, transcript, changed: false, title: continuedTitle(from) };
+  } catch (e) {
+    return await fail(e);
+  }
+}
+
 /** The owner's chats, newest first. */
 export async function listChats(businessId: string): Promise<{ ok: true; chats: ChatSummary[] } | { ok: false; error: string }> {
   try {
@@ -199,7 +227,7 @@ export async function openChat(businessId: string, chatId: string): Promise<Chat
   try {
     const { supabase, userId } = await session(businessId);
     const convo = await loadConversation(supabase, businessId, userId, chatId);
-    return { ok: true, chatId: convo.id, transcript: convo.transcript, changed: false };
+    return { ok: true, chatId: convo.id, transcript: convo.transcript, changed: false, title: convo.title };
   } catch (e) {
     return await fail(e);
   }

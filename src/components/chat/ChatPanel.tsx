@@ -15,7 +15,7 @@ import type { Message } from "@/agent/ownerAgent";
 import type { PendingAction } from "@/agent/types";
 import { undoChangeSet } from "@/engine/changeSet";
 import { useEdit, type EditMode } from "@/components/edit/EditProvider";
-import { deleteChat, listChats, openChat, renameChat, resolveConfirmation, resolvePreview, sendOwnerMessage } from "@/app/b/[businessId]/chat-actions";
+import { continueInFreshChat, deleteChat, listChats, openChat, renameChat, resolveConfirmation, resolvePreview, sendOwnerMessage } from "@/app/b/[businessId]/chat-actions";
 import type { ChatSummary } from "@/server/ownerChat";
 import { chatTitle } from "@/agent/transcript";
 import { imageTiles } from "@/lib/imageTiles";
@@ -41,7 +41,7 @@ const item = (role: ChatItem["role"], text: string, extra: Partial<ChatItem> = {
  * keeps separate chats (content ideas apart from a landing page): New chat starts a fresh one,
  * History lists them. Each chat has its own model history.
  */
-export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }: { mode: EditMode; initialTranscript?: ChatItem[]; initialChatId?: string | null }) {
+export function ChatPanel({ mode, initialTranscript = [], initialChatId = null, initialTitle = null }: { mode: EditMode; initialTranscript?: ChatItem[]; initialChatId?: string | null; initialTitle?: string | null }) {
   const { blueprint, adoptBlueprint, editing } = useEdit();
   const router = useRouter();
   const pathname = usePathname();
@@ -57,7 +57,9 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
     chatRef.current = id;
     setChatIdState(id);
   };
-  const [title, setTitle] = useState<string | null>(null);
+  const [title, setTitle] = useState<string | null>(initialTitle);
+  // Long chats the owner chose to keep going in: the fresh-chat offer stays away for them.
+  const [keptLong, setKeptLong] = useState<string[]>(readKeptLong);
   const [chats, setChats] = useState<ChatSummary[] | null>(null);
   const [showList, setShowList] = useState(false);
   const [draft, setDraft] = useState("");
@@ -421,8 +423,40 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
       const r = await openChat(mode.businessId, id);
       if (!r.ok) return setError(r.error);
       show(r.chatId, r.transcript);
+      if (r.title) setTitle(r.title);
     });
   };
+  // A long chat carries on in a fresh one that starts with short notes of it.
+  const freshChat = () => {
+    const from = chatRef.current;
+    if (mode.kind !== "server" || !from || busy) return;
+    setError(null);
+    runTurn(async () => {
+      const r = await continueInFreshChat(mode.businessId, from);
+      if (!r.ok) return setError(r.error);
+      show(r.chatId, r.transcript);
+      if (r.title) setTitle(r.title);
+    });
+  };
+  const keepLong = () => {
+    const id = chatRef.current;
+    if (!id) return;
+    setKeptLong((x) => {
+      const next = [...x.filter((c) => c !== id), id].slice(-50);
+      try {
+        localStorage.setItem(KEPT_LONG_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+  const lastReply = [...transcript].reverse().find((i) => i.role === "assistant");
+  const offerFresh =
+    mode.kind === "server" &&
+    !!chatId &&
+    !!lastReply?.response?.longChat &&
+    !keptLong.includes(chatId) &&
+    // Not in the middle of a build that carries on by itself.
+    !lastReply.response.plan?.steps.some((st) => !st.done);
   const remove = (id: string) => {
     if (mode.kind !== "server" || busy) return;
     runTurn(async () => {
@@ -561,6 +595,7 @@ export function ChatPanel({ mode, initialTranscript = [], initialChatId = null }
         {transcript.map((m) => (
           <ChatBubble key={m.id} item={m} busy={busy} onAction={(a) => act(m, a)} settingsHref={mode.kind === "server" ? `${basePath}/settings` : undefined} sitePreviewFor={mode.kind === "server" && m.id === lastSitePreview ? mode.businessId : undefined} />
         ))}
+        {offerFresh && !busy && <LongChatNotice busy={busy} onFresh={freshChat} onKeep={keepLong} />}
         {busy && (
           <div role="status" className="flex items-center gap-2 text-[13px] text-muted">
             <span aria-hidden className="flex gap-1">
@@ -744,6 +779,31 @@ function AssistantPaused({ text, busy, onSendAgain }: { text: string; busy: bool
       <p className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold"><Needle className="h-3.5 w-3.5 text-thread" aria-hidden />The assistant couldn’t answer</p>
       <p className="mb-3 text-[13px] text-muted">{text}</p>
       <button type="button" className="btn-primary px-3 py-1 text-[13px]" disabled={busy} onClick={onSendAgain}>Send again</button>
+    </div>
+  );
+}
+
+const KEPT_LONG_KEY = "tw:long-chats-kept";
+function readKeptLong(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(KEPT_LONG_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The chat has grown long: offer a fresh chat that starts with short notes of this one. */
+function LongChatNotice({ busy, onFresh, onKeep }: { busy: boolean; onFresh: () => void; onKeep: () => void }) {
+  return (
+    <div className="rounded-lg border border-line bg-card p-3 text-sm" role="status" data-role="long-chat">
+      <p className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold"><Needle className="h-3.5 w-3.5 text-thread" aria-hidden />This chat is getting long</p>
+      <p className="mb-3 text-[13px] text-muted">Each new message here costs more, and older details can get mixed up. A fresh chat starts with short notes of this one, so nothing important is lost.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-primary px-3 py-1 text-[13px]" disabled={busy} onClick={onFresh}>Start a fresh chat</button>
+        <button type="button" className="btn-ghost px-3 py-1 text-[13px]" disabled={busy} onClick={onKeep}>Keep going here</button>
+      </div>
     </div>
   );
 }
