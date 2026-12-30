@@ -925,11 +925,26 @@ export const OWNER_TOOLS: OwnerTool[] = [
   }),
 
   tool({
+    name: "save_site_photos",
+    description:
+      "Put pictures the business already has into the website's photos (Website › Images), where every page and the editor's photo picker find them: pictures the owner attached in this chat (the paths the chat lists), ones uploaded with upload_pictures, or a record's photos. Takes their paths, returns the website copies { path, name } to use in sections and pages (the originals stay). Use it whenever the owner sends photos for the website; never make a table, app page or screen to keep website photos in.",
+    input: z.strictObject({ paths: z.array(z.string().max(400)).min(1).max(40).describe("The pictures' paths, as the chat or a tool listed them.") }),
+    risk: "safe",
+    run: async (b, i) => {
+      if (!b.files?.toWebsite) throw new Error("Photos can't be saved for the website here.");
+      const copied = await b.files.toWebsite(i.paths);
+      const saved = copied.flatMap((c, k) => (c ? [{ from: i.paths[k], file: c }] : []));
+      const failed = i.paths.filter((_, k) => !copied[k]);
+      return { saved, ...(failed.length ? { failed, note: "These aren't pictures of this business, or couldn't be copied." } : {}), where: "Website › Images" };
+    },
+  }),
+
+  tool({
     name: "upload_pictures",
     description:
       "Upload pictures into the business's files, from a public link or from the picture's data (base64, or a data: URL), and get each one's file { path, name, size, mime, width, height } back. " +
       "attach_to { table, id, field } puts a picture straight into a record's file field (a storyboard shot's picture, a product photo): a gallery field (multiple) gets it added at the end, a one-picture field gets it replaced. " +
-      "Without attach_to, use the returned file in create_record / update_record, or (with for_website: true) as a website image in edit_site_section or change_setup putSitePage. " +
+      "Without attach_to, use the returned file in create_record / update_record, or (with for_website: true, which every picture meant for the website needs: it lands in Website › Images) as a website image in edit_site_section or change_setup putSitePage. Never make a table to keep website photos in. " +
       "Up to 12 pictures per call; JPEG, PNG, WebP, GIF or AVIF; up to 15 MB from a link. Data counts toward the request's size (about 4 MB per call): send big pictures as links, or one per call. Videos, and files on your own computer that are too big to send as data, go up with create_upload_link instead (curl straight to storage). " +
       "Links must be public and open the picture itself: a link that needs a sign-in, or a share page (Google Drive, Dropbox) instead of the file, comes back with a reason. A picture that fails doesn't stop the others.",
     input: z.strictObject({

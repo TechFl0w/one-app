@@ -575,3 +575,49 @@ export async function saveSiteList(businessId: string, prevKey: string | null, l
   revalidatePath(`/b/${businessId}`, "layout");
   return { ok: true };
 }
+
+/** Owners and admins of the business (the website is theirs to change), with their database client. */
+async function websiteEditor(businessId: string) {
+  const supabase = await createClient();
+  const { data: claims } = await getClaims();
+  const { data: m } = await supabase.from("memberships").select("role").eq("business_id", businessId).eq("user_id", (claims?.claims.sub as string) ?? "").maybeSingle();
+  return m && ["owner", "admin"].includes(m.role) ? supabase : null;
+}
+
+/**
+ * Website › Images: puts pictures the business already has (sent in the chat, uploaded by an AI app,
+ * in a record) with the website's photos, as copies, so they can go on any page. The originals stay.
+ */
+export async function addWebsitePhotos(businessId: string, paths: string[]): Promise<{ added: number; message?: string }> {
+  const supabase = await websiteEditor(businessId);
+  if (!supabase) return { added: 0, message: "Only owners and admins can change the website." };
+  const { isBusinessFilePath, isImageFile } = await import("@/lib/files");
+  const todo = [...new Set((Array.isArray(paths) ? paths : []).filter((p): p is string => typeof p === "string"))]
+    .filter((p) => isBusinessFilePath(businessId, p) && p.split("/")[1] !== "site" && isImageFile({ name: p }))
+    .slice(0, 100);
+  let added = 0;
+  for (const from of todo) {
+    const to = filePathFor(businessId, "site", from.split("/").pop() ?? "photo");
+    const { error } = await supabase.storage.from(FILES_BUCKET).copy(from, to);
+    if (!error) added++;
+  }
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}/website`);
+  return added === todo.length ? { added } : { added, message: `${todo.length - added} of the photos couldn’t be added. Try again.` };
+}
+
+/** Website › Images: takes a photo out of the website's photos, when no page uses it (in the live site or the draft). */
+export async function removeWebsitePhoto(businessId: string, path: string): Promise<{ ok: boolean; message?: string }> {
+  const supabase = await websiteEditor(businessId);
+  if (!supabase) return { ok: false, message: "Only owners and admins can change the website." };
+  const { isBusinessFilePath } = await import("@/lib/files");
+  if (typeof path !== "string" || !isBusinessFilePath(businessId, path) || path.split("/")[1] !== "site") return { ok: false, message: "That photo can’t be removed here." };
+  const { getCurrentBlueprint } = await import("@/server/blueprints");
+  const bp = await getCurrentBlueprint(supabase, businessId);
+  if (JSON.stringify(bp.site ?? {}).includes(path)) return { ok: false, message: "A page of your website uses this photo. Change it there first." };
+  const { error } = await supabase.storage.from(FILES_BUCKET).remove([path]);
+  if (error) return { ok: false, message: "Couldn’t remove the photo. Try again." };
+  const { revalidatePath } = await import("next/cache");
+  revalidatePath(`/b/${businessId}/website`);
+  return { ok: true };
+}

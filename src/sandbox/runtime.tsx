@@ -465,7 +465,9 @@ function setEditing(on: boolean) {
 function siteLinks(fullPage: boolean) {
   document.addEventListener("click", (e) => {
     const a = (e.target as Element | null)?.closest?.("a[href]");
-    if (!a || e.defaultPrevented || editing) return;
+    // While editing, typing in a link or picking its photo stops it (the editing handler cancels the
+    // click); any other link still works, so the owner can go to another page of the site from here.
+    if (!a || e.defaultPrevented) return;
     const href = a.getAttribute("href") ?? "";
     e.preventDefault();
     // What the visitor saw on it, so the owner's click counts say "Book with Jane", not a URL.
