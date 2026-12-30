@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, ChevronRight, CreditCard, FileText, Send, Wrench, X } from "lucide-react";
 import { FieldValue, Pill, formatDate, formatDateTime, formatMoney, type FormatCtx } from "@/components/blocks/format";
 import { billingOf, type PortalItem, type PortalLine, type PortalPayment, type PortalWork } from "@/engine/portal";
@@ -9,7 +8,7 @@ import type { PortalPage } from "@/server/portal";
 import { portalDecide, portalPay, portalRequest } from "@/app/c/[token]/actions";
 
 /** The customer's portal (from their private link). Everything here is theirs only. */
-export function CustomerPortal({ token, page, paid }: { token: string; page: PortalPage; paid: boolean }) {
+export function CustomerPortal({ token, page, paid, sent }: { token: string; page: PortalPage; paid: boolean; sent?: boolean }) {
   const { view, business } = page;
   const ctx: FormatCtx = { timezone: page.timezone, currency: business.currency };
   const money = (n: number) => formatMoney(n, business.currency);
@@ -54,7 +53,7 @@ export function CustomerPortal({ token, page, paid }: { token: string; page: Por
 
       {page.documents.length > 0 && <Documents page={page} money={money} />}
 
-      {view.canRequest && <RequestService token={token} units={page.units} unitLabel={view.units?.label} />}
+      {view.canRequest && <RequestService token={token} units={page.units} unitLabel={view.units?.label} sent={sent} />}
 
       {past.length > 0 && (
         <Section title="Service history" hint={`Past ${workLabel}, newest first. Open one to see what was done.`}>
@@ -70,7 +69,7 @@ export function CustomerPortal({ token, page, paid }: { token: string; page: Por
 }
 
 /** One unit (a truck, a trailer, a machine): its details, service history, billing and a request. */
-export function UnitPortal({ token, page, unitId, paid }: { token: string; page: PortalPage; unitId: string; paid: boolean }) {
+export function UnitPortal({ token, page, unitId, paid, sent }: { token: string; page: PortalPage; unitId: string; paid: boolean; sent?: boolean }) {
   const { view, business } = page;
   const ctx: FormatCtx = { timezone: page.timezone, currency: business.currency };
   const money = (n: number) => formatMoney(n, business.currency);
@@ -106,7 +105,7 @@ export function UnitPortal({ token, page, unitId, paid }: { token: string; page:
         </Section>
       )}
 
-      {view.canRequest && <RequestService token={token} units={[{ id: unit.id, label: unit.title }]} unitLabel={unitsLabel} fixed />}
+      {view.canRequest && <RequestService token={token} units={[{ id: unit.id, label: unit.title }]} unitLabel={unitsLabel} fixed sent={sent} />}
 
       {open.length > 0 && (
         <Section title={`Open ${workLabel}`}>
@@ -508,7 +507,6 @@ function Lines({ lines, money, choices, setChoice, showState }: { lines: PortalL
 }
 
 function Approve({ token, work, money }: { token: string; work: PortalWork; money: (n: number) => string }) {
-  const router = useRouter();
   const pendingLines = work.lines.filter((l) => l.state === "pending");
   const [choices, setChoices] = useState<Record<string, "approved" | "declined">>({});
   const [error, setError] = useState<string | null>(null);
@@ -521,7 +519,8 @@ function Approve({ token, work, money }: { token: string; work: PortalWork; mone
       setError(null);
       const r = await portalDecide(token, work.id, choices);
       if (!r.ok) return setError(r.error);
-      router.refresh();
+      // A fresh load, so the job, billing and history all show the answer at once.
+      window.location.reload();
     });
   return (
     <div className="card p-4">
@@ -553,11 +552,10 @@ function Approve({ token, work, money }: { token: string; work: PortalWork; mone
   );
 }
 
-function RequestService({ token, units, unitLabel, fixed }: { token: string; units: { id: string; label: string }[]; unitLabel?: string; fixed?: boolean }) {
-  const router = useRouter();
+function RequestService({ token, units, unitLabel, fixed, sent }: { token: string; units: { id: string; label: string }[]; unitLabel?: string; fixed?: boolean; sent?: boolean }) {
   const [unit, setUnit] = useState(units.length === 1 ? units[0].id : "");
   const [text, setText] = useState("");
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState(!!sent);
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useTransition();
   const one = unitLabel ? unitLabel.replace(/s$/i, "").toLowerCase() : "unit";
@@ -584,7 +582,10 @@ function RequestService({ token, units, unitLabel, fixed }: { token: string; uni
             if (!r.ok) return setError(r.error);
             setText("");
             setDone(true);
-            router.refresh();
+            // A fresh load shows the new job in the lists; ?sent keeps the thank-you on screen.
+            const url = new URL(window.location.href);
+            url.searchParams.set("sent", "1");
+            window.location.replace(url.toString());
           });
         }}
       >
