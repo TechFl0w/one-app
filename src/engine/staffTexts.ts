@@ -122,7 +122,7 @@ export function staffTextIdeas(moduleId?: string): string[] {
 // Same number and the same rules: a customer agrees by ticking the box when they book, every text
 // starts with the business's name, STOP stops them. No marketing: reminders only.
 
-/** The box on the booking form (unticked, optional: booking works without it). Saved with the consent. */
+/** The text box on every customer form (booking page, website contact form, landing pages): unticked and optional. Saved with the consent. */
 export const reminderConsentLabel = (shop: string) =>
   `Text me appointment reminders from ${shopLabel(shop)} at this number (one before each appointment). Message and data rates may apply. Reply HELP for help, STOP to opt out.`;
 

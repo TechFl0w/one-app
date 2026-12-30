@@ -68,11 +68,11 @@ export default function PrivacyPage() {
       <H2 id="text-messages">Text messages (SMS)</H2>
       <P>
         Businesses that use Tailor Waves can text their own employees (work texts) and their own customers (appointment reminders). A person gets these texts only after they sign up themselves:
-        employees on their workplace’s sign-up page, customers by ticking the reminder box when they book. See <Link className="underline" href="/legal/staff-texts">how these texts work</Link>.
+        employees on their workplace’s sign-up page, customers by ticking the text box when they book or contact the business online. See <Link className="underline" href="/legal/staff-texts">how these texts work</Link>.
       </P>
       <List
         items={[
-          "What we collect: the person’s name and mobile number, and a record of their consent: when they agreed, where (the sign-up page or the booking form) and the exact words they agreed to. We also keep the texts sent and replies such as STOP and HELP.",
+          "What we collect: the person’s name and mobile number, and a record of their consent: when they agreed, where (the sign-up page, the booking form or the contact form) and the exact words they agreed to. We also keep the texts sent and replies such as STOP and HELP.",
           "What we use it for: only to send that business’s work texts or appointment reminders, to handle STOP and HELP, and to keep a record that the person agreed.",
           "No sharing for marketing: mobile numbers, text messaging opt-in data and consent are never sold, rented or shared with any third parties or affiliates for marketing or promotional purposes. The only companies that handle them are Twilio and the phone carriers, and only to deliver the texts.",
           "Stopping: reply STOP to any text and texts from that business stop at once. Reply HELP for help, or email " + c.supportEmail + ".",
