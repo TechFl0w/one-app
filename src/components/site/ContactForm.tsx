@@ -8,7 +8,7 @@ import { Send } from "lucide-react";
 type State = { ok?: boolean; message?: string };
 
 /** The website's contact form; a message becomes a lead or client in the owner's app. */
-export function ContactForm({ action, optIn, pageId, services }: { action: (prev: State, form: FormData) => Promise<State>; /** Offer "Send me news and offers" (the contact table has a marketing tick box). */ optIn?: string; /** The landing page it's on, so the lead shows where it came from. */ pageId?: string; /** The business's services: the visitor can say which one it's about (it shows on the enquiry). */ services?: string[] }) {
+export function ContactForm({ action, optIn, textConsent, pageId, services }: { action: (prev: State, form: FormData) => Promise<State>; /** Offer "Send me news and offers" (the contact table has a marketing tick box). */ optIn?: string; /** The optional text box (the business can text): the same words as on the booking form. */ textConsent?: string | null; /** The landing page it's on, so the lead shows where it came from. */ pageId?: string; /** The business's services: the visitor can say which one it's about (it shows on the enquiry). */ services?: string[] }) {
   // The landing page and the ad or post's tags (from the address) go along with the message.
   const [state, submit, pending] = useActionState(async (prev: State, form: FormData) => {
     if (pageId) form.set("page", pageId);
@@ -47,6 +47,21 @@ export function ContactForm({ action, optIn, pageId, services }: { action: (prev
         <label className="label" htmlFor="c-msg">How can we help?</label>
         <textarea id="c-msg" name="message" className="input" rows={4} maxLength={2000} />
       </div>
+      {textConsent && (
+        <div className="text-sm sm:col-span-2">
+          <label className="flex cursor-pointer items-start gap-2">
+            <input type="checkbox" name="text_reminders" value="true" className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[var(--accent)]" />
+            <span>{textConsent}</span>
+          </label>
+          {/* Carrier rules: the Terms and Privacy links sit right by the text box. */}
+          <p className="mt-1 pl-6 text-[12px] opacity-70">
+            Optional.{" "}
+            <a href="/legal/terms#text-messages" target="_blank" rel="noopener" className="underline">Terms of Service</a>
+            {" · "}
+            <a href="/legal/privacy#text-messages" target="_blank" rel="noopener" className="underline">Privacy Policy</a>
+          </p>
+        </div>
+      )}
       {optIn && (
         <label className="flex items-start gap-2 text-sm sm:col-span-2">
           <input type="checkbox" name="opt_in" value="true" className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />

@@ -4,6 +4,7 @@ import { publicSite } from "@/server/site";
 import { RecordError } from "@/engine/records";
 import { getEntitlements } from "@/server/billing";
 import { optInValues } from "@/integrations/consent";
+import { recordReminderConsent } from "@/server/staffTexts";
 import { leadSource, sourceField } from "@/engine/site";
 import { countSiteEvent } from "@/server/siteStats";
 import { tenantDb } from "@/lib/supabase/tenant";
@@ -49,6 +50,8 @@ export async function submitContact(slug: string, _prev: { ok?: boolean; message
   const sourceTo = sourceField(s.blueprint);
   if (via && sourceTo) values[sourceTo] = via;
   if (c.message && (message || (via && !sourceTo))) values[c.message] = via && !sourceTo ? `${message}${message ? "\n\n" : ""}(via ${via})` : message;
+  // The text box (only shown when the business can text): consent and the opt-in confirmation text.
+  if (phone && form.get("text_reminders") === "true") await recordReminderConsent(s.businessId, phone, "website").catch((e) => console.error("website text consent:", e));
   const optIn = optInValues(s.blueprint.tables.find((t) => t.id === c.table), form.get("opt_in") === "true");
   Object.assign(values, optIn);
   const db = tenantDb(s.businessId, "public");

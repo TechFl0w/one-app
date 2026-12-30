@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { Copy, MessageSquare, QrCode } from "lucide-react";
+import { Copy, Mail, MessageSquare, QrCode } from "lucide-react";
 import { Dialog } from "@/components/edit/Dialog";
 import { MAX_STAFF_TEXT, STATUS_LABEL, shopLabel, type StaffPhoneStatus } from "@/engine/staffTexts";
 import type { StaffTexts as Data } from "@/server/staffTexts";
@@ -23,12 +23,15 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 export function StaffTexts({
   data,
   shopName,
+  teamEmails = [],
   newLink,
   remove,
   send,
 }: {
   data: Data;
   shopName: string;
+  /** Emails of the other people on the team (Tailor Waves users), for "Email it to your team". */
+  teamEmails?: string[];
   newLink: () => Promise<Done>;
   remove: (phoneId: string) => Promise<Done>;
   send: (input: { to: "all" | string[]; body: string }) => Promise<SendResult>;
@@ -41,6 +44,10 @@ export function StaffTexts({
   const [showQr, setShowQr] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [copied, setCopied] = useState(false);
+  // Opens the owner's own email app with the link ready (team members in Bcc); nothing is sent from here.
+  const mailto = data.signupUrl
+    ? `mailto:?${teamEmails.length ? `bcc=${encodeURIComponent(teamEmails.join(","))}&` : ""}subject=${encodeURIComponent(`Work texts from ${shopLabel(shopName)}`)}&body=${encodeURIComponent(`Hi team,\n\nWe're starting work texts for shift changes, closures and team updates. If you'd like them, sign up with your mobile number here (it takes a minute):\n\n${data.signupUrl}\n\nYou can reply STOP to any text to stop.`)}`
+    : null;
   const copy = async () => {
     if (!data.signupUrl) return;
     try {
@@ -135,6 +142,12 @@ export function StaffTexts({
               <Copy className="mr-1.5 inline h-3.5 w-3.5" />
               {copied ? "Copied" : "Copy link"}
             </button>
+            {mailto && (
+              <a href={mailto} className="btn-ghost cursor-pointer border border-line px-3 py-1.5 text-sm" title={teamEmails.length ? `Opens your email with ${teamEmails.length} team member${teamEmails.length === 1 ? "" : "s"} added` : "Opens your email with the link ready"}>
+                <Mail className="mr-1.5 inline h-3.5 w-3.5" />
+                Email it
+              </a>
+            )}
             {data.signupQr && (
               <button type="button" className="btn-ghost cursor-pointer border border-line px-3 py-1.5 text-sm" onClick={() => setShowQr(true)}>
                 <QrCode className="mr-1.5 inline h-3.5 w-3.5" />
