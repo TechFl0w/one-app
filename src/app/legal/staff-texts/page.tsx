@@ -1,12 +1,20 @@
 import Link from "next/link";
 import { company } from "@/legal/company";
 import { H1, H2, List, P } from "@/legal/Prose";
-import { confirmText, helpText, inviteText, reminderConfirmedText, reminderConsentLabel, reminderText, staffText } from "@/engine/staffTexts";
+import {
+  confirmText,
+  helpText,
+  reminderConfirmedText,
+  reminderConsentLabel,
+  reminderOptInText,
+  reminderText,
+  SAMPLE_SHOP,
+  signupConsentText,
+  STAFF_TEXT_TOPICS,
+  staffText,
+} from "@/engine/staffTexts";
 
 export const metadata = { title: "Text messages — Tailor Waves" };
-
-const EXAMPLE_SHOP = "Dauphin Valley Farms";
-const EXAMPLE_CLINIC = "Riverbend Wellness";
 
 /** One text bubble in the example conversation. */
 function Bubble({ from, children }: { from: "shop" | "person"; children: string }) {
@@ -17,73 +25,124 @@ function Bubble({ from, children }: { from: "shop" | "person"; children: string 
   );
 }
 
+/** The links that sit right under every text consent box (as on the real forms). */
+function LegalLinks({ optional }: { optional?: boolean }) {
+  return (
+    <p className="mt-1.5 pl-6 text-[12px]">
+      {optional ? "Optional. " : ""}
+      <Link href="/legal/terms#text-messages" className="underline">
+        Terms of Service
+      </Link>
+      {" · "}
+      <Link href="/legal/privacy#text-messages" className="underline">
+        Privacy Policy
+      </Link>
+    </p>
+  );
+}
+
 /**
- * Public page on how a business's staff agree to work texts (also the opt-in proof for Twilio's
- * toll-free verification). The texts shown are the ones the app sends (src/engine/staffTexts.ts).
+ * Public page on how people agree to texts from a business that uses Tailor Waves: the opt-in
+ * proof for Twilio's toll-free verification. The forms and texts shown are the ones the app uses
+ * (src/engine/staffTexts.ts, /texts/<token>, the booking form), so this page can't drift from them.
  */
 export default function StaffTextsPage() {
   const c = company();
+  const shop = SAMPLE_SHOP;
   return (
     <>
       <H1>Text messages</H1>
       <P>
-        Businesses that use Tailor Waves can send two kinds of texts: work texts to their own employees (shift and schedule changes, closures, work instructions and team updates), and
-        appointment reminders to their own customers. Every text starts with the business’s name. Only people who agreed get texts, and these texts are never used for marketing.
+        Businesses that use Tailor Waves can send two kinds of texts: work texts to their own employees ({STAFF_TEXT_TOPICS}), and appointment reminders to their own customers. Every text
+        starts with the business’s name. Nobody gets a text until they have signed up themselves on a web form, and no marketing texts are sent. The examples below use a made-up business,{" "}
+        {shop}.
       </P>
 
-      <H2>Staff texts: how an employee agrees</H2>
+      <H2 id="staff">Work texts: how an employee signs up</H2>
       <List
         items={[
-          "The employer adds the employee’s name and mobile number in Tailor Waves (Settings › Team › Staff texts).",
-          "Tailor Waves sends the employee one invitation text. It says who it’s from, what the texts are for, and how to agree or stop.",
-          "Nothing else is sent unless the employee replies YES or START.",
-          "The employee can reply STOP at any time to stop all texts, and START or YES to opt back in. HELP sends contact details.",
+          "Each business gets its own sign-up page for its team, with the business’s name on it. The business shares the link (or a printed QR code) with the people who work there.",
+          "The employee opens the page, types their own name and mobile number, and ticks the consent box. The box is never ticked for them, and the page says signing up is up to them.",
+          "Right after they sign up, they get one confirmation text. That is the first text they ever get. Work texts follow only after it.",
+          "A business can’t type in someone’s number and text them. Only the person can sign themselves up, and we keep a record of when they agreed and the exact words they agreed to.",
+          "They can reply STOP at any time to stop all texts from that business, START to sign back up, and HELP for help.",
         ]}
       />
+      <P>
+        <Link href="/texts/demo" className="underline">
+          Open the example sign-up page
+        </Link>{" "}
+        (the same form every business gets; on the example nothing is saved or sent). This is what it shows:
+      </P>
+      <div className="not-prose mx-auto max-w-md rounded-xl border border-line bg-ground p-4" aria-label="Example staff sign-up form">
+        <div className="rounded-lg border border-line bg-card p-4 text-[14px]">
+          <p className="font-semibold">{shop}</p>
+          <p className="mt-1 text-[15px] font-semibold">Get work texts from {shop}</p>
+          <p className="mt-1 text-[13px] text-muted">
+            Sign up to get text messages from {shop} about {STAFF_TEXT_TOPICS}. The texts are sent through Tailor Waves, the app {shop} uses to run the business. Signing up is up to you.
+          </p>
+          <p className="mt-3 text-[12px] text-muted">Your name</p>
+          <p className="rounded border border-line px-2 py-1">Sam Lee</p>
+          <p className="mt-2 text-[12px] text-muted">Your mobile number</p>
+          <p className="rounded border border-line px-2 py-1">(204) 555-0101</p>
+          <div className="mt-3 rounded border border-line p-2.5 text-[13px] leading-snug">
+            <label className="flex items-start gap-2">
+              <input type="checkbox" readOnly checked={false} className="mt-0.5 h-4 w-4 shrink-0" aria-label="Example: consent box, unticked until the person ticks it" />
+              <span>{signupConsentText(shop)}</span>
+            </label>
+            <LegalLinks />
+          </div>
+          <p className="mt-3 rounded bg-accent py-1.5 text-center text-[13px] font-medium text-on-accent">Sign up for texts</p>
+        </div>
+      </div>
 
-      <H2>Staff texts: what the employee sees</H2>
-      <div className="not-prose mx-auto max-w-md space-y-2 rounded-xl border border-line bg-ground p-4" aria-label="Example text conversation">
-        <Bubble from="shop">{inviteText(EXAMPLE_SHOP)}</Bubble>
-        <Bubble from="person">YES</Bubble>
-        <Bubble from="shop">{confirmText(EXAMPLE_SHOP)}</Bubble>
-        <Bubble from="shop">{staffText(EXAMPLE_SHOP, "Harvest starts at 7 tomorrow. Meet at the north yard.")}</Bubble>
+      <H2>Work texts: what the employee gets</H2>
+      <div className="not-prose mx-auto max-w-md space-y-2 rounded-xl border border-line bg-ground p-4" aria-label="Example text conversation with an employee">
+        <Bubble from="shop">{confirmText(shop)}</Bubble>
+        <Bubble from="shop">{staffText(shop, "The clinic opens at 10 tomorrow.")}</Bubble>
+        <Bubble from="shop">{staffText(shop, "The front desk is short today. Can anyone cover 1 to 5?")}</Bubble>
         <Bubble from="person">HELP</Bubble>
         <Bubble from="shop">{helpText(c.supportEmail)}</Bubble>
       </div>
 
-      <H2>Appointment reminders: how a customer agrees</H2>
+      <H2 id="reminders">Appointment reminders: how a customer signs up</H2>
       <List
         items={[
-          "When a customer books online, the booking form has a box that is not ticked until they tick it themselves:",
-          "Only customers who tick it and give a mobile number get reminder texts. They can reply STOP at any time, START to turn reminders back on, and HELP for contact details.",
+          "When a customer books on the business’s online booking page, or sends a message through its website contact form, the form has a separate, optional box for reminder texts. It is not ticked until they tick it themselves, and the form works without it.",
+          "It is separate from any email box, so customers choose texts on their own.",
+          "Customers who tick it get one confirmation text right away, then one reminder before each appointment they book. They can reply STOP at any time, START to sign back up, and HELP for help.",
         ]}
       />
-      <div className="not-prose mx-auto max-w-md space-y-3 rounded-xl border border-line bg-ground p-4" aria-label="Example booking form and reminder">
+      <div className="not-prose mx-auto max-w-md space-y-3 rounded-xl border border-line bg-ground p-4" aria-label="Example booking form and reminder texts">
         <div className="rounded-lg border border-line bg-card p-3 text-[14px]">
-          <p className="text-[12px] font-medium text-muted">Booking form</p>
-          <p className="mt-1">Phone: (204) 555-0101</p>
-          <label className="mt-2 flex items-start gap-2">
-            <input type="checkbox" readOnly checked className="mt-0.5 h-4 w-4 accent-[var(--accent)]" aria-label="Example: reminder texts ticked by the customer" />
-            <span>{reminderConsentLabel(EXAMPLE_CLINIC)}</span>
+          <p className="text-[12px] font-medium text-muted">Booking form at {shop}</p>
+          <p className="mt-1">Mobile: (204) 555-0101</p>
+          <label className="mt-2 flex items-start gap-2 text-[13px] leading-snug">
+            <input type="checkbox" readOnly checked={false} className="mt-0.5 h-4 w-4 shrink-0" aria-label="Example: reminder texts box, unticked until the customer ticks it" />
+            <span>{reminderConsentLabel(shop)}</span>
           </label>
+          <LegalLinks optional />
         </div>
-        <Bubble from="shop">{reminderText(EXAMPLE_CLINIC, "tomorrow at 2:30 PM")}</Bubble>
+        <Bubble from="shop">{reminderOptInText(shop)}</Bubble>
+        <Bubble from="shop">{reminderText(shop, "tomorrow at 2:30 PM")}</Bubble>
         <Bubble from="person">C</Bubble>
-        <Bubble from="shop">{reminderConfirmedText(EXAMPLE_CLINIC)}</Bubble>
+        <Bubble from="shop">{reminderConfirmedText(shop)}</Bubble>
       </div>
 
       <H2>Details</H2>
       <List
         items={[
-          "How often: staff texts when the employer has something to tell their team, usually a few a week; reminders once before each appointment.",
+          `Program: Tailor Waves staff texts and appointment reminders, sent on behalf of each business. Run by ${c.entity}.`,
+          "How often: message frequency varies. Work texts come when the business has something to tell its team, usually a few a week; reminders once before each appointment.",
           "Message and data rates may apply.",
-          "Texts come from Tailor Waves’ number, or from the business’s own number if it has one.",
-          "Mobile numbers and consent are used only to send that business’s staff texts or appointment reminders. We don’t sell them or share them with anyone, including for marketing or promotional purposes.",
-          `Questions or problems: ${c.supportEmail}.`,
+          `Help: reply HELP to any text, or email ${c.supportEmail}.`,
+          "Stop: reply STOP to any text to stop texts from that business at any time. Reply START to sign back up.",
+          "Carriers are not liable for delayed or undelivered messages.",
+          "Mobile numbers, text messaging opt-in data and consent are never sold or shared with any third parties for marketing or promotional purposes.",
         ]}
       />
       <P>
-        See also our <Link href="/legal/privacy" className="underline">privacy policy</Link> and <Link href="/legal/terms" className="underline">terms</Link>.
+        Full terms: our <Link href="/legal/terms#text-messages" className="underline">Terms of Service</Link> and <Link href="/legal/privacy#text-messages" className="underline">Privacy Policy</Link>.
       </P>
     </>
   );

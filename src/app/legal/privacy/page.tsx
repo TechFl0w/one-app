@@ -65,6 +65,21 @@ export default function PrivacyPage() {
         User Data Policy, including its Limited Use requirements.
       </P>
 
+      <H2 id="text-messages">Text messages (SMS)</H2>
+      <P>
+        Businesses that use Tailor Waves can text their own employees (work texts) and their own customers (appointment reminders). A person gets these texts only after they sign up themselves:
+        employees on their workplace’s sign-up page, customers by ticking the text box when they book or contact the business online. See <Link className="underline" href="/legal/staff-texts">how these texts work</Link>.
+      </P>
+      <List
+        items={[
+          "What we collect: the person’s name and mobile number, and a record of their consent: when they agreed, where (the sign-up page, the booking form or the contact form) and the exact words they agreed to. We also keep the texts sent and replies such as STOP and HELP.",
+          "What we use it for: only to send that business’s work texts or appointment reminders, to handle STOP and HELP, and to keep a record that the person agreed.",
+          "No sharing for marketing: mobile numbers, text messaging opt-in data and consent are never sold, rented or shared with any third parties or affiliates for marketing or promotional purposes. The only companies that handle them are Twilio and the phone carriers, and only to deliver the texts.",
+          "Stopping: reply STOP to any text and texts from that business stop at once. Reply HELP for help, or email " + c.supportEmail + ".",
+          "How long: until the person stops texts or the business removes them, and for as long as the business exists in Tailor Waves after that, so the consent record is kept.",
+        ]}
+      />
+
       <H2>Cookies</H2>
       <P>
         Tailor Waves itself uses only the cookies it needs to work: keeping you signed in and remembering settings like dark mode. We don’t use advertising cookies. A business’s own website on Tailor Waves
@@ -75,7 +90,7 @@ export default function PrivacyPage() {
       <H2>Who we share it with</H2>
       <P>
         Only with the companies that help us run Tailor Waves (our <Link className="underline" href="/legal/subprocessors">sub-processors</Link>), under contracts that require them to protect it, and
-        when the law requires us to. We don’t sell personal data.
+        when the law requires us to. We don’t sell personal data. All of the above excludes text messaging originator opt-in data and consent: this information is never shared with any third parties for marketing.
       </P>
 
       <H2>Where it’s kept</H2>

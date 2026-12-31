@@ -115,7 +115,25 @@ export default function TermsPage() {
         individually, not as part of a class or representative action, to the extent the law allows.
       </P>
 
-      <H2>14. Contact</H2>
+      <H2 id="text-messages">14. Text messages (SMS)</H2>
+      <P>
+        Tailor Waves sends text messages on behalf of the businesses that use it. These terms for text messages also apply to the people who get them.
+      </P>
+      <List
+        items={[
+          "The program: Tailor Waves staff texts and appointment reminders. A business sends work texts to its own employees (shift and schedule changes, closures, work instructions and team updates) and appointment reminders to its own customers. Every text starts with the business’s name. No marketing texts are sent.",
+          "Who gets texts: only people who signed up themselves, employees on their workplace’s sign-up page and customers by ticking the text box when they book or contact the business online. Signing up is optional and is not a condition of any purchase or booking.",
+          "How often: message frequency varies. Work texts come when the business has something to tell its team; reminders come once before each appointment.",
+          "Cost: message and data rates may apply.",
+          `Help: reply HELP to any text, or email ${c.supportEmail}.`,
+          "Stopping: reply STOP to any text to stop texts from that business at any time. You’ll get one text confirming it. Reply START to sign back up.",
+          "Carriers are not liable for delayed or undelivered messages.",
+          "Businesses using Tailor Waves agree to text only people who signed up this way, never to add or text a number for someone else, and to send only the kinds of texts described here.",
+          "Privacy: see the text messages part of our privacy policy. Mobile numbers and consent are never shared for marketing.",
+        ]}
+      />
+
+      <H2>15. Contact</H2>
       <P>
         {c.who}. Email {c.supportEmail}.
       </P>

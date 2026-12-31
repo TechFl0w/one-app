@@ -3,15 +3,16 @@ import { toE164 } from "@/whatsapp/core";
 /**
  * Staff texts (pure parts): a shop texts its own employees from Settings › Team. Every shop gets
  * it with no setup: texts go from Tailor Waves' own number (TWILIO_STAFF_FROM) with the shop's
- * name in front, or from the shop's own number when it has one. Each person agrees first by
- * replying YES to an invite text; STOP turns texts off and START turns them back on (the carrier
- * and Twilio also enforce STOP on their side, so we never text someone who stopped).
+ * name in front, or from the shop's own number when it has one. Each person signs up themselves on
+ * the shop's sign-up page and ticks the consent box; the first text they get is the opt-in
+ * confirmation. Nobody is ever texted on a number someone else typed in. STOP turns texts off and
+ * START turns them back on (the carrier and Twilio also enforce STOP on their side).
  */
 
 export type StaffPhoneStatus = "invited" | "active" | "opted_out";
 
 export const STATUS_LABEL: Record<StaffPhoneStatus, string> = {
-  invited: "Waiting for YES",
+  invited: "Not signed up",
   active: "Gets texts",
   opted_out: "Stopped texts",
 };
@@ -19,47 +20,7 @@ export const STATUS_LABEL: Record<StaffPhoneStatus, string> = {
 /** The longest staff message an owner can write (plus the shop name in front, it stays well under Twilio's 1,600). */
 export const MAX_STAFF_TEXT = 640;
 
-export interface StaffPhoneInput {
-  name: string;
-  phone: string;
-}
-
-/**
- * What the owner pasted into "+ Add phones": one person per line, a name and a mobile number in
- * any order ("Sam Lee, 204 555 0101", "(204) 555-0101 Sam", "Sam: +12045550101"). Returns the
- * people it understood (each number once) and, for the rest, the line and what's wrong with it.
- */
-export function parseStaffPhones(text: string): { people: StaffPhoneInput[]; problems: { line: string; reason: string }[] } {
-  const people: StaffPhoneInput[] = [];
-  const problems: { line: string; reason: string }[] = [];
-  const seen = new Set<string>();
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line) continue;
-    // The number: the longest run of digits, spaces, dots, dashes and brackets, with an optional +.
-    const m = line.match(/\+?\(?\d[\d\s().-]{6,}\d/);
-    const phone = m ? toE164(m[0]) : null;
-    if (!m || !phone) {
-      problems.push({ line: line.slice(0, 120), reason: "No mobile number found (use 10 digits, like 204 555 0101)" });
-      continue;
-    }
-    const name = (line.slice(0, m.index) + " " + line.slice((m.index ?? 0) + m[0].length))
-      .replace(/[,;:|\t]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 80);
-    if (!name) {
-      problems.push({ line: line.slice(0, 120), reason: "Add their name before or after the number" });
-      continue;
-    }
-    if (seen.has(phone)) continue;
-    seen.add(phone);
-    people.push({ name, phone });
-  }
-  return { people, problems };
-}
-
-/** Keywords people text back. YES/START agree, STOP (and the carriers' other stop words) stop, HELP asks. */
+/** Keywords people text back. STOP (and the carriers' other stop words) stop, START (or YES) turns texts back on, HELP asks. */
 export type StaffKeyword = "yes" | "stop" | "start" | "help";
 
 const STOP = new Set(["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "OPTOUT", "REVOKE"]);
@@ -79,12 +40,34 @@ export function staffKeyword(body: string): StaffKeyword | null {
 /** The shop's name as it goes in front of a text: plain, short, no line breaks. */
 export const shopLabel = (name: string) => name.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 40) || "Your workplace";
 
-/** First text to a new staff phone. Says who, what, how to agree and how to stop (carrier rules). */
-export const inviteText = (shop: string) =>
-  `${shopLabel(shop)} would like to send you work texts (shifts, schedules and team updates) through Tailor Waves. Reply YES to agree. Reply STOP at any time to stop. Msg & data rates may apply.`;
+/** The made-up business on the public example pages (/texts/demo, /legal/staff-texts). */
+export const SAMPLE_SHOP = "Riverbend Wellness";
 
-/** Answer to YES or START (the opt-in message registered with Twilio's toll-free verification). */
-export const confirmText = (shop: string) => `${shopLabel(shop)} via Tailor Waves: You're now opted in to texts from ${shopLabel(shop)}. For help, reply HELP. To opt out, reply STOP.`;
+/** Program details every consent box and confirmation names (carrier rules for the call to action). */
+export const STAFF_TEXT_TOPICS = "shift and schedule changes, closures, work instructions and team updates";
+
+/**
+ * The words next to the (unticked) box on the shop's sign-up page. Saved with each person's consent.
+ * Names the business, what the texts are, frequency, rates, HELP and STOP (Twilio codes 30568 to 30570).
+ */
+export const signupConsentText = (shop: string) =>
+  `I agree to receive recurring work text messages from ${shopLabel(shop)} (${STAFF_TEXT_TOPICS}) at the mobile number above, sent through Tailor Waves. Message frequency varies. Message and data rates may apply. Reply HELP for help. Reply STOP to opt out at any time.`;
+
+/** The first text anyone gets, right after they sign up (or text START after STOP): the registered opt-in confirmation. */
+export const confirmText = (shop: string) =>
+  `${shopLabel(shop)} via Tailor Waves: You're signed up for work texts from ${shopLabel(shop)}. Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out.`;
+
+export type StaffSignup = { name: string; phone: string };
+
+/** What someone typed on the sign-up page: cleaned, or what's wrong in words. */
+export function parseStaffSignup(input: { name?: unknown; phone?: unknown; agreed?: unknown }): { ok: true; value: StaffSignup } | { ok: false; error: string } {
+  const name = String(input.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!name) return { ok: false, error: "Add your name." };
+  const phone = toE164(String(input.phone ?? ""));
+  if (!phone) return { ok: false, error: "Add your mobile number (10 digits, like 204 555 0101)." };
+  if (input.agreed !== true) return { ok: false, error: "Tick the box to agree to work texts. You won’t get any texts without it." };
+  return { ok: true, value: { name, phone } };
+}
 
 /** A message from the shop to its staff. The shop's name goes in front so people know who it's from on a shared number. */
 export function staffText(shop: string, body: string): string {
@@ -113,8 +96,9 @@ export function staffRecipients<T extends { id: string; status: StaffPhoneStatus
 export const staffKey = (batch: string, phoneId: string) => `staff:${batch}:${phoneId}`;
 export const batchOfKey = (key: string) => (key.startsWith("staff:") ? key.split(":")[1] ?? null : null);
 
-/** Answer to HELP (also what Twilio's toll-free verification was told). */
-export const helpText = (supportEmail: string) => `You're receiving texts from your employer or provider through Tailor Waves. For assistance, reply HELP or email ${supportEmail}. To opt out, reply STOP.`;
+/** Answer to HELP (registered with Twilio's toll-free verification): brand, what these texts are, support contact, rates, STOP. */
+export const helpText = (supportEmail: string) =>
+  `Tailor Waves: You get work texts or appointment reminders from a business that uses Tailor Waves. For help, email ${supportEmail}. Msg & data rates may apply. Reply STOP to opt out.`;
 
 /** Ideas in the "Text staff" box, for the kind of business (its module), so owners start from something real. */
 const IDEAS: Record<string, string[]> = {
@@ -138,8 +122,13 @@ export function staffTextIdeas(moduleId?: string): string[] {
 // Same number and the same rules: a customer agrees by ticking the box when they book, every text
 // starts with the business's name, STOP stops them. No marketing: reminders only.
 
-/** The box on the booking form (unticked). */
-export const reminderConsentLabel = (shop: string) => `Text me reminders about my appointments with ${shopLabel(shop)}. Msg & data rates may apply. Reply STOP to stop.`;
+/** The text box on every customer form (booking page, website contact form, landing pages): unticked and optional. Saved with the consent. */
+export const reminderConsentLabel = (shop: string) =>
+  `Text me appointment reminders from ${shopLabel(shop)} at this number (one before each appointment). Message and data rates may apply. Reply HELP for help, STOP to opt out.`;
+
+/** The first reminder text: confirms the sign-up right after a customer ticks the box. */
+export const reminderOptInText = (shop: string) =>
+  `${shopLabel(shop)} via Tailor Waves: You're signed up for appointment reminder texts from ${shopLabel(shop)}, one before each appointment. Msg & data rates may apply. Reply HELP for help, STOP to opt out.`;
 
 /** The day-before reminder. */
 export const reminderText = (shop: string, when: string) => `${shopLabel(shop)}: Reminder of your appointment ${when}. Reply C to confirm. Reply STOP to opt out.`;

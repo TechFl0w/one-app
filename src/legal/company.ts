@@ -48,7 +48,7 @@ export function company(env: Env = process.env) {
 }
 
 /** Bump when a text changes in substance; shown on the pages and stored with consent. */
-export const LEGAL_VERSION = "2026-12-12";
+export const LEGAL_VERSION = "2026-12-30";
 
 /** Services that process business data for us. Shown on /legal/subprocessors and referenced by the DPA. */
 export const SUBPROCESSORS: { name: string; purpose: string; data: string; location: string; when?: string }[] = [
