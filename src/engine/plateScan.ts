@@ -108,6 +108,23 @@ export function vinCheckOk(vin: string): boolean | null {
   return vin[8] === (check === 10 ? "X" : String(check));
 }
 
+/**
+ * The model year in a 17-character PIN or VIN: the 10th character, on the same 30-year letter and
+ * digit cycle (A = 1980 or 2010 … Y = 2000 or 2030, 1–9 = 2001–2009 or 2031–2039). Off-highway
+ * PINs (John Deere, Case, Cat…) use it too, and no free service decodes them, so this is how a
+ * plate that prints no year still gets one. The latest year not past next year wins.
+ */
+const YEAR_CODES = "ABCDEFGHJKLMNPRSTVWXY123456789";
+export function pinYear(id: string, now = new Date()): number | null {
+  if (!looksLikeVin(id)) return null;
+  const i = YEAR_CODES.indexOf(id[9]);
+  if (i < 0) return null;
+  const limit = now.getUTCFullYear() + 1;
+  let year = 1980 + i;
+  while (year + 30 <= limit) year += 30;
+  return year <= limit ? year : null;
+}
+
 // ---------- what the AI reads ----------
 
 export interface PlateReading {
@@ -205,7 +222,12 @@ export function readVpic(json: unknown): VinDecode | null {
     s("EngineHP") ? `${Math.round(Number(s("EngineHP")))} hp` : "",
     fuel ? fuel.toLowerCase() : "",
   ].filter(Boolean);
-  const plant = [titleCase(s("PlantCity")), titleCase(s("PlantState")), titleCase(s("PlantCountry"))].filter(Boolean).join(", ");
+  // "UNITED STATES (USA)" → "United States"
+  const plant = [titleCase(s("PlantCity")), titleCase(s("PlantState")), titleCase(s("PlantCountry").replace(/\s*\([^)]*\)\s*$/, ""))].filter(Boolean).join(", ");
+  // vPIC often narrows the weight class in its note: "GVWR (lbs): 47,001-57,000".
+  const gvwrRange = /GVWR\s*\(lbs?\)\s*:\s*([\d,]+\s*-\s*[\d,]+)/i.exec(s("Note"))?.[1]?.replace(/\s+/g, "");
+  const gvwrClass = shortGvwr(s("GVWR"));
+  const gvwr = gvwrRange ? `${/^Class\s*\w+/i.exec(gvwrClass)?.[0] ?? "GVWR"} (${gvwrRange} lb)` : gvwrClass;
   const maker = shortMaker(s("Manufacturer"));
   const out: VinDecode = {
     make: titleCase(s("Make")),
@@ -214,7 +236,7 @@ export function readVpic(json: unknown): VinDecode | null {
     year: Number.isInteger(yearNum) && yearNum >= 1900 ? yearNum : null,
     vehicleType: s("VehicleType"),
     bodyClass: s("BodyClass"),
-    gvwr: shortGvwr(s("GVWR")),
+    gvwr,
     engine: engineParts.join(", "),
     drive: s("DriveType"),
     brakes: s("BrakeSystemType"),
@@ -286,8 +308,29 @@ export interface ScanResult {
 }
 
 /** What goes into the form, from the plate and (for a road VIN) vPIC's decode. Empty values stay out. */
-export function fillFromScan(targets: ScanTargets, fields: ScanField[], plate: PlateReading, decoded: VinDecode | null): ScanResult {
+/**
+ * A vPIC answer that belongs to some other maker. Off-highway PINs share the VIN layout, and NHTSA
+ * hands some of their first three characters to road makers (a John Deere 1T0… PIN comes back as a
+ * Trail-Rite trailer), so a decode whose maker the plate contradicts, or that vPIC itself calls
+ * invalid characters or an unregistered maker, is not used.
+ */
+export function vpicMismatch(plate: PlateReading, d: VinDecode): string | null {
+  const codes = d.errorCode.split(/[,\s]+/);
+  if (codes.includes("400") || codes.includes("7")) return d.make || "an unknown maker";
+  const norm = (x: string) => words(x).filter((w) => !["motors", "motor", "company", "co", "inc", "trucks", "truck", "corp"].includes(w));
+  const printed = norm(plate.make);
+  if (!printed.length || !d.make) return null;
+  const found = new Set(norm(`${d.make} ${d.builtBy}`));
+  return printed.some((w) => found.has(w)) ? null : d.make;
+}
+
+export function fillFromScan(targets: ScanTargets, fields: ScanField[], plate: PlateReading, lookup: VinDecode | null, now = new Date()): ScanResult {
   const values: Record<string, string | number> = {};
+  const wrongMaker = lookup ? vpicMismatch(plate, lookup) : null;
+  const decoded = wrongMaker ? null : lookup;
+  // No year printed and none from a lookup: a 17-character PIN or VIN still carries it.
+  const idYear = !decoded?.year && !plate.year && plate.identifierKind !== "serial" ? pinYear(plate.identifier, now) : null;
+  const year = decoded?.year ?? plate.year ?? idYear;
   const set = (id: string | undefined, v: string | number | null | undefined) => {
     if (id && v !== null && v !== undefined && v !== "") values[id] = v;
   };
@@ -298,7 +341,7 @@ export function fillFromScan(targets: ScanTargets, fields: ScanField[], plate: P
   if (targets.makeModel) set(targets.makeModel, [make, model].filter(Boolean).join(" "));
   set(targets.make, make);
   set(targets.model, model);
-  set(targets.year, decoded?.year ?? plate.year);
+  set(targets.year, year);
   // Engine, GVWR, drive, brakes, fuel and where it was built: into their fields, or listed as
   // missing so the form can add the fields (nothing the lookup found is dropped).
   const missing: NonNullable<ScanResult["missing"]> = [];
@@ -316,15 +359,16 @@ export function fillFromScan(targets: ScanTargets, fields: ScanField[], plate: P
   const extra = [decoded?.gvwr && !targets.gvwr ? `GVWR ${decoded.gvwr}` : "", plate.otherText].filter(Boolean).join(". ");
   if (targets.notes && extra) set(targets.notes, extra.slice(0, 500));
 
-  const what = [decoded?.year ?? plate.year, make, model].filter(Boolean).join(" ");
+  const what = [year, make, model].filter(Boolean).join(" ");
   const kindWord = plate.identifierKind === "vin" ? "VIN" : plate.identifierKind === "pin" ? "PIN" : "serial number";
   let summary: string;
   if (!plate.readable && !id) summary = "Couldn’t read a plate in that photo. Try again closer, with the whole plate in view and no glare.";
   else if (decoded) summary = `Read the VIN and looked it up: ${what || "no details found"}. Check the values, then save.`;
-  else if (what) summary = `Read the ${kindWord} from the plate: ${what}. Check the values, then save.`;
+  else if (what) summary = `Read the ${kindWord} from the plate: ${what}${idYear ? ` (year from the ${kindWord}’s 10th character)` : ""}. Check the values, then save.`;
   else summary = `Read the ${kindWord} from the plate. Add the make and model yourself; this plate doesn’t show them.`;
   let warning: string | undefined;
-  if (plate.identifierKind === "vin" && looksLikeVin(id) && vinCheckOk(id) === false) warning = "The VIN’s check digit doesn’t add up, so a character may be misread. Compare it with the plate.";
+  if (wrongMaker) warning = `The VIN lookup says ${wrongMaker}, which doesn’t match this plate, so only what the plate shows was filled.`;
+  else if (plate.identifierKind === "vin" && looksLikeVin(id) && vinCheckOk(id) === false) warning = "The VIN’s check digit doesn’t add up, so a character may be misread. Compare it with the plate.";
   else if (decoded && !vpicClean(decoded)) warning = "The VIN lookup had doubts about this VIN. Compare it with the plate.";
   else if (!plate.readable && id) warning = "Part of the plate was hard to read. Compare the number with the plate.";
   return { values, summary, ...(warning ? { warning } : {}), ...(missing.length ? { missing } : {}) };
