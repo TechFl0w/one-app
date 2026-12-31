@@ -11,7 +11,7 @@ import type { Blueprint } from "@/schema/blueprint";
  */
 
 /** AI tool groups that only some businesses get (everything else is core, for every business). */
-export const TOOL_GROUPS = ["youtube"] as const;
+export const TOOL_GROUPS = ["youtube", "checkin"] as const;
 export type ToolGroup = (typeof TOOL_GROUPS)[number];
 
 export interface ModuleDef {
@@ -56,7 +56,7 @@ export const MODULES: readonly ModuleDef[] = [
   }),
   tw("trades", { label: "Trades", description: "Electricians, plumbers, builders and landscapers: leads, quotes, jobs and invoices.", template: { id: "contractor" }, toolGroups: [], integrations: [] }),
   // 2: check-in photos and condition, and the time clock with hours by day (src/modules/features.ts).
-  tw("mechanic", { label: "Mechanics", version: 2, description: "Workshops and heavy duty shops: vehicles and units, bays, check-in photos and condition, quotes per line, parts, and a time clock with hours by day.", template: { id: "mechanic" }, toolGroups: [], integrations: [] }),
+  tw("mechanic", { label: "Mechanics", version: 2, description: "Workshops and heavy duty shops: vehicles and units, bays, check-in photos and condition, quotes per line, parts, and a time clock with hours by day.", template: { id: "mechanic" }, toolGroups: ["checkin"], integrations: [] }),
   tw("chair_rental", { label: "Chair rental", description: "Renting chairs or rooms to independent pros: renters, rent and licences.", template: { id: "chair_rental" }, toolGroups: [], integrations: [] }),
   tw("maker_shop", { label: "Makers & shops", description: "Products, stock and orders from every channel.", template: { id: "maker_shop" }, toolGroups: [], integrations: ["etsy"] }),
   tw("glasses_shop", { label: "Optical shops", description: "Frames, orders and repairs.", template: { id: "glasses_shop" }, toolGroups: [], integrations: [] }),

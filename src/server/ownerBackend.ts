@@ -133,6 +133,20 @@ export function supabaseOwnerBackend(supabase: SupabaseClient, businessId: strin
         return out;
       },
     },
+    readPlate: async (tableId, path) => {
+      await manager();
+      const { FILES_BUCKET, isBusinessFilePath } = await import("@/lib/files");
+      if (!isBusinessFilePath(businessId, path)) throw new Error("That picture isn't one of this business's files.");
+      const { data, error } = await supabase.storage.from(FILES_BUCKET).download(path);
+      if (error || !data) throw new Error("That picture couldn't be read.");
+      const bytes = new Uint8Array(await data.arrayBuffer());
+      const { pictureType } = await import("@/lib/pictures");
+      const mime = pictureType(bytes);
+      if (!mime || !["image/jpeg", "image/png", "image/webp"].includes(mime)) throw new Error("Only a JPEG, PNG or WebP photo can be read as a plate.");
+      if (bytes.length > 3_500_000) throw new Error("That photo is too large to read as a plate (over 3.5 MB). Send a smaller one, or type the number.");
+      const { scanPlate } = await import("./plateScan");
+      return scanPlate(supabase, businessId, await getCurrentBlueprint(supabase, businessId), tableId, { data: Buffer.from(bytes).toString("base64"), mime });
+    },
     siteDomain: async () => {
       await manager();
       const { siteDomainState } = await import("./siteDomain");

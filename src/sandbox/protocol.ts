@@ -31,6 +31,10 @@ export type HostToFrame =
   /** Website editor: the section's words and photos changed (a new photo picked): shown without restarting the frame. */
   | { type: "site"; site: SiteData };
 
+export type CheckInPlateResult =
+  | { ok: true; unit: { id: string; label: string; status: "given" | "matched" | "added" }; read?: { identifier: string; summary: string; warning?: string }; addedFields?: string[]; photo: { path: string; name: string }; unitField: string | null; photoField: string | null }
+  | { ok: false; needs?: "customer" | "unit"; message: string; read?: { identifier: string; summary: string }; photo: { path: string; name: string }; unitField: string | null; photoField: string | null };
+
 export type CallMethod = "records.list" | "records.get" | "records.create" | "records.update" | "records.remove" | "navigate" | "toast" | "form.open" | "files.upload" | "files.read" | "files.open" | "files.view" | "record.open" | "bookings.freeTimes" | "bookings.book" | "site.contact" | "site.link" | "site.jump" | "site.track" | "link.open";
 
 /**
@@ -131,7 +135,12 @@ export interface SandboxBridge {
   /** App-wide search: a few matches from every table. */
   search?(q: string): Promise<BridgeResult<{ table: string; tableLabel: string; id: string; title: string }[]>>;
   /** Scan a VIN or serial plate: values for the form of a table with a VIN / serial field (engine/plateScan). Nothing is saved. */
-  readPlate?(table: string, image: { data: string; mime: string }): Promise<BridgeResult<{ values: Record<string, string | number>; summary: string; warning?: string; missing?: { key: string; label: string; value: string }[] }>>;
+  readPlate?(table: string, image: { data: string; mime: string }): Promise<BridgeResult<{ values: Record<string, string | number>; summary: string; warning?: string; missing?: { key: string; label: string; value: string }[]; existing?: { id: string; label: string } }>>;
+  /**
+   * A job form's "Scan VIN or serial plate": saves the photo, reads it and finds the unit, or adds it
+   * under the customer picked on the form. Returns the unit (or what's needed) and the saved photo.
+   */
+  checkInPlate?(table: string, image: { data: string; mime: string }, customerId?: string): Promise<BridgeResult<CheckInPlateResult>>;
   /** Invoice a client's finished, unbilled work between two dates (document.bill). */
   invoiceWork?(table: string, client: string, from: string, to: string): Promise<BridgeResult<{ table?: string; id?: string; count: number }>>;
   /** The customer's private portal link (made on first use); fresh: a new link, the old one stops working. */

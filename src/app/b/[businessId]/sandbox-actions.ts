@@ -197,7 +197,49 @@ export async function sandboxReadPlate(businessId: string, table: string, image:
     const supabase = await createClient();
     const bp = await getCurrentBlueprint(supabase, businessId);
     const { scanPlate } = await import("@/server/plateScan");
-    return scanPlate(supabase, businessId, bp, table, { data: img.data, mime: img.mime });
+    const result = await scanPlate(supabase, businessId, bp, table, { data: img.data, mime: img.mime });
+    // A unit already in the list with this VIN / serial: the form offers to open it instead of a copy.
+    const { checkInPlan, findUnits } = await import("@/engine/checkIn");
+    const { recordLabel } = await import("@/engine/blockData");
+    const plan = checkInPlan(bp);
+    const id = typeof plan !== "string" && plan.units.id === table ? result.values[plan.idField] : undefined;
+    const backend = supabaseOwnerBackend(supabase, businessId);
+    const found = typeof plan !== "string" && typeof id === "string" && id ? await findUnits({ query: (q) => backend.query(q) }, plan, id).catch(() => []) : [];
+    return { ...result, ...(found[0] && typeof plan !== "string" ? { existing: { id: found[0].id, label: recordLabel(plan.units, found[0]) } } : {}) };
+  });
+}
+
+/**
+ * Check a unit in from a job form: the photo of its VIN or serial plate is saved (it becomes a
+ * check-in photo), read, and the unit is found or added (a new one under the customer picked on the
+ * form). Nothing else is saved: the form shows the unit and the photo, and the member saves the job.
+ */
+export async function sandboxCheckInPlate(businessId: string, table: string, image: unknown, customerId?: unknown) {
+  return bridged(async () => {
+    const img = (image ?? {}) as { data?: unknown; mime?: unknown };
+    if (typeof table !== "string" || typeof img.data !== "string" || typeof img.mime !== "string") throw Object.assign(new Error("Send a photo of the plate."), { code: "invalid" });
+    const supabase = await createClient();
+    const bp = await getCurrentBlueprint(supabase, businessId);
+    const { checkInPlan, checkInUnit } = await import("@/engine/checkIn");
+    const plan = checkInPlan(bp);
+    if (typeof plan === "string" || plan.jobs?.id !== table) throw Object.assign(new Error(typeof plan === "string" ? plan : "Scanning a plate isn’t set up for this list."), { code: "invalid" });
+    const { storePictures } = await import("@/server/pictureUploads");
+    const [stored] = await storePictures(supabase, businessId, [{ data: img.data, folder: table, name: "vin-plate" }]);
+    if (!stored || !("file" in stored)) throw Object.assign(new Error(stored?.error ?? "That photo couldn’t be saved."), { code: "invalid" });
+    const { scanPlate } = await import("@/server/plateScan");
+    const backend = supabaseOwnerBackend(supabase, businessId);
+    const out = await checkInUnit(
+      {
+        blueprint: () => getCurrentBlueprint(supabase, businessId),
+        query: (q) => backend.query(q),
+        getRecord: (t, id) => backend.getRecord(t, id),
+        createRecord: (t, v) => backend.createRecord(t, v),
+        commitChangeSet: (cs, c) => backend.commitChangeSet(cs, c),
+        readPlate: async (t) => scanPlate(supabase, businessId, await getCurrentBlueprint(supabase, businessId), t, { data: img.data as string, mime: img.mime as string }),
+      },
+      { platePaths: [stored.file.path], photos: [stored.file], makeJob: false, ...(typeof customerId === "string" && customerId ? { customerId } : {}) },
+    );
+    return { ...out, photo: stored.file, unitField: plan.jobUnit?.id ?? null, photoField: plan.photos?.id ?? null };
   });
 }
 

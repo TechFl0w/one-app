@@ -3,7 +3,9 @@
 import { useRef, useState } from "react";
 import { AlertTriangle, Camera, Check, Loader2 } from "lucide-react";
 import { isHeicFile, toWebImage } from "@/lib/heic";
-import type { SandboxBridge } from "@/sandbox/protocol";
+import type { CheckInPlateResult, SandboxBridge } from "@/sandbox/protocol";
+import { useSandbox } from "./SandboxProvider";
+import { recordPath } from "@/engine/recordPage";
 import { useEditOptional } from "@/components/edit/editContext";
 import { newId } from "@/engine/editing";
 import type { Field as BpField } from "@/schema/blueprint";
@@ -64,7 +66,8 @@ export function PlateScan({ table, bridge, onValues, onFieldsAdded }: { table: s
     onFieldsAdded?.(fresh.map(({ field }) => ({ id: field.id, label: field.label, type: "text" })));
     return { values: Object.fromEntries(fresh.map(({ m, field }) => [field.id, m.value])), added: fresh.map(({ m }) => m.label), left: missing.filter((m) => !fresh.some((f) => f.m === m)) };
   };
-  const [state, setState] = useState<{ kind: "idle" } | { kind: "busy" } | { kind: "done"; summary: string; warning?: string } | { kind: "error"; message: string }>({ kind: "idle" });
+  const sandbox = useSandbox();
+  const [state, setState] = useState<{ kind: "idle" } | { kind: "busy" } | { kind: "done"; summary: string; warning?: string; existing?: { id: string; label: string } } | { kind: "error"; message: string }>({ kind: "idle" });
   const pick = async (file: File | undefined) => {
     if (!file || !bridge.readPlate) return;
     setState({ kind: "busy" });
@@ -78,7 +81,7 @@ export function PlateScan({ table, bridge, onValues, onFieldsAdded }: { table: s
         extra.added.length ? `Added ${extra.added.join(", ")} to this list so they fill in too.` : "",
         extra.left.length ? `Also found: ${extra.left.map((m) => `${m.label} ${m.value}`).join("; ")}.` : "",
       ].filter(Boolean);
-      setState({ kind: "done", summary: [r.value.summary, ...notes].join(" "), ...(r.value.warning ? { warning: r.value.warning } : {}) });
+      setState({ kind: "done", summary: [r.value.summary, ...notes].join(" "), ...(r.value.warning ? { warning: r.value.warning } : {}), ...(r.value.existing ? { existing: r.value.existing } : {}) });
     } catch (e) {
       setState({ kind: "error", message: e instanceof Error ? e.message : "Couldn’t read the plate. Try again." });
     } finally {
@@ -107,12 +110,71 @@ export function PlateScan({ table, bridge, onValues, onFieldsAdded }: { table: s
           {state.summary}
         </p>
       )}
+      {state.kind === "done" && state.existing && (
+        <p className="mt-1.5 flex flex-wrap items-start gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-sm text-amber-900" role="alert">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          You already have this one: {state.existing.label}.
+          {sandbox && (
+            <a className="font-medium underline" href={recordPath(sandbox.basePath, table, state.existing.id)}>
+              Open it
+            </a>
+          )}
+        </p>
+      )}
       {state.kind === "done" && state.warning && (
         <p className="mt-1.5 flex items-start gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-sm text-amber-900" role="alert">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           {state.warning}
         </p>
       )}
+      {state.kind === "error" && <p className="mt-2 rounded-md bg-red-50 px-2 py-1.5 text-sm text-red-700" role="alert">{state.message}</p>}
+    </div>
+  );
+}
+
+/**
+ * "Scan VIN or serial plate" on a job form (checking a unit in): the photo is saved as a check-in
+ * photo and read; the unit with that VIN or serial is picked on the form, or added under the customer
+ * already picked when it's new (engine/checkIn).
+ */
+export function UnitScan({ table, bridge, customerId, onResult }: { table: string; bridge: SandboxBridge; customerId?: string; onResult: (r: CheckInPlateResult) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [state, setState] = useState<{ kind: "idle" } | { kind: "busy" } | { kind: "done"; text: string; warning?: string } | { kind: "error"; message: string }>({ kind: "idle" });
+  const pick = async (file: File | undefined) => {
+    if (!file || !bridge.checkInPlate) return;
+    setState({ kind: "busy" });
+    try {
+      const r = await bridge.checkInPlate(table, await plateImage(file), customerId);
+      if (!r.ok) return setState({ kind: "error", message: r.error });
+      onResult(r.value);
+      const v = r.value;
+      if (!v.ok) return setState({ kind: "error", message: v.needs === "customer" ? `${v.read ? `${v.read.summary} ` : ""}It isn’t in your units yet: pick the customer above, then scan again and it gets added.` : v.message });
+      const what = v.unit.status === "added" ? `Added ${v.unit.label} to your units and picked it.` : `Picked ${v.unit.label}, already in your units.`;
+      setState({ kind: "done", text: `${what} The photo is in the check-in photos.`, ...(v.read?.warning ? { warning: v.read.warning } : {}) });
+    } catch (e) {
+      setState({ kind: "error", message: e instanceof Error ? e.message : "Couldn’t read the plate. Try again." });
+    } finally {
+      if (input.current) input.current.value = "";
+    }
+  };
+  const busy = state.kind === "busy";
+  return (
+    <div className="rounded-md border border-line bg-ground px-3 py-2.5 sm:col-span-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <button type="button" className="btn-ghost inline-flex items-center gap-1.5 border border-line px-3 py-1.5 text-sm" disabled={busy} onClick={() => input.current?.click()}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
+          {busy ? "Reading the plate…" : state.kind === "done" ? "Scan again" : "Scan VIN or serial plate"}
+        </button>
+        {state.kind === "idle" && <span className="text-xs text-muted">Snap the plate: the unit is found, or added if it’s new.</span>}
+      </div>
+      <input ref={input} type="file" accept="image/*" capture="environment" className="hidden" aria-label="Photo of the VIN or serial plate" onChange={(e) => void pick(e.target.files?.[0])} />
+      {state.kind === "done" && (
+        <p className="mt-2 flex items-start gap-1.5 text-sm" role="status">
+          <Check className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+          {state.text}
+        </p>
+      )}
+      {state.kind === "done" && state.warning && <p className="mt-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-sm text-amber-900" role="alert">{state.warning}</p>}
       {state.kind === "error" && <p className="mt-2 rounded-md bg-red-50 px-2 py-1.5 text-sm text-red-700" role="alert">{state.message}</p>}
     </div>
   );

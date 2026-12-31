@@ -1,3 +1,4 @@
+import type { ScanResult } from "@/engine/plateScan";
 import type { PageClicks } from "@/engine/siteClicks";
 import type { ToolGroup } from "@/modules/registry";
 import type { DomainSnapshot } from "@/engine/siteAddress";
@@ -61,6 +62,11 @@ export interface OwnerBackend {
   reportProblem?(problem: { title: string; detail: string; context?: string }): Promise<void>;
   /** Which outside services are connected, so the assistant asks for one exactly when it's needed. */
   connections?(): Promise<Connections>;
+  /**
+   * Reads a stored picture (a path from upload_pictures or a record) as a VIN or serial plate, for
+   * this table's fields: what it shows, a road VIN decoded. Counts toward the AI allowance.
+   */
+  readPlate?(tableId: string, path: string): Promise<ScanResult>;
   query(q: RecordQuery): Promise<{ records: RecordRow[]; total: number }>;
   getRecord(tableId: string, id: string): Promise<RecordRow>;
   createRecord(tableId: string, input: Record<string, unknown>): Promise<RecordRow>;
