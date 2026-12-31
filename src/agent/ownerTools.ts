@@ -26,6 +26,7 @@ import { imageSize } from "@/engine/imageSize";
 import { mimeFromName, uploadedFileType } from "@/lib/pictures";
 import { previewChangeSet, type OpPreview } from "@/engine/changeSet";
 import { recordLabel } from "@/engine/blockData";
+import { checkInPlan, checkInUnit } from "@/engine/checkIn";
 import { makeInvoiceFromQuote, invoiceWork } from "@/engine/documents";
 import type { UndoToken } from "@/engine/commit";
 import type { BuildPlan, OwnerBackend, PendingAction } from "./types";
@@ -990,6 +991,76 @@ export const OWNER_TOOLS: OwnerTool[] = [
         ...(loose ? { use_them: i.for_website ? "Use each file { path, name } as the image in edit_site_section or change_setup putSitePage." : "Put each file in a record's file field with update_record or create_record (a gallery field takes a list)." } : {}),
         ...(failed ? { note: `${failed} of ${results.length} didn't go in; each says why. The others are saved.` } : {}),
       };
+    },
+  }),
+
+  tool({
+    name: "check_in_unit",
+    group: "checkin",
+    description:
+      "Check a unit in when it arrives at the shop (heavy duty and mechanic shops): photos of how it came in, a note of damage and missing or removed parts, and the unit itself. " +
+      "The unit is found from its VIN or serial number, or added when it's new: give unit_id for one you already know, or vin (typed), or send a photo of the VIN plate, door sticker or serial plate among the photos (or as plate_photo) and it's read for you (a road VIN is decoded: make, model, year, engine, GVWR, drive, brakes, fuel, where built). " +
+      "A new unit needs its owner: pass customer_id (a customer record id); without it you get back needs: \"customer\" and what was read, and the photos stay uploaded: call again with the returned photo paths and the customer. " +
+      "It makes a job in Checked in on that unit and its customer, with all the photos as check-in photos, the condition note and the customer's concern; make_job: false only finds or adds the unit. " +
+      "Photos: up to 12, each a public link (url), base64 data, or a path you already got back from this tool or upload_pictures. Reading a plate counts toward the shop's AI allowance (well under a cent a photo).",
+    input: z.strictObject({
+      photos: z
+        .array(
+          z
+            .strictObject({
+              url: z.string().max(2000).optional().describe("A public http(s) link to the picture itself."),
+              data: z.string().max(5_600_000).optional().describe("The picture as base64, or a data: URL."),
+              path: z.string().max(500).optional().describe("A picture already uploaded (a path this tool or upload_pictures returned)."),
+              name: z.string().max(120).optional(),
+            })
+            .refine((p) => [p.url, p.data, p.path].filter((x) => x !== undefined).length === 1, { message: "give one of url, data or path" }),
+        )
+        .max(12)
+        .default([]),
+      plate_photo: z.number().int().min(1).max(12).optional().describe("Which photo (1 = first) shows the VIN or serial plate, if you know; otherwise the photos are tried in order."),
+      unit_id: RecordId.optional().describe("A unit already in the app."),
+      vin: z.string().max(40).optional().describe("The VIN or serial number, if typed instead of read from a photo."),
+      customer_id: RecordId.optional().describe("The customer who owns the unit (needed when it's new)."),
+      condition: z.string().max(4000).optional().describe("Damage and missing or removed parts noticed at check-in."),
+      concern: z.string().max(4000).optional().describe("What the customer says is wrong or wants done."),
+      make_job: z.boolean().optional().describe("Default true: make a job in Checked in. false: only find or add the unit."),
+    }),
+    risk: "safe",
+    run: async (b, i) => {
+      const bp = await b.blueprint();
+      const plan = checkInPlan(bp);
+      if (typeof plan === "string") throw new Error(plan);
+      const folder = plan.jobs?.id ?? plan.units.id;
+      // Pictures sent as links or data are stored first; ones already uploaded are used as they are.
+      const toStore = i.photos.flatMap((p, k) => (p.path ? [] : [{ k, item: { url: p.url, data: p.data, name: p.name, folder } }]));
+      if (toStore.length && !b.files) throw new Error("Pictures can't be uploaded here.");
+      const stored = toStore.length ? await b.files!.uploadPictures(toStore.map((t) => t.item)) : [];
+      const files: (FileValue | null)[] = i.photos.map((p) => (p.path ? { path: p.path, name: p.name ?? p.path.split("/").pop() ?? "photo" } : null));
+      const failed: { photo: number; error: string }[] = [];
+      toStore.forEach((t, n) => {
+        const s = stored[n];
+        if (s && "file" in s) files[t.k] = s.file;
+        else failed.push({ photo: t.k + 1, error: s?.error ?? "It couldn't be saved." });
+      });
+      const saved = files.filter((f): f is FileValue => !!f);
+      // The plate: the one named first, then the others in order.
+      const order = i.plate_photo && files[i.plate_photo - 1] ? [files[i.plate_photo - 1]!, ...saved.filter((f) => f !== files[i.plate_photo! - 1])] : saved;
+      const out = await checkInUnit(
+        { blueprint: () => b.blueprint(), query: (q) => b.query(q), getRecord: (t, id) => b.getRecord(t, id), createRecord: (t, v) => b.createRecord(t, v), commitChangeSet: (cs, c) => b.commitChangeSet(cs, c), ...(b.readPlate ? { readPlate: (t, path) => b.readPlate!(t, path) } : {}) },
+        {
+          ...(i.unit_id ? { unitId: i.unit_id } : {}),
+          ...(i.vin ? { identifier: i.vin } : {}),
+          platePaths: i.unit_id || i.vin ? [] : order.map((f) => f.path),
+          photos: saved,
+          ...(i.customer_id ? { customerId: i.customer_id } : {}),
+          ...(i.condition ? { condition: i.condition } : {}),
+          ...(i.concern ? { concern: i.concern } : {}),
+          ...(i.make_job === false ? { makeJob: false } : {}),
+        },
+      );
+      const photos = saved.map((f) => ({ path: f.path, name: f.name }));
+      if (!out.ok) return { done: false, ...(out.needs ? { needs: out.needs } : {}), message: out.message, ...(out.read ? { read: out.read } : {}), photos, ...(failed.length ? { failed } : {}), note: "The photos are uploaded: pass their paths back in photos when you call again." };
+      return { done: true, unit: out.unit, ...(out.read ? { read: out.read } : {}), ...(out.job ? { job: out.job } : {}), ...(out.addedFields ? { added_fields: out.addedFields } : {}), photos: photos.length, ...(failed.length ? { failed } : {}) };
     },
   }),
 

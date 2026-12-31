@@ -18,7 +18,7 @@ import { belongsTo, impliedParent, narrowings, parentFieldOf } from "@/engine/hi
 import { amountChanges, onlyFirstAmounts } from "@/engine/risk";
 import { formatMoney } from "@/components/blocks/format";
 import { scanTargets } from "@/engine/plateScan";
-import { PlateScan } from "./PlateScan";
+import { PlateScan, UnitScan } from "./PlateScan";
 export { singular };
 
 type Table = SandboxSchema["tables"][number];
@@ -190,6 +190,11 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
   const narrow = narrowings(schema.tables, t.id, shown.map((f) => f.id));
   // Units, equipment, machines: "Scan VIN or serial plate" fills the form from a photo.
   const scan = bridge.readPlate && scanTargets(shown.map((f) => ({ id: f.id, label: f.label, type: f.type, ...(f.options ? { options: f.options } : {}) })));
+  // A job on a unit (checking it in): "Scan VIN or serial plate" finds the unit, or adds it if it's new.
+  const tableOf = (id?: string) => schema.tables.find((x) => x.id === id);
+  const unitLink = !scan && bridge.checkInPlate ? shown.find((f) => f.type === "link" && !f.multiple && !!scanTargets((tableOf(f.to)?.fields ?? []).map((x) => ({ id: x.id, label: x.label, type: x.type })))) : undefined;
+  const ownerTargets = new Set((tableOf(unitLink?.to)?.fields ?? []).filter((x) => x.type === "link").map((x) => x.to));
+  const customerLink = unitLink ? shown.find((f) => f.type === "link" && f.id !== unitLink.id && ownerTargets.has(f.to)) : undefined;
   const asVal = (f: Field, v: unknown): string | string[] => (f.multiple ? (Array.isArray(v) ? v.map(String) : v ? [String(v)] : []) : v == null ? "" : String(v));
   const linkVal = (f: Field) => linkVals[f.id] ?? asVal(f, values?.[f.id]);
   const recOf = (f: Field, id: string) => linkRecs[f.to ?? ""]?.find((r) => r.id === id);
@@ -352,6 +357,25 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
   return (
     // Two columns on wider screens; long text, photos, opening hours and multi-choices get a full row.
     <form onSubmit={keepTyped(submit)} onChange={() => confirmAmount && setConfirmAmount(null)} className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+      {unitLink && (
+        <UnitScan
+          table={t.id}
+          bridge={bridge}
+          customerId={customerLink ? (() => { const v = linkVal(customerLink); return (Array.isArray(v) ? v[0] : v) || undefined; })() : undefined}
+          onResult={(r) => {
+            // The plate photo goes in the check-in photos either way; the unit is picked when found or added.
+            const pf = r.photoField ? shown.find((f) => f.id === r.photoField) : undefined;
+            if (pf) {
+              const cur = pf.id in filled ? filled[pf.id] : values?.[pf.id];
+              setFilled((x) => ({ ...x, [pf.id]: pf.multiple ? [...(Array.isArray(cur) ? cur : cur ? [cur] : []), r.photo] : r.photo }));
+            }
+            if (!r.ok) return;
+            const to = unitLink.to ?? "";
+            setLinks((x) => (x[to]?.some((o) => o.value === r.unit.id) ? x : { ...x, [to]: [...(x[to] ?? []), { value: r.unit.id, label: r.unit.label }] }));
+            setLink(unitLink, r.unit.id);
+          }}
+        />
+      )}
       {scan && <PlateScan table={t.id} bridge={bridge} onValues={(v) => setFilled((x) => ({ ...x, ...v }))} onFieldsAdded={(fs) => setAdded((x) => [...x, ...fs])} />}
       {shown.map((f) => (
         <div key={f.id} className={fullRow(f) || shown.length < 4 || askRemove?.id === f.id ? "sm:col-span-2" : undefined}>
