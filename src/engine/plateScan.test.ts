@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanVin, fillFromScan, pickKind, readPlateAnswer, readVpic, scanTargets, vinCheckOk, type ScanField } from "./plateScan";
+import { cleanVin, fillFromScan, pickKind, pinYear, readPlateAnswer, readVpic, scanTargets, vinCheckOk, vpicMismatch, type ScanField } from "./plateScan";
 
 const UNIT_TYPES = [
   { id: "opt_semi_tractor", label: "Semi tractor" },
@@ -149,5 +149,51 @@ describe("fillFromScan", () => {
     const eq = scanTargets(EQUIPMENT)!;
     const r = fillFromScan(eq, EQUIPMENT, plate({ identifier: "1H0S680SCK0765432", identifierKind: "pin", make: "John Deere", model: "S680", year: 2019, otherText: "Built 03/2019" }), null);
     expect(r.values).toEqual({ fld_eq_serial: "1H0S680SCK0765432", fld_eq_make: "John Deere", fld_eq_model: "S680", fld_eq_year: 2019, fld_eq_notes: "Built 03/2019" });
+  });
+});
+
+// Daan's five plates (Dec 31, 2026): four John Deere PINs and a Peterbilt door sticker, with what
+// NHTSA vPIC answered for each that day.
+describe("off-highway PINs and the VIN lookup", () => {
+  const units = scanTargets(UNITS)!;
+  const now = new Date("2026-12-31T12:00:00Z");
+  it("reads the model year from a PIN's 10th character", () => {
+    expect(pinYear("1T0324GMHMJ400493", now)).toBe(2021);
+    expect(pinYear("1FF250GXCBD608120", now)).toBe(2011);
+    expect(pinYear("1DW770GXHCD650540", now)).toBe(2012);
+    expect(pinYear("1T0700JXAA0191919", now)).toBe(2010);
+    expect(pinYear("1XPXD49X3MD686834", now)).toBe(2021);
+    expect(pinYear("1T0324GMHYJ400493", now)).toBe(2000);
+    expect(pinYear("T0324GMHMJ400493", now)).toBeNull();
+  });
+  it("fills a Deere plate's year from its PIN and says where it came from", () => {
+    const r = fillFromScan(units, UNITS, plate({ identifier: "1T0324GMHMJ400493", identifierKind: "pin", make: "John Deere", model: "324G", machineType: "skid steer" }), null, now);
+    expect(r.values).toEqual({ fld_v_vin: "1T0324GMHMJ400493", fld_v_model: "John Deere 324G", fld_v_year: 2021, fld_unit_type: "opt_loader" });
+    expect(r.summary).toMatch(/2021 John Deere 324G \(year from the PIN’s 10th character\)/);
+  });
+  it("keeps a year the plate prints over the PIN's", () => {
+    const r = fillFromScan(units, UNITS, plate({ identifier: "1RW8320RCBD045678", identifierKind: "pin", make: "John Deere", model: "8320R", year: 2012 }), null, now);
+    expect(r.values.fld_v_year).toBe(2012);
+    expect(r.summary).not.toMatch(/10th character/);
+  });
+  // vPIC's answer for the 324G's PIN: another maker's trailer.
+  const trailRite = readVpic({ Results: [{ Make: "TRAIL-RITE", Manufacturer: "TRAIL-RITE INC", ModelYear: "2021", VehicleType: "TRAILER", ErrorCode: "1,8,400" }] })!;
+  it("never takes a lookup that names another maker than the plate", () => {
+    expect(vpicMismatch(plate({ make: "John Deere" }), trailRite)).toBe("Trail-Rite");
+    const r = fillFromScan(units, UNITS, plate({ identifier: "1T0324GMHMJ400493", identifierKind: "vin", make: "John Deere", model: "324G", machineType: "skid steer" }), trailRite, now);
+    expect(r.values).toEqual({ fld_v_vin: "1T0324GMHMJ400493", fld_v_model: "John Deere 324G", fld_v_year: 2021, fld_unit_type: "opt_loader" });
+    expect(r.warning).toMatch(/Trail-Rite, which doesn’t match this plate/);
+  });
+  it("drops a lookup vPIC calls an unregistered maker even when the plate prints none", () => {
+    const d = readVpic({ Results: [{ Make: "STOUGHTON TRAILERS", ModelYear: "2012", VehicleType: "TRAILER", ErrorCode: "1,7,400" }] })!;
+    expect(vpicMismatch(plate({ make: "" }), d)).toBe("Stoughton Trailers");
+  });
+  // vPIC's clean answer for the Peterbilt sticker 1XP-XD49X-3-MD686834.
+  const peterbilt = { Make: "PETERBILT", Manufacturer: "PETERBILT MOTORS COMPANY", Model: "389", ModelYear: "2021", VehicleType: "TRUCK", BodyClass: "Truck-Tractor", GVWR: "Class 8: 33,001 lb and above (14,969 kg and above)", Note: "GVWR (lbs): 47,001-57,000", EngineManufacturer: "Cummins", EngineModel: "ISX", DisplacementL: "15", EngineCylinders: "6", FuelTypePrimary: "Diesel", DriveType: "6x4", BrakeSystemType: "Air", PlantCity: "DENTON", PlantState: "TEXAS", PlantCountry: "UNITED STATES (USA)", ErrorCode: "0" };
+  it("keeps a clean truck decode, with vPIC's narrower GVWR and a tidy plant", () => {
+    const d = readVpic({ Results: [peterbilt] })!;
+    expect(d).toMatchObject({ make: "Peterbilt", model: "389", year: 2021, engine: "Cummins ISX, 15.0 L, 6 cyl, diesel", gvwr: "Class 8 (47,001-57,000 lb)", builtBy: "Peterbilt Motors Company, Denton, Texas, United States" });
+    expect(vpicMismatch(plate({ make: "Peterbilt" }), d)).toBeNull();
+    expect(vpicMismatch(plate({ make: "" }), d)).toBeNull();
   });
 });
