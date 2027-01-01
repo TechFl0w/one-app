@@ -115,7 +115,8 @@ export function EditablePage({
           table: l.table.id,
           label: one,
           text: belongs ? `Add ${one} to a ${singular(addTable.label).toLowerCase()}` : `New ${one}`,
-          short: belongs ? `Add ${one}` : undefined,
+          // On a phone beside "New project", the noun alone: "+ Job".
+          short: belongs ? one[0].toUpperCase() + one.slice(1) : undefined,
           scope: onScope && addScopeField ? { field: onScope.id, cookie: scopeCookie(addScopeField.target.id) } : undefined,
         };
       })

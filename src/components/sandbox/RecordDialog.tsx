@@ -196,8 +196,21 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
   const ownerTargets = new Set((tableOf(unitLink?.to)?.fields ?? []).filter((x) => x.type === "link").map((x) => x.to));
   const customerLink = unitLink ? shown.find((f) => f.type === "link" && f.id !== unitLink.id && ownerTargets.has(f.to)) : undefined;
   const asVal = (f: Field, v: unknown): string | string[] => (f.multiple ? (Array.isArray(v) ? v.map(String) : v ? [String(v)] : []) : v == null ? "" : String(v));
-  const linkVal = (f: Field) => linkVals[f.id] ?? asVal(f, values?.[f.id]);
   const recOf = (f: Field, id: string) => linkRecs[f.to ?? ""]?.find((r) => r.id === id);
+  const linkVal = (f: Field): string | string[] => {
+    const own = linkVals[f.id] ?? asVal(f, values?.[f.id]);
+    if (editing || (Array.isArray(own) ? own.length : own)) return own;
+    // A new record that starts at a place (the build site picked above the list) starts with its owner too.
+    for (const [childId, n] of Object.entries(narrow)) {
+      if (n.parent !== f.id) continue;
+      const child = shown.find((x) => x.id === childId);
+      const cv = child ? linkVals[childId] ?? asVal(child, values?.[childId]) : "";
+      const one = Array.isArray(cv) ? cv[0] : cv;
+      const p = child && one ? impliedParent(recOf(child, one), n.via) : undefined;
+      if (p) return f.multiple ? [p] : p;
+    }
+    return own;
+  };
   const setLink = (f: Field, v: string | string[]) => {
     const next: Record<string, string | string[]> = { [f.id]: v };
     // Choosing a pet fills in its owner.

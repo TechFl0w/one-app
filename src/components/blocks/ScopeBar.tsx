@@ -68,7 +68,7 @@ export function ScopeBar({
     <div className={`flex shrink-0 items-center gap-2 border-b border-line px-4 py-2 ${pending ? "opacity-70" : ""}`} aria-busy={pending}>
       <Layers className="h-3.5 w-3.5 shrink-0 text-faint" aria-hidden />
       {options.length <= PILLS ? (
-        <div role="radiogroup" aria-label={noun} className="-my-1 flex min-w-0 flex-1 gap-1 overflow-x-auto py-1">
+        <div role="radiogroup" aria-label={noun} className="-my-1 flex min-w-0 flex-1 gap-1 overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <Pill on={!current} onClick={() => choose(null)}>{all}</Pill>
           {options.map((o) => (
             <Pill key={o.value} on={current?.value === o.value} onClick={() => choose(o.value)}>{o.label}</Pill>

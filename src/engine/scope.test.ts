@@ -121,6 +121,12 @@ describe("jobs inside a project", () => {
     expect(featuresToAdd(bp)).toEqual([]);
     // The Schedule's build site switch reaches the jobs through their own site.
     expect(scopeFieldTo(work, "tbl_sites")?.id).toBe(WORK.site);
+    // The project's page lists them right under its name, and nothing overlaps.
+    const blocks = bp.pages.find((p) => p.recordOf === "tbl_jobs")!.layout.blocks;
+    const list = blocks.find((b) => b.id === WORK.block)!;
+    const hero = blocks.find((b) => b.options?.part === "hero")!;
+    expect(list.y).toBe(hero.y + hero.h);
+    for (const a of blocks) for (const b of blocks) if (a !== b && a.x < b.x + b.w && b.x < a.x + a.w) expect(a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.id} / ${b.id}`).toBe(true);
   });
 
   it("the schedule shows the week's work days beside the project start dates, each with its project", async () => {

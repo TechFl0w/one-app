@@ -223,14 +223,19 @@ export const projectWork: ModuleFeature = {
         ops.push({ op: "updateBlock", pageId: p.id, block: { ...b, options: { ...b.options, also } } });
       }
     }
-    // The project's page lists its work days, with Add right there.
+    // The project's page lists its work days right under its name, with Add right there;
+    // everything below moves down to make room.
     const page = recordPageOf(bp, jobs.id);
     if (page) {
-      const bottom = Math.max(0, ...page.layout.blocks.map((b) => b.y + b.h));
+      const blocks = page.layout.blocks;
+      const hero = blocks.find((b) => b.type === "details" && b.options?.part === "hero");
+      const top = hero ? hero.y + hero.h : 0;
+      const h = 3;
+      for (const b of blocks) if (b.y >= top) ops.push({ op: "moveBlock", pageId: page.id, blockId: b.id, x: b.x, y: b.y + h });
       ops.push({
         op: "addBlock",
         pageId: page.id,
-        block: { id: WORK.block, type: "table", x: 0, y: bottom, w: 12, h: 3, source: { table: WORK.table, filters: [{ field: WORK.job, op: "eq", value: "@record" }], sort: [{ field: WORK.day, dir: "asc" }] }, options: { title: names.many, columns: [WORK.day, WORK.title, ...(crew ? [WORK.crew] : []), WORK.end] } },
+        block: { id: WORK.block, type: "table", x: 0, y: top, w: 12, h, source: { table: WORK.table, filters: [{ field: WORK.job, op: "eq", value: "@record" }], sort: [{ field: WORK.day, dir: "asc" }] }, options: { title: names.many, columns: [WORK.day, WORK.title, ...(crew ? [WORK.crew] : []), WORK.end] } },
       });
     }
     return ops;
