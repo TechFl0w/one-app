@@ -10,6 +10,8 @@ import { toJpeg } from "html-to-image";
 import { createClickFeedback, unsavedMessage, type FbElement, type Outcome } from "@/lib/clickFeedback";
 import type { CallMethod, FrameToHost, HostToFrame, SandboxRecord, SandboxSchema, SiteData } from "./protocol";
 import { ITEM_KEY, MAX_ITEMS, copyKey, resolveItems } from "./siteItems";
+import { useBoardDrag } from "@/lib/boardDrag";
+import { columnKey, inBoardOrder, placeAt, type CardPosition } from "@/engine/boardOrder";
 
 const { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } = React;
 
@@ -1137,8 +1139,10 @@ function bookTime(service: string, start: string, client: { name: string; email?
 // ---------- kit: board ----------
 
 /**
- * A kanban board whose cards can always be dragged between columns (mouse, touch, pen):
- * dropping saves the card's `field`. Columns default to the field's options. Clicking a card
+ * A kanban board whose cards can always be dragged (mouse and pen: press and move; touch: press and
+ * hold) to any spot in their column or another one (lib/boardDrag): dropping in another column saves
+ * the card's `field`, and the spot is kept as the column's order (engine/boardOrder), shared with
+ * the app's own board on the same field. Columns default to the field's options. Clicking a card
  * opens its record page unless onCardClick is given.
  */
 function Board({ table, field, records: rows, renderCard, columns, onCardClick, className }: { table: string; field: string; records: SandboxRecord[]; renderCard: (r: SandboxRecord) => React.ReactNode; columns?: { id: string; label: string; color?: string }[]; onCardClick?: (r: SandboxRecord) => void; className?: string }) {
@@ -1146,74 +1150,120 @@ function Board({ table, field, records: rows, renderCard, columns, onCardClick, 
   const f = schema.tables.find((t) => t.id === table)?.fields.find((x) => x.id === field);
   const cols = columns ?? (f?.options ?? []).map((o) => ({ id: o.id, label: o.label, color: o.color }));
   const locked = !!f?.computed;
+  // Moves shown before the records come back with them, and column orders before they're saved.
   const [moved, setMoved] = useState<Record<string, string>>({});
-  const [drag, setDrag] = useState<{ id: string; x: number; y: number; dx: number; dy: number; w: number; sx: number; sy: number; live: boolean; over?: string } | null>(null);
+  const [order, setOrder] = useState<Record<string, string[]>>({});
+  const [positions, setPositions] = useState<CardPosition[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const idsKey = rows.map((r) => r.id).join(",");
+  useEffect(() => {
+    let live = true;
+    const ids = idsKey ? idsKey.split(",") : [];
+    call<CardPosition[]>("records.positions", table, field, ids).then(
+      (list) => live && setPositions(Array.isArray(list) ? list : []),
+      () => live && setPositions((p) => p ?? []),
+    );
+    return () => {
+      live = false;
+    };
+  }, [table, field, idsKey]);
+  // A move is shown until the records come back with it.
+  useEffect(() => {
+    setMoved((m) => {
+      const left = Object.fromEntries(Object.entries(m).filter(([id, to]) => rows.some((r) => r.id === id && String(r.data[field] ?? "") !== to)));
+      return Object.keys(left).length === Object.keys(m).length ? m : left;
+    });
+  }, [rows, field]);
   const groupOf = (r: SandboxRecord) => moved[r.id] ?? String(r.data[field] ?? "");
-  const colAt = (x: number, y: number) => (document.elementFromPoint(x, y)?.closest("[data-col]") as HTMLElement | null)?.dataset.col;
-  const drop = async (id: string, to: string) => {
+  const sorted = inBoardOrder(rows, (r) => columnKey(groupOf(r)), positions ?? []);
+  const inColumn = (c: string) => {
+    const ids = sorted.filter((r) => groupOf(r) === c).map((r) => r.id);
+    const o = order[c];
+    return o ? [...o.filter((id) => ids.includes(id)), ...ids.filter((id) => !o.includes(id))] : ids;
+  };
+  const fail = (e: unknown, fallback: string) => {
+    setError(e instanceof Error ? e.message.replace(/^[a-z_]+: /, "") : fallback);
+    setTimeout(() => setError(null), 4000);
+  };
+  const drop = async (id: string, to: string | null, index: number) => {
     const r = rows.find((x) => x.id === id);
-    if (!r || String(r.data[field] ?? "") === to && !moved[id]) return;
-    if (groupOf(r) === to) return;
-    setMoved((m) => ({ ...m, [id]: to }));
+    if (!r || to === null) return;
+    const from = groupOf(r);
+    const column = inColumn(to);
+    const next = placeAt(column, id, index);
+    if (from === to && next.join() === column.join()) return;
+    setOrder((o) => ({ ...o, [to]: next }));
+    if (from !== to) {
+      setMoved((m) => ({ ...m, [id]: to }));
+      try {
+        await records.update(table, id, { [field]: to });
+      } catch (e) {
+        setMoved((m) => {
+          const n = { ...m };
+          delete n[id];
+          return n;
+        });
+        setOrder((o) => {
+          const n = { ...o };
+          delete n[to];
+          return n;
+        });
+        return fail(e, "Couldn’t move it");
+      }
+    }
     try {
-      await records.update(table, id, { [field]: to });
+      await call("records.reorder", table, field, to, next);
+      // Saved: the column's new spots replace its old ones here too.
+      setPositions((p) => [...(p ?? []).filter((x) => !next.includes(x.id)), ...next.map((x, i) => ({ id: x, group: to, position: i + 1 }))]);
     } catch (e) {
-      setError(e instanceof Error ? e.message.replace(/^[a-z_]+: /, "") : "Couldn’t move it");
-      setTimeout(() => setError(null), 4000);
+      if (from === to) fail(e, "Couldn’t keep the order");
     } finally {
-      setMoved((m) => {
-        const n = { ...m };
-        delete n[id];
+      setOrder((o) => {
+        const n = { ...o };
+        delete n[to];
         return n;
       });
     }
   };
-  const dragged = drag?.live ? rows.find((r) => r.id === drag.id) : undefined;
+  const { drag, cardProps, onClickCapture } = useBoardDrag({ enabled: !locked, scroller, onDrop: (id, to, index) => void drop(id, to, index) });
+  const dragged = drag ? rows.find((r) => r.id === drag.id) : undefined;
+  const origin = dragged ? groupOf(dragged) : null;
+  const gap = drag ? (drag.over != null ? { column: drag.over, index: drag.index } : drag.over === undefined && origin !== null ? { column: origin, index: inColumn(origin).indexOf(drag.id) } : null) : null;
   return (
     <div className={cx("relative", className)}>
       {locked && <p className="mb-2 text-xs text-muted">{f?.label} follows the dates, so cards move by themselves.</p>}
-      <div className="flex gap-3 overflow-x-auto pb-2">
+      <div ref={scroller} className="flex gap-3 overflow-x-auto pb-2" onClickCapture={onClickCapture}>
         {cols.map((c) => {
-          const items = rows.filter((r) => groupOf(r) === c.id);
+          const ids = positions ? inColumn(c.id) : [];
+          const others = gap && drag ? ids.filter((id) => id !== drag.id) : ids;
+          const gapAt = gap && gap.column === c.id ? Math.min(gap.index, others.length) : -1;
+          const gapBox = drag && gapAt >= 0 ? <div aria-hidden className="rounded-[var(--card-radius)] border-2 border-dashed border-accent bg-accent-tint" style={{ height: drag.h }} /> : null;
           return (
-            <div key={c.id} data-col={c.id} className={cx("flex w-64 shrink-0 flex-col rounded-[var(--card-radius)] border p-1.5 transition-colors", drag?.live && drag.over === c.id ? "border-accent bg-accent-tint" : "border-line bg-ground")}>
+            <div key={c.id} data-board-column={c.id} className="flex max-h-[80vh] w-64 shrink-0 flex-col rounded-[var(--card-radius)] border border-line bg-ground p-1.5">
               <div className="flex items-center gap-2 px-2 py-1.5">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-[2px]" style={{ background: c.color ?? "var(--color-muted)" }} />
                 <span className="truncate text-[13px] font-semibold">{c.label}</span>
-                <span className="ml-auto text-xs tabular-nums text-faint">{items.length}</span>
+                <span className="ml-auto text-xs tabular-nums text-faint">{positions ? ids.length : ""}</span>
               </div>
-              <div className="min-h-12 space-y-2 p-0.5">
-                {items.map((r) => (
-                  <div
-                    key={r.id}
-                    className={cx(!locked && "cursor-grab touch-none select-none", drag?.live && drag.id === r.id && "opacity-30")}
-                    onPointerDown={(e) => {
-                      if (locked || e.button !== 0) return;
-                      e.preventDefault();
-                      const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-                      setDrag({ id: r.id, x: e.clientX, y: e.clientY, dx: e.clientX - b.left, dy: e.clientY - b.top, w: b.width, sx: e.clientX, sy: e.clientY, live: false });
-                    }}
-                    onPointerMove={(e) => {
-                      if (!drag) return;
-                      const live = drag.live || Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 6;
-                      if (live) setDrag({ ...drag, x: e.clientX, y: e.clientY, live, over: colAt(e.clientX, e.clientY) });
-                    }}
-                    onPointerUp={(e) => {
-                      const d = drag;
-                      setDrag(null);
-                      if (!d) return;
-                      if (!d.live) return void (onCardClick ? onCardClick(r) : openRecord(table, r.id));
-                      const to = colAt(e.clientX, e.clientY);
-                      if (to) void drop(r.id, to);
-                    }}
-                    onPointerCancel={() => setDrag(null)}
-                    onClick={() => locked && (onCardClick ? onCardClick(r) : openRecord(table, r.id))}
-                  >
-                    {renderCard(r)}
-                  </div>
-                ))}
+              <div data-board-list className="flex min-h-12 flex-col gap-2 overflow-y-auto p-0.5">
+                {ids.map((id) => {
+                  const r = rows.find((x) => x.id === id)!;
+                  const held = !!drag && drag.id === id;
+                  return (
+                    <React.Fragment key={id}>
+                      {!held && others.indexOf(id) === gapAt && gapBox}
+                      <div
+                        {...cardProps(id)}
+                        className={cx(!locked && "cursor-grab select-none [-webkit-touch-callout:none] active:cursor-grabbing", held && (gap ? "hidden" : "opacity-30"))}
+                        onClick={() => (onCardClick ? onCardClick(r) : openRecord(table, r.id))}
+                      >
+                        {renderCard(r)}
+                      </div>
+                    </React.Fragment>
+                  );
+                })}
+                {gapAt >= 0 && gapAt >= others.length && gapBox}
               </div>
             </div>
           );

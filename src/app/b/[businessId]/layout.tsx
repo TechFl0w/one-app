@@ -17,7 +17,7 @@ import { supabaseStore } from "@/server/store";
 import { withComputed } from "@/engine/computed";
 import { menuCounts } from "@/engine/menuCounts";
 import { loadConversation } from "@/server/ownerChat";
-import { sandboxComponent, sandboxCreate, sandboxGet, sandboxList, sandboxListMany, sandboxFileUrl, sandboxFileUrls, sandboxSendDocument, sandboxDocumentLink, sandboxInvoiceFromQuote, sandboxInvoiceWork, sandboxSearch, sandboxFreeTimes, sandboxBookTime, sandboxRemove, sandboxUpdate, sandboxUploadTarget, sandboxReadPlate, sandboxCheckInPlate, sandboxPortalLink, sandboxSendPortalLink } from "./sandbox-actions";
+import { sandboxComponent, sandboxCreate, sandboxGet, sandboxList, sandboxListMany, sandboxFileUrl, sandboxFileUrls, sandboxSendDocument, sandboxDocumentLink, sandboxInvoiceFromQuote, sandboxInvoiceWork, sandboxSearch, sandboxFreeTimes, sandboxBookTime, sandboxRemove, sandboxUpdate, sandboxUploadTarget, sandboxReadPlate, sandboxPositions, sandboxReorder, sandboxCheckInPlate, sandboxPortalLink, sandboxSendPortalLink } from "./sandbox-actions";
 
 // The assistant's server actions run here: rebuilding pages from a design can take a few minutes.
 export const maxDuration = 300;
@@ -76,6 +76,8 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
         remove: sandboxRemove.bind(null, businessId),
         uploadTarget: sandboxUploadTarget.bind(null, businessId),
         readPlate: sandboxReadPlate.bind(null, businessId),
+        positions: sandboxPositions.bind(null, businessId),
+        reorder: sandboxReorder.bind(null, businessId),
         checkInPlate: sandboxCheckInPlate.bind(null, businessId),
         portalLink: sandboxPortalLink.bind(null, businessId),
         sendPortalLink: sandboxSendPortalLink.bind(null, businessId),

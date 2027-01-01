@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useEffect, useRef, useState } from "react";
+import { useBoardDrag } from "@/lib/boardDrag";
+import { placeAt } from "@/engine/boardOrder";
 import { useRouter } from "next/navigation";
 import { useSandbox } from "@/components/sandbox/SandboxProvider";
 import { soft } from "./tone";
@@ -21,9 +23,11 @@ export interface BoardColumn {
 }
 
 /**
- * A board whose cards can be dragged between columns (mouse, touch and pen). Dropping saves the
- * card's group field; the card moves right away and moves back if saving fails. Cards still open
- * their record on a plain click. `locked` (a column field that follows dates) disables moving.
+ * A board whose cards can be dragged (mouse and pen: press and move; touch: press and hold) to any
+ * spot in their column or another one (lib/boardDrag). Dropping in another column saves the card's
+ * group field; the spot is kept as the column's order (engine/boardOrder), which isn't a change to
+ * the records. The card moves right away and moves back if saving fails. Cards still open their
+ * record on a plain click. `locked` (a column field that follows dates) disables moving.
  */
 export function DragBoard({
   table,
@@ -38,6 +42,7 @@ export function DragBoard({
   table: string;
   field: string;
   columns: BoardColumn[];
+  /** In board order (engine/boardOrder): a column shows its cards in the order they come here. */
   cards: { id: string; group: string | null; node: React.ReactNode }[];
   locked?: string;
 }) {
@@ -47,16 +52,13 @@ export function DragBoard({
   const [editing, setEditing] = useState(false);
   const router = useRouter();
   const key = cards.map((c) => `${c.id}:${c.group}`).join("|");
-  const [placed, setPlaced] = useState(() => ({ key, map: new Map(cards.map((c) => [c.id, c.group])) }));
+  const fresh = () => ({ key, where: new Map(cards.map((c) => [c.id, c.group])), seq: cards.map((c) => c.id) });
+  const [placed, setPlaced] = useState(fresh);
   // New data from the server (after a refresh) wins over local moves.
-  if (placed.key !== key) setPlaced({ key, map: new Map(cards.map((c) => [c.id, c.group])) });
-  const where = placed.map;
-  const place = (id: string, g: string | null) => setPlaced((p) => ({ key: p.key, map: new Map(p.map).set(id, g) }));
-  const [drag, setDrag] = useState<{ id: string; x: number; y: number; dx: number; dy: number; w: number; over: string | null | undefined; moved: boolean } | null>(null);
+  if (placed.key !== key) setPlaced(fresh());
+  const where = placed.where;
   const [error, setError] = useState<string | null>(null);
-  const start = useRef<{ x: number; y: number } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const suppressClick = useRef(false);
 
   useEffect(() => {
     if (!error) return;
@@ -65,129 +67,83 @@ export function DragBoard({
   }, [error]);
 
   const canMove = !!sandbox && !locked;
-  const columnAt = (x: number, y: number): string | null | undefined => {
-    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-board-column]");
-    if (!el) return undefined;
-    const v = el.dataset.boardColumn!;
-    return v === "_none" ? null : v;
-  };
+  // Cards keep a spot within their column where the app can store it (not in the demo).
+  const canOrder = canMove && !!sandbox?.bridge.reorder;
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const idsIn = (g: string | null, p = placed) => p.seq.filter((id) => byId.has(id) && (p.where.get(id) ?? null) === g);
 
-  const move = async (id: string, to: string | null) => {
-    const from = where.get(id) ?? null;
-    if (from === to || !sandbox) return;
-    place(id, to);
-    const r = await sandbox.bridge.update(table, id, { [field]: to });
-    if (!r.ok) {
-      place(id, from);
-      setError(r.code === "needs_confirmation" ? "Open the card to change that." : `Couldn’t move it: ${r.error}`);
-      return;
+  /** Puts a card at `index` (0 = top) of column `to`: instant here, then saved; put back if saving fails. */
+  const move = async (id: string, to: string | null, index = 0) => {
+    if (!sandbox) return;
+    const before = placed;
+    const from = before.where.get(id) ?? null;
+    const column = idsIn(to, before);
+    const order = canOrder ? placeAt(column, id, index) : [...column.filter((x) => x !== id), id];
+    if (from === to && (!canOrder || order.join() === column.join())) return;
+    setPlaced({ key: before.key, where: new Map(before.where).set(id, to), seq: [...order, ...before.seq.filter((x) => !order.includes(x))] });
+    if (from !== to) {
+      const r = await sandbox.bridge.update(table, id, { [field]: to });
+      if (!r.ok) {
+        setPlaced(before);
+        setError(r.code === "needs_confirmation" ? "Open the card to change that." : `Couldn’t move it: ${r.error}`);
+        return;
+      }
+    }
+    if (canOrder) {
+      const r = await sandbox.bridge.reorder!(table, field, to, order);
+      if (!r.ok) {
+        if (from === to) setPlaced(before);
+        setError(from === to ? `Couldn’t keep the order: ${r.error}` : `Moved, but its place in the column wasn’t kept: ${r.error}`);
+        if (from === to) return;
+      }
     }
     router.refresh();
   };
 
-  // The drag follows the pointer anywhere on the page: once a card is pressed we listen on the
-  // window (not the card), so moving fast or over empty columns never loses the drag.
-  const dragRef = useRef<typeof drag>(null);
-  const setDragBoth = (d: typeof drag) => {
-    dragRef.current = d;
-    setDrag(d);
-  };
-  const stopListening = useRef<() => void>(() => {});
-  useEffect(() => () => stopListening.current(), []);
-
-  const onPointerDown = (e: React.PointerEvent, id: string) => {
-    if (!canMove || e.button !== 0 || !e.isPrimary) return;
-    e.preventDefault(); // no text selection or native link drag while dragging
-    start.current = { x: e.clientX, y: e.clientY };
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    setDragBoth({ id, x: e.clientX, y: e.clientY, dx: e.clientX - rect.left, dy: e.clientY - rect.top, w: rect.width, over: undefined, moved: false });
-
-    const pointerId = e.pointerId;
-    const onMove = (ev: PointerEvent) => {
-      const d = dragRef.current;
-      if (ev.pointerId !== pointerId || !d || !start.current) return;
-      // The button is no longer held but we never heard the release (e.g. let go outside the
-      // window): end the drag here instead of leaving a card stuck to the pointer.
-      if (ev.pointerType === "mouse" && ev.buttons === 0) return finish(ev.clientX, ev.clientY);
-      const far = Math.abs(ev.clientX - start.current.x) + Math.abs(ev.clientY - start.current.y) > 6;
-      if (!d.moved && !far) return;
-      ev.preventDefault();
-      // Near the board's edge: scroll, so columns off-screen can be reached.
-      const box = scroller.current?.getBoundingClientRect();
-      if (box && scroller.current) {
-        if (ev.clientX > box.right - 60) scroller.current.scrollLeft += 24;
-        else if (ev.clientX < box.left + 60) scroller.current.scrollLeft -= 24;
-      }
-      setDragBoth({ ...d, x: ev.clientX, y: ev.clientY, over: columnAt(ev.clientX, ev.clientY), moved: true });
-    };
-    const onUp = (ev: PointerEvent) => {
-      if (ev.pointerId !== pointerId) return;
-      finish(ev.clientX, ev.clientY);
-    };
-    const finish = (x: number, y: number) => {
-      stopListening.current();
-      const d = dragRef.current;
-      setDragBoth(null);
-      start.current = null;
-      if (!d?.moved) return; // a plain click: the card opens its record
-      suppressClick.current = true;
-      setTimeout(() => (suppressClick.current = false), 0);
-      const to = columnAt(x, y);
-      if (to !== undefined) void move(d.id, to);
-    };
-    const onCancel = (ev: PointerEvent) => {
-      if (ev.pointerId !== pointerId) return;
-      stopListening.current();
-      setDragBoth(null);
-      start.current = null;
-    };
-    stopListening.current();
-    window.addEventListener("pointermove", onMove, { passive: false });
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onCancel);
-    stopListening.current = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onCancel);
-      stopListening.current = () => {};
-    };
-  };
-
-  const byColumn = (g: string | null) => cards.filter((c) => (where.get(c.id) ?? null) === g);
-  const dragged = drag?.moved ? cards.find((c) => c.id === drag.id) : undefined;
+  const { drag, cardProps, onClickCapture } = useBoardDrag({ enabled: canMove, scroller, onDrop: (id, to, index) => void move(id, to, index) });
+  const dragged = drag ? byId.get(drag.id) : undefined;
+  // Where the gap shows while a card is held: the spot under the pointer, or where it came from.
+  const origin = drag ? (where.get(drag.id) ?? null) : null;
+  const gap = drag && canOrder ? (drag.over !== undefined ? { column: drag.over, index: drag.index } : { column: origin, index: idsIn(origin).indexOf(drag.id) }) : null;
 
   return (
-    <BoardMove.Provider value={{ move, next: (id) => { const i = steps?.indexOf(where.get(id) ?? "") ?? -1; return i >= 0 && steps && i < steps.length - 1 ? columns.find((c) => c.id === steps[i + 1]) : undefined; } }}>
+    <BoardMove.Provider value={{ move: (id, to) => move(id, to, 0), next: (id) => { const i = steps?.indexOf(where.get(id) ?? "") ?? -1; return i >= 0 && steps && i < steps.length - 1 ? columns.find((c) => c.id === steps[i + 1]) : undefined; } }}>
     <div className="relative flex h-full flex-col">
       {locked && <p className="px-4 pt-3 text-xs text-muted">{locked}</p>}
-      <div ref={scroller} className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4" onClickCapture={(e) => suppressClick.current && (e.stopPropagation(), e.preventDefault())}>
+      <div ref={scroller} className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4" onClickCapture={onClickCapture}>
         {columns.map((g) => {
-          const items = byColumn(g.id);
-          const over = drag?.moved && drag.over === g.id;
+          const ids = idsIn(g.id);
+          const over = drag && drag.over === g.id;
+          const others = gap && drag ? ids.filter((id) => id !== drag.id) : ids;
+          const gapAt = gap && gap.column === g.id ? Math.min(gap.index, others.length) : -1;
+          const gapBox = drag && gapAt >= 0 ? <div aria-hidden className="rounded-md border-2 border-dashed" style={{ height: drag.h, borderColor: g.color ?? "var(--accent)", background: soft(g.color ?? "", "14") }} /> : null;
           return (
             <div
               key={g.id ?? "_none"}
               data-board-column={g.id ?? "_none"}
-              className={`flex min-w-[13rem] max-w-[22rem] flex-1 basis-0 flex-col rounded-lg border border-line-soft p-1.5 transition-shadow ${over ? "ring-2 ring-offset-2 ring-offset-card" : ""}`}
+              className={`flex min-w-[13rem] max-w-[22rem] flex-1 basis-0 flex-col rounded-lg border border-line-soft p-1.5 transition-shadow ${over && !canOrder ? "ring-2 ring-offset-2 ring-offset-card" : ""}`}
               style={{ background: soft(g.color ?? "", "0A"), ["--column" as string]: g.color ?? "var(--line)", ...(over ? { ["--tw-ring-color" as string]: g.color ?? "var(--accent)" } : {}) }}
             >
               <div className="mb-1 flex items-center gap-2 px-2 py-2">
                 <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: g.color ?? "var(--muted)" }} />
                 <span className="truncate text-[13px] font-semibold">{g.label}</span>
-                <span className="num ml-auto text-xs text-muted">{items.length}</span>
+                <span className="num ml-auto text-xs text-muted">{ids.length}</span>
               </div>
-              <div className="min-h-16 flex-1 space-y-1.5 overflow-y-auto p-0.5">
-                {!items.length && <p className="m-1 rounded-md border border-dashed border-line px-3 py-4 text-center text-xs text-muted">{canMove ? "Drop here" : "Nothing here"}</p>}
-                {items.map((c) => (
-                  <div
-                    key={c.id}
-                    onPointerDown={(e) => onPointerDown(e, c.id)}
-                    onDragStart={(e) => e.preventDefault()}
-                    className={`${canMove ? "cursor-grab touch-none select-none active:cursor-grabbing" : ""} ${drag?.moved && drag.id === c.id ? "opacity-30" : ""}`}
-                  >
-                    {c.node}
-                  </div>
-                ))}
+              <div data-board-list className="flex min-h-16 flex-1 flex-col gap-1.5 overflow-y-auto p-0.5">
+                {!others.length && gapAt < 0 && <p className="m-1 rounded-md border border-dashed border-line px-3 py-4 text-center text-xs text-muted">{canMove ? "Drop here" : "Nothing here"}</p>}
+                {ids.map((id) => {
+                  const held = !!drag && drag.id === id;
+                  // The held card stays in the page (hidden while its gap shows), so a touch drag keeps its events.
+                  return (
+                    <div key={id} className="contents">
+                      {!held && others.indexOf(id) === gapAt && gapBox}
+                      <div {...cardProps(id)} className={`${canMove ? "cursor-grab select-none [-webkit-touch-callout:none] active:cursor-grabbing" : ""} ${held ? (gap ? "hidden" : "opacity-30") : ""}`}>
+                        {byId.get(id)!.node}
+                      </div>
+                    </div>
+                  );
+                })}
+                {gapAt >= 0 && gapAt >= others.length && gapBox}
               </div>
             </div>
           );

@@ -11,6 +11,7 @@ import { documentFor, loadDocument, type DocView } from "./documents";
 import { isoDate, localToday, type LocalDate } from "./dates";
 import { narrowings } from "./hierarchy";
 import { clockRows, clockSpec, type ClockRow } from "./timeClock";
+import { columnKey, inBoardOrder } from "./boardOrder";
 
 /** Loads what a block needs to render. Pure apart from the store, so the demo and tests can use it. */
 
@@ -310,7 +311,16 @@ export async function loadBlockData(
           records = [...records, ...more];
           total += more.length;
         }
-        const [labels, groups] = await Promise.all([linkLabels(blueprint, table, records, store), gf ? groupsFor(blueprint, gf, store, ctx) : undefined]);
+        const [labels, groups, positions] = await Promise.all([
+          linkLabels(blueprint, table, records, store),
+          gf ? groupsFor(blueprint, gf, store, ctx) : undefined,
+          block.type === "board" && gf && store.positions ? store.positions(table.id, gf.id, records.map((r) => r.id)) : [],
+        ]);
+        // Boards: the order owners dragged cards into within each column (engine/boardOrder).
+        if (positions.length && gf) {
+          const known = new Set((groups ?? []).map((g) => g.id));
+          records = inBoardOrder(records, (r) => { const k = columnKey(r.data[gf.id]); return k !== null && known.has(k) ? k : null; }, positions);
+        }
         return { kind: "records", table, records, total, labels, groups };
       }
 

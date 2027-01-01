@@ -178,6 +178,38 @@ export async function sandboxBookTime(businessId: string, service: string, start
   });
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A board's table and grouping field, checked against the setup; the card ids it sent. */
+function boardArgs(bp: Blueprint, table: unknown, field: unknown, ids: unknown) {
+  const t = bp.tables.find((x) => x.id === table);
+  const f = t?.fields.find((x) => x.id === field);
+  if (!t || !f) throw Object.assign(new Error("Unknown board"), { code: "invalid" });
+  if (!Array.isArray(ids) || ids.length > 1000) throw Object.assign(new Error("Up to 1000 cards at once"), { code: "invalid" });
+  return { table: t.id, field: f.id, ids: [...new Set(ids.filter((id): id is string => typeof id === "string" && UUID.test(id)))] };
+}
+
+/** Where cards were put on a board grouped by `field` (engine/boardOrder). */
+export async function sandboxPositions(businessId: string, table: string, field: string, ids: string[]) {
+  return bridged(async () => {
+    const supabase = await createClient();
+    const a = boardArgs(await getCurrentBlueprint(supabase, businessId), table, field, ids);
+    return a.ids.length ? supabaseStore(supabase, businessId).positions!(a.table, a.field, a.ids) : [];
+  });
+}
+
+/**
+ * One board column's cards in the order they were dragged into (top first). Kept beside the records,
+ * so it isn't a change to them: no activity entry and no "record updated" automations.
+ */
+export async function sandboxReorder(businessId: string, table: string, field: string, group: string | null, ids: string[]) {
+  return bridged(async () => {
+    const supabase = await createClient();
+    const a = boardArgs(await getCurrentBlueprint(supabase, businessId), table, field, ids);
+    const { error } = await supabase.rpc("set_record_order", { p_business_id: businessId, p_table_id: a.table, p_field_id: a.field, p_group: typeof group === "string" && group ? group.slice(0, 200) : null, p_ids: a.ids });
+    if (error) throw Object.assign(new Error(error.code === "42501" ? "You can look at these but not move them" : `Couldn’t keep the order: ${error.message}`), { code: error.code === "42501" ? "forbidden" : "failed" });
+  });
+}
+
 /** App-wide search (⌘K): a few matches from every table, as the signed-in member sees them. */
 export async function sandboxSearch(businessId: string, q: string) {
   return bridged(async () => {

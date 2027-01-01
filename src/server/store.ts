@@ -36,6 +36,14 @@ export function supabaseStore(supabase: SupabaseClient, businessId: string): Rec
       if (error) throw new Error(`Could not load linked records: ${error.message}`);
       return ((data ?? []) as Row[]).map((r) => view(tableId, r));
     },
+    async positions(tableId, fieldId, ids) {
+      const wanted = [...new Set(ids)].filter((id) => UUID.test(id)).slice(0, 1000);
+      if (!wanted.length) return [];
+      const { data, error } = await supabase.rpc("record_positions", { p_business_id: businessId, p_table_id: tableId, p_field_id: fieldId, p_ids: wanted });
+      // The order is a nicety: a board still shows (in its usual order) if it can't be read.
+      if (error) return [];
+      return ((data ?? []) as { record_id: string; grp: string | null; pos: number }[]).map((r) => ({ id: r.record_id, group: r.grp, position: Number(r.pos) }));
+    },
     async history(recordIds, limit) {
       if (!recordIds.length) return [];
       const { data, error } = await supabase
