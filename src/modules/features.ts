@@ -1,6 +1,8 @@
 import type { Blueprint, Block, Field, Page, Table } from "@/schema/blueprint";
 import type { Operation } from "@/schema/changeSet";
 import { moduleOf } from "./registry";
+import { singular } from "@/lib/words";
+import { applyChangeSet } from "@/engine/changeSet";
 
 /**
  * Features a module brings that a shop made before them can add in one tap (Settings › More for
@@ -156,8 +158,88 @@ export const timeClock: ModuleFeature = {
   },
 };
 
+
+// ---------- work days inside a job or project ----------
+
+export const WORK = {
+  table: "tbl_workdays",
+  title: "fld_wd_title",
+  job: "fld_wd_job",
+  site: "fld_wd_site",
+  day: "fld_wd_day",
+  end: "fld_wd_end",
+  crew: "fld_wd_crew",
+  notes: "fld_wd_notes",
+  count: "fld_j_workdays",
+  block: "blk_rj_workdays",
+} as const;
+
+/** What the days inside a job are called: a shop whose jobs are "Projects" books jobs into them; a shop with "Jobs" books visits. */
+export const workNames = (parent: Table) => {
+  const many = /^jobs?$/i.test(parent.label.trim()) ? "Visits" : "Jobs";
+  return { many, one: singular(many), parent: singular(parent.label) };
+};
+
+/**
+ * Work days inside a job or project: a renovation is one project with many jobs (demo day, framing,
+ * drywall, a second visit), each on its own day with its own crew. They sit on the Schedule beside
+ * the projects' start dates, with the project they belong to, and the project's page lists them.
+ * Each one copies its project's build site, so the build site picked above the Schedule narrows them too.
+ */
+export const projectWork: ModuleFeature = {
+  id: "project_work",
+  label: "Jobs and visits inside a project",
+  description: "Split a project into the days the crew works on it (demo, framing, a second visit). Each one is on the Schedule with its project, and you add them from the Schedule or the project's page.",
+  has: (bp) => !!table(bp, WORK.table),
+  ops(bp) {
+    const jobs = table(bp, "tbl_jobs");
+    if (!jobs) return "This app has no jobs or projects to plan work days in.";
+    if (!fresh(bp, WORK.table) || !fresh(bp, WORK.count) || !fresh(bp, WORK.block)) return "Work days are already here.";
+    const names = workNames(jobs);
+    const sites = table(bp, "tbl_sites");
+    const jobSite = jobs.fields.find((f) => f.type === "link" && f.to === sites?.id && !f.multiple);
+    const crew = table(bp, "tbl_crew");
+    const fields: Field[] = [
+      { id: WORK.title, label: names.one, type: "text", required: true, description: `What gets done that day, like "Framing" or "Second coat".` },
+      { id: WORK.job, label: names.parent, type: "link", to: jobs.id, required: true },
+      // Copied from the project when it's picked, so the build site switch narrows these too.
+      ...(sites ? [{ id: WORK.site, label: singular(sites.label), type: "link", to: sites.id, ...(jobSite ? { fill: { from: WORK.job, field: jobSite.id } } : {}) } as Field] : []),
+      { id: WORK.day, label: "Day", type: "date", required: true },
+      { id: WORK.end, label: "Until", type: "date", description: "The last day, for work over several days." },
+      ...(crew ? [{ id: WORK.crew, label: crew.label, type: "link", to: crew.id, multiple: true } as Field] : []),
+      { id: WORK.notes, label: "Notes", type: "long_text" },
+    ];
+    const work: Table = { id: WORK.table, label: names.many, primaryField: WORK.title, openIn: "modal", fields };
+    const ops: Operation[] = [
+      { op: "addTable", table: work },
+      { op: "addField", tableId: jobs.id, field: { id: WORK.count, label: names.many, type: "rollup", from: WORK.table, via: WORK.job, field: WORK.title, agg: "count" } as Field },
+    ];
+    // The Schedule shows them beside the projects' start dates.
+    for (const p of bp.pages) {
+      if (p.recordOf) continue;
+      for (const b of p.layout.blocks) {
+        if (b.type !== "calendar" || b.source?.table !== jobs.id) continue;
+        const also = [...(Array.isArray(b.options?.also) ? (b.options!.also as unknown[]) : []), { table: WORK.table, field: WORK.day, endField: WORK.end }];
+        ops.push({ op: "updateBlock", pageId: p.id, block: { ...b, options: { ...b.options, also } } });
+      }
+    }
+    // The project's page lists its work days, with Add right there.
+    const page = recordPageOf(bp, jobs.id);
+    if (page) {
+      const bottom = Math.max(0, ...page.layout.blocks.map((b) => b.y + b.h));
+      ops.push({
+        op: "addBlock",
+        pageId: page.id,
+        block: { id: WORK.block, type: "table", x: 0, y: bottom, w: 12, h: 3, source: { table: WORK.table, filters: [{ field: WORK.job, op: "eq", value: "@record" }], sort: [{ field: WORK.day, dir: "asc" }] }, options: { title: names.many, columns: [WORK.day, WORK.title, ...(crew ? [WORK.crew] : []), WORK.end] } },
+      });
+    }
+    return ops;
+  },
+};
+
 const BY_MODULE: Record<string, readonly ModuleFeature[]> = {
   "tailorwaves/mechanic": [intakeCheckIn, timeClock],
+  "tailorwaves/trades": [projectWork],
 };
 
 /** Features of this app's module it doesn't have yet and that fit it. */
@@ -170,3 +252,14 @@ export function featuresToAdd(bp: Blueprint): { feature: ModuleFeature; ops: Ope
 }
 
 export const featureById = (id: string) => Object.values(BY_MODULE).flat().find((f) => f.id === id);
+
+/** A template's setup with these features added, exactly as Settings adds them to an older shop. */
+export function withFeatures(bp: Blueprint, features: ModuleFeature[], templateId: string): Blueprint {
+  let out = bp;
+  for (const f of features) {
+    const ops = f.ops(out);
+    if (typeof ops === "string") throw new Error(`${templateId} template: ${f.id}: ${ops}`);
+    out = { ...applyChangeSet(out, { baseVersion: out.version, source: "system", ops }, { confirmed: true }).blueprint, version: 1 };
+  }
+  return out;
+}

@@ -12,6 +12,7 @@ import { isoDate, localToday, type LocalDate } from "./dates";
 import { narrowings } from "./hierarchy";
 import { clockRows, clockSpec, type ClockRow } from "./timeClock";
 import { columnKey, inBoardOrder } from "./boardOrder";
+import { calendarLayers } from "./scope";
 
 /** Loads what a block needs to render. Pure apart from the store, so the demo and tests can use it. */
 
@@ -19,7 +20,7 @@ import { columnKey, inBoardOrder } from "./boardOrder";
 export type LinkLabels = Record<string, string>;
 
 export type BlockData =
-  | { kind: "records"; table: Table; records: RecordRow[]; total: number; labels: LinkLabels; groups?: Group[] }
+  | { kind: "records"; table: Table; records: RecordRow[]; total: number; labels: LinkLabels; groups?: Group[]; layers?: LayerData[] }
   | { kind: "number"; table: Table; value: number | null; field?: Field }
   | { kind: "form"; table: Table; fields: Field[]; choices: Record<string, { id: string; label: string; parent?: string }[]>; narrow?: Record<string, string> }
   | { kind: "details"; table: Table; record: RecordRow; labels: LinkLabels }
@@ -30,6 +31,15 @@ export type BlockData =
   | { kind: "static" }
   | { kind: "unsupported" }
   | { kind: "error"; message: string };
+
+/** A calendar's extra layer (options.also): another table's records on the same days. */
+export interface LayerData {
+  table: Table;
+  records: RecordRow[];
+  labels: LinkLabels;
+  field: string;
+  endField?: string;
+}
 
 /** Columns of a board / calendar. `id: null` collects records without a value. */
 export interface Group {
@@ -170,7 +180,13 @@ export async function loadBlockData(
   original: Block,
   blueprint: Blueprint,
   store: RecordStore,
-  ctx: QueryContext & { recordId?: string; calendar?: { view: CalendarView; anchor: LocalDate }; extra?: { filters: RecordFilter[]; search?: { q: string; links?: string[] } } } = {},
+  ctx: QueryContext & {
+    recordId?: string;
+    calendar?: { view: CalendarView; anchor: LocalDate };
+    extra?: { filters: RecordFilter[]; search?: { q: string; links?: string[] } };
+    /** Extra filters for a calendar's layers, by table (the build site picked above it). */
+    layerFilters?: Record<string, RecordFilter[] | null>;
+  } = {},
 ): Promise<BlockData> {
   if (original.type === "notes") return { kind: "static" };
   if (original.type === "header") return { kind: "header", stats: await headerStats(blueprint, store, original.options?.stats, ctx) };
@@ -281,6 +297,7 @@ export async function loadBlockData(
       case "calendar": {
         const filters: RecordFilter[] = [...(block.source.filters ?? [])];
         let openEnds: RecordFilter[] | undefined;
+        let stretch: ((dateField: Field, endField?: Field) => { filters: RecordFilter[]; openEnds?: RecordFilter[] }) | undefined;
         if (block.type === "calendar") {
           const dateField = calendarField(table, block);
           if (!dateField) return { kind: "error", message: `${table.label} has no date field to show on a calendar.` };
@@ -294,11 +311,16 @@ export async function loadBlockData(
           const to = from + days - 1;
           const tok = (n: number) => (n === 0 ? "@today" : `@today${n > 0 ? "+" : "-"}${Math.abs(n)}d`);
           // Jobs that span days: anything that starts before the stretch ends and ends after it starts.
-          if (endField) {
-            filters.push({ field: dateField.id, op: "lt", value: tok(to + 1) }, { field: endField.id, op: "gte", value: tok(from) });
-            openEnds = [{ field: endField.id, op: "empty" }, { field: dateField.id, op: "gte", value: tok(from) }, { field: dateField.id, op: "lt", value: tok(to + 1) }];
-          }
-          else filters.push({ field: dateField.id, op: "gte", value: tok(from) }, { field: dateField.id, op: "lt", value: tok(to + 1) });
+          stretch = (d, e) =>
+            e
+              ? {
+                  filters: [{ field: d.id, op: "lt", value: tok(to + 1) }, { field: e.id, op: "gte", value: tok(from) }],
+                  openEnds: [{ field: e.id, op: "empty" }, { field: d.id, op: "gte", value: tok(from) }, { field: d.id, op: "lt", value: tok(to + 1) }],
+                }
+              : { filters: [{ field: d.id, op: "gte", value: tok(from) }, { field: d.id, op: "lt", value: tok(to + 1) }] };
+          const s = stretch(dateField, endField);
+          filters.push(...s.filters);
+          openEnds = s.openEnds;
         }
         const gf = groupField(table, block);
         if (block.type === "board" && !gf) return { kind: "error", message: `Pick a status or choice field to group ${table.label} by.` };
@@ -321,7 +343,25 @@ export async function loadBlockData(
           const known = new Set((groups ?? []).map((g) => g.id));
           records = inBoardOrder(records, (r) => { const k = columnKey(r.data[gf.id]); return k !== null && known.has(k) ? k : null; }, positions);
         }
-        return { kind: "records", table, records, total, labels, groups };
+        // Other tables on the same days (a project's jobs beside the project start dates).
+        const layers: LayerData[] = [];
+        if (stretch) {
+          for (const l of calendarLayers(blueprint, block)) {
+            // null: one place is picked and this layer can't say which place it's at.
+            if (ctx.layerFilters?.[l.table.id] === null) continue;
+            const s = stretch(l.field, l.endField);
+            const more = ctx.layerFilters?.[l.table.id] ?? [];
+            const got = await queryBlock(blueprint, store, { table: l.table.id, filters: [...s.filters, ...more], sort: [], limit: DEFAULT_LIMITS.calendar }, ctx);
+            let rows = got.records;
+            if (s.openEnds) {
+              const open = await queryBlock(blueprint, store, { table: l.table.id, filters: [...s.openEnds, ...more], sort: [], limit: DEFAULT_LIMITS.calendar }, ctx);
+              const seen = new Set(rows.map((r) => r.id));
+              rows = [...rows, ...open.records.filter((r) => !seen.has(r.id))];
+            }
+            layers.push({ table: l.table, records: rows, labels: await linkLabels(blueprint, l.table, rows, store), field: l.field.id, ...(l.endField ? { endField: l.endField.id } : {}) });
+          }
+        }
+        return { kind: "records", table, records, total, labels, groups, ...(layers.length ? { layers } : {}) };
       }
 
       case "table":

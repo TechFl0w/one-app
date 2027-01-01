@@ -1,4 +1,6 @@
+import { cookies } from "next/headers";
 import { withComputed } from "@/engine/computed";
+import { scopesFromCookies } from "@/engine/scope";
 import { getDevice } from "@/server/context";
 import { PageView } from "@/components/page/PageView";
 import { EditablePage } from "@/components/page/EditablePage";
@@ -18,6 +20,7 @@ export default async function DemoPage({ params, searchParams }: PageProps<"/dem
       device={await getDevice()}
       env={{
         params: await searchParams,
+        scopes: scopesFromCookies((await cookies()).getAll()),
         blueprint: demo.blueprint,
         store: withComputed(memoryStore(demo.records), demo.blueprint),
         formAction: (tableId, fields) => submitDemoForm.bind(null, tableId, fields),

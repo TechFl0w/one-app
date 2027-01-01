@@ -1,6 +1,6 @@
 import type { Block, Field, Table } from "@/schema/blueprint";
 import type { RecordRow } from "@/schema/records";
-import { calendarField, groupField, recordLabel, type Group, type LinkLabels } from "@/engine/blockData";
+import { calendarField, groupField, recordLabel, type Group, type LayerData, type LinkLabels } from "@/engine/blockData";
 import { addDays, localToday, zonedParts, isoDate, type LocalDate } from "@/engine/dates";
 import { formatDateTime, type FormatCtx } from "./format";
 import { daysBetween, layoutLanes } from "@/engine/lanes";
@@ -10,6 +10,13 @@ import { CalendarNav } from "./CalendarNav";
 
 const HOUR_PX = 56;
 
+/** The block's own entries in the accent colour; a layer's (a project's jobs) in blue. */
+const TONE = {
+  main: "border-[color-mix(in_srgb,var(--accent)_30%,var(--card))] bg-[color-mix(in_srgb,var(--accent)_10%,var(--card))] text-[color-mix(in_srgb,var(--accent)_70%,var(--ink))]",
+  layer: "border-[color-mix(in_srgb,var(--info)_35%,var(--card))] bg-[color-mix(in_srgb,var(--info)_12%,var(--card))] text-[color-mix(in_srgb,var(--info)_75%,var(--ink))]",
+};
+const tone = (src: { layer: boolean }) => (src.layer ? TONE.layer : TONE.main);
+
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 
 /**
@@ -18,6 +25,8 @@ const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite
  * options: { view: "day" | "week" | "month" (the one it opens on), startHour, endHour,
  * durationMinutes, durationField, endField, openEnded (an empty end means still going: it runs to now) }.
  * Overlapping events sit side by side; date-only and multi-day jobs fill the all-day row.
+ * `layers` (options.also) are other tables on the same days, in their own colour: a project's jobs
+ * beside the projects' start dates, each with the project it belongs to.
  */
 export function CalendarBlock({
   block,
@@ -31,7 +40,9 @@ export function CalendarBlock({
   anchor,
   cloth = false,
   requested,
+  layers = [],
 }: {
+  layers?: LayerData[];
   /** Tailor Waves' own look: the "now" line is a coral stitch, requested bookings are tacked on. */
   cloth?: boolean;
   /** Bookings in this status wait for the owner's OK (tacked with a dashed thread until approved). */
@@ -61,11 +72,30 @@ export function CalendarBlock({
   const nowMs = (now ?? new Date()).getTime();
   const dayOf = (raw: string) => (raw.length === 10 ? raw : isoDate(zonedParts(new Date(raw), ctx.timezone)));
 
-  type Placed = { r: RecordRow; top: number; height: number; time: string; lane: number; lanes: number };
-  type AllDay = { r: RecordRow; label: string };
+  // The block's own records, then each layer's: every entry knows its table and how it's named.
+  type Src = { table: Table; labels: LinkLabels; date: Field; end?: Field; duration?: Field; layer: boolean; name: (r: RecordRow) => string };
+  const main: Src = { table, labels, date: dateField, end: endField, duration: durationField, layer: false, name: (r) => recordLabel(table, r, labels) };
+  const srcs: { src: Src; rows: RecordRow[] }[] = [{ src: main, rows: records }];
+  for (const l of layers) {
+    const date = l.table.fields.find((f) => f.id === l.field);
+    if (!date) continue;
+    // "Tiling · Bathroom reno": a job with the project it belongs to.
+    const up = l.table.fields.find((f) => f.type === "link" && f.to === table.id && !f.multiple && f.id !== l.table.primaryField);
+    const name = (r: RecordRow) => {
+      const own = recordLabel(l.table, r, l.labels);
+      const parent = up && typeof r.data[up.id] === "string" ? l.labels[r.data[up.id] as string] : undefined;
+      return parent ? `${own} · ${parent}` : own;
+    };
+    srcs.push({ src: { table: l.table, labels: l.labels, date, end: l.table.fields.find((f) => f.id === l.endField), layer: true, name }, rows: l.records });
+  }
+
+  type Placed = { r: RecordRow; src: Src; top: number; height: number; time: string; lane: number; lanes: number };
+  type AllDay = { r: RecordRow; src: Src; label: string };
   const timed: (Omit<Placed, "lane" | "lanes"> & { day: string; start: number; end: number })[] = [];
   const allDay: (AllDay & { day: string })[] = [];
-  for (const r of records) {
+  for (const { src, rows } of srcs)
+  for (const r of rows) {
+    const { date: dateField, end: endField, duration: durationField } = src;
     const raw = r.data[dateField.id];
     if (typeof raw !== "string") continue;
     const endRaw = endField && typeof r.data[endField.id] === "string" ? String(r.data[endField.id]) : undefined;
@@ -74,7 +104,7 @@ export function CalendarBlock({
     // Date-only and multi-day jobs sit in the all-day row of every day they cover.
     if (dateField.type === "date" || endDay > startDay) {
       const days = daysBetween(startDay, endDay);
-      days.forEach((d, i) => allDay.push({ r, day: d, label: days.length > 1 ? `Day ${i + 1} of ${days.length}` : dateField.type === "date" ? "All day" : formatDateTime(raw, ctx, "time") }));
+      days.forEach((d, i) => allDay.push({ r, src, day: d, label: days.length > 1 ? `Day ${i + 1} of ${days.length}` : dateField.type === "date" ? "All day" : formatDateTime(raw, ctx, "time") }));
       continue;
     }
     const p = zonedParts(new Date(raw), ctx.timezone);
@@ -83,7 +113,7 @@ export function CalendarBlock({
     const endMs = endRaw ? Date.parse(endRaw) : openEnded && endField && Date.parse(raw) < nowMs ? nowMs : NaN;
     const duration = Number.isFinite(endMs) && endMs > Date.parse(raw) ? (endMs - Date.parse(raw)) / 60_000 : durationField ? num(r.data[durationField.id], defaultMinutes) : defaultMinutes;
     const top = Math.max(0, (minutes / 60) * HOUR_PX);
-    timed.push({ r, top, height: Math.max(22, (duration / 60) * HOUR_PX - 4), time: formatDateTime(raw, ctx, "time"), day: startDay, start: minutes, end: minutes + Math.max(duration, 20) });
+    timed.push({ r, src, top, height: Math.max(22, (duration / 60) * HOUR_PX - 4), time: formatDateTime(raw, ctx, "time"), day: startDay, start: minutes, end: minutes + Math.max(duration, 20) });
   }
 
   // Overlapping events share their column side by side; a double booking is shown, never hidden.
@@ -134,9 +164,9 @@ export function CalendarBlock({
   );
 
   if (view === "month") {
-    const byDay = new Map<string, { r: RecordRow; label: string }[]>();
-    for (const x of allDay) byDay.set(x.day, [...(byDay.get(x.day) ?? []), { r: x.r, label: x.label }]);
-    for (const p of [...timed].sort((a, b) => a.start - b.start)) byDay.set(p.day, [...(byDay.get(p.day) ?? []), { r: p.r, label: p.time }]);
+    const byDay = new Map<string, AllDay[]>();
+    for (const x of allDay) byDay.set(x.day, [...(byDay.get(x.day) ?? []), { r: x.r, src: x.src, label: x.label }]);
+    for (const p of [...timed].sort((a, b) => a.start - b.start)) byDay.set(p.day, [...(byDay.get(p.day) ?? []), { r: p.r, src: p.src, label: p.time }]);
     const cells = Array.from({ length: period.days }, (_, i) => addDays(period.start, i));
     const weekdays = cells.slice(0, 7).map((d) => new Intl.DateTimeFormat(ctx.locale ?? "en-CA", { weekday: "short", timeZone: "UTC" }).format(Date.UTC(d.year, d.month - 1, d.day)));
     return (
@@ -154,9 +184,9 @@ export function CalendarBlock({
               <div key={key} className={`min-h-24 border-b border-r border-line-soft p-1 ${other ? "bg-ground/60" : ""}`}>
                 <div className={`num mb-0.5 px-1 text-[11px] ${key === isoDate(todayLocal) ? "inline-block rounded-md bg-accent px-1.5 text-on-accent" : other ? "text-faint" : "text-muted"}`}>{d.day}</div>
                 <div className="space-y-0.5">
-                  {items.slice(0, 3).map(({ r, label: l }) => (
-                    <OpenRecord key={r.id} table={table.id} recordId={r.id} className="block truncate rounded-[4px] border px-1.5 py-px text-[11px] font-medium hover:brightness-95 border-[color-mix(in_srgb,var(--accent)_30%,var(--card))] bg-[color-mix(in_srgb,var(--accent)_10%,var(--card))] text-[color-mix(in_srgb,var(--accent)_70%,var(--ink))]" title={`${l} · ${recordLabel(table, r, labels)}`}>
-                      {recordLabel(table, r, labels)}
+                  {items.slice(0, 3).map(({ r, src, label: l }) => (
+                    <OpenRecord key={r.id} table={src.table.id} recordId={r.id} className={`block truncate rounded-[4px] border px-1.5 py-px text-[11px] font-medium hover:brightness-95 ${tone(src)}`} title={`${l} · ${src.name(r)}`}>
+                      {src.name(r)}
                     </OpenRecord>
                   ))}
                   {items.length > 3 && <p className="px-1 text-[11px] text-muted">+<span className="num">{items.length - 3}</span> more</p>}
@@ -186,9 +216,9 @@ export function CalendarBlock({
               <div className="h-8 truncate px-2 text-[13px] font-medium leading-8">{c.label}</div>
               {hasAllDay && (
                 <div className="space-y-0.5 px-1 pb-2" style={{ minHeight: allDayRows * 26 + 8 }}>
-                  {c.allDay.map(({ r, label }) => (
-                    <OpenRecord key={r.id} table={table.id} recordId={r.id} className="block truncate rounded-md border px-2 py-0.5 text-xs font-medium hover:brightness-95 border-[color-mix(in_srgb,var(--accent)_30%,var(--card))] bg-[color-mix(in_srgb,var(--accent)_10%,var(--card))] text-[color-mix(in_srgb,var(--accent)_70%,var(--ink))]" title={`${label} · ${recordLabel(table, r, labels)}`}>
-                      {recordLabel(table, r, labels)} <span className="font-normal opacity-80">· {label}</span>
+                  {c.allDay.map(({ r, src, label }) => (
+                    <OpenRecord key={r.id} table={src.table.id} recordId={r.id} className={`block truncate rounded-md border px-2 py-0.5 text-xs font-medium hover:brightness-95 ${tone(src)}`} title={`${label} · ${src.name(r)}`}>
+                      {src.name(r)} <span className="font-normal opacity-80">· {label}</span>
                     </OpenRecord>
                   ))}
                 </div>
@@ -206,23 +236,23 @@ export function CalendarBlock({
                   <div className="absolute inset-x-0 z-[5] border-t-[1.5px] border-bad before:absolute before:-left-1 before:-top-[4.5px] before:h-[7px] before:w-[7px] before:rounded-full before:bg-bad" style={{ top: nowTop }} aria-hidden />
                 )
               )}
-              {c.items.map(({ r, top, height: h, time, lane, lanes }) => {
-                const waiting = !!requested && r.data[requested.field] === requested.option;
+              {c.items.map(({ r, src, top, height: h, time, lane, lanes }) => {
+                const waiting = !src.layer && !!requested && r.data[requested.field] === requested.option;
                 return (
                   <OpenRecord
                     key={r.id}
-                    table={table.id}
+                    table={src.table.id}
                     recordId={r.id}
                     className={`absolute overflow-hidden rounded-md px-2 py-1 text-xs leading-snug ring-1 ring-card hover:z-[6] hover:brightness-95 ${
                       waiting
                         ? // Requested: tacked on with a dashed thread until the owner approves it.
                           `border-[1.5px] border-dashed text-ink ${cloth ? "border-thread bg-[color-mix(in_srgb,var(--sand)_25%,var(--card))]" : "border-warn bg-amber-50"}`
-                        : "border border-[color-mix(in_srgb,var(--accent)_30%,var(--card))] bg-[color-mix(in_srgb,var(--accent)_10%,var(--card))] text-[color-mix(in_srgb,var(--accent)_70%,var(--ink))]"
+                        : `border ${tone(src)}`
                     }`}
                     style={{ top, height: h, left: `calc(${(lane / lanes) * 100}% + 4px)`, width: `calc(${100 / lanes}% - 8px)` }}
-                    title={`${time} · ${recordLabel(table, r, labels)}${waiting ? " · requested" : ""}`}
+                    title={`${time} · ${src.name(r)}${waiting ? " · requested" : ""}`}
                   >
-                    <p className="truncate font-semibold">{recordLabel(table, r, labels)}</p>
+                    <p className="truncate font-semibold">{src.name(r)}</p>
                     <p className={`num truncate text-[10.5px] ${waiting ? "text-muted" : "opacity-75"}`}>{time}{waiting && " · requested"}</p>
                   </OpenRecord>
                 );

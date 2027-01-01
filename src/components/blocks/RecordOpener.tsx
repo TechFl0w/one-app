@@ -15,6 +15,7 @@ import { asFiles, filesSupported } from "@/components/sandbox/files";
 import { MediaGallery, MediaUploader } from "@/components/media/Media";
 import { DocumentEditor, type DocumentEditorRequest } from "@/components/documents/DocumentEditor";
 import { editableDocument } from "@/engine/documentDraft";
+import { readScopeCookie } from "./ScopeBar";
 
 /**
  * The record pop-up for standard blocks: click a row to edit or delete it, "Add" to create one.
@@ -109,19 +110,35 @@ export function RecordRowLink({ table, recordId, children }: { table: string; re
   );
 }
 
-/** "Add" for a block's table (on a record page, prefilled with the link to that record). */
-export function AddRecordButton({ table, label, defaults, fields, big }: { table: string; label: string; defaults?: Record<string, unknown>; fields?: string[]; big?: boolean }) {
+/**
+ * "Add" for a block's table (on a record page, prefilled with the link to that record). `scope`:
+ * the build site (or unit, project) picked above the list is filled in too, read at the tap.
+ */
+export function AddRecordButton({ table, label, defaults, fields, big, scope, text, short, secondary }: { table: string; label: string; defaults?: Record<string, unknown>; fields?: string[]; big?: boolean; scope?: { field: string; cookie: string }; text?: string; /** On a phone, in place of text. */ short?: string; secondary?: boolean }) {
   const open = useContext(Ctx);
   if (!open) return null;
+  const go = () => {
+    const picked = scope ? readScopeCookie(scope.cookie) : undefined;
+    const all = { ...(picked ? { [scope!.field]: picked } : {}), ...defaults };
+    open.form({ table, ...(Object.keys(all).length ? { defaults: all } : {}), ...(fields?.length ? { fields } : {}) });
+  };
   if (big)
     return (
-      <button type="button" className="btn-primary" onClick={() => open.form({ table })}>
-        <Plus className="h-4 w-4" /> New {label}
+      <button type="button" className={`${secondary ? "btn-ghost" : "btn-primary"} shrink-0`} onClick={go} aria-label={text ?? `New ${label}`}>
+        <Plus className="h-4 w-4" />
+        {short ? (
+          <>
+            <span className="sm:hidden">{short}</span>
+            <span className="hidden sm:inline">{text ?? `New ${label}`}</span>
+          </>
+        ) : (
+          (text ?? `New ${label}`)
+        )}
       </button>
     );
   return (
-    <button type="button" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-accent hover:bg-accent-tint" onClick={() => open.form({ table, ...(defaults && Object.keys(defaults).length ? { defaults } : {}), ...(fields?.length ? { fields } : {}) })} aria-label={`Add ${label}`}>
-      <Plus className="h-3.5 w-3.5" /> Add
+    <button type="button" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-accent hover:bg-accent-tint" onClick={go} aria-label={text ?? `Add ${label}`}>
+      <Plus className="h-3.5 w-3.5" /> {text ?? "Add"}
     </button>
   );
 }

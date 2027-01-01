@@ -20,6 +20,7 @@ import { AddBlockDialog } from "@/components/edit/AddDialogs";
 import { BlockSettings } from "@/components/edit/BlockSettings";
 import { PageComments } from "./PageComments";
 import { PageMoreMenu } from "./PageMoreMenu";
+import { calendarLayers, scopeCookie, scopeField, scopeFieldTo } from "@/engine/scope";
 
 /** Height of one grid row in px; must match the gap below for drag math. */
 export const ROW_HEIGHT = 92;
@@ -100,6 +101,25 @@ export function EditablePage({
   const blocks = readingOrder(editing ? sourceBlocks : withoutAddForms(sourceBlocks)).map((b) => (drag?.id === b.id ? drag.preview : b));
   // "+ New booking" at the top right: the page's add form's table, else its main list's.
   const addTable = editing || page.recordOf ? undefined : blueprint.tables.find((t) => t.id === pageAddTable(sourceBlocks));
+  // With a build site (or unit) picked above the main list, a new record starts at that place.
+  const addBlock = addTable && sourceBlocks.find((b) => b.source?.table === addTable.id && ["table", "list", "gallery", "board", "calendar"].includes(b.type));
+  const addScopeField = addBlock ? scopeField(blueprint, addBlock) : undefined;
+  const addScope = addScopeField ? { field: addScopeField.field.id, cookie: scopeCookie(addScopeField.target.id) } : undefined;
+  // A calendar's other layers get their own button: "Add job to a project" beside "New project".
+  const layerAdds = addBlock && addTable
+    ? calendarLayers(blueprint, addBlock).map((l) => {
+        const one = singular(l.table.label).toLowerCase();
+        const belongs = l.table.fields.some((f) => f.type === "link" && f.to === addTable.id);
+        const onScope = addScopeField ? scopeFieldTo(l.table, addScopeField.target.id) : undefined;
+        return {
+          table: l.table.id,
+          label: one,
+          text: belongs ? `Add ${one} to a ${singular(addTable.label).toLowerCase()}` : `New ${one}`,
+          short: belongs ? `Add ${one}` : undefined,
+          scope: onScope && addScopeField ? { field: onScope.id, cookie: scopeCookie(addScopeField.target.id) } : undefined,
+        };
+      })
+    : [];
   const settingsBlock = sourceBlocks.find((b) => b.id === settingsFor);
   const targets = layoutTargets(page, userId);
   const activeLabel = targets.find((t) => t.key === active)?.label ?? "This";
@@ -190,7 +210,8 @@ export function EditablePage({
         ) : (
           <h1 className="min-w-0 flex-1 truncate text-[22px] font-semibold tracking-[-0.02em]">{page.label}</h1>
         )}
-        {addTable && !commenting && <AddRecordButton big table={addTable.id} label={singular(addTable.label).toLowerCase()} />}
+        {addTable && !commenting && layerAdds.map((l) => <AddRecordButton key={l.table} big secondary table={l.table} label={l.label} text={l.text} short={l.short} scope={l.scope} />)}
+        {addTable && !commenting && <AddRecordButton big table={addTable.id} label={singular(addTable.label).toLowerCase()} scope={addScope} />}
         <PageMoreMenu commenting={commenting} onComment={() => setCommenting((x) => !x)} />
       </div>
       )}

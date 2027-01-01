@@ -3,6 +3,7 @@ import { choice, list, multi, type Question, type Seed, type Template } from "./
 import { isoDate, localToday } from "@/engine/dates";
 import { automation, taxFrom, taxQuestion, block, check, COLORS, date, email, file, finish, link, longText, money, num, optId, page, phone, status, text } from "./kit";
 import { invoicingTables } from "./invoicing";
+import { projectWork, withFeatures } from "@/modules/features";
 
 /**
  * Trades that quote and invoice: landscapers, electricians, plumbers, builders, cleaners
@@ -299,19 +300,19 @@ export const contractor: Template = {
     ];
     if (choice(answers, sample) === "yes") seed.push(...sampleData(isoDate(localToday(new Date(), business.timezone)), kind, seed.length > 0));
 
-    return {
-      blueprint: finish({
-        version: 1,
-        business: { ...business, type: "contractor", ...taxFrom(choice(answers, taxQuestion)) },
-        tables,
-        pages,
-        automations,
-        connections: [{ id: "con_stripe", provider: "stripe", status: "not_connected" }],
-        modules: ["payments", "messaging"],
-        documents: inv.documents,
-      }),
-      seed,
-    };
+    const base = finish({
+      version: 1,
+      business: { ...business, type: "contractor", ...taxFrom(choice(answers, taxQuestion)) },
+      tables,
+      pages,
+      automations,
+      connections: [{ id: "con_stripe", provider: "stripe", status: "not_connected" }],
+      modules: ["payments", "messaging"],
+      documents: inv.documents,
+    });
+    // Work days inside a job: the same setup a shop made before them adds from Settings
+    // (src/modules/features.ts), so new and older shops match.
+    return { blueprint: withFeatures(base, [projectWork], "contractor"), seed };
   },
 };
 
@@ -375,6 +376,9 @@ function sampleData(today: string, kind: string, hasCrew: boolean): Seed[] {
     { table: "tbl_jobs", ref: "small", data: { fld_j_title: w.small[0], fld_j_client: "@ref:tom", fld_j_site: "@ref:oak", fld_j_stage: S("Done"), fld_j_start: day(-20), fld_j_end: day(-20), ...crew } },
     { table: "tbl_jobs", ref: "now", data: { fld_j_title: `${w.small[0]} (2nd visit)`, fld_j_client: "@ref:ana", fld_j_site: "@ref:birch", fld_j_stage: S("In progress"), fld_j_start: day(0), fld_j_end: day(1), ...crew } },
     { table: "tbl_jobs", data: { fld_j_title: w.lead, fld_j_client: "@ref:tom", fld_j_site: "@ref:oak", fld_j_stage: S("Lead") } },
+    // The days the crew is booked inside a job (src/modules/features.ts: projectWork).
+    { table: "tbl_workdays", data: { fld_wd_title: "Site prep", fld_wd_job: "@ref:big", fld_wd_site: "@ref:maple", fld_wd_day: day(9), fld_wd_end: day(10) } },
+    { table: "tbl_workdays", data: { fld_wd_title: "Finish and tidy up", fld_wd_job: "@ref:now", fld_wd_site: "@ref:birch", fld_wd_day: day(1), ...(hasCrew ? { fld_wd_crew: ["@ref:crew0"] } : {}) } },
     // A quote out with the client, waiting for their answer.
     { table: "tbl_quotes", ref: "q1", data: { fld_q_title: w.big[0], fld_q_number: "Q-0001", fld_q_client: "@ref:priya", fld_q_job: "@ref:big", fld_q_site: "@ref:maple", fld_q_scope: w.big[1], fld_q_valid: day(26), fld_q_tax_rate: 5, fld_q_sent: day(-4) } },
     ...lines("ql", "q1", w.big[2]),
