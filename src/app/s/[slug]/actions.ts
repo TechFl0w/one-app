@@ -9,6 +9,7 @@ import { leadSource, sourceField } from "@/engine/site";
 import { countSiteEvent } from "@/server/siteStats";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { LIMITS, publicAllowed } from "@/server/rateLimit";
+import { HUMAN_CHECK_FAILED, humanCheck } from "@/server/humanCheck";
 import { ensureEnquiryTable } from "@/server/enquiries";
 import { EQ, ENQUIRY_TABLE, enquiryClientTable, enquiryValues } from "@/engine/enquiries";
 import type { Blueprint } from "@/schema/blueprint";
@@ -27,6 +28,7 @@ export async function submitContact(slug: string, _prev: { ok?: boolean; message
   const c = s?.blueprint.site?.contact;
   if (!s || !c) return { message: "This form isn’t available right now." };
   if ((await getEntitlements(s.businessId)).readOnly) return { message: "This form isn’t available right now." };
+  if ((await humanCheck(String(form.get("human") ?? ""), "contact")) !== "ok") return { message: HUMAN_CHECK_FAILED };
   if (!(await publicAllowed(s.businessId, "contact", LIMITS.contactPerVisitor, LIMITS.contactPerBusiness))) return { message: "Too many messages from here just now. Please wait a few minutes and try again." };
   const name = String(form.get("name") ?? "").trim().slice(0, 100);
   const email = String(form.get("email") ?? "").trim().slice(0, 200);

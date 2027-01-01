@@ -83,6 +83,25 @@ Tick each box as you go. Do **staging first**, check it works end to end, then r
 - [ ] API key (sending access) → `RESEND_API_KEY`.
 - [ ] Per-business daily cap: `ONE_MAX_EMAILS_PER_DAY` (default 500).
 
+## 4b. Spam protection (Cloudflare Turnstile)
+One widget covers every public form of every business: website contact forms (built-in, landing
+pages and AI-built custom sections), booking pages and staff text sign-up pages. Invisible for most
+visitors; Cloudflare shows a tick box only when it's unsure. Without the keys the check is off and
+forms rely on the hidden trap field and rate limits. Code: `src/server/humanCheck.ts`,
+`src/components/site/useHumanCheck.tsx`, `src/lib/humanCheckHosts.ts`.
+- [ ] Cloudflare dashboard → **Turnstile** → **Add widget**. Name `Tailor Waves forms`, widget mode **Managed**,
+      pre-clearance **No**.
+- [ ] Hostnames: `tailorwaves.com` (covers `app.`) and `tailorwaves.site` (covers every `<slug>.tailorwaves.site`).
+- [ ] Copy the **site key** → `TURNSTILE_SITE_KEY` and the **secret key** → `TURNSTILE_SECRET_KEY`
+      (Vercel, **Production** only).
+- [ ] **Preview** (staging): Cloudflare's test keys, which always pass and work on any address —
+      `TURNSTILE_SITE_KEY=1x00000000000000000000AA`, `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA`.
+      (Test keys in production are flagged by the settings check.)
+- [ ] Owners' own domains (www.theirclinic.com): the check runs there only once the domain is added to the
+      widget's hostnames in Cloudflare **and** to `TURNSTILE_HOSTNAMES` (comma-separated, Production). Until
+      then forms on that domain skip it, so nothing breaks for visitors. (Free plan: 10 hostnames per widget.)
+- [ ] Redeploy. Check: send the contact form on a business site and a booking; Turnstile → Analytics shows solved checks.
+
 ## 5. Stripe
 - [ ] Staging uses test mode; production uses live mode (activate the account, Connect platform profile).
 - [ ] Connect → settings: platform name, icon, branding colour; country `STRIPE_DEFAULT_COUNTRY`.

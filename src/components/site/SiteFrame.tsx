@@ -10,6 +10,7 @@ import { registerCapture } from "@/components/sandbox/captureRegistry";
 import { tokenizePhotos } from "@/engine/siteSnapshot";
 import { track, utmFromLocation } from "./visit";
 import { detailsText } from "@/engine/enquiries";
+import { useHumanCheck } from "./useHumanCheck";
 
 type ContactAction = (prev: { ok?: boolean; message?: string }, form: FormData) => Promise<{ ok?: boolean; message?: string }>;
 const noop = () => () => {};
@@ -73,6 +74,13 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
 }) {
   // Full screen only on the live site; the editor shows a full page in a scrolling box of its own.
   const screen = fullPage && !preview;
+  // A contact form in a custom section is checked here, by the page around it: the sandboxed
+  // section can't run Cloudflare's check itself. It loads on the first send.
+  const human = useHumanCheck("contact", { off: !contact || preview });
+  const humanRef = useRef(human);
+  useEffect(() => {
+    humanRef.current = human;
+  });
   const scrollsItself = !!fullPage;
   const [live, setLive] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -197,6 +205,7 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
           form.set("details", detailsText(f.details && typeof f.details === "object" && !Array.isArray(f.details) ? (f.details as Record<string, unknown>) : text(f.details, 4000)));
           if (pageId) form.set("page", pageId);
           for (const [k, v] of Object.entries(utmFromLocation())) if (v) form.set(k, v);
+          if (humanRef.current.on) form.set("human", await humanRef.current.token());
           const r = await contact({}, form);
           if (!r.ok) throw new Error(r.message ?? "Something went wrong. Please try again.");
           if (!preview) track("lead");
@@ -295,6 +304,8 @@ export function SiteFrame({ componentId, title, compiled, css, library, props, s
           }}
         />
       )}
+      {/* Cloudflare's tick box, only if it asks this visitor for one (above a full-page section too). */}
+      {human.slot && <div className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2">{human.slot}</div>}
     </div>
   );
 }

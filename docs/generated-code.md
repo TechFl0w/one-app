@@ -69,7 +69,7 @@ Website components skip the app's screen rules (exact colours, their own Google 
   and the website reads them from here, so editing a record in the app changes the site
   (`src/engine/siteLists.ts`). A section's saved search copy is keyed on what the lists show, so a
   changed price never stays in an old copy.
-- `sendContact({ name?, email?, phone?, message? })`: the same contact form as the standard site (adds a lead).
+- `sendContact({ name?, email?, phone?, message? })`: the same contact form as the standard site (adds a lead). The page around the section runs the Cloudflare Turnstile check for it (`src/components/site/useHumanCheck.tsx`), so every generated form is covered without code of its own.
 - `SiteText` / `SitePhoto` (website components): every word a visitor reads sits in `<SiteText id>` and
   every photo in `<SitePhoto id src alt>`, so the owner changes them in the editor (Website › Pages:
   click to type; click a photo for the picker). The owner's words and photos live on the custom

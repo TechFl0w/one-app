@@ -8,6 +8,7 @@ import type { Catalog, CatalogField, CatalogService } from "@/booking/service";
 import type { WeeklyHours } from "@/schema/blueprint";
 import { loadAvailability, requirementUploadTarget, submitBooking } from "@/app/book/[slug]/actions";
 import { track } from "@/components/site/visit";
+import { useHumanCheck } from "@/components/site/useHumanCheck";
 import { fmt, googleCalendarLink, icsLink, iconFor, initials, moneyFmt } from "./parts";
 
 type Slot = { start: string; end: string; practitionerId: string };
@@ -63,6 +64,8 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned, r
   const [error, setError] = useState<string | null>(null);
   const [loading, startLoading] = useTransition();
   const [booking, startBooking] = useTransition();
+  // Cloudflare's "sent by a person" check (on when the page turns it on; invisible for most visitors).
+  const human = useHumanCheck("booking");
   const top = useRef<HTMLDivElement>(null);
 
   const people = service?.practitionerIds ? catalog.practitioners.filter((p) => service.practitionerIds!.includes(p.id)) : catalog.practitioners;
@@ -126,6 +129,7 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned, r
         for (const [k, v] of form.entries()) if (k.startsWith(prefix) && typeof v === "string") out[k.slice(prefix.length)] = v;
         return out;
       };
+      const humanToken = human.on ? await human.token() : undefined;
       const r = await submitBooking(slug, {
         serviceId: service!.id,
         practitionerId: who,
@@ -134,6 +138,7 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned, r
         email: String(form.get("email") ?? ""),
         phone: String(form.get("phone") ?? ""),
         website: String(form.get("website") ?? ""),
+        human: humanToken,
         kind,
         ...(catalog.for ? { forName: String(form.get("for_name") ?? ""), forValues: pick("for:") } : {}),
         clientValues: pick("client:"),
@@ -274,7 +279,7 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned, r
           )}
 
           {step === "details" && slot && (
-            <form onSubmit={keepTyped(submit)} id="booking-form" className="grid gap-4 sm:grid-cols-2">
+            <form onSubmit={keepTyped(submit)} onFocus={human.warm} id="booking-form" className="grid gap-4 sm:grid-cols-2">
               {catalog.for && (
                 <fieldset className="card grid gap-4 p-4 sm:col-span-2 sm:grid-cols-2">
                   <legend className="sr-only">Your {catalog.for.label}</legend>
@@ -337,6 +342,7 @@ export function BookingFlow({ slug, catalog, shop, currency = "CAD", returned, r
               <button className="btn-primary hidden sm:col-span-2 lg:inline-flex" disabled={booking}>{booking ? "Booking…" : "Book appointment"}</button>
             </form>
           )}
+          {human.slot && <div className="mt-4">{human.slot}</div>}
           {error && <p className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{error}</p>}
         </div>
 
