@@ -1240,13 +1240,13 @@ function Board({ table, field, records: rows, renderCard, columns, onCardClick, 
           const gapAt = gap && gap.column === c.id ? Math.min(gap.index, others.length) : -1;
           const gapBox = drag && gapAt >= 0 ? <div aria-hidden className="rounded-[var(--card-radius)] border-2 border-dashed border-accent bg-accent-tint" style={{ height: drag.h }} /> : null;
           return (
-            <div key={c.id} data-board-column={c.id} className="flex max-h-[80vh] w-64 shrink-0 flex-col rounded-[var(--card-radius)] border border-line bg-ground p-1.5">
+            <div key={c.id} data-board-column={c.id} className="flex w-64 shrink-0 flex-col rounded-[var(--card-radius)] border border-line bg-ground p-1.5">
               <div className="flex items-center gap-2 px-2 py-1.5">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-[2px]" style={{ background: c.color ?? "var(--color-muted)" }} />
                 <span className="truncate text-[13px] font-semibold">{c.label}</span>
                 <span className="ml-auto text-xs tabular-nums text-faint">{positions ? ids.length : ""}</span>
               </div>
-              <div data-board-list className="flex min-h-12 flex-col gap-2 overflow-y-auto p-0.5">
+              <div data-board-list className="flex min-h-12 flex-col gap-2 p-0.5">
                 {ids.map((id) => {
                   const r = rows.find((x) => x.id === id)!;
                   const held = !!drag && drag.id === id;
