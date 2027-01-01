@@ -256,7 +256,7 @@ export async function BlockView({ block, env, fullPage = false }: { block: Block
       // Adding from a list on a record page links the new record to it (a line to its job).
       const add = blockAddForm(block, data.table.fields.map((f) => f.id), env.recordId);
       return (
-        <BlockFrame title={title} action={<span className="flex items-center gap-2 text-xs text-muted"><span className="num">{data.total}</span><AddRecordButton table={data.table.id} label={data.table.label.toLowerCase()} defaults={add.defaults} fields={add.fields} scope={scope ? { field: scope.field.id, cookie: scope.cookie } : undefined} /></span>}>
+        <BlockFrame title={title} action={<span className="flex items-center gap-2 text-xs text-muted"><span className="num">{data.total}</span><AddRecordButton table={data.table.id} label={data.table.label.toLowerCase()} defaults={scope?.active ? { [scope.field.id]: scope.active, ...add.defaults } : add.defaults} fields={add.fields} scope={scope ? { field: scope.field.id, cookie: scope.cookie } : undefined} /></span>}>
           {scope && (
             <ScopeBar cookie={scope.cookie} path={env.sandbox?.basePath ?? "/"} noun={singular(scope.target.label)} all={allLabel(scope.target)} options={scope.options} active={scope.active} />
           )}

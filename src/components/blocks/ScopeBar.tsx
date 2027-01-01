@@ -13,9 +13,14 @@ export function setScopeCookie(cookie: string, value: string | null, path: strin
   document.cookie = value ? `${cookie}=${encodeURIComponent(value)}; max-age=31536000${at}` : `${cookie}=; max-age=0${at}`;
 }
 
+/** What each switcher on the page shows now, by cookie name (null: all places). */
+const shown = new Map<string, string | null>();
+
 /** The kept choice for a place list, read in the browser (to fill it into a new record). */
 export function readScopeCookie(cookie: string): string | undefined {
   if (typeof document === "undefined") return undefined;
+  // A switcher on this page knows its pick for sure; the cookie covers the rest.
+  if (shown.has(cookie)) return shown.get(cookie) ?? undefined;
   const hit = document.cookie.split("; ").find((c) => c.startsWith(`${cookie}=`));
   const v = hit ? decodeURIComponent(hit.slice(cookie.length + 1)) : "";
   return v || undefined;
@@ -47,6 +52,12 @@ export function ScopeBar({
   // Shows the new pick straight away; the page reloads its records behind it.
   const [local, setLocal] = useState<{ from?: string; value?: string } | null>(null);
   const picked = local && local.from === active ? local.value : active;
+  useEffect(() => {
+    shown.set(cookie, picked ?? null);
+    return () => {
+      shown.delete(cookie);
+    };
+  }, [cookie, picked]);
   const choose = (v: string | null) => {
     setLocal({ from: active, value: v ?? undefined });
     setScopeCookie(cookie, v, path);
