@@ -5,6 +5,7 @@ import { MediaViewerProvider } from "@/components/media/Media";
 import { themeModeScript } from "@/theme/mode";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { ClickFeedback } from "@/components/ui/ClickFeedback";
+import { PlatformAnalytics } from "@/components/analytics/PlatformAnalytics";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const mono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -51,6 +52,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <AuthProvider>
           <MediaViewerProvider>{children}</MediaViewerProvider>
           <ClickFeedback />
+          {/* Google Analytics for Tailor Waves' own pages only (never a business's website or booking page). */}
+          <PlatformAnalytics />
         </AuthProvider>
       </body>
     </html>

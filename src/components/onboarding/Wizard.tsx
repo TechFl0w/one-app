@@ -23,6 +23,7 @@ import { tailorPlan } from "@/app/plan-actions";
 import { applyTailoring, type Tailoring } from "@/templates/tailor";
 import { encodePlan } from "@/engine/planCode";
 import { SignUpToBuild } from "@/components/auth/SignUpToBuild";
+import { trackPlatform } from "@/components/analytics/PlatformAnalytics";
 import { WebsiteImport } from "@/components/site/WebsiteImport";
 import { importDescription, type SiteImport } from "@/engine/siteImport";
 import { websiteAnswers } from "@/engine/websiteAnswers";
@@ -238,6 +239,8 @@ export function Wizard({ build, resume = false, signUp = false }: { build?: Buil
       // again, so nothing is lost.
       leaving.current = true;
       clearDraft();
+      // Counted before the build: on success it redirects and never comes back here.
+      trackPlatform("create_app");
       const r = await build({ templateId: d.templateId, name: d.name, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", answers: d.answers, about: d.about, hidePages: d.hidePages, tailoring: d.tailoring, ...(d.imported ? { imported: d.imported } : siteState.current.url.trim() ? { website: siteState.current.url.trim() } : {}) });
       if (r?.error) {
         leaving.current = false;

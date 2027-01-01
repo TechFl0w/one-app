@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { company } from "@/legal/company";
 import { H1, H2, List, P } from "@/legal/Prose";
+import { CookieSettingsButton } from "@/components/analytics/PlatformAnalytics";
+import { gaMeasurementId } from "@/engine/platformAnalytics";
 
 export const metadata = { title: "Privacy policy — Tailor Waves" };
 
 export default function PrivacyPage() {
   const c = company();
+  // Only said where this environment runs Google Analytics (components/analytics/PlatformAnalytics.tsx).
+  const analytics = !!gaMeasurementId(process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID);
   return (
     <>
       <H1>Privacy policy</H1>
@@ -80,9 +84,20 @@ export default function PrivacyPage() {
         ]}
       />
 
-      <H2>Cookies</H2>
+      <H2 id="cookies">Cookies</H2>
       <P>
-        Tailor Waves itself uses only the cookies it needs to work: keeping you signed in and remembering settings like dark mode. We don’t use advertising cookies. A business’s own website on Tailor Waves
+        Tailor Waves itself uses the cookies it needs to work: keeping you signed in and remembering settings like dark mode. We don’t use advertising cookies.
+        {analytics && (
+          <>
+            {" "}
+            On our own pages (tailorwaves.com and the app, not a business’s website or booking page) we use Google Analytics to count visits and see which pages are used. It sets its cookies
+            only if you accept; until then Google only gets a count of the visit, without cookies. We never send Google your name, email, your business or anything in your records: page
+            addresses are sent with ids taken out. You can change your choice at any time with <CookieSettingsButton />.
+          </>
+        )}
+      </P>
+      <P>
+        A business’s own website on Tailor Waves
         loads ad-tracking pixels (Meta, Google, TikTok) only if the business turned them on <em>and</em> the visitor accepts; visitors can change their mind with the “Cookie settings” link at the
         bottom of the site.
       </P>

@@ -6,6 +6,7 @@ import { FabricBanner, Logo, StitchedMark } from "@/components/brand/Brand";
 import { TRIAL_DAYS } from "@/billing/plans";
 import { frontDoorOrigin } from "@/engine/frontDoor";
 import { frontDoorJsonLd } from "@/engine/frontDoorSeo";
+import { CookieSettingsButton } from "@/components/analytics/PlatformAnalytics";
 
 /** The offer, from the app's own trial length so the page never promises more than billing gives. */
 const TRIAL = `${TRIAL_DAYS}-day free trial`;
@@ -256,6 +257,7 @@ export default function Welcome() {
             <a href="/legal/terms" className="hover:text-ink">Terms</a>
             <a href="/legal/privacy" className="hover:text-ink">Privacy</a>
             <a href="/legal/security" className="hover:text-ink">Security</a>
+            <CookieSettingsButton className="hover:text-ink" />
             <a href={app("/login")} className="hover:text-ink">Sign in</a>
           </nav>
         </div>
