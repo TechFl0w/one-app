@@ -46,7 +46,7 @@ export function PlateScan({ table, bridge, onValues, onFieldsAdded }: { table: s
    */
   const addMissing = async (missing: Missing[]): Promise<{ values: Record<string, string>; added: string[]; left: Missing[] }> => {
     const t = edit?.blueprint.tables.find((x) => x.id === table);
-    if (!edit || !t || !edit.canChangeSetup || !missing.length) return { values: {}, added: [], left: missing };
+    if (!edit || !t || !missing.length) return { values: {}, added: [], left: missing };
     const taken = new Set(edit.blueprint.tables.flatMap((x) => x.fields.map((f) => f.id)));
     const fresh = missing
       .filter((m) => !t.fields.some((f) => f.label.toLowerCase() === m.label.toLowerCase()))
