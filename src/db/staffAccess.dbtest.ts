@@ -26,11 +26,13 @@ const bp: Blueprint = {
         { id: "fld_rate", label: "Pay rate", type: "money", staffHidden: true },
         { id: "fld_weekly", label: "Weekly pay", type: "formula", expression: "fld_rate * 40" },
         { id: "fld_payroll", label: "Payroll run", type: "link", to: "tbl_payroll" },
+        { id: "fld_contract", label: "Contract", type: "file", staffHidden: true },
+        { id: "fld_photo", label: "Photo", type: "file" },
       ],
     },
-    { id: "tbl_payroll", label: "Payroll", staffAccess: "hidden", primaryField: "fld_name", fields: [{ id: "fld_name", label: "Run", type: "text" }, { id: "fld_total", label: "Total", type: "money" }] },
+    { id: "tbl_payroll", label: "Payroll", staffAccess: "hidden", primaryField: "fld_name", fields: [{ id: "fld_name", label: "Run", type: "text" }, { id: "fld_total", label: "Total", type: "money" }, { id: "fld_stub", label: "Stub", type: "file" }] },
     { id: "tbl_services", label: "Services", staffAccess: "view", primaryField: "fld_name", fields: [{ id: "fld_name", label: "Name", type: "text" }, { id: "fld_price", label: "Price", type: "money" }] },
-    { id: "tbl_hours", label: "Hours", staffAccess: "own", primaryField: "fld_name", fields: [{ id: "fld_name", label: "Day", type: "text" }, { id: "fld_hours", label: "Hours", type: "number" }] },
+    { id: "tbl_hours", label: "Hours", staffAccess: "own", primaryField: "fld_name", fields: [{ id: "fld_name", label: "Day", type: "text" }, { id: "fld_hours", label: "Hours", type: "number" }, { id: "fld_sheet", label: "Sheet", type: "file" }] },
   ],
 } as Blueprint;
 
@@ -68,7 +70,7 @@ describe.skipIf(!testDbUrl)("staff access", () => {
     const app = storedStaffHidden(bp);
     for (const row of r.rows) expect(row.hidden, row.table_id).toEqual(app.get(row.table_id));
     expect(Object.fromEntries(r.rows.map((x) => [x.table_id, x.access]))).toEqual({ tbl_hours: "own", tbl_payroll: "hidden", tbl_services: "view", tbl_staff: "edit" });
-    expect(r.rows.find((x) => x.table_id === "tbl_staff").hidden).toEqual(["fld_payroll", "fld_rate"]);
+    expect(r.rows.find((x) => x.table_id === "tbl_staff").hidden).toEqual(["fld_contract", "fld_payroll", "fld_rate"]);
   });
 
   it("owners and admins see everything", async () => {
@@ -143,6 +145,32 @@ describe.skipIf(!testDbUrl)("staff access", () => {
     });
   });
 
+  it("files attached to hidden details or to records staff can't see are kept from staff in storage", async () => {
+    const f = (k: string) => `${shop}/${k}`;
+    const file = (path: string) => ({ path, name: path.split("/").pop(), mime: "application/pdf", size: 10 });
+    const files = { hidden: f("tbl_staff/a/contract.pdf"), shown: f("tbl_staff/b/photo.jpg"), payroll: f("tbl_payroll/c/stub.pdf"), theirs: f("tbl_hours/d/sheet.jpg"), fresh: f("tbl_staff/e/new.jpg") };
+    for (const name of Object.values(files)) await t.db.query("insert into storage.objects (bucket_id, name) values ('record-files', $1)", [name]);
+    await t.db.query(
+      "insert into public.records (business_id, table_id, data, created_by) values ($1, 'tbl_staff', $2, null), ($1, 'tbl_payroll', $3, null), ($1, 'tbl_hours', $4, $5)",
+      [shop, JSON.stringify({ fld_name: "Bo", fld_contract: [file(files.hidden)], fld_photo: [file(files.shown)] }), JSON.stringify({ fld_name: "Jan", fld_stub: [file(files.payroll)] }), JSON.stringify({ fld_name: "Wed", fld_sheet: [file(files.theirs)] }), staff2],
+    );
+    const visible = (who: string) =>
+      t.as(who, async (c) => (await c.query("select name from storage.objects where bucket_id = 'record-files' and name like $1 || '/%' order by name", [shop])).rows.map((r) => r.name as string));
+    const all = Object.values(files).sort();
+    expect(await visible(owner)).toEqual(all);
+    expect(await visible(admin)).toEqual(all);
+    expect(await visible(staff)).toEqual([files.shown, files.fresh].sort());
+    expect(await visible(staff2)).toEqual([files.shown, files.theirs, files.fresh].sort());
+    // Nor can staff remove one.
+    await t.as(staff, async (c) => {
+      const r = await c.query("delete from storage.objects where bucket_id = 'record-files' and name = $1", [files.hidden]);
+      expect(r.rowCount).toBe(0);
+    });
+    expect((await t.db.query("select count(*)::int as n from storage.objects where name = $1", [files.hidden])).rows[0].n).toBe(1);
+    // Leave the records as the tests below expect them.
+    await t.db.query("delete from public.records where business_id = $1 and data->>'fld_name' in ('Bo', 'Jan', 'Wed')", [shop]);
+  });
+
   it("follows the setup when the owner changes it", async () => {
     const next = { ...bp, version: 2, tables: bp.tables.map((x) => (x.id === "tbl_payroll" ? { ...x, staffAccess: undefined } : x)) };
     await t.asCommit(owner, (c) => c.query("insert into public.blueprints (business_id, version, json) values ($1, 2, $2)", [shop, JSON.stringify(next)]));
@@ -151,7 +179,7 @@ describe.skipIf(!testDbUrl)("staff access", () => {
     });
     // The link into payroll isn't hidden any more either.
     const r = await t.db.query("select hidden from public.table_access where business_id = $1 and table_id = 'tbl_staff'", [shop]);
-    expect(r.rows[0].hidden).toEqual(["fld_rate"]);
+    expect(r.rows[0].hidden).toEqual(["fld_contract", "fld_rate"]);
   });
 
   it("people outside the business get nothing", async () => {

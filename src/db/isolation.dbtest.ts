@@ -108,6 +108,7 @@ const CALLABLE_DEFINERS: Record<string, { anon?: true; why: string }> = {
   patch_record: { why: "staff access: record_scope; staff only on tables they may change, never hidden fields; other businesses: nothing" },
   query_records: { why: "staff access: record_scope; hidden fields removed before filters, search and sorts run" },
   record_scope: { why: "answers only what the caller may do with a table (used by the records insert policy)" },
+  staff_file_kept: { why: "answers only whether a record-files object is kept from the calling staff member (used by the storage policies); true only for staff, about their own business" },
   create_business: { why: "creates a new business owned by the caller; touches no existing business" },
   has_role: { why: "membership check used by policies; answers only for the caller" },
   is_member: { why: "membership check used by policies; answers only for the caller" },

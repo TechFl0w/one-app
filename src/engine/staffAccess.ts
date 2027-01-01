@@ -1,4 +1,4 @@
-import { isComputedField, type Blueprint, type Block, type Field, type Table } from "@/schema/blueprint";
+import { isComputedField, type Blueprint, type Block, type DocumentDef, type Field, type Table } from "@/schema/blueprint";
 
 /**
  * What staff can see and change (owners and admins always see everything). Set per table and per
@@ -223,4 +223,26 @@ export function staffAccessSummary(bp: Blueprint): StaffAccessSummary {
         .map((x) => ({ table: x.table, tableLabel: byId.get(x.table)!.label, field: x.field, label: byId.get(x.table)!.fields.find((f) => f.id === x.field)!.label })),
     },
   };
+}
+
+/**
+ * True when a quote or invoice, as the client sees it, shows something kept from the people whose
+ * setup this is. Pass a staff member's setup (blueprintForStaff): a detail the document uses that
+ * isn't in it, or lines or a client staff can only partly see, means the client's link would show
+ * them more than they may see. Staff can still send the document (the email goes to the client);
+ * only owners and admins open or copy its link.
+ */
+export function documentKeepsFromStaff(bp: Blueprint, def: DocumentDef): boolean {
+  const table = bp.tables.find((t) => t.id === def.table);
+  const lines = bp.tables.find((t) => t.id === def.lines.table);
+  if (!table || !lines) return true;
+  const has = (t: Table, id: string | undefined) => !id || t.fields.some((f) => f.id === id);
+  const own = [def.customer, def.number, def.title, def.intro, def.terms, def.issued, def.due, def.sent, def.taxRate, ...(def.show ?? []), ...Object.values(def.totals), ...(def.accept ? Object.values(def.accept) : [])];
+  if (!own.every((id) => has(table, id))) return true;
+  const l = def.lines;
+  if (![l.via, l.description, l.qty, l.unit, l.price, l.total, l.group].every((id) => has(lines, id))) return true;
+  if (tableStaffAccess(lines) === "hidden" || tableStaffAccess(lines) === "own") return true;
+  const link = table.fields.find((f) => f.id === def.customer);
+  const customer = link?.type === "link" ? bp.tables.find((t) => t.id === link.to) : undefined;
+  return !customer || tableStaffAccess(customer) === "hidden" || tableStaffAccess(customer) === "own";
 }

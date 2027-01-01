@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Blueprint, emptyBlueprint } from "@/schema/blueprint";
 import { applyChangeSet } from "./changeSet";
-import { blueprintForStaff, staffAccessSummary, staffHiddenFields, storedStaffHidden, suggestedStaffHiding } from "./staffAccess";
+import { blueprintForStaff, documentKeepsFromStaff, staffAccessSummary, staffHiddenFields, storedStaffHidden, suggestedStaffHiding } from "./staffAccess";
 import { TEMPLATES } from "@/templates";
 
 const block = (id: string, table: string, extra: object = {}) => ({ id, type: "table" as const, x: 0, y: 0, w: 12, h: 4, source: { table, ...extra } });
@@ -128,6 +128,23 @@ describe("staff access", () => {
     expect(blueprintForStaff(Blueprint.parse(bp)).pages[0].layout.blocks.map((b) => b.id)).toEqual(["blk_crew"]);
     bp.tables.push({ id: "tbl_payments", label: "Payments", primaryField: "fld_name", fields: [{ id: "fld_name", label: "Ref", type: "text" }] } as never);
     expect(suggestedStaffHiding(Blueprint.parse(bp)).tables).toContain("tbl_payments");
+  });
+
+  it("knows when a document's client link would show staff something kept from them", () => {
+    const tpl = TEMPLATES.find((x) => x.id === "contractor")!;
+    const answers = Object.fromEntries(tpl.questions.map((q) => [q.id, (q as { default?: unknown }).default]));
+    const bp = tpl.build({ name: "Test", timezone: "UTC" }, answers as never).blueprint;
+    const invoice = bp.documents!.find((d) => d.kind === "invoice" && d.pay)!;
+    const quote = bp.documents!.find((d) => d.kind === "quote")!;
+    expect(documentKeepsFromStaff(bp, invoice)).toBe(false);
+    expect(documentKeepsFromStaff(blueprintForStaff(bp), invoice)).toBe(false);
+    // Hiding payments hides what's been paid and the balance on invoices, but not quotes.
+    const noPayments = { ...bp, tables: bp.tables.map((t) => (t.id === invoice.pay!.table ? { ...t, staffAccess: "hidden" as const } : t)) };
+    expect(documentKeepsFromStaff(blueprintForStaff(noPayments), invoice)).toBe(true);
+    expect(documentKeepsFromStaff(blueprintForStaff(noPayments), quote)).toBe(false);
+    // Lines staff only partly see.
+    const ownLines = { ...bp, tables: bp.tables.map((t) => (t.id === quote.lines.table ? { ...t, staffAccess: "own" as const } : t)) };
+    expect(documentKeepsFromStaff(blueprintForStaff(ownLines), quote)).toBe(true);
   });
 
   it("every template still gives staff a valid setup", () => {

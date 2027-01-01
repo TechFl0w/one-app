@@ -151,7 +151,7 @@ export async function BlockView({ block, env, fullPage = false }: { block: Block
       return (
         <section className="card flex h-full flex-col gap-3 overflow-hidden p-4">
           {fontHref && <link rel="stylesheet" href={fontHref} precedence="default" />}
-          <DocumentActions table={block.source!.table} recordId={env.recordId!} kind={data.view.kind} label={data.view.label} sent={data.view.state !== "draft"} canInvoice={data.canInvoice} invoice={data.invoice} />
+          <DocumentActions table={block.source!.table} recordId={env.recordId!} kind={data.view.kind} label={data.view.label} sent={data.view.state !== "draft"} canInvoice={data.canInvoice} invoice={data.invoice} linkKept={data.linkKept} />
           {data.view.kind === "invoice" && env.payments && !env.payments.ready && data.view.state !== "paid" && (
             <a href={env.payments.settingsHref} className="no-print flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900 hover:underline">
               <span className="font-medium">Connect Stripe to get paid online.</span> Until then {data.view.customer.name || "your client"} can’t pay this invoice from the link.

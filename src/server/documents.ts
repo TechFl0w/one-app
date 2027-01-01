@@ -14,6 +14,21 @@ import { createRecord, getRecord, updateRecord } from "./records";
 import { createCheckout } from "./payments";
 import { ensureEmailSettings, sendEmail } from "./email";
 import { signPhotos } from "./site";
+import { documentKeepsFromStaff } from "@/engine/staffAccess";
+
+/** Said to staff where a document's client link would show them details kept from them. */
+export const LINK_KEPT_FROM_STAFF = "This shows details kept from staff, so only an owner or admin can open or share its client link. You can still send it by email.";
+
+/**
+ * True for a staff member whose setup keeps something on this document from them: they get no
+ * client link (it would show them everything), though they can still send it by email.
+ * `bp` is the caller's own setup (staff get theirs with hidden details left out).
+ */
+export async function linkKeptFromCaller(supabase: SupabaseClient, businessId: string, bp: Blueprint, def: DocumentDef): Promise<boolean> {
+  if (!documentKeepsFromStaff(bp, def)) return false;
+  const { data } = await supabase.rpc("my_role", { bid: businessId });
+  return data === "staff";
+}
 
 /**
  * Quotes and invoices on the server: private customer links (/d/<token>), accepting and paying
@@ -46,9 +61,11 @@ export async function documentLinks(supabase: SupabaseClient, businessId: string
   const [rec] = await store.getMany(tableId, [recordId]); // the caller can see it (RLS)
   if (!rec) throw new Error(`That ${def.label.toLowerCase()} wasn’t found.`);
   const view = await loadDocument(bp, def, rec, store, todayIn(bp));
-  const token = await ensureDocumentLink(tenantDb(businessId), businessId, def.id, recordId);
   const root = (base ?? appUrl()).replace(/\/$/, "");
-  return { label: def.label, number: view.number, in_app: `${root}/b/${businessId}/r/${tableId}/${recordId}`, customer_link: documentUrl(token, base), state: view.state };
+  const inApp = `${root}/b/${businessId}/r/${tableId}/${recordId}`;
+  if (await linkKeptFromCaller(supabase, businessId, bp, def)) return { label: def.label, number: view.number, in_app: inApp, customer_link: LINK_KEPT_FROM_STAFF, state: view.state };
+  const token = await ensureDocumentLink(tenantDb(businessId), businessId, def.id, recordId);
+  return { label: def.label, number: view.number, in_app: inApp, customer_link: documentUrl(token, base), state: view.state };
 }
 
 /** The email a customer gets for a document (the same words for the preview and the send). */
@@ -75,7 +92,8 @@ export async function documentEmailPreview(supabase: SupabaseClient, businessId:
   if (!view.lines.length) throw new Error(`Add at least one line before sending the ${def.label.toLowerCase()}.`);
   if (!view.customer.email) throw new Error(`The ${def.label.toLowerCase()}’s client has no email address. Add one to the client, or give the owner the customer link to share another way.`);
   const token = await ensureDocumentLink(tenantDb(businessId), businessId, def.id, recordId);
-  const mail = documentEmail(bp, def, view, documentUrl(token, base));
+  // A staff member's preview shows where the link goes, not the link itself.
+  const mail = documentEmail(bp, def, view, (await linkKeptFromCaller(supabase, businessId, bp, def)) ? "(the client's private link)" : documentUrl(token, base));
   return { to: view.customer.email, name: view.customer.name, label: def.label, number: view.number, ...mail, total: view.balance ?? view.total, currency: view.business.currency, ...(view.sent ? { already_sent: view.sent } : {}) };
 }
 
@@ -156,15 +174,22 @@ export async function sendDocument(supabase: SupabaseClient, businessId: string,
   await getRecord(supabase, businessId, tableId, recordId, bp); // the caller can see it (RLS)
   const admin = tenantDb(businessId);
   const token = await ensureDocumentLink(admin, businessId, def.id, recordId);
-  const store = withComputed(supabaseStore(supabase, businessId), bp);
+  // The client gets the whole document, so the email is worked out from the full record (a staff
+  // member's own view leaves out what's kept from them, like the balance). The link is only
+  // handed back to a caller who may see all of it.
+  const kept = await linkKeptFromCaller(supabase, businessId, bp, def);
+  const fullBp = kept ? await getCurrentBlueprint(admin, businessId) : bp;
+  const fullDef = kept ? documentById(fullBp, def.id) ?? def : def;
+  const store = withComputed(supabaseStore(kept ? admin : supabase, businessId), fullBp);
   const [rec] = await store.getMany(tableId, [recordId]);
-  const view = await loadDocument(bp, def, rec, store, todayIn(bp));
+  const view = await loadDocument(fullBp, fullDef, rec, store, todayIn(fullBp));
   if (!view.lines.length) throw new Error(`Add at least one line before sending the ${def.label.toLowerCase()}.`);
   const markSent = async () => {
     if (def.sent && !view.sent) await updateRecord(supabase, businessId, tableId, recordId, { [def.sent]: todayIn(bp) }, { confirmed: true });
   };
   const link = documentUrl(token, opts.base);
   if (!view.customer.email) {
+    if (kept) return { link: "", emailed: false, reason: `The customer has no email address. ${LINK_KEPT_FROM_STAFF.split(". ")[0]}.` };
     await markSent(); // the owner shares the link another way
     return { link, emailed: false, reason: "The customer has no email address — share the link another way." };
   }
@@ -176,9 +201,9 @@ export async function sendDocument(supabase: SupabaseClient, businessId: string,
     text: mail.text,
     key: `doc:${def.id}:${recordId}:${new Date().toISOString().slice(0, 16)}`,
   });
-  if (!r.sent) return { link, emailed: false, reason: r.reason }; // not marked sent: nothing reached the client
+  if (!r.sent) return { link: kept ? "" : link, emailed: false, reason: r.reason }; // not marked sent: nothing reached the client
   await markSent();
-  return { link, emailed: true };
+  return { link: kept ? "" : link, emailed: true };
 }
 
 /** An invoice made from an accepted quote: the full amount (less earlier invoices) or a deposit. */
