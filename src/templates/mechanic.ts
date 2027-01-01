@@ -1,8 +1,7 @@
-import type { Automation, Blueprint, Field, Page, Table } from "@/schema/blueprint";
+import type { Automation, Field, Page, Table } from "@/schema/blueprint";
 import { choice, list, multi, type Question, type Seed, type Template } from "./types";
 import { isoDate, localToday } from "@/engine/dates";
-import { applyChangeSet } from "@/engine/changeSet";
-import { CLOCK, INTAKE, intakeCheckIn, timeClock, type ModuleFeature } from "@/modules/features";
+import { CLOCK, INTAKE, intakeCheckIn, timeClock, withFeatures } from "@/modules/features";
 import { automation, block, check, COLORS, date, datetime, derived, email, file, finish, link, longText, money, num, optId, page, phone, status, text } from "./kit";
 
 /**
@@ -456,20 +455,9 @@ export const mechanic: Template = {
     });
     // Check-in photos and condition, and the time clock: the same setup a shop made before them
     // adds from Settings (src/modules/features.ts), so new and older shops match.
-    return { blueprint: withFeatures(base, [intakeCheckIn, timeClock]), seed };
+    return { blueprint: withFeatures(base, [intakeCheckIn, timeClock], "mechanic"), seed };
   },
 };
-
-/** The template with these features added, exactly as Settings adds them to an older shop. */
-function withFeatures(bp: Blueprint, features: ModuleFeature[]): Blueprint {
-  let out = bp;
-  for (const f of features) {
-    const ops = f.ops(out);
-    if (typeof ops === "string") throw new Error(`mechanic template: ${f.id}: ${ops}`);
-    out = { ...applyChangeSet(out, { baseVersion: out.version, source: "system", ops }, { confirmed: true }).blueprint, version: 1 };
-  }
-  return out;
-}
 
 function recordPage(id: string, label: string, table: string, blocks: Page["layout"]["blocks"]): Page {
   return { id, label, menuOrder: 99, hidden: true, recordOf: table, layout: { columns: 12, blocks } };

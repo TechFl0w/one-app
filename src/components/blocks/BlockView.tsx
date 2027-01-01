@@ -23,6 +23,10 @@ import type { FormatCtx } from "./format";
 import { SandboxFrame } from "@/components/sandbox/SandboxFrame";
 import { sandboxSchema } from "@/sandbox/schema";
 import type { SandboxBridge } from "@/sandbox/protocol";
+import type { RecordFilter } from "@/schema/records";
+import { allLabel, calendarLayers, scopeCookie, scopeField, scopeFieldTo } from "@/engine/scope";
+import { singular } from "@/lib/words";
+import { ScopeBar } from "./ScopeBar";
 
 /** Title shown on a block: options.title, else the source table's label, else the block type. */
 /** For a calendar of bookings: the status option that means "requested, waiting for the owner". */
@@ -57,12 +61,35 @@ export interface BlockEnv {
   documentLogo?: string;
   /** Where the owner changes how quotes and invoices look. */
   documentSettingsHref?: string;
+  /** The place picked above boards and calendars, by place list (tbl_sites → a build site), from cookies. */
+  scopes?: Record<string, string>;
+}
+
+/** The switcher above a block that mixes places: its choices, and the pick if it's still there. */
+async function scopeChoices(bp: Blueprint, store: BlockEnv["store"], block: Block, picked: Record<string, string> | undefined, now?: Date) {
+  const scope = scopeField(bp, block);
+  if (!scope) return undefined;
+  const { target, field } = scope;
+  const sort = target.primaryField ? [{ field: target.primaryField, dir: "asc" as const }] : [];
+  const { records, total } = await store.query(buildRecordQuery(bp, { table: target.id, sort, limit: 100 }, { now })).catch(() => ({ records: [], total: 0 }));
+  const options = records.map((r) => ({ value: r.id, label: recordLabel(target, r) }));
+  let active = picked?.[target.id];
+  if (active && !options.some((o) => o.value === active)) {
+    // Past the first 100 (or deleted since): still the pick if it exists.
+    const [hit] = await store.getMany(target.id, [active]).catch(() => []);
+    if (hit) options.unshift({ value: hit.id, label: recordLabel(target, hit) });
+    else active = undefined;
+  }
+  // One place (or none) has nothing to switch between.
+  if (total < 2 && !active) return undefined;
+  return { field, target, options, active, cookie: scopeCookie(target.id) };
 }
 
 /** The filters a block offers, with their choices in plain words. */
-async function filterOptions(bp: Blueprint, store: BlockEnv["store"], table: Table, block: Block, now?: Date): Promise<FilterField[]> {
-  // A board already splits by its column field; filters on the block's own fixed filters are left out.
-  const fixed = new Set((block.source?.filters ?? []).map((f) => f.field));
+async function filterOptions(bp: Blueprint, store: BlockEnv["store"], table: Table, block: Block, now?: Date, skip?: string): Promise<FilterField[]> {
+  // A board already splits by its column field; filters on the block's own fixed filters are left out,
+  // and so is the build site (or unit) switched above the block.
+  const fixed = new Set([...(block.source?.filters ?? []).map((f) => f.field), ...(skip ? [skip] : [])]);
   // Link filters each look up their short list; they load side by side, in field order.
   const out = await Promise.all(
     filterableFields(table).map(async (f): Promise<FilterField | null> => {
@@ -117,10 +144,21 @@ export async function BlockView({ block, env, fullPage = false }: { block: Block
   const searchable = ["table", "list", "gallery", "board"].includes(block.type) && block.source ? blueprint.tables.find((t) => t.id === block.source!.table) : undefined;
   const asked = searchable ? blockQuery(searchable, block.id, env.params) : undefined;
   const links = asked?.q ? await matchingLinks(blueprint, store, searchable!, asked.q, { now }).catch(() => []) : [];
-  const extra = asked && (asked.q || asked.filters.length) ? { filters: asked.filters, ...(asked.q ? { search: { q: asked.q, links } } : {}) } : undefined;
+  // The build site (or unit, project) picked above a board or calendar narrows it, and its layers.
+  const scope = await scopeChoices(blueprint, store, block, env.scopes, now);
+  const scoped: RecordFilter[] = scope?.active ? [{ field: scope.field.id, op: "eq", value: scope.active }] : [];
+  const filters = [...(asked?.filters ?? []), ...scoped];
+  const extra = asked?.q || filters.length ? { filters, ...(asked?.q ? { search: { q: asked.q, links } } : {}) } : undefined;
+  const layerFilters: Record<string, RecordFilter[] | null> = {};
+  if (scope?.active)
+    for (const l of calendarLayers(blueprint, block)) {
+      const f = scopeFieldTo(l.table, scope.target.id);
+      // A layer that can't say which place it's at shows nothing while one place is picked.
+      layerFilters[l.table.id] = f ? [{ field: f.id, op: "eq", value: scope.active }] : null;
+    }
   // A calendar's view (day / week / month) and the stretch shown, from the page address.
   const calendar = block.type === "calendar" ? calendarState(block, env.params, localToday(now ?? new Date(), blueprint.business.timezone)) : undefined;
-  const data = await loadBlockData(block, blueprint, store, { now, recordId: env.recordId, ...(extra ? { extra } : {}), ...(calendar ? { calendar } : {}) });
+  const data = await loadBlockData(block, blueprint, store, { now, recordId: env.recordId, ...(extra ? { extra } : {}), ...(calendar ? { calendar } : {}), ...(Object.keys(layerFilters).length ? { layerFilters } : {}) });
 
   switch (data.kind) {
     case "error":
@@ -218,9 +256,12 @@ export async function BlockView({ block, env, fullPage = false }: { block: Block
       // Adding from a list on a record page links the new record to it (a line to its job).
       const add = blockAddForm(block, data.table.fields.map((f) => f.id), env.recordId);
       return (
-        <BlockFrame title={title} action={<span className="flex items-center gap-2 text-xs text-muted"><span className="num">{data.total}</span><AddRecordButton table={data.table.id} label={data.table.label.toLowerCase()} defaults={add.defaults} fields={add.fields} /></span>}>
+        <BlockFrame title={title} action={<span className="flex items-center gap-2 text-xs text-muted"><span className="num">{data.total}</span><AddRecordButton table={data.table.id} label={data.table.label.toLowerCase()} defaults={scope?.active ? { [scope.field.id]: scope.active, ...add.defaults } : add.defaults} fields={add.fields} scope={scope ? { field: scope.field.id, cookie: scope.cookie } : undefined} /></span>}>
+          {scope && (
+            <ScopeBar cookie={scope.cookie} path={env.sandbox?.basePath ?? "/"} noun={singular(scope.target.label)} all={allLabel(scope.target)} options={scope.options} active={scope.active} />
+          )}
           {searchable && asked && (block.type === "table" || data.total > 6 || asked.q || Object.keys(asked.active).length > 0) && (
-            <BlockSearch blockId={block.id} q={asked.q} active={asked.active} fields={await filterOptions(blueprint, store, searchable, block, now)} />
+            <BlockSearch blockId={block.id} q={asked.q} active={asked.active} fields={await filterOptions(blueprint, store, searchable, block, now, scope?.field.id)} />
           )}
           {block.type === "table" && <TableBlock {...props} />}
           {block.type === "list" && <ListBlock {...props} />}
@@ -235,6 +276,7 @@ export async function BlockView({ block, env, fullPage = false }: { block: Block
               anchor={calendar!.anchor}
               cloth
               requested={requestedStatus(blueprint, data.table.id)}
+              layers={data.layers}
             />
           )}
         </BlockFrame>
