@@ -17,6 +17,8 @@ import { singular } from "@/lib/words";
 import { belongsTo, impliedParent, narrowings, parentFieldOf } from "@/engine/hierarchy";
 import { amountChanges, onlyFirstAmounts } from "@/engine/risk";
 import { formatMoney } from "@/components/blocks/format";
+import { scanTargets } from "@/engine/plateScan";
+import { PlateScan } from "./PlateScan";
 export { singular };
 
 type Table = SandboxSchema["tables"][number];
@@ -186,6 +188,8 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
   ].filter((f, i, list) => list.findIndex((x) => x.id === f.id) === i && !gone.includes(f.id));
 
   const narrow = narrowings(schema.tables, t.id, shown.map((f) => f.id));
+  // Units, equipment, machines: "Scan VIN or serial plate" fills the form from a photo.
+  const scan = bridge.readPlate && scanTargets(shown.map((f) => ({ id: f.id, label: f.label, type: f.type, ...(f.options ? { options: f.options } : {}) })));
   const asVal = (f: Field, v: unknown): string | string[] => (f.multiple ? (Array.isArray(v) ? v.map(String) : v ? [String(v)] : []) : v == null ? "" : String(v));
   const linkVal = (f: Field) => linkVals[f.id] ?? asVal(f, values?.[f.id]);
   const recOf = (f: Field, id: string) => linkRecs[f.to ?? ""]?.find((r) => r.id === id);
@@ -348,6 +352,7 @@ function Body({ request, table: t, schema, bridge, onDone }: { request: RecordFo
   return (
     // Two columns on wider screens; long text, photos, opening hours and multi-choices get a full row.
     <form onSubmit={keepTyped(submit)} onChange={() => confirmAmount && setConfirmAmount(null)} className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+      {scan && <PlateScan table={t.id} bridge={bridge} onValues={(v) => setFilled((x) => ({ ...x, ...v }))} onFieldsAdded={(fs) => setAdded((x) => [...x, ...fs])} />}
       {shown.map((f) => (
         <div key={f.id} className={fullRow(f) || shown.length < 4 || askRemove?.id === f.id ? "sm:col-span-2" : undefined}>
           {f.type === "checkbox" ? (

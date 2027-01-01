@@ -5,7 +5,7 @@ import { getAccount } from "@/server/payments";
 import { signPhotos } from "@/server/site";
 import { RecordPageView } from "@/components/page/RecordPageView";
 import { submitRecordForm } from "../../../actions";
-import { sandboxCreate, sandboxGet, sandboxList, sandboxListMany, sandboxFileUrl, sandboxFileUrls, sandboxSendDocument, sandboxDocumentLink, sandboxInvoiceFromQuote, sandboxInvoiceWork, sandboxFreeTimes, sandboxBookTime, sandboxRemove, sandboxUpdate, sandboxUploadTarget } from "../../../sandbox-actions";
+import { sandboxCreate, sandboxGet, sandboxList, sandboxListMany, sandboxFileUrl, sandboxFileUrls, sandboxSendDocument, sandboxDocumentLink, sandboxInvoiceFromQuote, sandboxInvoiceWork, sandboxFreeTimes, sandboxBookTime, sandboxRemove, sandboxUpdate, sandboxUploadTarget, sandboxReadPlate } from "../../../sandbox-actions";
 
 /** A record's own page (docs: record pages). */
 export default async function RecordPage({ params, searchParams }: PageProps<"/b/[businessId]/r/[tableId]/[recordId]">) {
@@ -42,6 +42,7 @@ export default async function RecordPage({ params, searchParams }: PageProps<"/b
             update: sandboxUpdate.bind(null, businessId),
             remove: sandboxRemove.bind(null, businessId),
             uploadTarget: sandboxUploadTarget.bind(null, businessId),
+            readPlate: sandboxReadPlate.bind(null, businessId),
             fileUrl: sandboxFileUrl.bind(null, businessId),
             fileUrls: sandboxFileUrls.bind(null, businessId),
             sendDocument: sandboxSendDocument.bind(null, businessId),

@@ -185,3 +185,18 @@ export async function sandboxSearch(businessId: string, q: string) {
     return searchEverything(bp, supabaseStore(supabase, businessId), String(q ?? ""));
   });
 }
+
+/**
+ * Scan a VIN or serial plate for a record form: values to review, nothing saved. Runs as the
+ * signed-in member; the AI read counts toward the shop's AI allowance.
+ */
+export async function sandboxReadPlate(businessId: string, table: string, image: unknown) {
+  return bridged(async () => {
+    const img = (image ?? {}) as { data?: unknown; mime?: unknown };
+    if (typeof table !== "string" || typeof img.data !== "string" || typeof img.mime !== "string") throw Object.assign(new Error("Send a photo of the plate."), { code: "invalid" });
+    const supabase = await createClient();
+    const bp = await getCurrentBlueprint(supabase, businessId);
+    const { scanPlate } = await import("@/server/plateScan");
+    return scanPlate(supabase, businessId, bp, table, { data: img.data, mime: img.mime });
+  });
+}
