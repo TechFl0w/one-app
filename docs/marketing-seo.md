@@ -70,3 +70,28 @@ check in Google Keyword Planner (free with a Google Ads account) and, after a fe
 4. Sitemaps → submit `https://tailorwaves.com/sitemap.xml`.
 5. URL inspection → `https://tailorwaves.com/` → Request indexing.
 6. Optional: Bing Webmaster Tools can import the property from Search Console in one step.
+
+## Google Analytics (Daan's account)
+
+Counts visits to Tailor Waves' own pages: tailorwaves.com, sign-in and onboarding, the legal pages, the
+demo and the app. Never a business's website, booking page or customer links (a business adds its own
+Google tag in Settings › Website › Ads & tracking). Code: `src/components/analytics/PlatformAnalytics.tsx`,
+rules in `src/engine/platformAnalytics.ts`.
+
+- **Consent:** Google's Consent Mode. Analytics cookies only after the visitor accepts the banner (asked
+  once, shared by tailorwaves.com and app.tailorwaves.com; "Cookie settings" on the landing page footer and
+  the privacy page asks again). Before that Google gets cookieless pings, so visits still count. Advertising
+  consent is always denied. No banner on the full-screen demo.
+- **What Google gets:** page addresses with ids and tokens replaced (`/b/[business]/p/customers`,
+  `/invite/[token]`), only campaign parameters (utm_*, gclid…), no page titles from inside the app, and one
+  event, `create_app`, when someone builds their app at the end of onboarding.
+
+Setup, once per environment (a separate property for staging keeps test visits out of the real numbers):
+1. <https://analytics.google.com> → Admin → Create → Property ("Tailor Waves", time zone and currency) →
+   Business details → Create.
+2. Data collection → Web → website URL `tailorwaves.com`, stream name "Tailor Waves" → Create.
+3. In the stream: Enhanced measurement → gear → Page views → Show advanced settings → turn off **Page changes
+   based on browser history events** (the app sends its own page views, with ids taken out) → Save.
+4. Copy the Measurement ID (G-…) into Vercel → Settings → Environment Variables as
+   `NEXT_PUBLIC_GA_MEASUREMENT_ID` (Production for live, Preview for staging), then redeploy.
+5. Optional: Admin → Events → mark `create_app` as a key event; Admin → Data settings → Data retention → 14 months.

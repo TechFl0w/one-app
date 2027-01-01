@@ -30,6 +30,8 @@ jobs:
     env:
       NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci
+      # A made-up Google Analytics id, so e2e/analytics.cjs can check the tag (Google's script is stubbed there).
+      NEXT_PUBLIC_GA_MEASUREMENT_ID: G-E2ETEST01
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
