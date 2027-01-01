@@ -1,6 +1,7 @@
 import type { RecordRow } from "@/schema/records";
 import type { AuditRow } from "./auditText";
 import type { AggregateParams, QueryRecordsParams } from "./records";
+import type { CardPosition } from "./boardOrder";
 
 /**
  * What blocks need from storage. Implemented by Supabase (src/server/store.ts) and in memory
@@ -12,6 +13,8 @@ export interface RecordStore {
   getMany(tableId: string, ids: string[]): Promise<RecordRow[]>;
   /** What happened to these records (newest first), where the store keeps a history. */
   history?(recordIds: string[], limit: number): Promise<AuditRow[]>;
+  /** Where these cards were put on boards grouped by `fieldId` (engine/boardOrder), where the store keeps that. */
+  positions?(tableId: string, fieldId: string, ids: string[]): Promise<CardPosition[]>;
 }
 
 // ---------- in-memory implementation (mirrors the SQL in query_records / records_where) ----------

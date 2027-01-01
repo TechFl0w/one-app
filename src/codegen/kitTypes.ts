@@ -207,7 +207,7 @@ declare module "@one/kit" {
   export function Gallery(props: { files: unknown; className?: string; itemClassName?: string; empty?: ReactNode }): JSX.Element;
   /** Upload control for a file field: tap (phones offer the camera), drop or paste; uploads right away. multiple for gallery fields (onChange gets the whole list). accept defaults to photos and videos. */
   export function FileInput(props: { table: string; field: string; value: unknown; onChange: (v: FileValue | FileValue[] | null) => void; label?: ReactNode; accept?: string; multiple?: boolean; className?: string }): JSX.Element;
-  /** THE kanban: cards can always be dragged between columns (saves "field"); columns default to the field's options; a click opens the record's page. Never build a board by hand. */
+  /** THE kanban: cards can always be dragged to any spot in their column or another one (a new column saves "field"; the order is kept for the board, shared with the app's own board on that field); columns default to the field's options; a click opens the record's page. Never build a board by hand. */
   export function Board(props: { table: string; field: string; records: RecordRow[]; renderCard: (record: RecordRow) => ReactNode; columns?: { id: string; label: string; color?: string }[]; onCardClick?: (record: RecordRow) => void; className?: string }): JSX.Element;
   export function Spinner(props: { className?: string }): JSX.Element;
   export function Empty(props: { children?: ReactNode; className?: string }): JSX.Element;

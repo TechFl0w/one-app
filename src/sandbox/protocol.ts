@@ -35,7 +35,7 @@ export type CheckInPlateResult =
   | { ok: true; unit: { id: string; label: string; status: "given" | "matched" | "added" }; read?: { identifier: string; summary: string; warning?: string }; addedFields?: string[]; photo: { path: string; name: string }; unitField: string | null; photoField: string | null }
   | { ok: false; needs?: "customer" | "unit"; message: string; read?: { identifier: string; summary: string }; photo: { path: string; name: string }; unitField: string | null; photoField: string | null };
 
-export type CallMethod = "records.list" | "records.get" | "records.create" | "records.update" | "records.remove" | "navigate" | "toast" | "form.open" | "files.upload" | "files.read" | "files.open" | "files.view" | "record.open" | "bookings.freeTimes" | "bookings.book" | "site.contact" | "site.link" | "site.jump" | "site.track" | "link.open";
+export type CallMethod = "records.list" | "records.get" | "records.create" | "records.update" | "records.remove" | "records.positions" | "records.reorder" | "navigate" | "toast" | "form.open" | "files.upload" | "files.read" | "files.open" | "files.view" | "record.open" | "bookings.freeTimes" | "bookings.book" | "site.contact" | "site.link" | "site.jump" | "site.track" | "link.open";
 
 /**
  * What a website section can see: only what the public site already shows (the business's
@@ -132,6 +132,10 @@ export interface SandboxBridge {
   sendDocument?(table: string, id: string): Promise<BridgeResult<{ link: string; emailed: boolean; reason?: string }>>;
   documentLink?(table: string, id: string): Promise<BridgeResult<string>>;
   invoiceFromQuote?(table: string, id: string, depositPercent?: number): Promise<BridgeResult<{ table: string; id: string }>>;
+  /** Boards: where cards were put in their columns (engine/boardOrder), per grouping field. */
+  positions?(table: string, field: string, ids: string[]): Promise<BridgeResult<{ id: string; group: string | null; position: number }[]>>;
+  /** Boards: one column's cards in this order, top first (the column is the field's value; null = none). Not a change to the records. */
+  reorder?(table: string, field: string, group: string | null, ids: string[]): Promise<BridgeResult<void>>;
   /** App-wide search: a few matches from every table. */
   search?(q: string): Promise<BridgeResult<{ table: string; tableLabel: string; id: string; title: string }[]>>;
   /** Scan a VIN or serial plate: values for the form of a table with a VIN / serial field (engine/plateScan). Nothing is saved. */

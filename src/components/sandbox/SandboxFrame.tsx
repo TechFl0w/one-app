@@ -146,6 +146,19 @@ export function SandboxFrame({
             value = unwrap(r);
             break;
           }
+          case "records.positions": {
+            // Boards: where cards were put in their columns. None kept (the demo): the usual order.
+            const ids = Array.isArray(a[2]) ? a[2].filter((x): x is string => typeof x === "string").slice(0, 1000) : [];
+            value = bridge.positions && ids.length ? unwrap(await bridge.positions(str(a[0], "table"), str(a[1], "field"), ids)) : [];
+            break;
+          }
+          case "records.reorder": {
+            if (!bridge.reorder) throw new Error("not_found: Cards can’t be put in order here");
+            const ids = Array.isArray(a[3]) ? a[3].filter((x): x is string => typeof x === "string").slice(0, 1000) : [];
+            unwrap(await bridge.reorder(str(a[0], "table"), str(a[1], "field"), typeof a[2] === "string" && a[2] ? a[2] : null, ids));
+            value = true;
+            break;
+          }
           case "records.remove": {
             const table = str(a[0], "table");
             const id = str(a[1], "id");
@@ -252,7 +265,7 @@ export function SandboxFrame({
       } catch (err) {
         const message = err instanceof Error ? err.message.slice(0, 300) : "Failed";
         // A failed save is never silent, whether or not the screen handles it.
-        if (["records.create", "records.update", "records.remove"].includes(m.method) && !message.startsWith("cancelled:")) setToast(`Couldn’t save: ${message.replace(/^[a-z_]+: /, "")}`);
+        if (["records.create", "records.update", "records.remove", "records.reorder"].includes(m.method) && !message.startsWith("cancelled:")) setToast(`Couldn’t save: ${message.replace(/^[a-z_]+: /, "")}`);
         send({ type: "result", id: m.id, ok: false, error: message });
       }
     };
