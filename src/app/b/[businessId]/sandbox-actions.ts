@@ -6,7 +6,7 @@ import { RecordQuery } from "@/schema/records";
 import type { SandboxRecord } from "@/sandbox/protocol";
 import { bridged } from "@/sandbox/result";
 import { getCurrentBlueprint } from "@/server/blueprints";
-import { createInvoiceFromQuote, documentUrl, ensureDocumentLink, sendDocument } from "@/server/documents";
+import { createInvoiceFromQuote, documentUrl, ensureDocumentLink, LINK_KEPT_FROM_STAFF, linkKeptFromCaller, sendDocument } from "@/server/documents";
 import { documentFor, invoiceWork } from "@/engine/documents";
 import { searchEverything } from "@/engine/search";
 import { supabaseStore } from "@/server/store";
@@ -139,6 +139,7 @@ export async function sandboxDocumentLink(businessId: string, table: string, id:
     const def = documentFor(bp, table);
     if (!def) throw new Error("This isn’t a quote or invoice.");
     await getRecord(supabase, businessId, table, id, bp); // the caller can see it
+    if (await linkKeptFromCaller(supabase, businessId, bp, def)) throw Object.assign(new Error(LINK_KEPT_FROM_STAFF), { code: "forbidden" });
     return documentUrl(await ensureDocumentLink(tenantDb(businessId), businessId, def.id, id), await requestOrigin());
   });
 }

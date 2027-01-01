@@ -1,4 +1,5 @@
 import "server-only";
+import { staffHiddenFields, tableStaffAccess } from "@/engine/staffAccess";
 import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Blueprint } from "@/schema/blueprint";
@@ -245,6 +246,21 @@ export async function requestService(token: string, input: { unit?: string; text
   await notifyOwner(l.db, l.businessId, `portal-request:${job.id}`, `${who} asked for service in their customer portal: “${text.slice(0, 120)}${text.length > 120 ? "…" : ""}”`, w.table, job.id);
 }
 
+/** Said to staff where the portal would show them details kept from them. */
+export const PORTAL_KEPT_FROM_STAFF = "The customer portal shows billing and other details kept from staff, so only an owner or admin can open or copy its link. You can still email it to the customer.";
+
+/**
+ * The portal shows a customer everything about their account (billing included), so a staff
+ * member gets no link to it when the owner keeps anything from staff. They can still email it.
+ */
+async function portalKeptFromCaller(supabase: SupabaseClient, businessId: string): Promise<boolean> {
+  const { data: role } = await supabase.rpc("my_role", { bid: businessId });
+  if (role !== "staff") return false;
+  const full = await getCurrentBlueprint(tenantDb(businessId), businessId);
+  const hidden = staffHiddenFields(full);
+  return full.tables.some((t) => tableStaffAccess(t) === "hidden" || tableStaffAccess(t) === "own" || (hidden.get(t.id)?.size ?? 0) > 0);
+}
+
 /** Emails the customer their link (the owner pressed Send). Returns the link either way. */
 export async function sendPortalLink(supabase: SupabaseClient, businessId: string, tableId: string, recordId: string, opts: { base?: string; fresh?: boolean; emailOff?: boolean } = {}): Promise<{ link: string; emailed: boolean; reason?: string }> {
   const bp = await getCurrentBlueprint(supabase, businessId);
@@ -253,16 +269,18 @@ export async function sendPortalLink(supabase: SupabaseClient, businessId: strin
   const rec = await getRecord(supabase, businessId, tableId, recordId, bp); // the caller can see it (RLS)
   const admin = tenantDb(businessId);
   const token = opts.fresh ? await replacePortalLink(admin, businessId, tableId, recordId) : await ensurePortalLink(admin, businessId, tableId, recordId);
-  const link = portalUrl(token, opts.base);
+  const kept = await portalKeptFromCaller(supabase, businessId);
+  if (kept && opts.emailOff) throw new Error(PORTAL_KEPT_FROM_STAFF);
+  const link = kept ? "" : portalUrl(token, opts.base);
   if (opts.emailOff) return { link, emailed: false };
   const email = plan.customers.email ? rec.data[plan.customers.email] : undefined;
-  if (typeof email !== "string" || !email) return { link, emailed: false, reason: "This customer has no email address — copy the link and send it another way." };
+  if (typeof email !== "string" || !email) return { link, emailed: false, reason: kept ? "This customer has no email address. Ask an owner or admin to share the portal link." : "This customer has no email address — copy the link and send it another way." };
   const name = recordLabel(bp.tables.find((t) => t.id === tableId)!, rec);
   const settings = await ensureEmailSettings(admin, businessId, bp.business.name);
   const r = await sendEmail(admin, settings, {
     to: email,
     subject: `Your ${bp.business.name} customer portal`,
-    text: `Hi ${name},\n\nHere is your private link to ${bp.business.name}. You can see your units and jobs, approve work, pay online and ask for service:\n\n${link}\n\nKeep this link to yourself: anyone with it can see your account.\n\n${bp.business.name}`,
+    text: `Hi ${name},\n\nHere is your private link to ${bp.business.name}. You can see your units and jobs, approve work, pay online and ask for service:\n\n${portalUrl(token, opts.base)}\n\nKeep this link to yourself: anyone with it can see your account.\n\n${bp.business.name}`,
     key: `portal:${recordId}:${new Date().toISOString().slice(0, 16)}`,
   });
   return r.sent ? { link, emailed: true } : { link, emailed: false, reason: r.reason };
@@ -273,5 +291,6 @@ export async function portalLinkFor(supabase: SupabaseClient, businessId: string
   const bp = await getCurrentBlueprint(supabase, businessId);
   if (!portalFor(bp, tableId)) throw new Error("This list has no customer portal.");
   await getRecord(supabase, businessId, tableId, recordId, bp); // the caller can see it (RLS)
+  if (await portalKeptFromCaller(supabase, businessId)) throw new Error(PORTAL_KEPT_FROM_STAFF);
   return portalUrl(await ensurePortalLink(tenantDb(businessId), businessId, tableId, recordId), base);
 }

@@ -1,3 +1,4 @@
+import { documentKeepsFromStaff } from "./staffAccess";
 import { calendarPeriod, calendarState, daysFrom, type CalendarView } from "./calendarView";
 import { DataSource, isComputedField, type Block, type Blueprint, type Field, type Table } from "@/schema/blueprint";
 import type { RecordFilter, RecordQuery, RecordRow } from "@/schema/records";
@@ -23,7 +24,7 @@ export type BlockData =
   | { kind: "details"; table: Table; record: RecordRow; labels: LinkLabels }
   | { kind: "header"; stats: { label: string; value: number | null; field?: Field; tone?: string }[] }
   | { kind: "activity"; rows: AuditRow[] }
-  | { kind: "document"; view: DocView; invoice?: { table: string; id: string } | null; canInvoice: boolean }
+  | { kind: "document"; view: DocView; invoice?: { table: string; id: string } | null; canInvoice: boolean; /** The client's link shows details kept from staff (see documentKeepsFromStaff). */ linkKept: boolean }
   | { kind: "clock"; table: Table; rows: ClockRow[]; jobs: { id: string; label: string }[]; fields: { person: string; start: string; end: string; job?: string }; jobLabel?: string; peopleLabel: string }
   | { kind: "static" }
   | { kind: "unsupported" }
@@ -202,7 +203,7 @@ export async function loadBlockData(
           const { records } = await store.query(buildRecordQuery(blueprint, { table: inv.table, filters: [{ field: inv.from!.link, op: "eq", value: record.id }], limit: 1 }, ctx));
           invoice = records[0] ? { table: inv.table, id: records[0].id } : null;
         }
-        return { kind: "document", view, invoice, canInvoice: !!inv && view.state === "accepted" };
+        return { kind: "document", view, invoice, canInvoice: !!inv && view.state === "accepted", linkKept: documentKeepsFromStaff(blueprint, def) };
       }
 
       case "activity": {

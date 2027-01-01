@@ -6,13 +6,17 @@ import { Copy, ExternalLink, FileText, Send } from "lucide-react";
 import { useSandbox } from "@/components/sandbox/SandboxProvider";
 import { recordPath } from "@/engine/recordPage";
 import { EditRecordButton } from "@/components/blocks/RecordOpener";
+import { useEditOptional } from "@/components/edit/EditProvider";
 
 /**
  * Above a quote or invoice: send it to the customer (email + link), copy or open the customer's
  * link, and turn an accepted quote into an invoice.
  */
-export function DocumentActions({ table, recordId, kind, label, sent, canInvoice, invoice }: { table: string; recordId: string; kind: "quote" | "invoice"; label: string; sent: boolean; canInvoice: boolean; invoice?: { table: string; id: string } | null }) {
+export function DocumentActions({ table, recordId, kind, label, sent, canInvoice, invoice, linkKept }: { table: string; recordId: string; kind: "quote" | "invoice"; label: string; sent: boolean; canInvoice: boolean; invoice?: { table: string; id: string } | null; linkKept?: boolean }) {
   const sandbox = useSandbox();
+  const edit = useEditOptional();
+  // Staff can send it (the email goes to the client), but its link would show them details kept from them.
+  const showLink = !linkKept || edit?.canChangeSetup !== false;
   const router = useRouter();
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const [pending, start] = useTransition();
@@ -40,8 +44,8 @@ export function DocumentActions({ table, recordId, kind, label, sent, canInvoice
             if (demo) return setMsg({ text: `In your own app this emails the ${kind} to the customer with a link to ${kind === "quote" ? "accept" : "pay"} it.` });
             const r = await b.sendDocument!(table, recordId);
             if (!r.ok) return fail(r);
-            setMsg({ text: r.value.emailed ? `Sent — the customer got an email with the link.` : `${r.value.reason ?? "Not emailed."} Link copied.` });
-            if (!r.value.emailed) await navigator.clipboard?.writeText(r.value.link).catch(() => {});
+            setMsg({ text: r.value.emailed ? `Sent — the customer got an email with the link.` : r.value.link ? `${r.value.reason ?? "Not emailed."} Link copied.` : r.value.reason ?? "Not emailed.", bad: !r.value.emailed && !r.value.link });
+            if (!r.value.emailed && r.value.link) await navigator.clipboard?.writeText(r.value.link).catch(() => {});
             router.refresh();
           })
         }
@@ -49,6 +53,7 @@ export function DocumentActions({ table, recordId, kind, label, sent, canInvoice
         <Send className="h-4 w-4" /> {sent ? `Send ${label.toLowerCase()} again` : `Send ${label.toLowerCase()}`}
       </button>
       <EditRecordButton table={table} recordId={recordId} label={`Edit ${label.toLowerCase()}`} document />
+      {showLink && (
       <button
         type="button"
         className="btn-ghost"
@@ -65,7 +70,8 @@ export function DocumentActions({ table, recordId, kind, label, sent, canInvoice
       >
         <Copy className="h-4 w-4" /> Copy link
       </button>
-      {!demo && (
+      )}
+      {!demo && showLink && (
         <button
           type="button"
           className="btn-ghost"
