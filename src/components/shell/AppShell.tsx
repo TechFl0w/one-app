@@ -16,7 +16,7 @@ export function AppShell({
   mode,
   basePath,
   businesses,
-  sideTop,
+  sideSetup,
   sideBottom,
   footer,
   banner,
@@ -44,8 +44,8 @@ export function AppShell({
   mode: EditMode;
   basePath: string;
   businesses?: { id: string; name: string }[];
-  /** Shown in the menu above the pages. */
-  sideTop?: React.ReactNode;
+  /** Shown at the foot of the menu, above its last link (the "Finish setup" row). */
+  sideSetup?: React.ReactNode;
   /** The menu's last link, beside the light/dark switch. */
   sideBottom?: React.ReactNode;
   footer?: React.ReactNode;
@@ -59,7 +59,7 @@ export function AppShell({
     <RecordOpenerProvider>
     <ShellFrame>
       <GlobalSearch />
-      <Sidebar basePath={basePath} businesses={businesses} top={sideTop} footer={footer} bottom={sideBottom} counts={counts} />
+      <Sidebar basePath={basePath} businesses={businesses} setup={sideSetup} footer={footer} bottom={sideBottom} counts={counts} />
       <div className="flex min-w-0 flex-1 flex-col">
         {banner}
         {/* With the assistant's button floating at the bottom right, the page ends below it, so the last actions (Next, Save) are never under it. */}

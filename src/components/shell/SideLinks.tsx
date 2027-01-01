@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ListChecks } from "lucide-react";
 
 /** A labelled group of links under the pages in the side menu (Messages, Website, …). */
 export function SideGroup({ label, children }: { label?: string; children: React.ReactNode }) {
@@ -32,14 +33,24 @@ export function SideLink({ href, icon, badge, children }: { href: string; icon: 
   );
 }
 
-/** "Finish setting up" as a card at the top of the menu, until the setup steps are done. */
-export function SetupCard({ href, left }: { href: string; left: number }) {
+/** "Finish setup": a quiet row at the foot of the menu, above Settings, until the setup steps are done.
+ * Plain like the links around it (no box, no warning colour), so it stays easy to find without pulling the eye. */
+export function SetupRow({ href, left }: { href: string; left: number }) {
   const pathname = usePathname();
-  if (left <= 0 || pathname === href) return null;
+  if (left <= 0) return null;
+  const active = pathname === href;
   return (
-    <Link href={href} className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-line bg-card px-3 py-2 text-sm font-medium text-ink hover:border-accent">
-      Finish setting up
-      <span className="num shrink-0 rounded bg-warn/10 px-1.5 text-[11px] leading-[18px] text-warn">{left} left</span>
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      title={`${left} setup step${left === 1 ? "" : "s"} left`}
+      className={`mb-1 flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors ${
+        active ? "bg-[color-mix(in_srgb,var(--sand)_45%,var(--card))] text-ink" : "text-muted hover:bg-ink/[0.04] hover:text-ink"
+      }`}
+    >
+      <ListChecks className="h-4 w-4 shrink-0" aria-hidden />
+      <span className="truncate">Finish setup</span>
+      <span className="num ml-auto shrink-0 text-[11px] font-normal text-faint">{left} left</span>
     </Link>
   );
 }

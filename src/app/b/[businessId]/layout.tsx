@@ -7,7 +7,7 @@ import QRCode from "qrcode";
 import { AppShell } from "@/components/shell/AppShell";
 import { NewVersionNotice } from "@/components/shell/NewVersionNotice";
 import { ShareBooking } from "@/components/booking/ShareBooking";
-import { SetupCard, SideGroup, SideLink } from "@/components/shell/SideLinks";
+import { SetupRow, SideGroup, SideLink } from "@/components/shell/SideLinks";
 import { ensureBookingPage } from "@/server/bookingPage";
 import { forBrowser } from "@/server/clientBlueprint";
 import { getBusinessContext } from "@/server/context";
@@ -32,7 +32,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
   function countOf(table: string) {
     return supabase.from(table).select("id", { count: "exact", head: true }).eq("business_id", businessId);
   }
-  // Things a new business still needs (shown as "Finish setting up" until done).
+  // Things a new business still needs (shown as "Finish setup" at the foot of the menu until done).
   const takesMoney = blueprint.documents?.some((d) => d.kind === "invoice") || !!blueprint.scheduling?.deposit;
   // Everything the menu shows loads side by side: one wait instead of one per count.
   const [inboxUnread, waUnread, alerts, approvals, newEnquiries, counts, booking, account, conversation, plan, role] = await Promise.all([
@@ -100,7 +100,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
       chatId={chatId}
       chatTitle={chatName}
       sideBottom={<SideLink href={`${base}/settings`} icon={<Spool className="h-4 w-4 shrink-0" />}>Settings</SideLink>}
-      sideTop={staff ? undefined : <SetupCard href={`${base}/welcome`} left={todo} />}
+      sideSetup={staff ? undefined : <SetupRow href={`${base}/welcome`} left={todo} />}
       footer={
         <div className="space-y-2">
           <SideGroup label="Messages">
