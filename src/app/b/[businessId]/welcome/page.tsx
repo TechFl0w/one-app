@@ -20,7 +20,7 @@ type StepId = "website" | "payments" | "calendar";
 /**
  * Right after the app is built: the few things that make it work for real, one at a time — a website
  * first (Stripe asks for one), then getting paid online, then bookings in your own calendar.
- * The menu's "Finish setting up" comes back here until they're done.
+ * The menu's "Finish setup" row comes back here until they're done.
  */
 export default async function WelcomePage({ params, searchParams }: { params: Promise<{ businessId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { businessId } = await params;
@@ -65,7 +65,7 @@ export default async function WelcomePage({ params, searchParams }: { params: Pr
       <div className="mb-5">
         <p className="flex items-center gap-1.5 text-xs font-medium text-accent"><PartyPopper className="h-3.5 w-3.5" /> Your app is ready</p>
         <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.02em]">{steps.length === 3 ? "Three steps" : "Two steps"} and you’re open for business</h1>
-        <p className="mt-1 text-sm text-muted">One at a time. You can skip any of them; they wait under “Finish setting up” in the menu.</p>
+        <p className="mt-1 text-sm text-muted">One at a time. You can skip any of them; they wait under “Finish setup” at the bottom of the menu.</p>
       </div>
 
       {bp.business.asked && canManage && <AskedCard asked={bp.business.asked} />}

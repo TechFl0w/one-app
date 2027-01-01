@@ -21,8 +21,8 @@ import { BrandMark, Logo } from "@/components/brand/Brand";
 export interface SidebarProps {
   basePath: string;
   businesses?: { id: string; name: string }[];
-  /** Shown above the pages (the "Finish setting up" card). */
-  top?: React.ReactNode;
+  /** Shown at the foot of the menu, just above the last row (the "Finish setup" row). */
+  setup?: React.ReactNode;
   footer?: React.ReactNode;
   /** The last row's link (Settings), beside the light/dark switch. */
   bottom?: React.ReactNode;
@@ -47,7 +47,7 @@ function CountPill({ count, active }: { count?: MenuCount; active: boolean }) {
 
 /** Sidebar (a quiet rail) with the business's pages; collapses into a drawer on phones. In Edit mode
  * every page (hidden ones too) can be renamed, reordered, hidden and added. */
-export function Sidebar({ basePath, businesses = [], top, footer, bottom, counts = {} }: SidebarProps) {
+export function Sidebar({ basePath, businesses = [], setup, footer, bottom, counts = {} }: SidebarProps) {
   const { blueprint, editing, push } = useEdit();
   const pathname = usePathname();
   // The phone menu belongs to the page it was opened on, so it closes once a link in it opens another.
@@ -142,7 +142,6 @@ export function Sidebar({ basePath, businesses = [], top, footer, bottom, counts
         )}
       </div>
       {!editing && <SearchButton onClick={() => setOpen(false)} />}
-      {!editing && top}
       <nav className="flex-1 space-y-px" aria-label="Pages">
         {editing &&
           pages.map((p, i) => (
@@ -206,15 +205,21 @@ export function Sidebar({ basePath, businesses = [], top, footer, bottom, counts
       <div className="mt-3 border-t border-line pt-3">
         {footer}
         {bottom ? (
-          <div className="sticky -bottom-3 -mx-3 mt-2 flex items-center gap-2 border-t border-line bg-rail px-3 pt-2 pb-3">
-            <div className="min-w-0 flex-1">{bottom}</div>
-            <ThemeToggle />
+          <div className="sticky -bottom-3 -mx-3 mt-2 border-t border-line bg-rail px-3 pt-2 pb-3">
+            {!editing && setup}
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">{bottom}</div>
+              <ThemeToggle />
+            </div>
           </div>
         ) : (
+          <>
+          {!editing && setup && <div className="mt-2">{setup}</div>}
           <div className={`flex items-center justify-between gap-2 px-1 text-xs text-faint ${footer ? "mt-3" : ""}`}>
             <span>Appearance</span>
             <ThemeToggle />
           </div>
+          </>
         )}
       </div>
     </>
