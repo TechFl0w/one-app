@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useHumanCheck } from "@/components/site/useHumanCheck";
 
 type Result = { ok: true; already: boolean; demo?: boolean } | { ok: false; error: string };
 
@@ -8,13 +9,15 @@ type Result = { ok: true; already: boolean; demo?: boolean } | { ok: false; erro
  * The staff sign-up form: name, mobile number and the consent box (never ticked until the person
  * ticks it). The Terms and Privacy links sit right under the box, as the carriers ask.
  */
-export function StaffSignupForm({ shop, consent, confirmation, submit }: { shop: string; consent: string; confirmation: string; submit: (input: { name: string; phone: string; agreed: boolean }) => Promise<Result> }) {
+export function StaffSignupForm({ shop, consent, confirmation, submit }: { shop: string; consent: string; confirmation: string; submit: (input: { name: string; phone: string; agreed: boolean; human?: string }) => Promise<Result> }) {
   const [pending, start] = useTransition();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Result | null>(null);
+  // Cloudflare's "sent by a person" check (on when the page turns it on; invisible for most people).
+  const human = useHumanCheck("staff_signup");
 
   if (done?.ok) {
     return (
@@ -32,11 +35,12 @@ export function StaffSignupForm({ shop, consent, confirmation, submit }: { shop:
   return (
     <form
       className="mt-5 space-y-4"
+      onFocus={human.warm}
       onSubmit={(e) => {
         e.preventDefault();
         setError(null);
         start(async () => {
-          const r = await submit({ name, phone, agreed });
+          const r = await submit({ name, phone, agreed, ...(human.on ? { human: await human.token() } : {}) });
           if (r.ok) setDone(r);
           else setError(r.error);
         });
@@ -61,6 +65,7 @@ export function StaffSignupForm({ shop, consent, confirmation, submit }: { shop:
           <a href="/legal/privacy#text-messages" target="_blank" rel="noopener" className="underline">Privacy Policy</a>
         </p>
       </div>
+      {human.slot}
       {error && <p role="alert" className="text-sm text-bad">{error}</p>}
       <button type="submit" className="btn-primary w-full cursor-pointer px-3 py-2 text-sm disabled:cursor-not-allowed" disabled={pending}>
         {pending ? "Signing you up…" : "Sign up for texts"}

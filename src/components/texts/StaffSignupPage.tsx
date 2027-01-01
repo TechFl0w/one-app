@@ -1,7 +1,7 @@
 import { StaffSignupForm } from "@/components/texts/StaffSignupForm";
 import { confirmText, signupConsentText, STAFF_TEXT_TOPICS } from "@/engine/staffTexts";
 
-type Submit = (input: { name: string; phone: string; agreed: boolean }) => Promise<{ ok: true; already: boolean; demo?: boolean } | { ok: false; error: string }>;
+type Submit = (input: { name: string; phone: string; agreed: boolean; human?: string }) => Promise<{ ok: true; already: boolean; demo?: boolean } | { ok: false; error: string }>;
 
 /**
  * A business's staff sign-up page (public, no account): the person types their own name and mobile

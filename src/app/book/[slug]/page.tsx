@@ -10,6 +10,8 @@ import { cssDeclarations, themeFontsHref, themeVars } from "@/theme/theme";
 import { tenantDb } from "@/lib/supabase/tenant";
 import { FILES_BUCKET, isBusinessFilePath } from "@/lib/files";
 import { reminderConsentFor } from "@/server/staffTexts";
+import { HumanCheckProvider } from "@/components/site/useHumanCheck";
+import { humanCheckSiteKey } from "@/server/humanCheck";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
@@ -67,7 +69,10 @@ export default async function BookPage({ params, searchParams }: PageProps<"/boo
       {Object.keys(vars).length > 0 && <style>{`:root{${cssDeclarations(vars)}}`}</style>}
       {/* The website's ad pixels follow visitors from an ad to their booking. */}
       {real && bp.site?.enabled && <SiteTracking tracking={bp.site.tracking} />}
-      <BookingFlow slug={slug} catalog={catalog} shop={shop} currency={currency ?? bp.business.currency ?? "CAD"} returned={returned} reminderLabel={reminderLabel} />
+      {/* Cloudflare's "sent by a person" check on the booking (real businesses only, not the sample). */}
+      <HumanCheckProvider siteKey={real ? await humanCheckSiteKey() : null}>
+        <BookingFlow slug={slug} catalog={catalog} shop={shop} currency={currency ?? bp.business.currency ?? "CAD"} returned={returned} reminderLabel={reminderLabel} />
+      </HumanCheckProvider>
     </main>
   );
 }

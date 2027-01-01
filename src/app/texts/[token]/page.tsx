@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { staffSignupShop } from "@/server/staffSignup";
 import { StaffSignupPage } from "@/components/texts/StaffSignupPage";
 import { signUpAction } from "./actions";
+import { HumanCheckProvider } from "@/components/site/useHumanCheck";
+import { humanCheckSiteKey } from "@/server/humanCheck";
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const { token } = await params;
@@ -15,5 +17,9 @@ export default async function StaffSignupTokenPage({ params }: { params: Promise
   const { token } = await params;
   const shop = await staffSignupShop(token);
   if (!shop) notFound();
-  return <StaffSignupPage shop={shop.name} logo={shop.logo} submit={signUpAction.bind(null, token)} />;
+  return (
+    <HumanCheckProvider siteKey={await humanCheckSiteKey()}>
+      <StaffSignupPage shop={shop.name} logo={shop.logo} submit={signUpAction.bind(null, token)} />
+    </HumanCheckProvider>
+  );
 }

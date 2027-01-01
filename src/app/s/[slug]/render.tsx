@@ -19,6 +19,8 @@ import { siteSnapshots } from "@/server/siteSnapshots";
 import { tenantDb } from "@/lib/supabase/tenant";
 import type { Blueprint, SiteSection } from "@/schema/blueprint";
 import { cookies, headers } from "next/headers";
+import { HumanCheckProvider } from "@/components/site/useHumanCheck";
+import { humanCheckSiteKey } from "@/server/humanCheck";
 import { SITE_PREVIEW_COOKIE } from "@/server/sitePreview";
 import { SitePreviewBar } from "@/components/site/SitePreviewBar";
 import { siteUrls } from "@/engine/siteAddress";
@@ -144,6 +146,8 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
       {Object.keys(vars).length > 0 && <style>{`:root{${cssDeclarations(vars)}}`}</style>}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
       {s.preview && <SitePreviewBar />}
+      {/* Cloudflare's "sent by a person" check on the contact forms (built-in and custom sections); not in previews or the sample. */}
+      <HumanCheckProvider siteKey={site.contact && !s.demo && !s.preview ? await humanCheckSiteKey() : null}>
       <SiteView
         bp={bp}
         sections={sections}
@@ -159,6 +163,7 @@ export async function SitePageView({ slug, pageSlug }: { slug: string; pageSlug?
         pageLinks={pageLinks}
         {...(page ? { chrome: ended ? "standard" : (page.chrome ?? "standard"), pageId: page.id, homeHref: onHost ? s.urls.home : `/s/${slug}` } : {})}
       />
+      </HumanCheckProvider>
       {/* A preview isn't a visit: no ad pixels, visit counts or click counts. */}
       {!s.demo && !s.preview && <SiteTracking tracking={site.tracking} />}
       {!s.preview && <VisitCounter pageId={page?.id ?? "home"} count={countVisit.bind(null, slug)} />}
